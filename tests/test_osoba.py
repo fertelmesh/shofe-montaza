@@ -174,6 +174,7 @@ def test_umetanje_na_tocne_slicice(projekt, monkeypatch, tmp_path):
     vid = tmp_path / "v.mp4"
     shutil.copy2(projekt / "ref.mp4", vid)
     monkeypatch.setattr(osoba, "Maskirac", LazniMaskirac)
+    LazniMaskirac.poziva = 0                       # brojač je zajednički (test_klon, test_pozadina ga koriste)
     gx = [{"id": "E1", "tip": "iza", "s": 1.0, "k0": 30, "n": 60, "p": {"tekst": "SUNČANO"}, "fps": 30.0}]
     lines = grafika.umetni(tmp_path, gx, vid, 540, 960, FPS, ispis=False)
     assert "Grafika: 1" in lines[0] and "renderirao 1" in lines[0]
