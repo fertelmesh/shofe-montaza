@@ -742,7 +742,7 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
         g_notes = []
 
         def na_grafiku(png, t, cisto=None):  # HTML grafika preko slike (ista sličica kao u videu); pozadina prva
-            for dio in ([g for g in gx if g.get("tip") == "pozadina"], [g for g in gx if g.get("tip") != "pozadina"]):
+            for dio in grafika.faze(gx):
                 hit, note = grafika.za_sliku(proj, dio, t, W, H, fps) if dio else (None, None)
                 if hit:
                     grafika.na_sliku(png, hit[0], hit[1], proj, cisto=cisto)

@@ -27,6 +27,8 @@ prijelazi.py) — upisuju se u edit.json `efekti`, render.py ih slaže ffmpegom 
   python efekti.py projekt dodaj pozadina 0:00-0:08 [--zamuti 0.5 | --boja #1E3A5F | --slika ured.jpg | --video more.mp4]
                                     nova pozadina iza osobe (zadano zamućena; slika/video pokriju kadar, video u krug)
   python efekti.py projekt dodaj kartica 0:03-0:06 --varijable '{…}' --iza   HTML predložak iza osobe
+  python efekti.py projekt dodaj klon 0:05-0:09 [--iz 0:20] [--strana lijevo|desno] [--velicina 0.85] [--zrcalo]
+                                    [--zamrzni]   ista osoba dvaput u kadru: klon iz drugog trenutka stoji iza tebe
   python efekti.py projekt galerija [--samo prijelazi|kamera|boja|zvuk|grafika|trzaj,iris] [--od 0:05] [--brzo]
                                     svi efekti na istom komadu snimke u jednom videu → galerija.mp4/.png/.txt
 
@@ -70,6 +72,9 @@ TIPOVI = {
     "pozadina": {"skupina": "grafika", "min": 0.5, "max": 600.0, "zadano": {"vrsta": "zamuti"},
                  "opis": "nova pozadina iza osobe: zamućena, boja, slika ili video (--zamuti, --boja, --slika, "
                          "--video)"},
+    "klon": {"skupina": "grafika", "min": 0.5, "max": 20.0, "zadano": {"strana": "auto"},
+             "opis": "ista osoba dvaput u kadru: klon (iz drugog trenutka) stoji sa strane, iza tebe (--iz, "
+                     "--strana, --velicina, --zrcalo, --zamrzni)"},
 }
 # prijelazi na rezovima (prijelazi.py): skupina "prijelaz", min/max = trajanje prijelaza
 for _k, _v in prijelazi.TIPOVI.items():
@@ -80,12 +85,13 @@ ALIASI.update({"html": "grafika", "kartica": "grafika", "zum": "trzaj", "punch":
                "vhs": "retro", "tekst_iza": "iza", "iza_osobe": "iza", "tekst_iza_osobe": "iza", "text_behind": "iza",
                "nova_pozadina": "pozadina", "zamjena_pozadine": "pozadina", "green_screen": "pozadina",
                "greenscreen": "pozadina", "zeleni_ekran": "pozadina", "zamuti": "pozadina", "blur": "pozadina",
-               "zamucenje": "pozadina", "zamućenje": "pozadina", "background": "pozadina", "zvucni_efekt": "zvuk", "sfx": "zvuk", "stari_film": "film", "zoom": "trzaj", "dolly": "vertigo", "pad_zuma": "pad"})
+               "zamucenje": "pozadina", "zamućenje": "pozadina", "background": "pozadina", "clone": "klon", "dvojnik": "klon", "blizanac": "klon", "kloniraj": "klon", "zvucni_efekt": "zvuk", "sfx": "zvuk", "stari_film": "film", "zoom": "trzaj", "dolly": "vertigo", "pad_zuma": "pad"})
 SREDINA = (0.5, 0.38)      # bez lica: zum prema gornjoj trećini (tamo su lica u reelu)
 TRZAJ_T = 0.10             # s do punog zuma (trzaj)
 PAD_T = 0.45               # s od zuma do kadra (pad)
 BLJESAK_T = 0.18           # s bijelog bljeska kod zamrzni
 ZUM_MAX = 2.0
+KLON_KASNI = 1.0           # s (isto kao osoba.KLON_KASNI; ovdje samo za poruku)
 
 
 def tip_of(name):
@@ -154,7 +160,18 @@ def plan(edit, cuts, fps, total):
         if en - s > T["max"]:
             en = round((s + T["max"]) * fps) / fps
             notes.append(f"efekt {eid} ({tip}) skraćen na {T['max']:g} s")
-        out.append({"id": eid, "tip": tip, "s": s, "e": en, "p": parametri(dict(e, tip=tip))})
+        p = parametri(dict(e, tip=tip))
+        if tip == "klon" and p.get("iz") is not None:     # izvorno vrijeme klona → vrijeme gotovog videa
+            try:
+                iz = float(p["iz"])
+                spk = out_span(iz, iz + (do - od), cuts)
+            except (TypeError, ValueError):
+                spk = None
+            if spk is None:
+                notes.append(f"efekt {eid} (klon): trenutak za klon je izrezan, klon kasni {KLON_KASNI:g} s")
+            else:
+                p["_iz"] = round(spk[0] * fps) / fps
+        out.append({"id": eid, "tip": tip, "s": s, "e": en, "p": p})
     out.sort(key=lambda x: x["s"])
     return out, notes
 
@@ -467,6 +484,8 @@ def cmd_popis(proj, words, edit, pj):
                           "slika": f"slika {Path(str(x['p'].get('slika') or '')).name}",
                           "video": f"video {Path(str(x['p'].get('video') or '')).name}"}[pp["vrsta"]]
                          + (f", zamućenje {pp['zamuti']:g}" if pp["zamuti"] and pp["vrsta"] != "zamuti" else ""))
+        elif x["tip"] == "klon":
+            extra.append(klon_opis(edit, words, pj, x))
         elif x["tip"] == "grafika":
             h = str(x["p"].get("html") or "")
             extra.append("HTML u edit.json" if "<" in h else h)
@@ -521,6 +540,9 @@ def cmd_dodaj(proj, words, edit, pj, a):
         die("--boja ide uz iza (boja teksta) ili pozadina (boja pozadine)")
     if tip != "pozadina" and (a.slika is not None or a.video is not None or a.zamuti is not None):
         die("--slika, --video i --zamuti idu uz pozadina (nova pozadina iza osobe)")
+    if tip != "klon" and (a.iz is not None or a.strana is not None or a.velicina is not None or a.zrcalo
+                          or a.bez_zrcala or a.zamrzni):
+        die("--iz, --strana, --velicina, --zrcalo, --bez-zrcala i --zamrzni idu uz klon")
     if a.na:
         import sadrzaj
         try:
@@ -569,6 +591,8 @@ def cmd_dodaj(proj, words, edit, pj, a):
         params.update(iza_parametri(a))
     if tip == "pozadina":
         params.update(pozadina_parametri(proj, a))
+    if tip == "klon":
+        params.update(klon_parametri(proj, words, ref, pj, a, sd - so))
     if tip == "grafika":
         params.update(grafika_parametri(proj, a))
         lice = None if (a.bez_lica or not params.get("predlozak")) else find_face(proj, (so + sd) / 2)
@@ -598,7 +622,8 @@ def cmd_dodaj(proj, words, edit, pj, a):
     cur, _ = plan(edit2, cuts, pj["fps"], total)
     # grafike smiju jedna preko druge (kartica + strelica), ostali efekti iste vrste ne
     clash = [y for y in cur if y["id"] != new["id"] and overlap((x["s"], x["e"]), (y["s"], y["e"]))
-             and (TIPOVI[y["tip"]]["skupina"] == T["skupina"] != "grafika" or y["tip"] == tip == "pozadina")]
+             and (TIPOVI[y["tip"]]["skupina"] == T["skupina"] != "grafika" or y["tip"] == tip == "pozadina"
+                  or y["tip"] == tip == "klon")]
     if clash and not a.zamijeni:
         y = clash[0]
         die(f"u tom dijelu već je {y['id']} ({y['tip']}); dva efekta iste vrste ne idu jedan preko drugog. "
@@ -624,6 +649,8 @@ def cmd_dodaj(proj, words, edit, pj, a):
             params["vrsta"], f" ({Path(str(params.get(params['vrsta']))).name})")
     if tip == "grafika" and params.get("iza"):
         lice_txt += " iza osobe"
+    if tip == "klon":
+        lice_txt = f" ({klon_opis(edit2, words, pj, x)})"
     print(f"Dodan {new['id']}: {tip}{lice_txt}, {fmt_time(fa)}-{fmt_time(fb)} ({d:.1f} s) u sljedećem renderu.")
     print(f"Provjeri slike: python efekti.py {proj.name} pokazi {new['id']}")
 
@@ -691,6 +718,60 @@ def pozadina_parametri(proj, a):
     elif out["vrsta"] == "zamuti":
         out["zamuti"] = osoba.ZAMUTI
     return out
+
+
+def klon_parametri(proj, words, ref, pj, a, trajanje):
+    """--iz VRIJEME (gotovog videa, kao 0:20) | --strana | --velicina | --zrcalo | --zamrzni → parametri klona.
+    iz se sprema kao vrijeme izvornog videa (kao od/do), pa ostaje na istom mjestu kad se nešto izreže."""
+    import osoba
+    import uredi
+    out = {}
+    if a.iz is not None:
+        try:
+            t = uredi.parse_time(a.iz)
+        except ValueError as ex:
+            die(str(ex))
+        so, _ = src_range_from_times(proj, words, ref, pj, t, t + max(0.2, trajanje))
+        out["iz"] = round(so, 3)
+    if a.strana is not None:
+        st = a.strana.strip().lower()
+        if st not in osoba.STRANE:
+            die(f"--strana: {', '.join(osoba.STRANE)}")
+        out["strana"] = st
+    if a.velicina is not None:
+        if not 0.4 <= a.velicina <= 1.2:
+            die("--velicina: 0.4 (mali klon u daljini) do 1.2 (veći od tebe), zadano 0.85")
+        out["velicina"] = round(float(a.velicina), 3)
+    if a.zrcalo and a.bez_zrcala:
+        die("--zrcalo ili --bez-zrcala (bez ijednog: Shofe zrcali klona samo kad mu je rame odrezano kadrom)")
+    if a.zrcalo:
+        out["zrcalo"] = True
+    if a.bez_zrcala:
+        out["zrcalo"] = False
+    if a.zamrzni:
+        out["zamrzni"] = True
+    return out
+
+
+def klon_opis(edit, words, pj, x):
+    """Kratki opis klona za popis: odakle i kako."""
+    import osoba
+    p = osoba.klon_parametri(x["p"])
+    if x["p"].get("_iz") is not None:
+        t = to_final(edit, words, pj, {"s": x["p"]["_iz"], "e": x["p"]["_iz"]})[0]
+        izv = f"klon iz {fmt_time(t)}"
+    else:
+        izv = f"klon kasni {osoba.KLON_KASNI:g} s"
+    dod = [izv]
+    if p["zamrzni"]:
+        dod.append("zamrznut")
+    if p["strana"] != "auto":
+        dod.append(p["strana"])
+    if abs(p["velicina"] - osoba.KLON_VELICINA) > 1e-3:
+        dod.append(f"veličina {p['velicina']:g}")
+    if p["zrcalo"] is not None:
+        dod.append("zrcaljen" if p["zrcalo"] else "bez zrcala")
+    return ", ".join(dod)
 
 
 def grafika_parametri(proj, a):
@@ -1008,6 +1089,12 @@ def main():
     ap.add_argument("--zamuti", type=float, nargs="?", const=0.5, default=None,
                     help="pozadina: zamućenje 0–1 (sam = zamućena snimka; uz --slika/--video malo dubine)")
     ap.add_argument("--iza", action="store_true", help="grafika: HTML grafika iza osobe (osoba ispred)")
+    ap.add_argument("--iz", default=None, help="klon: iz kojeg trenutka gotovog videa (0:20); zadano sekundu kasnije")
+    ap.add_argument("--strana", default=None, help="klon: auto | lijevo | desno")
+    ap.add_argument("--velicina", type=float, default=None, help="klon: visina naspram tebe (0.4–1.2, zadano 0.85)")
+    ap.add_argument("--zrcalo", action="store_true", help="klon: zrcaljen (gleda prema tebi)")
+    ap.add_argument("--bez-zrcala", action="store_true", help="klon: nikad zrcaljen (natpis na majici ostaje čitljiv)")
+    ap.add_argument("--zamrzni", action="store_true", help="klon: mirna slika (poza iz --iz) umjesto videa")
     ap.add_argument("--bez-lica", action="store_true", help="zum prema sredini, ne prema licu")
     ap.add_argument("--zamijeni", action="store_true", help="zamijeni efekt iste vrste na tom mjestu")
     ap.add_argument("--verzija", type=int, default=None, help="vremena iz reel_vN (zadano: zadnji render)")
