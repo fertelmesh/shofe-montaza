@@ -4,6 +4,8 @@
   python osoba.py preuzmi               skini model sada (inače se skine pri prvom efektu)
   python osoba.py pokazi slika.png|video.mp4 [--t 0:03] [--tekst "SUNČANO"] [--polozaj auto]
                                         → *_osoba.png: maska (zeleno = pozadina) i tekst iza osobe
+  python osoba.py treperenje video.mp4 [--od 0:00] [--do 0:10] [--tijelo]
+                                        koliko maska treperi na rubu (%) + *_treperenje.png (provjera na tvojim klipovima)
 
 Model: MODNet (ZHKKKe/MODNet, Apache-2.0), službeni ONNX „photographic portrait matting", preuzet s izdanja
 HivisionIDPhotos (Apache-2.0) na GitHubu. Radi u OpenCV-u (cv2.dnn) na procesoru, bez novih paketa.
@@ -24,6 +26,12 @@ Osoba ostaje, iza nje: zamućena vlastita pozadina (normalizirano zamućenje bez
 (pokriju kadar, video u krug). Rub: maska malo stegnuta, stara pozadina oduzeta iz mekanog ruba, light wrap.
 HTML grafika iza osobe (grafika s "iza": true): HyperFrames komad, pa osoba ispred. Kod svih: titlovi, naslov i
 natpisi (captions.ass) ostaju ispred efekta. Pozadine se umeću prve (grafika.umetni, dvije faze).
+
+Klon (M5.7c, efekti.py projekt dodaj klon 0:05-0:09 [--iz 0:20] [--strana] [--velicina 0.85] [--zrcalo] [--zamrzni]):
+  {"tip": "klon", "parametri": {"iz": izvorno vrijeme ili nema, "strana": "auto", "velicina": 0.85, …}}
+Ista osoba iz drugog trenutka (zadano sekundu ranije, iz slike bez titlova) stoji sa strane gdje ima više mjesta,
+malo zalazi iza tebe (ti ostaješ ispred), velicina × tvoja visina, s mekanom sjenom; ako si odrezan dnom kadra,
+i klon je. Pojavi se i nestane pretapanjem 0,25 s. Umeće se između pozadina i ostalih grafika (tri faze).
 """
 import argparse
 import hashlib
@@ -45,7 +53,10 @@ REF = 384                 # px po duljoj strani za model (tekst iza osobe: dovol
 REF_TIJELO = 512          # nova pozadina, grafika iza osobe: cijelo tijelo (na 384 MODNet gubi donji dio
                           # tijela u širem kadru; 512 = veličina na kojoj je treniran, ~2,5× sporije)
 GLADI = 0.25              # razlika maske ispod koje se susjedne sličice miješaju (treperenje)
-VERZIJA_KOMADA = 3        # povećaj kad se promijeni izgled → stari komadi u predmemoriji ne vrijede
+MIR_RAZ = 10              # promjena piksela (0–255) ispod koje je piksel „miran" (slika se tu ne mijenja)
+MIR_TEZINA = 0.8          # na mirnom pikselu: toliko stare maske (manje titranja ruba i rupa u tijelu)
+VERZIJA_MASKI = 2         # povećaj kad se promijeni računanje maski → stare maske u predmemoriji ne vrijede
+VERZIJA_KOMADA = 4        # povećaj kad se promijeni izgled → stari komadi u predmemoriji ne vrijede
 FONT = "Anton-Regular.ttf"
 ULAZ, IZLAZ = 0.35, 0.25  # s: tekst ulazi odozdo / utiša se na kraju
 POLOZAJI = ("auto", "gore", "sredina", "dolje")
@@ -128,12 +139,20 @@ class Maskirac:
         return np.clip(m, 0.0, 1.0).astype(np.float32)
 
 
-def zagladi(prev, m):
-    """Susjedne maske: gdje se malo razlikuju, pola-pola (manje treperenja); gdje se osoba pomaknula, nova."""
+def zagladi(prev, m, fr=None, fr_prev=None):
+    """Susjedne maske: gdje se malo razlikuju, pola-pola (manje treperenja); gdje se osoba pomaknula, nova.
+    Sa sličicama (fr, fr_prev, iste veličine kao maska): gdje se slika ne mijenja (mirni pikseli), maska ostaje
+    uglavnom stara (MIR_TEZINA) — model tamo „titra" bez razloga; gdje se slika mijenja (pokret), nova maska."""
     import numpy as np
     if prev is None:
         return m
     w = np.clip(1.0 - np.abs(m - prev) / GLADI, 0.0, 1.0) * 0.5
+    if fr is not None and fr_prev is not None and fr.shape[:2] == m.shape:
+        import cv2
+        raz = np.abs(fr.astype(np.int16) - fr_prev.astype(np.int16)).max(axis=2).astype(np.uint8)
+        raz = cv2.dilate(raz, np.ones((5, 5), np.uint8))            # rub pokreta se računa kao pokret
+        mir = np.clip(1.0 - raz.astype(np.float32) / MIR_RAZ, 0.0, 1.0)
+        w = np.maximum(w, mir * MIR_TEZINA)
     return m * (1.0 - w) + prev * w
 
 
@@ -357,7 +376,7 @@ def maske(proj, g, video, W, H, fps, ispis=False, cisto=None, ref=REF):
     for fr in _citaj(src, s, g["n"], mw, mh, fps):
         hs.update(fr.tobytes())
         male.append(fr)
-    key = hs.hexdigest()[:20] + f"_{ref}"
+    key = hs.hexdigest()[:20] + f"_{ref}_v{VERZIJA_MASKI}"
     d = Path(proj) / "_tmp" / "grafika"
     d.mkdir(parents=True, exist_ok=True)
     f = d / f"maske_{key}.npz"
@@ -369,11 +388,11 @@ def maske(proj, g, video, W, H, fps, ispis=False, cisto=None, ref=REF):
     if ispis:
         print(f"  {g['id']}: maska osobe za {len(male)} sličica ...")
     mk = Maskirac(ref=ref)
-    out, prev = [], None
+    out, prev, fp = [], None, None
     for fr in male:
-        m = zagladi(prev, mk(fr))
+        m = zagladi(prev, mk(fr), fr, fp)
         out.append(m)
-        prev = m
+        prev, fp = m, fr
     arr = np.stack(out)
     np.savez_compressed(f, m=np.round(arr * 255).astype(np.uint8))
     for old in d.glob("maske_*.npz"):       # samo nekoliko zadnjih (svaka promjena videa = nove maske)
@@ -696,7 +715,7 @@ def slozi_pozadinu(fr, m, bg, a=1.0):
 def prozirnost_pozadine(j, g, fps):
     """Sličica j efekta pozadina → udio nove pozadine: pretapanje 0,2 s na početku/kraju (ne na rubu videa)."""
     n = g["n"]
-    d = min(POZ_PRIJELAZ, n / float(fps) / 4)
+    d = min(g.get("prijelaz", POZ_PRIJELAZ), n / float(fps) / 4)
     if d <= 0:
         return 1.0
     a = 1.0
@@ -845,6 +864,286 @@ def grafika_iza_na_sliku(png, f_graf, j, proj=None, t_titlova=None, fps=30, cist
     return True
 
 
+# ---------------------------------------------------------------- klon (M5.7c)
+KLON_VELICINA = 0.85     # visina klona naspram tebe (iza tebe = malo dalje, pa manji)
+KLON_KASNI = 1.0         # s: bez --iz klon radi isto što ti, sekundu kasnije (ili ranije na početku videa)
+KLON_PREKLOP = 0.30      # koliko klon zalazi iza tebe (udio njegove širine), ako ima mjesta
+KLON_VIDLJIV = 0.45      # najmanje toliko širine klona ostaje u kadru
+KLON_SJENA = 0.30        # mekana sjena klona na pozadini (0–1), da ne izgleda zalijepljen
+KLON_PRIJELAZ = 0.25     # s: klon se pojavi/nestane (pretapanje)
+STRANE = ("auto", "lijevo", "desno")
+
+
+def klon_parametri(p):
+    """Parametri iz edit.json → {strana, velicina, zrcalo (None = auto), zamrzni, iz (izvorno vrijeme ili None)}."""
+    p = p or {}
+    s = str(p.get("strana") or "auto").lower()
+    try:
+        v = float(p.get("velicina") or KLON_VELICINA)
+    except (TypeError, ValueError):
+        v = KLON_VELICINA
+    iz = p.get("iz")
+    try:
+        iz = None if iz is None or iz == "" else float(iz)
+    except (TypeError, ValueError):
+        iz = None
+    zr = p.get("zrcalo")
+    return {"strana": s if s in STRANE else "auto", "velicina": max(0.4, min(1.2, v)),
+            "zrcalo": None if zr is None else bool(zr), "zamrzni": bool(p.get("zamrzni")), "iz": iz}
+
+
+def okvir(m, prag=0.5):
+    """Maska (h×w, 0–1) → {x0, x1, y0, y1, cx} osobe u pikselima (stupci/retci s barem 1 % osobe) ili None."""
+    h, w = m.shape
+    b = m > prag
+    if b.mean() < 0.01:
+        return None
+    cols = np.nonzero(b.sum(axis=0) >= max(1, int(0.01 * h)))[0]
+    rows = np.nonzero(b.sum(axis=1) >= max(1, int(0.01 * w)))[0]
+    if not len(cols) or not len(rows):
+        return None
+    xs = np.nonzero(b.any(axis=0))[0]
+    tez = float((b.sum(axis=0) * np.arange(w)).sum() / max(1, b.sum()))   # težište: ruke ne pomaknu sredinu
+    return {"x0": int(cols[0]), "x1": int(cols[-1]) + 1, "y0": int(rows[0]), "y1": int(rows[-1]) + 1,
+            "cx": tez if len(xs) else (cols[0] + cols[-1]) / 2.0}
+
+
+def raspored_klona(m_sad, m_klon, W, H, p):
+    """Gdje stoji klon: maske (srednje sličice, puna veličina W×H) tebe i klona → (matrica 2×3 za cv2.warpAffine,
+    opis). Klon je velicina × tvoja visina, sa strane gdje ima više mjesta, malo zalazi iza tebe; ako si odrezan
+    dnom kadra, i klon je (nema „lebdećeg" poprsja); inače stoji na istoj liniji poda."""
+    b, k = okvir(m_sad), okvir(m_klon)
+    if b is None or k is None:
+        raise Greska("u tom dijelu Shofe ne vidi osobu (maska je gotovo prazna), pa nema koga klonirati")
+    vis_b, vis_k = b["y1"] - b["y0"], max(1, k["y1"] - k["y0"])
+    sc = p["velicina"] * vis_b / float(vis_k)
+    dno = b["y1"] >= H * 0.97                  # ti si odrezan dnom kadra
+    vrh_k = k["y0"] <= H * 0.01                # klonu je glava odrezana vrhom kadra
+    if vrh_k and (dno or k["y1"] >= H * 0.97):
+        sc = max(sc, H / float(vis_k))         # inače bi se vidio ravan rez iznad glave klona
+    cw = (k["x1"] - k["x0"]) * sc
+    bw = b["x1"] - b["x0"]
+    strana = p["strana"]
+    if strana == "auto":
+        lijevo, desno = b["x0"], W - b["x1"]
+        strana = "desno" if desno >= lijevo else "lijevo"
+    d = 1 if strana == "desno" else -1
+    # sredina klona: uz tvoj rub, klon zalazi KLON_PREKLOP svoje širine iza tebe; ostaje barem KLON_VIDLJIV u kadru
+    rub = b["x1"] if d > 0 else b["x0"]
+    tx = rub + d * cw * (0.5 - KLON_PREKLOP)
+    vid = cw * (KLON_VIDLJIV - 0.5)
+    tx = min(max(tx, -vid), W + vid)
+    if bw > 0.8 * W:     # kadar pun tebe: klon viri iza ramena
+        tx = (W - cw * (0.5 - KLON_PREKLOP)) if d > 0 else cw * (0.5 - KLON_PREKLOP)
+    # klon odrezan bočnim rubom kadra (rame izvan kadra): taj rez mora ostati na rubu kadra, ne usred slike.
+    # Zrcalo auto: okreni klona tako da je rez prema rubu kadra na njegovoj strani.
+    rez_l, rez_d = k["x0"] <= W * 0.01, k["x1"] >= W * 0.99
+    zr = p["zrcalo"]
+    if zr is None:
+        zr = (d > 0 and rez_l and not rez_d) or (d < 0 and rez_d and not rez_l)
+    van_l, van_d = (rez_d, rez_l) if zr else (rez_l, rez_d)            # rezovi u kadru (poslije zrcala)
+    ext_l = sc * ((k["x1"] - k["cx"]) if zr else (k["cx"] - k["x0"]))  # od težišta do lijevog/desnog ruba klona
+    ext_d = sc * ((k["cx"] - k["x0"]) if zr else (k["x1"] - k["cx"]))
+    if d > 0 and van_d:
+        tx = max(tx, W - ext_d)
+    if d < 0 and van_l:
+        tx = min(tx, ext_l)
+    # rez koji ipak ostane u kadru (prema tebi ili s obje strane): rub klona se tamo mekano utiša
+    ublazi_l = van_l and tx - ext_l > 1
+    ublazi_d = van_d and tx + ext_d < W - 1
+    # okomito: odrezan dnom → i klon do dna (njegov donji red na dnu kadra); inače ista linija poda
+    if vrh_k:
+        ty = -k["y0"] * sc            # glava klona počinje na vrhu kadra (kao tvoja)
+        if dno:
+            ty = min(ty, H - k["y1"] * sc)
+    elif dno:
+        ty = H - k["y1"] * sc         # klonov najniži red na dnu kadra
+    else:
+        ty = b["y1"] - k["y1"] * sc   # ista linija poda
+    sx = -sc if zr else sc
+    M = np.array([[sx, 0.0, tx - sx * k["cx"]], [0.0, sc, ty]], np.float32)
+    # ublažavanje u koordinatama izvora (prije zrcala): koja strana izvorne maske
+    izv_l, izv_d = (ublazi_d, ublazi_l) if zr else (ublazi_l, ublazi_d)
+    return M, {"strana": strana, "velicina": round(sc, 3), "zrcalo": bool(zr),
+               "ublazi": {"lijevo": bool(izv_l), "desno": bool(izv_d), "sirina": max(4, int(0.08 * (k["x1"] - k["x0"])))}}
+
+
+def ublazi_rez(mk, ub):
+    """Maska klona (izvorna veličina): rub odrezan kadrom koji bi bio usred slike → mekano utišan (rampa)."""
+    if not ub or not (ub.get("lijevo") or ub.get("desno")):
+        return mk
+    h, w = mk.shape
+    r = np.ones(w, np.float32)
+    s = max(2, int(ub.get("sirina", 8) * w / float(ub.get("w", w))))
+    x = np.arange(w, dtype=np.float32)
+    if ub.get("lijevo"):
+        r = np.minimum(r, np.clip(x / s, 0, 1))
+    if ub.get("desno"):
+        r = np.minimum(r, np.clip((w - 1 - x) / s, 0, 1))
+    return mk * r[None, :]
+
+
+def slozi_klon(fr, m, ks, km, a=1.0, sjena=KLON_SJENA):
+    """Sličica fr (ti, maska m) + već postavljen klon (slika ks, maska km, W×H): klon na pozadini, iza tebe, s
+    mekanom sjenom; ti ostaješ ispred. a = prozirnost klona (pojavljivanje)."""
+    import cv2
+    if a <= 0.003:
+        return fr
+    H, W = fr.shape[:2]
+    km = np.clip((km - STEGNI) / (1.0 - STEGNI), 0.0, 1.0) * a * (1.0 - m)
+    f32 = fr.astype(np.float32)
+    if sjena > 0:
+        sw, sh = max(8, W // 4), max(8, H // 4)
+        s = cv2.resize(km, (sw, sh), interpolation=cv2.INTER_AREA)
+        dy, dx = max(1, sh // 80), max(1, sw // 60)            # sjena malo dolje desno (bez omatanja preko ruba)
+        s = np.pad(s, ((dy, 0), (dx, 0)))[:sh, :sw]
+        s = _gauss(s, max(1.0, 0.012 * min(sw, sh)))
+        s = cv2.resize(s, (W, H), interpolation=cv2.INTER_LINEAR) * sjena * (1.0 - m)
+        f32 = f32 * (1.0 - s[..., None])
+    out = f32 * (1.0 - km[..., None]) + ks.astype(np.float32) * km[..., None]
+    return np.clip(out + 0.5, 0, 255).astype(np.uint8)
+
+
+def postavi_klon(src, mk, M, W, H):
+    """Sličica klona (RGB) i njezina maska → pomaknuti/smanjeni (zrcaljeni) klon u kadru W×H."""
+    import cv2
+    ks = cv2.warpAffine(src, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    km = cv2.warpAffine(mk, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    return ks, km
+
+
+def _citaj_do(video, s, n, w, h, fps):
+    """Kao _citaj, ali kraj videa ne smeta: nedostajuće sličice = zadnja (lista)."""
+    out = []
+    try:
+        for fr in _citaj(video, s, n, w, h, fps):
+            out.append(fr)
+    except Greska:
+        pass
+    if not out:
+        raise Greska(f"iz videa nisam dobio sličice za klon (vrijeme {fmt_time(s)})")
+    return out + [out[-1]] * (n - len(out))
+
+
+def komad_klona(proj, g, video, W, H, fps, ispis=False, cisto=None):
+    """Taj dio gotovog videa s klonom (ista osoba iz drugog trenutka, iza tebe) → _tmp/grafika/grafika_klon_<ključ>.mp4.
+    Klon se uzima iz slike bez titlova (cisto) od g["iz_s0"] (ili iz videa od g["iz_s"]). (put, nov)"""
+    import cv2
+    from grafika import fps_arg
+    p = klon_parametri(g["p"])
+    n = g["n"]
+    nk = 1 if p["zamrzni"] else n
+    ms, key = maske(proj, g, video, W, H, fps, ispis=ispis, cisto=cisto, ref=REF_TIJELO)
+    if bez_osobe(ms):
+        raise Greska("u tom dijelu Shofe ne vidi osobu (maska je gotovo prazna), pa nema koga klonirati")
+    gk = {"id": g["id"] + "k", "s": g["iz_s"], "s0": g.get("iz_s0", g["iz_s"]), "n": nk}
+    mks, keyk = maske(proj, gk, video, W, H, fps, ispis=ispis, cisto=cisto, ref=REF_TIJELO)
+    if bez_osobe(mks):
+        raise Greska(f"u trenutku iz kojeg se uzima klon ({fmt_time(gk['s'])}) Shofe ne vidi osobu; "
+                     "probaj drugi --iz")
+    s0 = g.get("s0", g["s"])
+    k2 = hashlib.sha256(json.dumps([key, keyk, p, W, H, n, fps_arg(fps), g.get("k0", 1) > 0,
+                                    bool(g.get("do_kraja")), _kljuc_titlova(proj, s0, n),
+                                    VERZIJA_KOMADA]).encode()).hexdigest()[:24]
+    d = Path(proj) / "_tmp" / "grafika"
+    out = d / f"grafika_klon_{k2}.mp4"
+    if out.exists() and out.stat().st_size > 0:
+        return out, False
+    mid = lambda a: cv2.resize(np.median(a[::max(1, len(a) // 7)], axis=0).astype(np.float32), (W, H),  # noqa: E731
+                               interpolation=cv2.INTER_LINEAR)
+    M, opis = raspored_klona(mid(ms), mid(mks), W, H, p)
+    ub = dict(opis["ublazi"], w=W)
+    if ispis:
+        print(f"  klon {g['id']}: {n} sličica, {opis['strana']}, veličina {opis['velicina']:g} ...")
+    izvor = (cisto, gk["s0"]) if cisto else (video, gk["s"])
+    ksl = _citaj_do(izvor[0], izvor[1], nk, W, H, fps)
+
+    def slicice():
+        ta = titlovi_alfa(proj, s0, n, W, H, fps)
+        gp = dict(g, prijelaz=KLON_PRIJELAZ)
+        for j, fr in enumerate(_citaj(video, g["s"], n, W, H, fps)):
+            m = cv2.resize(ms[min(j, len(ms) - 1)], (W, H), interpolation=cv2.INTER_LINEAR)
+            jk = min(j, nk - 1)
+            mk = cv2.resize(mks[min(jk, len(mks) - 1)], (W, H), interpolation=cv2.INTER_LINEAR)
+            ks, km = postavi_klon(ksl[jk], ublazi_rez(mk, ub), M, W, H)
+            o = slozi_klon(fr, m, ks, km, prozirnost_pozadine(j, gp, fps))
+            yield vrati_titlove(o, fr, next(ta, None))
+
+    _kodiraj(slicice(), out, W, H, fps, f"klon {g['id']}")
+    return out, True
+
+
+# ---------------------------------------------------------------- treperenje maske
+def treperenje(ms, frames=None, prag_mirno=6):
+    """Koliko maska treperi (bez točne maske za usporedbu): promjena maske između susjednih sličica na rubu osobe,
+    samo na mirnim pikselima (slika se tamo gotovo ne mijenja, pa se ni maska ne bi smjela mijenjati; pokret
+    osobe tako ne broji kao treperenje). ms n×h×w (0–1), frames n×h×w×3 iste veličine (bez njih: svi pikseli
+    ruba). → {"treperenje": % na rubu, "sličica", "ocjena"}."""
+    import cv2
+    ms = np.asarray(ms, np.float32)
+    if len(ms) < 3:
+        return {"treperenje": 0.0, "sličica": len(ms), "ocjena": "prekratko"}
+    vals = []
+    for j in range(1, len(ms)):
+        a, b = ms[j - 1], ms[j]
+        rub = ((a > 0.05) & (a < 0.95)) | ((b > 0.05) & (b < 0.95)) | ((a > 0.5) != (b > 0.5))
+        if frames is not None:
+            raz = np.abs(frames[j].astype(np.int16) - frames[j - 1].astype(np.int16)).max(axis=2)
+            mir = cv2.erode((raz < prag_mirno).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+            rub &= mir
+        if rub.sum() < 20:
+            continue
+        vals.append(float(np.abs(a - b)[rub].mean()))
+    t = 100.0 * float(np.mean(vals)) if vals else 0.0
+    ocj = "mirno" if t < 4 else "malo treperi" if t < 8 else "treperi"
+    return {"treperenje": round(t, 2), "sličica": len(ms), "ocjena": ocj}
+
+
+def cmd_treperenje(ulaz, od, do, ref):
+    """Maske za dio videa → postotak treperenja ruba + slika maski (prva, sredina, najgora razlika)."""
+    from PIL import Image
+    from analyze import video_stream_info
+    try:
+        info = video_stream_info(Path(ulaz))
+    except Exception as ex:      # noqa: BLE001
+        die(f"ne mogu otvoriti {ulaz}: {ex}")
+    if not info:
+        die(f"{ulaz} nema slike")
+    W, H, fps = info["w"], info["h"], float(info.get("fps") or 30)
+    d = min(max(0.5, do - od), 20.0)
+    n = max(3, int(round(d * fps)))
+    mw, mh = velicina_modela(W, H, ref)
+    try:
+        mk = Maskirac(ref=ref)
+        frames = _citaj_do(ulaz, od, n, mw, mh, fps)
+    except Greska as ex:
+        die(str(ex))
+    sirove, glatke, prev, fp = [], [], None, None
+    for fr in frames:
+        m = mk(fr)
+        sirove.append(m)
+        prev = zagladi(prev, m, fr, fp)
+        glatke.append(prev)
+        fp = fr
+    fa = np.stack(frames)
+    r0, r1 = treperenje(sirove, fa), treperenje(glatke, fa)
+    raz = [float(np.abs(glatke[j] - glatke[j - 1]).mean()) for j in range(1, len(glatke))]
+    jn = int(np.argmax(raz)) + 1
+    pl = []
+    for j in (0, len(glatke) // 2, jn):
+        m = glatke[j][..., None]
+        pl.append((frames[j] * m + np.array([30, 200, 60]) * (1 - m)).astype(np.uint8))
+    out = Path(ulaz).with_name(Path(ulaz).stem + "_treperenje.png")
+    Image.fromarray(np.hstack(pl)).save(out)
+    print(f"Treperenje maske ({fmt_time(od)}–{fmt_time(od + d)}, {len(frames)} sličica, model {mw}×{mh}):")
+    print(f"  sirova maska: {r0['treperenje']:.1f} %  ({r0['ocjena']})")
+    print(f"  u Shofeu (zaglađena): {r1['treperenje']:.1f} %  ({r1['ocjena']})")
+    print(f"  {out}  (prva, srednja i sličica s najvećom promjenom maske; zeleno = pozadina)")
+    print("  (promjena maske na rubu osobe gdje se slika ne mijenja: ispod 4 % = mirno; 4–8 % = rub malo titra;"
+          " iznad 8 % = vidljivo treperi)")
+    return r1
+
+
 # ---------------------------------------------------------------- naredbe
 def _slika_iz(ulaz, t):
     import numpy as np
@@ -882,9 +1181,12 @@ def cmd_pokazi(ulaz, t, tekst, polozaj, boja):
 
 def main():
     ap = argparse.ArgumentParser(description="Izdvajanje osobe: maska (MODNet) i tekst iza osobe")
-    ap.add_argument("naredba", help="provjera | preuzmi | pokazi")
-    ap.add_argument("ulaz", nargs="?", help="pokazi: slika ili video")
+    ap.add_argument("naredba", help="provjera | preuzmi | pokazi | treperenje")
+    ap.add_argument("ulaz", nargs="?", help="pokazi: slika ili video; treperenje: video")
     ap.add_argument("--t", default="0", help="pokazi iz videa: vrijeme (0:03)")
+    ap.add_argument("--od", default="0", help="treperenje: od (0:00)")
+    ap.add_argument("--do", default=None, help="treperenje: do (zadano od + 6 s, najviše 20 s)")
+    ap.add_argument("--tijelo", action="store_true", help="treperenje: maska za cijelo tijelo (512 px, kao pozadina)")
     ap.add_argument("--tekst", default="SUNČANO")
     ap.add_argument("--polozaj", default="auto", choices=POLOZAJI)
     ap.add_argument("--boja", default="#FFFFFF")
@@ -910,7 +1212,21 @@ def main():
             die(str(ex))
         cmd_pokazi(a.ulaz, t, a.tekst, a.polozaj, a.boja)
         return
-    die("naredbe: provjera, preuzmi, pokazi")
+    if n in ("treperenje", "treperi"):
+        if not a.ulaz:
+            die("koji video? python osoba.py treperenje moj_klip.mp4 --od 0:10 --do 0:16")
+        import uredi
+        try:
+            od = uredi.parse_time(a.od)
+            do = uredi.parse_time(a.do) if a.do else od + 6.0
+        except ValueError as ex:
+            die(str(ex))
+        try:
+            cmd_treperenje(a.ulaz, od, do, REF_TIJELO if a.tijelo else REF)
+        except Greska as ex:
+            die(str(ex))
+        return
+    die("naredbe: provjera, preuzmi, pokazi, treperenje")
 
 
 if __name__ == "__main__":

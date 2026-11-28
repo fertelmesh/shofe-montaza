@@ -165,7 +165,22 @@ Ista maska osobe, ali umjesto teksta Shofe zamijeni cijelu sobu iza tebe — bez
 - traje ~0,45 s po sličici prvi put (3 sekunde ≈ 40–45 s ovdje na 2 jezgre; cijeli reel od 60 s ~15 min), drugi put iz predmemorije
 - probaj u galeriji efekata (broj „pozadina") i javi kako izgleda rub kose i ruke
 
-Klon (ista osoba dvaput u kadru) stiže u sljedećem krugu.
+### Klon: dvaput ti u kadru
+
+Shofe izreže tebe iz drugog trenutka snimke i stavi te pokraj i malo iza samoga sebe — kao da te je dvoje.
+
+- „kloniraj me od 0:05 do 0:09" — klon radi isto što i ti, sekundu kasnije (kao jeka)
+- „klon iz 0:30" — klon je ono što si radio na 0:30 (npr. kimaš, smiješ se, prekrižiš ruke dok ti pričaš)
+- „klon neka samo stoji" — mirna poza iz tog trenutka (`--zamrzni`)
+- sam ode na stranu gdje ima više mjesta (ili „klon lijevo"), malo je manji od tebe (dalje u sobi, `--velicina 0.85`), ti si uvijek ispred; ima mekanu sjenu, pojavi se i nestane pretapanjem
+- ako ti je rame odrezano rubom kadra, Shofe klona zrcali da taj rez ostane na rubu (inače bi se vidjela ravna crta); ako imaš natpis na majici, reci „klon bez zrcala"
+- najbolje radi kad mobitel stoji na stalku i pokraj tebe ima malo mjesta; ako se kamera miče, pozadina klona se ne poklapa
+- titlovi ostaju ispred; nova pozadina i klon idu zajedno (klon stoji na novoj pozadini)
+- probaj u galeriji efekata (broj „klon")
+
+### Treperi li rub?
+
+`python scripts\osoba.py treperenje moj_klip.mp4 --od 0:10 --do 0:16` izmjeri koliko rub maske titra (ispod 4 % mirno, iznad 8 % vidi se) i spremi sliku `moj_klip_treperenje.png`. Shofe sad masku zaglađuje kroz vrijeme gdje se slika ne mijenja, pa rub i tijelo manje titraju. Ako ti se učini da rub kose ili ramena „pleše", pokreni ovo na tom klipu i pošalji mi broj.
 
 ## Isječci za mreže
 

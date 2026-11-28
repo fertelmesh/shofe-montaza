@@ -367,10 +367,28 @@ def plan(fx, speed, fps, sp_r=None, ukupno=None, stil=None):
             notes.append(f"grafika {x['id']} preskočena: prekratka")
             continue
         kraj = ukupno is not None and k0 + n >= int(round(ukupno * fps)) - 1
-        out.append({"id": x["id"], "tip": x["tip"], "s": k0 / fps, "k0": k0, "n": n, "p": x["p"],
-                    "stil": boje_stila(stil), "fps": float(fps), "s0": round(k0 / fps - (s - s0), 4),
-                    "do_kraja": bool(kraj)})
+        g = {"id": x["id"], "tip": x["tip"], "s": k0 / fps, "k0": k0, "n": n, "p": x["p"],
+             "stil": boje_stila(stil), "fps": float(fps), "s0": round(k0 / fps - (s - s0), 4),
+             "do_kraja": bool(kraj)}
+        if x["tip"] == "klon":
+            g.update(_klon_izvor(x, g, speed, fps, sp_r))
+        out.append(g)
     return out, notes
+
+
+def _klon_izvor(x, g, speed, fps, sp_r):
+    """Odakle se uzima klon: iz_s0 (vrijeme slike bez titlova/špice) i iz_s (vrijeme gotovog videa, sa špicom).
+    Zadano sekundu ranije (klon radi isto što ti, sekundu kasnije); na početku videa sekundu kasnije."""
+    import osoba
+    import spica
+    if x["p"].get("_iz") is not None:
+        iz0 = float(x["p"]["_iz"]) / speed
+    else:
+        iz0 = g["s0"] - osoba.KLON_KASNI
+        if iz0 < 0:
+            iz0 = g["s0"] + osoba.KLON_KASNI
+    iz0 = round(max(0.0, iz0) * fps) / fps
+    return {"iz_s0": iz0, "iz_s": round(spica.u_konacno(iz0, sp_r) * fps) / fps}
 
 
 # ---------------------------------------------------------------- render komada
@@ -474,7 +492,15 @@ def graf(gp, fps, Wo, Ho, W, H):
     return g_
 
 
-OSOBA_TIPOVI = ("iza", "pozadina")      # efekti s maskom osobe (osoba.py), ne trebaju HyperFrames
+OSOBA_TIPOVI = ("iza", "pozadina", "klon")   # efekti s maskom osobe (osoba.py), ne trebaju HyperFrames
+FAZE = (("pozadina",), ("klon",))       # redom: nova pozadina, klon (stoji na novoj pozadini), pa sve ostalo
+
+
+def faze(gx):
+    """Grafike po prolazima: pozadine, klonovi, ostalo (tekst i grafika iza osobe stoje ispred nove pozadine)."""
+    out = [[g for g in gx if g.get("tip") in f] for f in FAZE]
+    out.append([g for g in gx if not any(g.get("tip") in f for f in FAZE)])
+    return out
 
 
 def treba_hyperframes(g):
@@ -496,8 +522,11 @@ def _komad(proj, g, out, W, H, fps, ispis, napomene, cisto=None):
             return osoba.komad(proj, g, out, W, H, fps, ispis=ispis, cisto=cisto)
         if g.get("tip") == "pozadina":
             return osoba.komad_pozadine(proj, g, out, W, H, fps, ispis=ispis, cisto=cisto)
+        if g.get("tip") == "klon":
+            return osoba.komad_klona(proj, g, out, W, H, fps, ispis=ispis, cisto=cisto)
     except osoba.Greska as ex:
-        napomene.append(f"! {'tekst iza osobe' if g['tip'] == 'iza' else 'pozadina'} {g['id']} nije u videu: {ex}")
+        ime = {"iza": "tekst iza osobe", "pozadina": "pozadina", "klon": "klon"}[g["tip"]]
+        napomene.append(f"! {ime} {g['id']} nije u videu: {ex}")
         return None
     f, nov = pripremi(proj, g, W, H, fps, video=out, ispis=ispis)
     if g["p"].get("iza") and not g["p"].get("pozadina"):
@@ -516,9 +545,8 @@ def umetni(proj, gx, out, W, H, fps, preset="veryfast", crf=18, ispis=True, cist
     Vraća popis linija za ispis."""
     proj, out = Path(proj), Path(out)
     (proj / "_tmp" / "grafika").mkdir(parents=True, exist_ok=True)
-    faze = [[g for g in gx if g.get("tip") == "pozadina"], [g for g in gx if g.get("tip") != "pozadina"]]
     svi, novi, napomene = [], 0, []
-    for faza in faze:
+    for faza in faze(gx):
         if not faza:
             continue
         gp = []
@@ -575,7 +603,7 @@ def _manifest_path(proj):
 def _zapisi_manifest(proj, out, gp, fps):
     data = {"video": Path(out).name, "fps": float(fps),
             "grafike": [{"id": g["id"], "s": g["s"], "n": g["n"], "komad": f.name,
-                         "pozadina": bool(g["p"].get("pozadina"))} for g, f in gp]}
+                         "pozadina": bool(g["p"].get("pozadina")) or g.get("tip") == "klon"} for g, f in gp]}
     _manifest_path(proj).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
@@ -595,9 +623,9 @@ def za_sliku(proj, gx, t, W, H, fps):
     if not g:
         return None, None
     j = max(0, min(g["n"] - 1, math.floor((t - g["s"]) * fps + POMAK + 1e-6)))
-    if g.get("tip") in OSOBA_TIPOVI:    # tekst iza osobe, nova pozadina: maska iz same slike (na_sliku)
+    if g.get("tip") in OSOBA_TIPOVI and g.get("tip") != "klon":    # tekst iza osobe, nova pozadina: maska iz same slike (na_sliku)
         return (("osoba", g), j), None
-    if g["p"].get("pozadina"):
+    if g["p"].get("pozadina") or g.get("tip") == "klon":   # komad treba druge dijelove videa: iz zadnjeg rendera
         try:
             m = json.loads(_manifest_path(proj).read_text(encoding="utf-8"))
             x = next(x for x in m["grafike"] if x["id"] == g["id"] and abs(x["s"] - g["s"]) < 1e-3
@@ -607,7 +635,8 @@ def za_sliku(proj, gx, t, W, H, fps):
                 return (f, j), None
         except (OSError, ValueError, KeyError, StopIteration):
             pass
-        return None, f"grafika {g['id']} (s pozadinom) vidi se na slici tek nakon rendera"
+        sto = "klon" if g.get("tip") == "klon" else "grafika"
+        return None, f"{sto} {g['id']}{'' if sto == 'klon' else ' (s pozadinom)'} vidi se na slici tek nakon rendera"
     try:
         f, _ = pripremi(proj, g, W, H, fps)
     except Greska as ex:

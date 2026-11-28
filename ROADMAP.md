@@ -81,7 +81,8 @@ Markovi zahtjevi iz GitHub issues idu na vrh, u odjeljak „Hitno".
 - M5.7 Izdvajanje osobe (permisivni model) (podijeljeno):
   - [x] M5.7a Maska osobe (MODNet, Apache-2.0, cv2.dnn na CPU-u) + efekt „tekst iza osobe" (`iza`) u prolazu grafike, galerija, `osoba.py pokazi` (#57)
   - [x] M5.7b Zamjena pozadine: boja, slika, video ili zamućena pozadina iza osobe (`pozadina` efekt), uključujući HTML predloške iza osobe (`--iza`) (#58)
-  - [ ] M5.7c Klon: ista osoba dvaput u kadru (komad iz drugog vremena preko maske) + provjera treperenja maske na Markovim klipovima
+  - [x] M5.7c Klon: ista osoba dvaput u kadru (komad iz drugog vremena preko maske) + mjera treperenja maske (`osoba.py treperenje`) i zaglađivanje na mirnim pikselima (#PR)
+  - [ ] M5.7d Provjera treperenja maske na Markovim klipovima (`osoba.py treperenje`, tekst iza osobe / pozadina / klon) `[čeka Marka]`: treba pravi klip (issue #38)
 - [ ] M5.8 Novi stilovi montaže i titlova + „stil iz uzorka"; titlovi stila Udarno (riječ u sredini kadra) ne smiju prekriti usta — kad je lice u sredini, riječ ide ispod lica (primijećeno u demu M3)
 - [ ] M5.9 Pregled M5: demo + issue
 
