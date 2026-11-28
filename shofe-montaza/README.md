@@ -398,6 +398,8 @@ Imaš li svoj intro ili outro video, reci `moj intro je C:\…\intro.mp4, zapamt
 | **cisto** | Savjeti i YouTube: mirni titlovi na tamnoj podlozi, bez zumova |
 | **kino** | Priče i atmosfera: filmske boje, vinjeta, razmaknuta slova |
 
+**Titlovi ne prekrivaju lice.** Shofe u svakom videu pazi da titl ne stoji preko usta ni očiju: kad bi riječ (npr. u stilu Udarno, gdje je jedna velika riječ u sredini) pala na lice, pomakne je odmah ispod brade, a ako ispod nema mjesta, iznad glave — uvijek unutar dijela kadra koji Instagram i TikTok ne prekrivaju svojim gumbima. Riječi iste rečenice ostaju na istom mjestu, ne skaču. Ako baš želiš da titlovi stoje uvijek na istom mjestu, reci „titlovi neka stoje uvijek na istom mjestu".
+
 Novi stil: reci Claudeu "napravi mi stil kao suncani, ali plavi i s manjim slovima" i on će napraviti novu datoteku u `styles/`.
 
 ## Rječnik

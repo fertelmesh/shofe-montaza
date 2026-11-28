@@ -6,6 +6,7 @@
 """
 import argparse
 import bisect
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -23,6 +24,7 @@ from common import (FONTS_DIR, GRADES, die, ffmpeg, filter_script_args, fmt_time
 ZOOM = {"nema": None, "blago": (1.08, 1.6), "jako": (1.16, 0.7)}
 MAX_PRIJELAZA = 100         # prijelazi se pripremaju zasebno i idu kao jedan ulaz: RAM ne raste s brojem
 POS_FRAC = {"dolje": 0.24, "gore": 0.20}
+POS_RE = re.compile(r"^\{\\an5\\pos\(\d+,-?\d+\)\}")   # mjesto komada titla (izbjegavanje lica)
 
 
 # ---------------------------------------------------------------- stil
@@ -480,9 +482,11 @@ def split_at(s, e, spans):
     return out
 
 
-def write_ass(path, ws, st, edit, W, H, total, spoj=(), fx=()):
+def write_ass(path, ws, st, edit, W, H, total, spoj=(), fx=(), lica=None):
     """spoj = [(od, do)] u vremenu gotovog videa gdje je podijeljen kadar: titlovi idu na spoj (sredina
-    visine, između gornjeg i donjeg lica), inače bi stajali preko usta donje osobe."""
+    visine, između gornjeg i donjeg lica), inače bi stajali preko usta donje osobe.
+    lica = titlovi_lice.Zastita: komad titla koji bi stajao preko lica ide ispod brade (ili iznad glave).
+    Vraća broj komada titla koji su pomaknuti s lica."""
     portrait = H > W
     scale = min(W, H) / 1080 * (1.0 if portrait else 0.8)
     fs = round(st["velicina"] * scale)
@@ -522,16 +526,35 @@ def write_ass(path, ws, st, edit, W, H, total, spoj=(), fx=()):
     def T(w):
         return esc(w["t"].upper() if up else w["t"])
 
+    hook = (edit.get("hook") or "").strip()
+    hd = min(float(edit.get("hook_trajanje") or 3.0), total) if hook else 0.0
     ev = []
+    pomaknuto = 0
     if edit.get("titlovi", True):
         chunks = chunk_words(ws, st)
+        spans = []
         for n, ch in enumerate(chunks):
             start = ch[0]["s"]
             nxt = chunks[n + 1][0]["s"] if n + 1 < len(chunks) else total
             end = ch[-1]["e"] + 0.35
             if nxt - ch[-1]["e"] < 0.3:
                 end = nxt
-            end = max(min(end, nxt), start + 0.3)
+            spans.append((start, max(min(end, nxt), start + 0.3)))
+        ys = [None] * len(chunks)
+        if lica is not None:  # titl ne stoji preko lica (M5.8a)
+            import titlovi_lice
+            hook_dno = hook_mv + hook_fs * 1.2 + 2 * round(18 * scale) if hook else None
+            def tekst(ch):   # način „rijec": na ekranu je uvijek jedna riječ → mjeri se najdulja
+                ts = [w["t"].upper() if up else w["t"] for w in ch]
+                return max(ts, key=len) if mode == "rijec" else " ".join(ts)
+            komadi = [(a, b, tekst(ch)) for (a, b), ch in zip(spans, chunks)]
+            ys = titlovi_lice.raspored(komadi, lica, st, W, H, fs, outline, ml, align, mv, hd, hook_dno,
+                                       skala=1.15 if mode == "rijec" else max(1.0, pop))
+            pomaknuto = sum(1 for y in ys if y is not None)
+        for n, ch in enumerate(chunks):
+            start, end = spans[n]
+            pre = f"{{\\an5\\pos({W // 2},{ys[n]})}}" if ys[n] is not None else ""
+            n_ev = len(ev)
             if mode == "linija":
                 txt = " ".join((f"{{\\c{acc_c}}}{T(w)}{{\\r}}" if w["hl"] else T(w)) for w in ch)
                 ev.append((0, start, end, "Cap", txt))
@@ -559,10 +582,10 @@ def write_ass(path, ws, st, edit, W, H, total, spoj=(), fx=()):
                         else:
                             parts.append(T(x))
                     ev.append((0, s, max(e, s + 0.05), "Cap", " ".join(parts)))
+            if pre:
+                ev[n_ev:] = [(a, b, c, d, pre + txt) for a, b, c, d, txt in ev[n_ev:]]
 
-    hook = (edit.get("hook") or "").strip()
     if hook:
-        hd = min(float(edit.get("hook_trajanje") or 3.0), total)
         ht = esc(hook.upper() if st.get("hook_velika_slova", True) else hook)
         ev.append((2, 0, hd, "Hook", f"{{\\fad(100,220)\\fscx85\\fscy85\\t(0,160,\\fscx100\\fscy100)}}{ht}"))
     ev += fx_ev
@@ -587,11 +610,12 @@ def write_ass(path, ws, st, edit, W, H, total, spoj=(), fx=()):
                 moved.append((layer, s, e, sty, txt))
                 continue
             for a, b, na_spoju in split_at(s, e, spoj):
-                moved.append((layer, a, b, sty, seam + txt if na_spoju else txt))
+                moved.append((layer, a, b, sty, seam + POS_RE.sub("", txt, count=1) if na_spoju else txt))
         ev = moved
     for layer, s, e, sty, txt in sorted(ev, key=lambda x: x[1]):
         lines.append(f"Dialogue: {layer},{ass_time(s)},{ass_time(e)},{sty},,0,0,0,,{txt}")
     Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return pomaknuto
 
 
 # ---------------------------------------------------------------- zoom
@@ -714,12 +738,19 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
     if izvor:  # drugi izvor (uspravni isječak podcasta): lice iz source.mp4 tu ne vrijedi → zum prema sredini
         for x in fx:
             x["p"].pop("lice", None)
-    write_ass(proj / "captions.ass", ws, st, edit, W, H, total, spoj=split_spans(izvor, cuts), fx=fx)
     subs = "subtitles=filename=captions.ass:fontsdir=fonts"
     grade = GRADES.get(st.get("boja_slike", "neutralno"), GRADES["neutralno"])
     factor, zr = zoom_ranges(cuts, st)
     if fx:  # gdje je efekt kamere, stil ne zumira sam na rezu (zum na zum)
         zr = [[a, b] for a, b in subtract_spans(zr, efekti.kamera_spans(fx)) if b - a >= 2.0 / fps]
+    lica, lica_napomena = None, None
+    if edit.get("titlovi", True) and edit.get("titlovi_lice", True) and ws:   # titlovi ne prekrivaju lice
+        import titlovi_lice
+        lica, lica_napomena = titlovi_lice.iz_rendera(proj, cuts, total, W, H, zr, factor, fx, izvor)
+    pomaknuto = write_ass(proj / "captions.ass", ws, st, edit, W, H, total, spoj=split_spans(izvor, cuts), fx=fx,
+                          lica=lica)
+    if lica_napomena:
+        fx_notes.append(f"titlovi ne zaobilaze lice: {lica_napomena}")
 
     sp_r, sp_files = None, {}
     if spica.aktivna(edit) and not izlaz and izvor is None:  # špica samo u glavnom videu, ne u isječcima
@@ -947,7 +978,11 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
                         f"{proj.name} popis")
     if zv:
         fx_lines.append(zvukovi.opis_linija(zv))
+    if pomaknuto:
+        fx_lines.append(f"Titlovi maknuti s lica: {pomaknuto} komada (ispod brade ili iznad glave; "
+                        "isključi: \"titlovi_lice\": false)")
     res = {"video": out, "srt": srt, "trajanje": final, "kadrova": n, "zumova": len(zr), "glasnoca": glasnoca,
+           "titlovi_s_lica": pomaknuto,
            "efekti": [x["id"] for x in fx],
            "zvukovi": [{k: (str(v) if k == "datoteka" else v) for k, v in z.items()} for z in zv], "ispis": translated + resolve_lines + fx_lines}
     if not ispis:

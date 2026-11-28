@@ -28,6 +28,7 @@ TRENUTNO = {"trenutno", "sada", "sad", "edit", "t", "novo"}
 POSTAVKE = {
     "stil": "stil", "boja": "boja isticanja", "velicina_titlova": "veličina titlova",
     "pozicija_titlova": "položaj titlova", "velika_slova": "velika slova", "titlovi": "titlovi",
+    "titlovi_lice": "titlovi zaobilaze lice",
     "zoom": "zumovi", "boja_slike": "boja slike", "brzina": "brzina", "glazba": "glazba",
     "glazba_glasnoca": "glasnoća glazbe", "hook": "naslov (hook)", "hook_trajanje": "trajanje naslova",
     "naglasi": "naglašene riječi", "traka_napretka": "traka napretka", "format": "format",
