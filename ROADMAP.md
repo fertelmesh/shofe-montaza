@@ -83,7 +83,10 @@ Markovi zahtjevi iz GitHub issues idu na vrh, u odjeljak „Hitno".
   - [x] M5.7b Zamjena pozadine: boja, slika, video ili zamućena pozadina iza osobe (`pozadina` efekt), uključujući HTML predloške iza osobe (`--iza`) (#58)
   - [x] M5.7c Klon: ista osoba dvaput u kadru (komad iz drugog vremena preko maske) + mjera treperenja maske (`osoba.py treperenje`) i zaglađivanje na mirnim pikselima (#59)
   - [ ] M5.7d Provjera treperenja maske na Markovim klipovima (`osoba.py treperenje`, tekst iza osobe / pozadina / klon) `[čeka Marka]`: treba pravi klip (issue #38)
-- [ ] M5.8 Novi stilovi montaže i titlova + „stil iz uzorka"; titlovi stila Udarno (riječ u sredini kadra) ne smiju prekriti usta — kad je lice u sredini, riječ ide ispod lica (primijećeno u demu M3)
+- M5.8 Novi stilovi montaže i titlova + „stil iz uzorka" (podijeljeno):
+  - [x] M5.8a Titlovi zaobilaze lice: karta lica (YuNet) u vremenu snimke, komad titla koji bi prekrio usta/lice ide ispod brade (ili iznad glave), unutar sigurne zone mreža; Udarno više ne prekriva usta (primijećeno u demu M3) (#PRBR)
+  - [ ] M5.8b Novi stilovi titlova i montaže (cilj ~12 titlova: serif, kutija po riječi, neon, pisaći stroj …; stilovi montaže s vlastitim ritmom rezova/zumova/boje), svi u galeriji stilova
+  - [ ] M5.8c „Stil iz uzorka": iz reela koji ti se sviđa izmjeri tempo rezova, zumove, boju slike, mjesto/veličinu/boju titlova → novi stil u `styles/`
 - [ ] M5.9 Pregled M5: demo + issue
 
 ## M6 Sučelje i objava

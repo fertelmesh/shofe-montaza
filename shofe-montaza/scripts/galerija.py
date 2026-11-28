@@ -299,7 +299,7 @@ def sastavi(proj, a):
         (gal / f).unlink(missing_ok=True)
 
     g = {k: edit.get(k) for k in ("stil", "boja", "velicina_titlova", "pozicija_titlova", "velika_slova",
-                                  "boja_slike", "naglasi", "zvucni_efekti", "zvucni_efekti_glasnoca")
+                                  "boja_slike", "naglasi", "zvucni_efekti", "zvucni_efekti_glasnoca", "titlovi_lice")
          if edit.get(k) is not None}
     g.update({"hook": "", "glazba": None, "brzina": 1.0, "zoom": "nema", "traka_napretka": False,
               "titlovi": edit.get("titlovi", True), "odsjecci": segs,

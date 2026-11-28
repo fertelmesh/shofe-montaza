@@ -37,7 +37,7 @@ On Windows use forward slashes and quote every path: `python "<skill>/scripts/re
    - `naglasi`: 2–6 key words (nouns, numbers, the payoff) to colour in the accent colour.
    - Pick `stil` if the user didn't: energetic/selling → `suncani`; podcast clips → `podcast`; viral hook, short punchy → `udarno`; calm advice, explainers, YouTube → `cisto`; story/atmosphere/festival → `kino`.
 7b. **Effects** (reels: by default, unless the user wants none; YouTube/long videos and podcast episodes: only when asked, then `--gustoca malo`): `python "<skill>/scripts/efekti.py" shofe_projekt predlozi`, review, `predlozi primijeni` — see "Effects" → "Choosing effects from the text". Do it after the text corrections and cuts in step 7 (the proposal reads the corrected text).
-8. **Look before rendering**: `python "<skill>/scripts/render.py" shofe_projekt --kadar 1,5,12` (seconds of the final video) → `kadrovi.png`. Open the image and check: face not cut off, subtitles not covering the face or the mouth, hook readable, text fits. Fix (crop, `pozicija_titlova`, `velicina_titlova`) and repeat if needed.
+8. **Look before rendering**: `python "<skill>/scripts/render.py" shofe_projekt --kadar 1,5,12` (seconds of the final video) → `kadrovi.png`. Open the image and check: face not cut off, subtitles not covering the face or the mouth, hook readable, text fits. Fix (crop, `pozicija_titlova`, `velicina_titlova`) and repeat if needed. Subtitles avoid faces by themselves (see *Subtitles avoid the face*), so a caption below the chin or above the head instead of the style's usual place is intended.
 9. **Render**: `python "<skill>/scripts/render.py" shofe_projekt` → `reel_vN.mp4` (new version each time; the edit used is saved in `verzije/`, see "Versions"). `--brzo` gives a fast half-resolution preview; `--kvaliteta visoka` for the final YouTube upload.
 10. **Report** in 3–4 lines: file path, length before → after, what was cut (segment numbers + a few words each), style. Offer the most useful next tweak, not a list.
 
@@ -359,6 +359,12 @@ Every render also writes `<video name>.fcpxml` next to the video and its `.srt` 
 - With `kadar.py` (frame follows the speaker) each piece is also split where the shot switches to another person, each part with its own position (like a multicam cut). In a shot where the camera follows a moving person the timeline holds the shot's middle position (no keyframes); `--izvor priprema` gives the exact moving crop.
 - Projects prepared before Shofe 0.13 have no per-clip crop in `project.json`: the default crop (`--crop-x 0.5`) is assumed; if the user had used `--crop-x`, use `--izvor priprema`.
 
+## Subtitles avoid the face
+
+Every render keeps burned-in subtitles off faces (`titlovi_lice.py`, on by default): YuNet finds faces in the kept parts of the recording every 0.5 s (1 s when the final video is over 10 min; cached in `_tmp/lica_titlova.json`), the style zoom and camera effects are taken into account, and each caption chunk (the words shown together) that would touch a face — hair to chin — moves as a whole: first right below the chin, otherwise above the head, always inside the social safe zone (portrait: top 10 % and bottom 20 % stay free; never under the hook while it is on screen). If there is no free place (face fills the frame) it goes where it covers the mouth least. Consecutive chunks of one sentence stay at the same place (no jumping). Typical case: style Udarno (one word in the middle) with the face in the middle → the word sits under the chin. Render prints `Titlovi maknuti s lica: N komada`.
+- User wants captions fixed at the style position even over the face → `"titlovi_lice": false`. Split frame of a podcast clip keeps its own rule (captions on the seam).
+- Without OpenCV/model the render warns `titlovi ne zaobilaze lice: …` and captions stay where the style puts them.
+
 ## Revisions (no re-transcribing)
 
 Change `edit.json`, then run `render.py` again. Only rerun `prepare.py` + `transcribe.py` (+ `govornici.py`, `analyze.py`) if clips were added/replaced; rerun `prepare.py` alone (same clips) to change cropping — the transcript stays valid (then `kadar.py` again if the frame should follow the speaker).
@@ -367,6 +373,7 @@ Change `edit.json`, then run `render.py` again. Only rerun `prepare.py` + `trans
 |---|---|
 | veći / manji titlovi | `velicina_titlova`: 1.2 / 0.85 (relative) |
 | titlovi gore / u sredini / dolje | `pozicija_titlova`: "gore" / "sredina" / "dolje" |
+| titlovi neka stoje uvijek na istom mjestu (i preko lica) | `titlovi_lice`: false (default true: a caption that would cover a face moves below the chin) |
 | bez titlova | `titlovi`: false |
 | velika / mala slova | `velika_slova`: true / false |
 | druga boja, npr. plava | `boja`: "#2F8BFF" (accent: highlight, keywords, hook box) |
