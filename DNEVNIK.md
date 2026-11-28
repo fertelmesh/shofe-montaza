@@ -567,3 +567,6 @@ Jedan unos po krugu, najnoviji na dnu.
   - Verzija 0.45.0. SKILL.md (Subtitles avoid the face), README (Stilovi: titlovi ne prekrivaju lice), ODLUKE.md.
 - Provjera očima: nacrtano lice u sredini + Udarno → riječ ispod brade (prije: na ustima); lice nisko + Sunčani (dolje) → titl iznad kose; prava fotografija (NASA, scikit-image, nije u repou) s licem u sredini i zumom „jako" → ispod brade i u zumiranim kadrovima; lice gore → ništa se ne miče. Usput popravljeno: duga riječ u Udarnom računala se kao dva retka (išla iznad glave) → jedna riječ = jedan redak, mjeri se najdulja riječ komada; titl iznad glave sjedao na kosu → zona lica uključuje kosu.
 - Testovi: novi `tests/test_titlovi_lice.py` (8: odabir mjesta (ispod brade, iznad glave, hook, lice sa strane, mirno, lice preko cijelog kadra), okvir teksta, rezovi/zum/efekt kamere, write_ass za Udarno/Sunčani/Čisto, spoj podcasta i hook, pravi YuNet + render: piksel-provjera da titl nije na ustima, a s `titlovi_lice: false` jest).
+- PR #60.
+- Za Marka: ništa obavezno; na sljedećem reelu u stilu Udarno pogledaj stoji li riječ lijepo ispod brade (ako ti je draže da titl uvijek stoji na istom mjestu, reci to).
+- Sljedeće: M5.8b novi stilovi titlova i montaže.
