@@ -28,12 +28,12 @@ TOCAKA_U_S = 10     # za kratke snimke: 10 stupaca u sekundi
 
 # ---------------------------------------------------------------- ovojnica zvuka
 
-def envelope(db, win, duration):
+def envelope(db, win, duration, najvise=MAX_TOCAKA):
     """Glasnoća po stupcima (0–100) iz razine zvuka u dB po prozorima od `win` s."""
     db = np.asarray(db, np.float32)
     if duration <= 0 or len(db) == 0:
         return {"korak": 0, "v": []}
-    n = int(min(MAX_TOCAKA, max(1, math.ceil(duration * TOCAKA_U_S))))
+    n = int(min(najvise, max(1, math.ceil(duration * TOCAKA_U_S))))
     step = duration / n
     idx = np.minimum((np.arange(len(db)) * win / step).astype(int), n - 1)
     peak = np.full(n, -90.0, np.float32)

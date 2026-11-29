@@ -605,6 +605,8 @@ def main():
         (proj / "sinkro.txt").write_text(summary(data), encoding="utf-8")
         draw_png(data, envs, proj / "sinkro.png")
         env_m = envs[data["glavni"]]
+        import stranica
+        stranica.zapamti_projekt(proj)   # epizoda se sama pojavi na lokalnoj stranici
 
     print()
     print(summary(data), end="")

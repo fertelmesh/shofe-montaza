@@ -103,5 +103,9 @@ Markovi zahtjevi iz GitHub issues idu na vrh, u odjeljak „Hitno".
 
 ## M6 Sučelje i objava
 
-- [ ] M6.1 Lokalna stranica: projekti, pregled videa s valnim oblikom i tišinama, kartice isječaka (odobri/odbij), naredbe
+- M6.1 Lokalna stranica: projekti, pregled videa s valnim oblikom i tišinama, kartice isječaka (odobri/odbij), naredbe (Markova ideja: tri stupca — materijali, 9:16 pregled s valnim oblikom i tišinama, kartice isječaka s tekstovima)
+  - [ ] M6.1a `stranica.py`: lokalni poslužitelj (samo 127.0.0.1, bez novih paketa), popis projekata (zapamćeni + mape), stranica projekta u tri stupca: materijali (snimke, verzije, isječci, slike, datoteke), pregled videa s valnim oblikom i tišinama (cijela snimka + uvećani dio, klik skače, sljedeća/prethodna tišina), isječci samo za gledanje; pokretanje u pozadini iz Claudea
+  - [ ] M6.1b Kartice isječaka: odobri / odbij / vrati s napomenom (isto kao `isjecci.py`), pusti isječak, tekstovi za mreže i naslovna na kartici, kopiraj tekst
+  - [ ] M6.1c Naredbe sa stranice: polje za naredbu običnim riječima (red čekanja koji Claude pročita: „što sam napisao na stranici") + gumbi za radnje bez Claudea (render, render odobrenih isječaka) s tijekom
+  - [ ] M6.1d Epizoda Sunčani4M na stranici: kamere i zasebni zvuk iz `sinkro.json` u materijalima, govornici i pjesme na valnom obliku; provjera na demo epizodi
 - [ ] M6.2 Objava i zakazivanje `[čeka Marka]`: samo uz Markovo izričito odobrenje za svaku uslugu
