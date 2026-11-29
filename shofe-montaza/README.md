@@ -411,6 +411,24 @@ Imaš li svoj intro ili outro video, reci `moj intro je C:\…\intro.mp4, zapamt
 
 Novi stil: reci Claudeu "napravi mi stil kao suncani, ali plavi i s manjim slovima" i on će napraviti novu datoteku u `styles/`.
 
+### Stilovi montaže (što radi „kamera")
+
+Stil titlova bira kako izgledaju titlovi; **stil montaže** bira zumove i ritam. Bez izbora vrijedi kao i dosad (stil titlova kaže koliko zumira). Reci Claudeu što želiš:
+
+| Montaža | Što radi | Reci npr. |
+|---|---|---|
+| **mirno** | bez zumova | „bez zumova" |
+| **blago** | na svakom drugom rezu blagi krupni kadar | „manje zumova" |
+| **jako** | na rezovima se brzo izmjenjuju široki i krupni kadar | „više zumova" |
+| **naglasak** | nagli zum na naglašenoj riječi, drži do kraja rečenice, pa natrag (najviše svakih 6 s) | „zumovi na naglašenim riječima" |
+| **prica** | polagani zum prema licu kroz dugu rečenicu, rezovi s dahom, topla slika | „mirnije, kao priča" |
+| **dvije_kamere** | na početku rečenice široki/krupni kadar, kao da snimaju dvije kamere | „kao da snima više kamera" |
+| **energija** | tijesni rezovi, izmjena kadra, jaki zum na naglascima, prva riječ „padne" iz krupnog | „dinamičnije", „više energije" |
+
+Zum uvijek ide prema tvom licu i nikad ne krene usred riječi. Efekti koje dodaš (trzaj, guranje …) imaju prednost.
+
+**Galerija montaže.** „Pokaži stilove montaže": Shofe uzme dulji komad tvog videa (6–12 sekundi, s rezovima) i pokaže ga u svih 7 montaža, jedan za drugim, s brojem i imenom gore. Dobiješ `montaza.mp4` i `montaza.png`. Odgovori brojem („uzmi 4") i video se napravi s tom montažom. Tvoj video se ne mijenja.
+
 ## Rječnik
 
 Shofe pamti tvoje ispravke. Kad u titlovima ispraviš krivo čuto ime (ili ga Claude ispravi), nakon rendera to zapamti; kad isti ispravak vidi **dvaput** (u jednom ili više videa), sljedeći put ga radi sam i javi „Rječnik naučio: Fertelmes → Fertelmeš". Uči samo krivo čute riječi i imena (kvačice, velika slova imena, „esef → SF"), ne gramatiku ni preformulirane rečenice.

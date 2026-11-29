@@ -282,17 +282,16 @@ def raspored(komadi, zastita, st, W, H, fs, outline, ml, align, mv, hook_do=0.0,
     return out
 
 
-def iz_rendera(proj, cuts, total, W, H, zr, factor, fx, izvor=None, ispis=True):
-    """Zastita za render: karta lica iz source.mp4 (ili uspravnog izvora) u dijelovima koji ostaju."""
-    import efekti
+def karta_rendera(proj, cuts, total, izvor=None):
+    """Karta lica za render (source.mp4 ili uspravni izvor, samo dijelovi koji ostaju) → (lica, korak, napomena)."""
     try:
         import cv2  # noqa: F401
 
         import kadar
         if not kadar.MODEL.exists():
-            return None, "nema modela lica (models/yunet.onnx)"
+            return None, None, "nema modela lica (models/yunet.onnx)"
     except ImportError:
-        return None, "nema OpenCV-a (python doctor.py --popravi)"
+        return None, None, "nema OpenCV-a (python doctor.py --popravi)"
     proj = Path(proj)
     korak = KORAK_DUGO if total > DUGO else KORAK
     if izvor:
@@ -301,7 +300,39 @@ def iz_rendera(proj, cuts, total, W, H, zr, factor, fx, izvor=None, ispis=True):
         video, pomak, info = proj / "source.mp4", 0.0, None
     rasponi = _spoji([(c["a"], c["b"]) for c in cuts])
     try:
-        lica = karta(proj, video, rasponi, pomak, korak, info)
+        return karta(proj, video, rasponi, pomak, korak, info), korak, None
     except SystemExit:
-        return None, "lica nisu tražena (model se ne može učitati)"
+        return None, None, "lica nisu tražena (model se ne može učitati)"
+
+
+def lice_u(lica, korak, cuts, t):
+    """Najveće lice u trenutku t gotovog videa → {"x", "y", "h"} (središte, 0–1) ili None (zum stila montaže)."""
+    if not lica:
+        return None
+    src = None
+    for c in cuts:
+        if c["o"] - 1e-6 <= t < c["o"] + (c["b"] - c["a"]) + 1e-6:
+            src = c["a"] + (t - c["o"])
+            break
+    if src is None:
+        return None
+    k = round(round(src / korak) * korak, 3)
+    for kk in (k, round(k + korak, 3), round(k - korak, 3)):
+        fl = [f for f in lica.get(kk, []) if f["h"] >= MIN_VISINA]
+        if fl:
+            f = max(fl, key=lambda f: f["w"] * f["h"])
+            return {"x": round(f["x"] + f["w"] / 2, 4), "y": round(f["y"] + f["h"] / 2, 4), "h": round(f["h"], 4)}
+    return None
+
+
+def iz_rendera(proj, cuts, total, W, H, zr, factor, fx, izvor=None, ispis=True, karta_=None):
+    """Zastita za render: karta lica iz source.mp4 (ili uspravnog izvora) u dijelovima koji ostaju.
+    karta_ = (lica, korak) već izračunata (render: i stil montaže treba lica)."""
+    import efekti
+    if karta_ and karta_[0] is not None:
+        lica, korak = karta_
+    else:
+        lica, korak, nap = karta_rendera(proj, cuts, total, izvor)
+        if lica is None:
+            return None, nap
     return Zastita(lica, cuts, W, H, zr, factor, efekti.kamera_spans(fx) if fx else (), korak), None

@@ -87,7 +87,7 @@ Markovi zahtjevi iz GitHub issues idu na vrh, u odjeljak „Hitno".
   - [x] M5.8a Titlovi zaobilaze lice: karta lica (YuNet) u vremenu snimke, komad titla koji bi prekrio usta/lice ide ispod brade (ili iznad glave), unutar sigurne zone mreža; Udarno više ne prekriva usta (primijećeno u demu M3) (#60)
   - M5.8b Novi stilovi titlova i montaže (podijeljeno):
     - [x] M5.8b1 Sedam novih stilova titlova (ukupno 12: kutija, neon, pisaći stroj, elegantno, obris, rukopis, skok) s novim načinima titlova i OFL fontovima + galerija stilova (`stilovi.py galerija`) (#61)
-    - [ ] M5.8b2 Stilovi montaže s vlastitim ritmom: zum na naglašenim riječima i na početku rečenice (ne samo na rezu), ritam rezova, boja; pokazati u galeriji stilova (komad s rezom unutra)
+    - [x] M5.8b2 Stilovi montaže s vlastitim ritmom (`montaza`: mirno, blago, jako, naglasak, prica, dvije_kamere, energija): zum na naglašenim riječima, kroz rečenicu i na početku rečenice, ritam rezova, boja; galerija montaže `stilovi.py projekt montaza` (#PR)
   - [ ] M5.8c „Stil iz uzorka": iz reela koji ti se sviđa izmjeri tempo rezova, zumove, boju slike, mjesto/veličinu/boju titlova → novi stil u `styles/`
 - [ ] M5.9 Pregled M5: demo + issue
 

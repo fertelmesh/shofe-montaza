@@ -692,11 +692,12 @@ def build(proj, edit, use_originals=True, name=None, izvor=None, glavni=False, s
     if izvor:
         W, H, use_originals = izvor["W"], izvor["H"], False
     st = render.resolve_style(edit)
-    cuts, _, total = render.build_cuts(words, edit, st, fps, pj["duration"])
+    cuts, kept, total = render.build_cuts(words, edit, st, fps, pj["duration"])
     if not cuts:
         die("nema ničega za zadržati (svi odsječci su isključeni?)")
     speed = Fraction(str(float(edit.get("brzina") or 1.0)))
-    factor, zr = render.zoom_ranges(cuts, st)
+    ws = render.out_words(words, kept, cuts, set())
+    factor, zr = render.zoom_ranges(cuts, st, ws, fps)
     import nastupi
     songs = [(a, b, n) for a, b, n in nastupi.edit_songs(edit) if not izvor]   # vrijeme source.mp4 (s)
     song_frames = [(round(a * fps), round(b * fps), n) for a, b, n in songs]

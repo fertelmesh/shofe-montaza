@@ -207,9 +207,10 @@ def zoom_expr(x, T):
     if x["tip"] == "guranje":
         u = f"clip({lt}/{_f(d)},0,1)"
         return f"(1+{_f(Z - 1)}*{_smooth(u)})"
-    if x["tip"] == "trzaj":
+    if x["tip"] == "trzaj":   # "od": krene iz krupnog kadra stila montaže (montaza.py), ne iz širokog
         u = f"clip({lt}/{_f(min(TRZAJ_T, d / 2))},0,1)"
-        return f"(1+{_f(Z - 1)}*{_ease_out(u)})"
+        Z0 = float(p.get("od") or 1.0)
+        return f"({_f(Z0)}+{_f(Z - Z0)}*{_ease_out(u)})"
     if x["tip"] == "pad":
         u = f"clip({lt}/{_f(min(PAD_T, d))},0,1)"
         return f"(1+{_f(Z - 1)}*(1-{_ease_out(u)}))"
