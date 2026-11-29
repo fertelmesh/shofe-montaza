@@ -446,6 +446,14 @@ Od toga složi **novi stil** s tvojim imenom (npr. `moj_stil`): najbliži od na�
 
 Ako ipak želiš jedan od naših 7 stilova montaže, reci npr. „montaža energija" — za povratak na izmjerenu reci „vrati montažu iz uzorka". „Toplije" ili „crno-bijelo" i dalje vrijedi i pobjeđuje boju uzorka. Claude ti kaže što je izmjereno i pokaže sliku `uzorak.png` (sličice reela s označenim titlovima i crtom zumova i rezova). Onda reci „montiraj u tom stilu" ili „pokaži ga uz Udarno".
 
+**Usporedi s uzorkom.** Kad napraviš video u novom stilu, reci „usporedi s uzorkom" (ili „pokaži uzorak i moj video jedan do drugoga"). Shofe izmjeri oba videa na isti način i napravi:
+
+- `usporedba.png` — lijevo uzorak, desno tvoj video: po 4 sličice s istih dijelova videa, crta zumova i rezova, i tablica brojki (ritam, zumovi, boja, titlovi) s točkom: zeleno isto, žuto blizu, crveno razlika. Ispod crvenih redaka piše što promijeniti (npr. „titlovi dolje", „više rezova").
+- `usporedba.mp4` — oba videa jedan do drugoga, istodobno, sa zvukom tvog videa.
+- postotak sličnosti, npr. „Sličnost s uzorkom: 82 %".
+
+Ništa se ne mijenja samo od sebe: Claude ti kaže najveće razlike i pita želiš li ih popraviti.
+
 Font se ne prepoznaje: ako ti se čini da bi drugi naš stil bolje pasao (npr. kutija), reci „isto, ali na osnovi kutije". Svijetleći (neon) titlovi bez tamnog ruba se ne nađu. Stil koji napraviš ostaje i kad ponovno instaliraš Shofe; ugrađeni stilovi se nikad ne prepisuju. Uzorak se samo mjeri — ništa iz tuđeg reela ne ide u tvoj video.
 
 ## Rječnik
