@@ -427,7 +427,7 @@ Stil titlova bira kako izgledaju titlovi; **stil montaže** bira zumove i ritam.
 
 Zum uvijek ide prema tvom licu i nikad ne krene usred riječi. Efekti koje dodaš (trzaj, guranje …) imaju prednost.
 
-**Galerija montaže.** „Pokaži stilove montaže": Shofe uzme dulji komad tvog videa (6–12 sekundi, s rezovima) i pokaže ga u svih 7 montaža, jedan za drugim, s brojem i imenom gore. Dobiješ `montaza.mp4` i `montaza.png`. Odgovori brojem („uzmi 4") i video se napravi s tom montažom. Tvoj video se ne mijenja.
+**Galerija montaže.** „Pokaži stilove montaže": Shofe uzme dulji komad tvog videa (6–12 sekundi, s rezovima) i pokaže ga u svih 7 montaža, jedan za drugim, s brojem i imenom gore. Dobiješ `montaza.mp4` i `montaza.png`. Odgovori brojem („uzmi 4") i video se napravi s tom montažom. Tvoj video se ne mijenja. Ako ti je stil titlova napravljen iz uzorka (vidi dolje), prva u galeriji je **Vlastita (iz uzorka)** — montaža s izmjerenim zumovima uzorka — pa je vidiš uz ostalih 7 („uzmi 1" je vraća).
 
 ### Stil iz uzorka (reel koji ti se sviđa)
 
@@ -454,7 +454,7 @@ Ako ipak želiš jedan od naših 7 stilova montaže, reci npr. „montaža energ
 
 Ništa se ne mijenja samo od sebe: Claude ti kaže najveće razlike i pita želiš li ih popraviti.
 
-Font se ne prepoznaje: ako ti se čini da bi drugi naš stil bolje pasao (npr. kutija), reci „isto, ali na osnovi kutije". Svijetleći (neon) titlovi bez tamnog ruba se ne nađu. Stil koji napraviš ostaje i kad ponovno instaliraš Shofe; ugrađeni stilovi se nikad ne prepisuju. Uzorak se samo mjeri — ništa iz tuđeg reela ne ide u tvoj video.
+Font se ne prepoznaje: ako ti se čini da bi drugi naš stil bolje pasao (npr. kutija), reci „isto, ali na osnovi kutije". Svijetleći (neon) titlovi bez tamnog ruba se sad nađu: Shofe izmjeri boju sjaja i boju istaknute riječi, a novi stil dobije osnovu Neon s bojom sjaja iz uzorka. Stil koji napraviš ostaje i kad ponovno instaliraš Shofe; ugrađeni stilovi se nikad ne prepisuju. Uzorak se samo mjeri — ništa iz tuđeg reela ne ide u tvoj video.
 
 ## Rječnik
 

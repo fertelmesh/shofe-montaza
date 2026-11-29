@@ -94,7 +94,7 @@ Markovi zahtjevi iz GitHub issues idu na vrh, u odjeljak „Hitno".
       - [x] M5.8c2a Vlastita montaža (faktor i razmak zumova, ritam izmjene kadra, polagani zum, pad) i vlastita boja slike (mjerena na Markovoj snimci pri renderu, colorchannelmixer/eq/vignette, provjera kroz ffmpeg) (#64)
       - M5.8c2b Usporedba i dorade uzorka (podijeljeno):
         - [x] M5.8c2b1 Usporedba uzorka i Markova videa jedan do drugoga (`uzorak.py usporedi`: slika, video, ritam/zumovi/boja/titlovi u brojkama s ocjenom i savjetom, sličnost u %); stil pamti put do uzorka (#65)
-        - [ ] M5.8c2b2 Vlastita montaža u galeriji montaže; prepoznati svijetleće (neon) titlove bez tamnog ruba (uzorak i usporedba)
+        - [x] M5.8c2b2 Vlastita montaža u galeriji montaže; prepoznati svijetleće (neon) titlove bez tamnog ruba (uzorak i usporedba) (#PR)
     - [ ] M5.8c3 Provjera na pravom reelu koji se Marku sviđa `[čeka Marka]`: issue #38
 - [ ] M5.9 Pregled M5: demo + issue
 

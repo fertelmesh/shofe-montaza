@@ -1128,7 +1128,8 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
                         "isključi: \"titlovi_lice\": false)")
     res = {"video": out, "srt": srt, "trajanje": final, "kadrova": n, "zumova": len(zr), "montaza": st.get("montaza"),
            "krupno": [[round(a, 3), round(b, 3)] for a, b in zr],
-           "pokreti": [{"tip": x["tip"], "s": round(x["s"], 3), "e": round(x["e"], 3)} for x in mx], "glasnoca": glasnoca,
+           "pokreti": [{"tip": x["tip"], "s": round(x["s"], 3), "e": round(x["e"], 3),
+                       "zum": x["p"].get("zum")} for x in mx], "glasnoca": glasnoca,
            "titlovi_s_lica": pomaknuto,
            "efekti": [x["id"] for x in fx],
            "zvukovi": [{k: (str(v) if k == "datoteka" else v) for k, v in z.items()} for z in zv], "ispis": translated + resolve_lines + fx_lines}
