@@ -1,0 +1,174 @@
+"""Stil iz uzorka (M5.8c1): mjerenje reela (rezovi, zumovi, boja, stanke, titlovi) i novi stil u styles/.
+Krug: naši renderi s poznatim stilom titlova i montaže → uzorak.py → isti stil montaže, mjesto i veličina titla."""
+import json
+import math
+import sys
+import wave
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "shofe-montaza" / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(ROOT / "tests"))
+
+import uzorak  # noqa: E402
+from common import STYLES_DIR, load_json  # noqa: E402
+
+
+# ---------------------------------------------------------------- bez videa
+def test_slug_i_rezanje():
+    assert uzorak.slug("Moj Stil Čđž!") == "moj_stil_cdjz"
+    assert uzorak.rezanje_iz_stanki(None) == (None, None)
+    assert uzorak.rezanje_iz_stanki([0.08, 0.1, 0.12, 0.1])[0] == [0.02, 0.06]
+    assert uzorak.rezanje_iz_stanki([0.4, 0.6, 0.65, 0.5])[0] == [0.08, 0.2]
+    assert uzorak.rezanje_iz_stanki([1.0, 1.2])[0] == [0.1, 0.25]
+
+
+def _p(nagli=(), polagani=(), krupno=0.0, pad=False, dur=13.0):
+    return {"nagli": [{"t": t, "faktor": f, "na_rezu": True} for t, f in nagli],
+            "polagani": [{"t": a, "do": b, "faktor": f} for a, b, f in polagani],
+            "krupno_udio": krupno, "pad": pad, "trajanje": dur}
+
+
+def test_najbliza_montaza_pravila():
+    assert uzorak.najbliza_montaza(_p())[0] == "mirno"
+    assert uzorak.najbliza_montaza(_p(polagani=[(0.3, 2.5, 1.07), (8, 10.5, 1.06)]))[0] == "prica"
+    assert uzorak.najbliza_montaza(_p(nagli=[(2, 1.16), (4, 0.86), (7, 1.16)], krupno=0.4))[0] == "jako"
+    assert uzorak.najbliza_montaza(_p(nagli=[(2, 1.08), (4, 0.92)], krupno=0.45))[0] == "blago"
+    assert uzorak.najbliza_montaza(_p(nagli=[(2, 1.12), (6, 0.89)], krupno=0.55))[0] == "dvije_kamere"
+    assert uzorak.najbliza_montaza(_p(nagli=[(9, 1.15), (10.5, 0.87)], krupno=0.1))[0] == "naglasak"
+    assert uzorak.najbliza_montaza(_p(nagli=[(0.05, 0.9), (3, 1.1)], krupno=0.5, pad=True))[0] == "energija"
+
+
+def test_boja_iz_mjera():
+    u = {"zasicenost": 0.3, "kontrast": 0.15, "svjetlina": 0.5, "toplina": 0.0, "vinjeta": 0.98}
+    assert uzorak.boja_iz_mjera([u])[0] == "neutralno"
+    assert uzorak.boja_iz_mjera([dict(u, zasicenost=0.02)])[0] == "crnobijelo"
+    assert uzorak.boja_iz_mjera([dict(u, vinjeta=0.6)])[0] == "kino"
+    assert uzorak.boja_iz_mjera([dict(u, toplina=0.2)])[0] == "toplo"
+    assert uzorak.boja_iz_mjera([dict(u, toplina=-0.15)])[0] == "hladno"
+    assert uzorak.boja_iz_mjera([dict(u, zasicenost=0.6, kontrast=0.25)])[0] == "zivo"
+    assert uzorak.boja_iz_mjera([])[0] == "neutralno"
+
+
+def _wav(path, stanka, n=12, sr=16000):
+    """Govor = ton 0,35 s, između riječi tišina `stanka` s."""
+    x = []
+    for k in range(n):
+        t = np.arange(int(0.35 * sr)) / sr
+        x.append(0.4 * np.sin(2 * np.pi * (180 + 20 * k) * t))
+        x.append(np.zeros(int(stanka * sr)))
+    a = (np.concatenate([np.zeros(sr // 4)] + x) * 32767).astype(np.int16)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(a.tobytes())
+    return path
+
+
+def test_stanke_iz_zvuka(tmp_path):
+    tijesno = uzorak.stanke(_wav(tmp_path / "t.wav", 0.1))
+    assert tijesno and abs(np.median(tijesno) - 0.1) < 0.06
+    assert uzorak.rezanje_iz_stanki(tijesno)[0] == [0.02, 0.06]
+    dah = uzorak.stanke(_wav(tmp_path / "d.wav", 0.6))
+    assert uzorak.rezanje_iz_stanki(dah)[0] in ([0.08, 0.2], [0.1, 0.25])
+
+
+# ---------------------------------------------------------------- naši renderi kao uzorci
+@pytest.fixture(scope="module")
+def projekt(tmp_path_factory):
+    pytest.importorskip("cv2")
+    import make_montaza_klip as MK
+    return MK.make_projekt(tmp_path_factory.mktemp("uzorak čž"), SCRIPTS)
+
+
+@pytest.fixture(scope="module")
+def renderi(projekt):
+    import render
+    edit = json.loads((projekt / "edit.json").read_text(encoding="utf-8"))
+    out = {}
+    for stil, mont, boja in [("udarno", "jako", None), ("kutija", "prica", None), ("suncani", "energija", None),
+                             ("cisto", "mirno", "crnobijelo")]:
+        e = dict(edit, stil=stil, montaza=mont, titlovi=True)
+        if boja:
+            e["boja_slike"] = boja
+        ime = f"r_{stil}_{mont}.mp4"
+        render.render(projekt, e, izlaz=ime, verzija=False, prevedi=False, ispis=False)
+        out[(stil, mont)] = projekt / ime
+    return out
+
+
+@pytest.mark.parametrize("stil,mont", [("udarno", "jako"), ("kutija", "prica"), ("suncani", "energija"),
+                                       ("cisto", "mirno")])
+def test_krug_montaza_i_titlovi(renderi, stil, mont):
+    rez, raw, p = uzorak.analiziraj(renderi[(stil, mont)], ispis=False)
+    assert rez["montaza"]["ime"] == mont, (rez["montaza"], p)
+    s = load_json(STYLES_DIR / f"{stil}.json")
+    t = rez["titlovi"]
+    assert t["nadeno"], t
+    assert t["pozicija"] == s["pozicija"]
+    assert abs(math.log(t["velicina"] / s["velicina"])) < math.log(1.3), (t["velicina"], s["velicina"])
+    assert t["boja_teksta"] == "#FFFFFF"
+    if stil == "udarno":
+        assert t["rijeci"] == 1
+        assert t["boja_isticanja"] and int(t["boja_isticanja"][3:5], 16) > 200     # zelena
+    if mont == "jako":
+        un = [x for x in p["nagli"] if x["faktor"] > 1]
+        assert un and all(1.12 < x["faktor"] < 1.2 for x in un)                   # ×1,16
+        assert rez["ritam"]["rezova"]["zum"] >= 2
+    if mont == "prica":
+        assert p["polagani"] and all(1.03 < x["faktor"] < 1.12 for x in p["polagani"])   # ×1,08
+    if mont == "mirno":
+        assert rez["boja"]["ime"] == "crnobijelo"
+        assert not p["nagli"] and not p["polagani"]
+
+
+def test_bez_titlova(projekt):
+    import render
+    edit = json.loads((projekt / "edit.json").read_text(encoding="utf-8"))
+    render.render(projekt, dict(edit, stil="cisto", titlovi=False), izlaz="bez.mp4", verzija=False, prevedi=False,
+                  ispis=False)
+    rez, _, _ = uzorak.analiziraj(projekt / "bez.mp4", ispis=False)
+    assert not rez["titlovi"]["nadeno"]                     # nacrtani lik i pločice nisu titl
+    assert any("nisam našao titlove" in x for x in uzorak.izvjestaj(rez))
+
+
+def test_napravi_stil(renderi, tmp_path, monkeypatch):
+    import shutil
+
+    import common
+    sty = tmp_path / "styles"
+    shutil.copytree(STYLES_DIR, sty)
+    res = uzorak.napravi(renderi[("udarno", "jako")], ime="Moj Udarni", naziv="Moj udarni", stilovi_dir=sty,
+                         izlaz=tmp_path / "izl", ispis=False)
+    assert res["ime"] == "moj_udarni" and res["osnova"] == "udarno"
+    st = load_json(sty / "moj_udarni.json")
+    assert st["naziv"] == "Moj udarni" and st["montaza"] == "jako" and st["pozicija"] == "sredina"
+    assert st["font"] == "Anton" and st["uzorak"]["izvor"] == "r_udarno_jako.mp4"
+    assert (tmp_path / "izl" / "uzorak.png").exists() and (tmp_path / "izl" / "uzorak.json").exists()
+    assert any("Novi stil: moj_udarni" in x for x in res["ispis"])
+    # ne prepisuje bez --prepisi, nikad ugrađeni stil
+    with pytest.raises(uzorak.Greska):
+        uzorak.napravi(renderi[("udarno", "jako")], ime="moj_udarni", stilovi_dir=sty, izlaz=tmp_path / "i2",
+                       ispis=False)
+    with pytest.raises(uzorak.Greska):
+        uzorak.napravi(renderi[("udarno", "jako")], ime="udarno", stilovi_dir=sty, izlaz=tmp_path / "i3",
+                       ispis=False, prepisi=True)
+    # --osnova: font i način od drugog stila, mjerenja ista
+    res2 = uzorak.napravi(renderi[("kutija", "prica")], ime="moja_prica", osnova="elegantno", stilovi_dir=sty,
+                          izlaz=tmp_path / "i4", ispis=False)
+    st2 = load_json(sty / "moja_prica.json")
+    assert res2["osnova"] == "elegantno" and st2["font"] == "DM Serif Display" and st2["montaza"] == "prica"
+    # novi stil radi kao svaki drugi: render ga učita, montaža iz stila
+    import render
+    monkeypatch.setattr(common, "STYLES_DIR", sty)
+    rs = render.resolve_style({"stil": "moj_udarni", "zoom": None})
+    assert rs["montaza"] == "jako" and rs["naziv"] == "Moj udarni"
+    # samo mjerenja: nema stila
+    res3 = uzorak.napravi(renderi[("cisto", "mirno")], samo_mjeri=True, stilovi_dir=sty, izlaz=tmp_path / "i5",
+                          ispis=False)
+    assert res3["stil"] is None and res3["mjerenja"]["montaza"]["ime"] == "mirno"
