@@ -79,6 +79,17 @@ def napravi_projekt(proj, s_isjeccima=True):
              "napomena_marka": "predugo"},
             {"id": "K3", "od": 2.0, "do": 5.0, "status": "prijedlog"},
             {"id": "K4"}]}, ensure_ascii=False), encoding="utf-8")
+        ffmpeg("-f", "lavfi", "-i", "color=c=blue:s=108x192", "-frames:v", "1",
+               proj / "isjecci" / "K1_klima.naslovna_9x16.jpg")
+        (proj / "objava.json").write_text(json.dumps({"serija": None, "videi": {"K1": {
+            "video": "isjecci/K1_klima.mp4", "vrsta": "isjecak", "trajanje": 6.0, "format": "9:16",
+            "hook": "Klima smrdi?", "naslov_isjecka": "Klima", "govor": "Znate li zašto klima smrdi?",
+            "mreze_popis": ["instagram", "tiktok", "youtube"], "mreze": {
+                "instagram": {"opis": "Klima smrdi? Evo zašto 👇\nČišćenje filtera traje 5 minuta.",
+                              "hashtagovi": ["#klima", "#sfklima", "#kutina"]},
+                "tiktok": {"opis": "", "hashtagovi": []},
+                "youtube": {"naslov": "Zašto klima smrdi (i kako to riješiti)", "opis": "Čišćenje klime: <b>",
+                            "hashtagovi": ["#shorts"]}}}}}, ensure_ascii=False), encoding="utf-8")
     return proj
 
 
@@ -397,4 +408,195 @@ def test_stranica_u_pregledniku(server):
         pg.goto(base + "/#/p/0000000000")
         pg.wait_for_selector(".greska")
         assert [e for e in errs if "404" not in e] == []
+        b.close()
+
+
+# ---------------------------------------------------------------- M6.1b: odobri / odbij / vrati, tekstovi
+
+def _heur(o):
+    return {"ocjena": o, "pocetak": 5, "zaokruzenost": 5, "sadrzaj": 5, "energija": 5, "razlozi": []}
+
+
+def test_oznaci_isjecke(tmp_path):
+    import isjecci as I
+    import sadrzaj
+    proj = tmp_path / "p"
+    proj.mkdir()
+    cs = [{"id": f"K{i}", "od": i * 30.0, "do": i * 30.0 + 25, "trajanje": 25.0, "ocjena": o, "razlog": "r",
+           "status": "prijedlog", "heuristika": _heur(o), "tekst": "tekst čćž"} for i, o in ((1, 6), (2, 9), (3, 7))]
+    (proj / "isjecci.json").write_text(json.dumps({"isjecci": cs}, ensure_ascii=False), encoding="utf-8")
+    data, ch = I.oznaci(proj, "K2,1", "odobri")
+    assert [c["id"] for c in ch] == ["K2", "K1"]
+    d = json.loads((proj / "isjecci.json").read_text(encoding="utf-8"))
+    assert [(c["id"], c["status"]) for c in d["isjecci"]] == [("K2", "odobren"), ("K3", "prijedlog"), ("K1", "odobren")]
+    assert "ODOBREN" in (proj / "isjecci.txt").read_text(encoding="utf-8")
+    assert not list(proj.glob("*.novo"))
+    # odbaci s napomenom → na kraj popisa; vrati s novom napomenom → "vraceno" (Claude popravlja)
+    I.oznaci(proj, "K2", "odbaci", "predugo")
+    d = json.loads((proj / "isjecci.json").read_text(encoding="utf-8"))
+    assert d["isjecci"][-1]["id"] == "K2" and d["isjecci"][-1]["napomena_marka"] == "predugo"
+    assert "vraceno" not in d["isjecci"][-1]
+    I.oznaci(proj, "K3", "vrati", "  Počni   rečenicu ranije\n")
+    k3 = next(c for c in json.loads((proj / "isjecci.json").read_text(encoding="utf-8"))["isjecci"] if c["id"] == "K3")
+    assert k3["napomena_marka"] == "Počni rečenicu ranije" and k3["vraceno"] and k3["status"] == "prijedlog"
+    assert "VRATIO" in (proj / "isjecci.txt").read_text(encoding="utf-8")
+    # poništavanje odbijanja (vrati bez napomene) nije zadatak za Claudea; napomena ostaje
+    I.oznaci(proj, "K2", "vrati")
+    k2 = next(c for c in json.loads((proj / "isjecci.json").read_text(encoding="utf-8"))["isjecci"] if c["id"] == "K2")
+    assert k2["status"] == "prijedlog" and "vraceno" not in k2 and k2["napomena_marka"] == "predugo"
+    # odobrenje makne "vraceno"; prazna napomena je briše
+    I.oznaci(proj, "K3", "odobri", "")
+    k3 = next(c for c in json.loads((proj / "isjecci.json").read_text(encoding="utf-8"))["isjecci"] if c["id"] == "K3")
+    assert "vraceno" not in k3 and "napomena_marka" not in k3
+    with pytest.raises(sadrzaj.Greska):
+        I.oznaci(proj, "K9", "odobri")
+    with pytest.raises(sadrzaj.Greska):
+        I.oznaci(proj, "K1", "objavi")
+    # granice i ocjene ostaju
+    d = json.loads((proj / "isjecci.json").read_text(encoding="utf-8"))
+    assert sorted((c["id"], c["od"], c["ocjena"]) for c in d["isjecci"]) == [("K1", 30.0, 6), ("K2", 60.0, 9), ("K3", 90.0, 7)]
+
+
+def test_tekstovi_i_naslovna_na_kartici(podaci, tmp_path):
+    proj = napravi_projekt(tmp_path / "p")
+    cs = {c["id"]: c for c in S.isjecci(proj)}
+    o = cs["K1"]["objava"]
+    assert [m["mreza"] for m in o["mreze"]] == ["instagram", "youtube"]            # TikTok još nije napisan
+    ig, yt = o["mreze"]
+    assert ig["tekst"].startswith("Klima smrdi? Evo zašto") and "#kutina" in ig["tekst"] and ig["hashtagova"] == 3
+    assert ig["znakova"] == len(ig["tekst"]) and ig["najvise"] == 2200
+    assert yt["naslov"] == "Zašto klima smrdi (i kako to riješiti)"
+    assert o["fali"] == ["TikTok: još nema teksta"]
+    assert any("< i >" in g for g in o["greske"]) and any("broj 5" in u for u in o["upozorenja"])
+    assert cs["K1"]["naslovne"] == [{"datoteka": "isjecci/K1_klima.naslovna_9x16.jpg", "oblik": "9:16",
+                                     "za": "Instagram, TikTok, Shorts"}]
+    assert cs["K2"]["objava"] is None and cs["K2"]["naslovne"] == []
+    assert not cs["K1"].get("stari") and "stari" not in o
+    # tekstovi napisani za stariji render istog isječka
+    obj = json.loads((proj / "objava.json").read_text(encoding="utf-8"))
+    obj["videi"]["K1"]["video"] = "isjecci/K1_stari.mp4"
+    (proj / "objava.json").write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
+    assert S.isjecci(proj)[0]["objava"]["stari"] is True
+    # pokvaren objava.json ne ruši stranicu
+    (proj / "objava.json").write_text("{pokvareno", encoding="utf-8")
+    assert all(c["objava"] is None for c in S.isjecci(proj))
+    assert S.sazetak(S.proj_id(proj), proj)["isjecci"]["odobreno"] == 1
+
+
+def test_api_isjecak(server):
+    srv, proj = server
+    pid = S.proj_id(proj)
+
+    def post(tijelo, headers=None, p=None):
+        h = {"X-Shofe": "1", "Content-Type": "application/json"} if headers is None else headers
+        data = tijelo if isinstance(tijelo, bytes) else json.dumps(tijelo).encode("utf-8")
+        st, _, b = get(srv, f"/api/isjecak/{p or pid}", h, method="POST", data=data)
+        return st, (json.loads(b) if b[:1] == b"{" else b)
+
+    st, d = post({"ids": ["K3"], "radnja": "odobri"})
+    assert st == 200 and d["ok"] and d["promijenjeno"] == ["K3"]
+    assert next(c for c in d["isjecci"] if c["id"] == "K3")["status"] == "odobren"
+    na_disku = json.loads((proj / "isjecci.json").read_text(encoding="utf-8"))
+    assert next(c for c in na_disku["isjecci"] if c["id"] == "K3")["status"] == "odobren"
+    st, d = post({"ids": "K1", "radnja": "vrati", "napomena": "Kraj ranije, čćž"})
+    k1 = next(c for c in d["isjecci"] if c["id"] == "K1")
+    assert st == 200 and k1["vraceno"] and k1["napomena"] == "Kraj ranije, čćž" and k1["objava"]
+    assert post({"ids": ["K3"], "radnja": "odobri"}, headers={"Content-Type": "application/json"})[0] == 403
+    assert post(b"{pokvareno")[0] == 400
+    assert post({"ids": ["K3"], "radnja": "objavi"})[0] == 400
+    assert post({"ids": ["../x"], "radnja": "odobri"})[0] == 400
+    assert post({"ids": [], "radnja": "odobri"})[0] == 400
+    assert post({"ids": ["K3"], "radnja": "odobri", "napomena": 5})[0] == 400
+    st, d = post({"ids": ["K9"], "radnja": "odobri"})
+    assert st == 409 and "K9" in d["greska"]
+    assert post({"ids": ["K3"], "radnja": "odobri"}, p="0000000000")[0] == 404
+    (proj / "isjecci.json").unlink()
+    assert post({"ids": ["K3"], "radnja": "odobri"})[0] == 409
+
+
+def test_kartice_isjecaka_u_pregledniku(server):
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        pytest.skip("nema Playwrighta")
+    srv, proj = server
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+    def status(cid):
+        d = json.loads((proj / "isjecci.json").read_text(encoding="utf-8"))
+        return next(c for c in d["isjecci"] if c["id"] == cid)
+
+    with sync_playwright() as pw:
+        try:
+            b = pw.chromium.launch(args=["--no-proxy-server"])
+        except Exception as e:  # noqa: BLE001
+            pytest.skip(f"Chromium se ne pokreće: {e}")
+        ctx = b.new_context(viewport={"width": 1400, "height": 900}, bypass_csp=True)
+        try:
+            ctx.grant_permissions(["clipboard-read", "clipboard-write"], origin=base)
+        except Exception:  # noqa: BLE001
+            pass
+        pg = ctx.new_page()
+        errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+        pg.goto(base + f"/#/p/{S.proj_id(proj)}")
+        pg.wait_for_selector("#isjecci .kartica[data-id=K3]")
+        assert "1 odobreno od 2" in pg.text_content("#isjNaslov")
+        # odobri K3
+        pg.click(".kartica[data-id=K3] .odobri")
+        pg.wait_for_selector(".kartica[data-id=K3].odobren")
+        assert status("K3")["status"] == "odobren"
+        assert "2 odobreno od 2" in pg.text_content("#isjNaslov")
+        assert "K3 odobren" in pg.text_content("#poruka")
+        # drugi klik makne odobrenje
+        pg.click(".kartica[data-id=K3] .odobri")
+        pg.wait_for_selector(".kartica[data-id=K3].prijedlog")
+        assert status("K3")["status"] == "prijedlog"
+        # vrati s napomenom (Ctrl+Enter)
+        pg.click(".kartica[data-id=K3] .napisi")
+        pg.fill(".kartica[data-id=K3] textarea", "Počni od „Znate li”")
+        pg.press(".kartica[data-id=K3] textarea", "Control+Enter")
+        pg.wait_for_selector(".kartica[data-id=K3].vraceno")
+        k3 = status("K3")
+        assert k3["napomena_marka"] == "Počni od „Znate li”" and k3["vraceno"]
+        assert "čeka Claudea" in pg.text_content(".kartica[data-id=K3] .napomena")
+        assert "vraćeno Claudeu" in pg.text_content(".isj")
+        # prazna napomena se ne šalje
+        pg.click(".kartica[data-id=K1] .napisi")
+        pg.click(".kartica[data-id=K1] .vrati")
+        assert "Napiši što" in pg.text_content("#poruka") and status("K1")["status"] == "odobren"
+        pg.click(".kartica[data-id=K1] .forma button:last-child")      # Odustani
+        assert pg.locator(".kartica[data-id=K1] .forma").count() == 0
+        # odbij K1, pa poništi
+        pg.click(".kartica[data-id=K1] .odbaci")
+        pg.wait_for_selector(".kartica[data-id=K1].odbacen")
+        assert status("K1")["status"] == "odbacen"
+        pg.click(".kartica[data-id=K1] .odbaci")
+        pg.wait_for_selector(".kartica[data-id=K1].prijedlog")
+        pg.click(".kartica[data-id=K1] .odobri")
+        pg.wait_for_selector(".kartica[data-id=K1].odobren")
+        # tekstovi za mreže: otvoreni ostanu otvoreni nakon osvježavanja, kartica YouTube, kopiraj
+        assert pg.locator(".kartica[data-id=K1] .nsl-sl").count() == 1          # naslovna na kartici
+        pg.click(".kartica[data-id=K1] details.tekstovi summary")
+        pg.click(".kartica[data-id=K1] .tabovi button[data-m=youtube]")
+        assert pg.text_content(".kartica[data-id=K1] .naslov-tekst") == "Zašto klima smrdi (i kako to riješiti)"
+        pg.click(".kartica[data-id=K1] .polje .kopiraj")
+        pg.wait_for_function("document.querySelector('.kartica[data-id=K1] .polje .kopiraj').textContent !== 'Kopiraj'")
+        if "Kopirano" in pg.text_content(".kartica[data-id=K1] .polje .kopiraj"):
+            try:
+                assert pg.evaluate("navigator.clipboard.readText()") == "Zašto klima smrdi (i kako to riješiti)"
+            except Exception as e:  # noqa: BLE001 — headless bez međuspremnika
+                if "clipboard" not in str(e).lower():
+                    raise
+        assert "TikTok: još nema teksta" in pg.text_content(".kartica[data-id=K1] .upoz")
+        pg.click(".kartica[data-id=K3] .odobri")
+        pg.wait_for_selector(".kartica[data-id=K3].odobren")
+        assert pg.locator(".kartica[data-id=K1] details.tekstovi[open]").count() == 1
+        assert pg.locator(".kartica[data-id=K1] .tabovi button.akt").get_attribute("data-m") == "youtube"
+        # pusti označi karticu koja svira
+        pg.click(".kartica[data-id=K3] .pusti")
+        pg.wait_for_selector(".kartica[data-id=K3].svira")
+        assert "<b>zlo</b>" in pg.text_content(".kartica[data-id=K2]")
+        assert errs == []
         b.close()

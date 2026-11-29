@@ -649,7 +649,8 @@ def tekst_popisa(data, cijeli=True):
         L.append(f"      Shofe:  početak {h['pocetak']:.0f}, zaokruženost {h['zaokruzenost']:.0f}, sadržaj "
                  f"{h['sadrzaj']:.0f}, energija {h['energija']:.0f}" + (f" — {'; '.join(h['razlozi'])}" if h['razlozi'] else ""))
         if c.get("napomena_marka"):
-            L.append(f"      Marko:  {c['napomena_marka']}")
+            vr = "  ← VRATIO, popravi prema napomeni" if c.get("vraceno") and c.get("status") == "prijedlog" else ""
+            L.append(f"      Marko:  {c['napomena_marka']}{vr}")
         if c.get("render"):
             L.append(f"      video: {serija.jedan_redak(c).strip()[2:]}")
         if je_pjesma(c):
@@ -854,6 +855,8 @@ def cmd_status(proj, sn, a, status):
         c["status"] = status
         if a.razlog:
             c["napomena_marka"] = a.razlog
+        if status != "prijedlog":
+            c.pop("vraceno", None)
     provjeri(sn, data)
     spremi(proj, data)
     rijec = "Odobreno" if status == "odobren" else "Odbačeno" if status == "odbacen" else "Vraćeno"
@@ -861,6 +864,66 @@ def cmd_status(proj, sn, a, status):
     odob = [c["id"] for c in data["isjecci"] if c["status"] == "odobren"]
     print(f"Odobreni isječci: {', '.join(odob) or 'nijedan'}")
     return 0
+
+
+RADNJE = {"odobri": "odobren", "odbaci": "odbacen", "vrati": "prijedlog"}
+
+
+def _sigurno_spremi(p, data):
+    """Zapiši JSON preko privremene datoteke (pola zapisane datoteke ne može ostati); Windows: ponovi ako je
+    datoteka na trenutak zaključana (antivirus, OneDrive)."""
+    import json
+    import os
+    import time
+    tmp = p.with_name(p.name + ".novo")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    for i in range(10):
+        try:
+            os.replace(tmp, p)
+            return
+        except PermissionError:
+            time.sleep(0.1 * (i + 1))
+    save_json(p, data)
+    tmp.unlink(missing_ok=True)
+
+
+def oznaci(proj, spec, radnja, napomena=None, kad=None):
+    """Odobri / odbaci / vrati isječke bez transkripta (lokalna stranica, M6.1b). Granice i ocjene ne dira.
+    napomena: None = ostavi postojeću, "" = makni, tekst = Markova napomena. „vrati" s (novom) napomenom upiše
+    "vraceno" (kad) — Claude tada popravi isječak prema napomeni; svaka druga oznaka to makne. → (data, promijenjeni isječci)."""
+    if radnja not in RADNJE:
+        raise sadrzaj.Greska(f"nepoznata radnja {radnja!r} (odobri, odbaci, vrati)")
+    proj = Path(proj)
+    data = load(proj)
+    if data is None:
+        raise sadrzaj.Greska(f"nema {DATOTEKA}")
+    cs = find(data, spec)
+    status = RADNJE[radnja]
+    kad = kad or _dt.datetime.now().isoformat(timespec="seconds")
+    for c in cs:
+        c["status"] = status
+        if napomena is not None:
+            n = " ".join(str(napomena).split())[:500]
+            if n:
+                c["napomena_marka"] = n
+            else:
+                c.pop("napomena_marka", None)
+        if radnja == "vrati" and napomena and c.get("napomena_marka"):
+            c["vraceno"] = kad
+        else:
+            c.pop("vraceno", None)
+    # isti poredak kao provjeri(): odbačeni na kraj, inače po ocjeni
+    def kljuc(c):
+        oc = c.get("ocjena")
+        h = (c.get("heuristika") or {}).get("ocjena", 0)
+        return (c.get("status") == "odbacen", -(oc if isinstance(oc, (int, float)) else -1), -h)
+    data["isjecci"].sort(key=kljuc)
+    _sigurno_spremi(path_of(proj), data)
+    try:
+        (proj / "isjecci.txt").write_text(tekst_popisa(data), encoding="utf-8")
+    except (KeyError, TypeError, ValueError):
+        pass   # nepotpun isječak (ručno upisan) — isjecci.txt osvježi sljedeći `provjeri`
+    return data, cs
 
 
 def cmd_render(proj, sn, a):

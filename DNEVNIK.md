@@ -712,3 +712,16 @@ Jedan unos po krugu, najnoviji na dnu.
 - Verzija 0.54.0. SKILL.md (Local page), README (Shofe stranica), ODLUKE.md.
 - Za Marka: ništa obavezno. Probaj „otvori Shofe" i javi vidiš li svoje projekte i je li valni oblik s tišinama koristan.
 - Sljedeće: M6.1b gumbi odobri/odbij na karticama isječaka (+ tekstovi za mreže i naslovna).
+
+## 2026-11-29 20:30 — M6.1b kartice isječaka: odobri / odbij / vrati s napomenom, tekstovi i naslovna
+- Živa specifikacija (rev 13) i plan efekata (rev 9) pročitani: bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67 bez Markova odgovora.
+- Novo: **gumbi na karticama isječaka** (Shofe stranica): ✓ Odobri i ✗ Odbij (drugi klik poništi), ✎ Napomena → „Vrati Claudeu s napomenom" (Ctrl+Enter) ili „Odbij s napomenom", „Obriši" napomenu. Sprema se odmah u `isjecci.json` + `isjecci.txt` (`isjecci.oznaci`: samo status i napomena, granice i ocjene ostaju; zapis preko privremene datoteke; ne treba transkript). Vraćeni isječak dobije `vraceno` — Claude na „popravi isječke koje sam vratio" napravi što piše u napomeni; `isjecci.py popis` ga označi „← VRATIO".
+- Novo: **tekstovi za mreže na kartici** iz `objava.json` (isti gotov tekst kao `<video>.objava.txt`, s potpisom i hashtagovima): kartice Instagram / TikTok / YouTube, gumb **Kopiraj** (YouTube i naslov), broj znakova i hashtagova, greške i upozorenja iz `objava.py`, „za stariji render" kad su tekstovi stariji od videa. **Naslovna** (`…naslovna_9x16.jpg`) kao sličica na kartici. Bez tekstova kartica kaže što reći Claudeu. Kartica koja svira je obrubljena.
+- Sigurnost: isto kao M6.1a (POST samo s X-Shofe, Host, samo 127.0.0.1); ID-ovi samo `[A-Za-z0-9_-]`, zahtjev do 1 MB, napomena do 500 znakova.
+- Istraženo: Clipboard API i siguran kontekst na http://127.0.0.1, `os.replace` na Windowsu sa zaključanim datotekama. Odluka, alternative i izvori u ODLUKE.md.
+- Provjera očima (Chromium, svijetlo i tamno, 1400 px i 420 px): kartice prije/poslije odobri, vrati s napomenom (narančasto, „čeka Claudea"), YouTube naslov i opis s Kopiraj, greške („< i >", „TikTok: još nema teksta", „broj 5 se ne čuje"). Usput nađeno i popravljeno: „nullnull" u tekstovima (replaceChildren s null), naslovna veza s „," ispred, „✎ Napomena" se lomila u dva retka, odbačena kartica imala je izblijedjele gumbe.
+- Testovi: `tests/test_stranica.py` +4 (oznaci: poredak, napomena, vraceno, brisanje, granice ostaju; tekstovi i naslovna na kartici, stari render, pokvaren objava.json; API: 200/400/403/404/409; preglednik: odobri, poništi, vrati Ctrl+Enter, prazna napomena, odbij, tekstovi ostanu otvoreni, kopiraj, svira). Lokalno stranica, isjecci, objava, serija, verzija: 51 prošlo.
+- PR #72.
+- Verzija 0.55.0. SKILL.md (clip cards, „popravi isječke koje sam vratio"), README (Shofe stranica), ODLUKE.md.
+- Za Marka: ništa obavezno. Otvori Shofe, na epizodi s isječcima probaj odobri/odbij i „vrati s napomenom", pa reci Claudeu „popravi isječke koje sam vratio".
+- Sljedeće: M6.1c naredbe sa stranice (polje za naredbu + gumbi za render s tijekom).

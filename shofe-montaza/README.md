@@ -305,8 +305,10 @@ Reci Claudeu `otvori Shofe` (ili `pokaži projekte`) i u pregledniku se otvori S
 - **Projekt** ima tri stupca:
   - lijevo **materijali**: verzije videa (v3, v2… s nazivom i datumom), gotovi isječci, izvorna snimka, originalni klipovi (crveno „nema datoteke" ako si ih premjestio), naslovne i ostale slike, tekstovi i datoteke za DaVinci;
   - u sredini **video s valnim oblikom zvuka**: sive pruge su tišine (pola sekunde i dulje). Gornja traka je cijeli video, donja uvećanih 20 sekundi oko mjesta koje gledaš, s duljinom svake tišine. Klik na valni oblik skoči tamo; **‹ tišina / tišina ›** (ili tipke `[` i `]`) skaču na prethodnu/sljedeću tišinu, razmaknica pokreće i zaustavlja, strelice ±1 s (sa Shiftom ±5 s);
-  - desno **isječci**: ocjena, zašto, status (odobren zeleno, odbačen blijedo); **▶ pusti** odsvira isječak iz izvorne snimke, **gotov video** pusti renderirani isječak. Bez isječaka su tu najjači trenuci.
-- Za sada stranica samo pokazuje: isječke i dalje odobravaš Claudeu („odobri K1, K3"); gumbi odobri/odbij i naredbe sa stranice dolaze uskoro.
+  - desno **kartice isječaka**: ocjena, zašto, naslovna sličica, status (odobren zeleno, odbačen blijedo, vraćen narančasto); **▶ pusti** odsvira isječak iz izvorne snimke, **gotov video** pusti renderirani isječak. Bez isječaka su tu najjači trenuci.
+- **Odobri / odbij na kartici:** **✓ Odobri** i **✗ Odbij** (drugi klik poništi). **✎ Napomena** → napiši što ne valja („počni od pitanja", „skrati kraj") i **Vrati Claudeu s napomenom** (ili Ctrl+Enter); zatim Claudeu reci `popravi isječke koje sam vratio`. Može i **Odbij s napomenom**. Sve se odmah spremi u projekt — Claude vidi isto što i ti.
+- **Tekstovi za mreže na kartici:** kad je Claude napisao tekstove za isječak, otvori **Tekstovi za mreže**, odaberi Instagram / TikTok / YouTube i klikni **Kopiraj** (YouTube ima i naslov). Ispod piše broj znakova i hashtagova i što treba popraviti. Naslovnu sličicu otvoriš klikom na nju. Ako tekstova još nema, kartica ti kaže što reći Claudeu.
+- Render isječaka sa stranice dolazi uskoro; za sada reci Claudeu `renderiraj odobrene isječke`.
 - Zaustavi je s `zaustavi stranicu` (ili samo zatvori laptop — ne smeta).
 
 ## Tko govori
