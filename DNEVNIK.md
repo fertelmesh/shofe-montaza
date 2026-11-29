@@ -693,7 +693,7 @@ Jedan unos po krugu, najnoviji na dnu.
 - Istraženo: kako alati za titlove ističu riječi (karaoke aktivna riječ, isticanje ključnih riječi). Odluka, pragovi, alternative i izvori u ODLUKE.md.
 - Provjera očima: `usporedba.png` istog projekta v1 (bez efekata) ↔ v2 (trzaj + film): siva polja na mjestu efekata, crta zuma ravna, sve mjere zelene (100 %; bez izuzimanja 78 %: vinjeta, zum ×1,23, 28 rezova/min). Prva verzija vraćala je i rezove montaže koje detektor ne vidi → tvoj video 18 rezova/min naspram uzorkovih 9 (krivo) → sad ostaju samo detektirani rezovi koji su i rezovi montaže.
 - Testovi: `tests/test_uzorak.py` +5 (riječi u retku, uloge sjaja: retci/karaoke/pikseli, izuzimanje na sirovim mjerenjima i prag, Neon s 2 riječi i 7 naglasaka kroz render, usporedba v1 ↔ v2 s efektima kroz render.py/efekti.py: 100 % i manje bez izuzimanja). Lokalno cijeli `test_uzorak.py` 24/24.
-- PR #PR.
+- PR #70.
 - Verzija 0.53.0. SKILL.md (Compare the sample…), README (Usporedi s uzorkom, neon), ODLUKE.md.
 - Za Marka: ništa obavezno. Kad usporediš svoj reel s efektima s uzorkom, sivi dijelovi na crti su tvoji efekti — oni se ne broje.
 - Sljedeće: M6.1 lokalna stranica (projekti, pregled videa s valnim oblikom, kartice isječaka) — prvo podijeliti na manje zadatke.
