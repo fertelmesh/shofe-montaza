@@ -736,7 +736,7 @@ Jedan unos po krugu, najnoviji na dnu.
 - Istraženo: Claude Code channels (poruke izravno u sesiju) — istraživački pregled, samo terminal s `--channels`, vlastiti kanali samo za razvoj; zato red u datoteci (channel bi ga kasnije mogao čitati). Brave između procesa na Windowsu. Odluka i izvori u ODLUKE.md.
 - Provjera očima (Chromium, svijetlo i tamno, 1400 px i 420 px): projekt s tri naredbe (Claude radi gore, čeka, gotovo s odgovorom), početna s naredbama dvaju projekata i vezom na projekt. Usput popravljeno: gotove su bile iznad otvorenih; „gledao: reel_v2.mp4 na 00:01.40 (vrijeme gotovog videa v2)" na stranici skraćeno u „kod 0:01.4 u v2"; desetinke su se zaokruživale prema dolje (1,4 s → „0:01.3"); „5 naredbi čeka" (padež).
 - Testovi: novi `tests/test_naredbe.py` (6: dodaj/popis/radim/gotovo, provjere i povuci, brava (zastarjela, zaključana, 4 dretve × 5 bez gubitka), čuvanje gotovih, CLI s UTF-8, API 200/400/403/404/409, preglednik: trenutak videa, prazna, bez trenutka, povuci, Claude radi → gotovo osvježi materijale, početna). Lokalno naredbe + stranica + isjecci + pipeline + verzija: 51 prošlo.
-- PR #PR.
+- PR #73.
 - Verzija 0.56.0. SKILL.md (Commands typed on the page), README (Shofe stranica), ODLUKE.md.
 - Za Marka: ništa obavezno. Otvori Shofe, na projektu napiši naredbu (npr. „makni ovaj dio" dok gledaš to mjesto), pa Claudeu reci „napravi što sam napisao na stranici".
 - Sljedeće: M6.1c2 gumbi za render i render odobrenih isječaka sa stranice, s tijekom.
