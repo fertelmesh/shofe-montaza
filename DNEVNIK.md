@@ -638,6 +638,7 @@ Jedan unos po krugu, najnoviji na dnu.
 - Istraženo: usporedba s referencom u DaVinciju (reference wipe, split screen) i Premiereu (Comparison View), slaganje videa ffmpegom (hstack, različite duljine). Odluka, tolerancije, alternative i izvori u ODLUKE.md.
 - Provjera očima: uzorak Neon+energija+kino ↔ tvoj Čisto+mirno (19 %, razlike u ritmu, zumovima, vinjeti, kadar i titlovi vidljivi jedan do drugoga), isti render s obje strane (100 %), uspravni uzorak ↔ vodoravni video (svaka strana svoj okvir, video 1998×854). Usput: crta zuma/rezova iz `uzorak.png` izdvojena u zajedničku funkciju.
 - Testovi: `tests/test_uzorak.py` +5 (tolerancije, tablica i savjeti, preskakanje titlova/stanki, mapa projekta i ime stila kao ulaz, pravi renderi Udarno+jako ↔ Čisto+mirno: razlike, sve 4 datoteke, video 2× širi sa zvukom, isti video = 100 %, stil pamti uzorak).
+- PR #65.
 - Verzija 0.50.0. SKILL.md (usporedba u „Style from a sample reel", okidači, tablica naredbi), README (Usporedi s uzorkom), ODLUKE.md.
 - Poznato: neon titlovi u uzorku se i dalje ne nađu (tablica tada kaže da uzorak nema titlove; savjet to napominje) → M5.8c2b2.
 - Za Marka: kad napraviš reel u stilu iz uzorka, reci „usporedi s uzorkom" i javi slaže li se postotak i savjeti s onim što ti vidiš.
