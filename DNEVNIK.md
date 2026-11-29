@@ -725,3 +725,18 @@ Jedan unos po krugu, najnoviji na dnu.
 - Verzija 0.55.0. SKILL.md (clip cards, „popravi isječke koje sam vratio"), README (Shofe stranica), ODLUKE.md.
 - Za Marka: ništa obavezno. Otvori Shofe, na epizodi s isječcima probaj odobri/odbij i „vrati s napomenom", pa reci Claudeu „popravi isječke koje sam vratio".
 - Sljedeće: M6.1c naredbe sa stranice (polje za naredbu + gumbi za render s tijekom).
+
+## 2026-11-29 22:20 — M6.1c1 naredbe sa stranice: polje „Naredba za Claudea" i red čekanja
+- Živa specifikacija (rev 13) i plan efekata (rev 9) pročitani: bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67 bez Markova odgovora.
+- M6.1c podijeljen u ROADMAP-u: c1) naredbe običnim riječima kroz red čekanja; c2) gumbi za render bez Claudea s tijekom.
+- Novo: **polje „Naredba za Claudea"** na Shofe stranici — na projektu ispod valnog oblika, na početnoj za stvari bez projekta. Napišeš „makni ovaj dio" / „skrati na 45 s" / „napiši tekstove za K2", Pošalji Claudeu (Ctrl+Enter). Uz naredbu ide video i trenutak koji gledaš („uz 0:03.6 u v2", kvačica) i isječak koji svira, pa „makni ovo" ima značenje.
+- Novo: **`naredbe.py`** za Claudea: popis otvorenih (projekt, tekst, „gledao: reel_v2.mp4 na 00:03.60 (vrijeme gotovog videa v2)"), `radim N3`, `gotovo N3 "odgovor"`. SKILL.md: na „napravi što sam napisao na stranici" Claude ih napravi redom kao da su rečene u razgovoru i zatvori s kratkim odgovorom. `stranica.py` pri pokretanju kaže koliko naredbi čeka.
+- Na stranici: stanje svake naredbe (čeka Claudea / Claude radi / gotovo) i Claudeov odgovor, osvježava se samo (3 s dok ima otvorenih); kad Claude završi, nova verzija se sama pojavi u materijalima, a video koji gledaš ostaje. „Povuci" dok Claude nije počeo. Savjet „reci Claudeu: napravi što sam napisao na stranici" s gumbom Kopiraj.
+- Red: `naredbe.json` u Shofeovim podacima (jedan za sve projekte), brava `O_EXCL` između stranice i Claudea (zastarjela se briše), zapis preko privremene datoteke. Sigurnost kao prije (POST s X-Shofe, Host, 127.0.0.1); kontekst samo poznata polja (bez `..`, apsolutnih putova).
+- Istraženo: Claude Code channels (poruke izravno u sesiju) — istraživački pregled, samo terminal s `--channels`, vlastiti kanali samo za razvoj; zato red u datoteci (channel bi ga kasnije mogao čitati). Brave između procesa na Windowsu. Odluka i izvori u ODLUKE.md.
+- Provjera očima (Chromium, svijetlo i tamno, 1400 px i 420 px): projekt s tri naredbe (Claude radi gore, čeka, gotovo s odgovorom), početna s naredbama dvaju projekata i vezom na projekt. Usput popravljeno: gotove su bile iznad otvorenih; „gledao: reel_v2.mp4 na 00:01.40 (vrijeme gotovog videa v2)" na stranici skraćeno u „kod 0:01.4 u v2"; desetinke su se zaokruživale prema dolje (1,4 s → „0:01.3"); „5 naredbi čeka" (padež).
+- Testovi: novi `tests/test_naredbe.py` (6: dodaj/popis/radim/gotovo, provjere i povuci, brava (zastarjela, zaključana, 4 dretve × 5 bez gubitka), čuvanje gotovih, CLI s UTF-8, API 200/400/403/404/409, preglednik: trenutak videa, prazna, bez trenutka, povuci, Claude radi → gotovo osvježi materijale, početna). Lokalno naredbe + stranica + isjecci + pipeline + verzija: 51 prošlo.
+- PR #PR.
+- Verzija 0.56.0. SKILL.md (Commands typed on the page), README (Shofe stranica), ODLUKE.md.
+- Za Marka: ništa obavezno. Otvori Shofe, na projektu napiši naredbu (npr. „makni ovaj dio" dok gledaš to mjesto), pa Claudeu reci „napravi što sam napisao na stranici".
+- Sljedeće: M6.1c2 gumbi za render i render odobrenih isječaka sa stranice, s tijekom.
