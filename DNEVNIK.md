@@ -652,7 +652,7 @@ Jedan unos po krugu, najnoviji na dnu.
 - Provjera očima: `uzorak.png` Neon rendera (pojas titla točno označen na svih 7 sličica s tekstom, i dva retka „PRVO SKINETE / POKLOPAC"), usporedba Neon ↔ Skok (sjaj razlika, savjet „stil neon"), galerija montaže sa stilom iz uzorka (vlastiti zum ×1,30 vidljivo jači od Naglaska ×1,15). Provjereno da se ostalih 8 stilova titlova mjeri kao prije; prva verzija (jedna zajednička maska) je Kutiju pretvarala u „Skok" (bijela slova na ljubičastoj kutiji izgledala su kao sjaj) → sjaj sad mora blijedjeti prema van i ide kao zasebna vrsta slova.
 - Testovi: `tests/test_uzorak.py` +2 (pomoćne funkcije sjaja i redaka; Neon render: nađen, veličina, sjaj i isticanje, stil s osnovom Neon i bojom sjaja, usporedba) i provjera da obrub/sjena/kutija nisu sjaj u krugu; `tests/test_montaza.py` +1 (galerija s vlastitom montažom: prva, ×1,28 prema ×1,15 Naglaska, predmemorija, greška bez vlastite).
 - Verzija 0.51.0. SKILL.md (montage gallery, Style from a sample reel), README (Galerija montaže, Stil iz uzorka), ODLUKE.md.
-- PR #PR.
+- PR #66.
 - Za Marka: ništa obavezno. Ako nađeš reel s neon titlovima koji ti se sviđa, „napravi mi stil kao ovaj reel" sad uzme i njegov sjaj.
 - Sljedeće: M5.9 Pregled M5 (demo + issue), jer je M5.8c3 i M5.7d `[čeka Marka]`; zatim M6.1 lokalna stranica.
 
