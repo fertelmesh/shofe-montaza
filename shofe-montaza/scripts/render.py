@@ -25,6 +25,7 @@ ZOOM = {"nema": None, "blago": (1.08, 1.6), "jako": (1.16, 0.7)}
 MAX_PRIJELAZA = 100         # prijelazi se pripremaju zasebno i idu kao jedan ulaz: RAM ne raste s brojem
 POS_FRAC = {"dolje": 0.24, "gore": 0.20}
 POS_RE = re.compile(r"^\{\\an5\\pos\(\d+,-?\d+\)\}")   # mjesto komada titla (izbjegavanje lica)
+POS_XY_RE = re.compile(r"^\{\\an5\\pos\((\d+),-?\d+\)")   # isto, x ostaje (kutija na spoju podcasta)
 
 
 # ---------------------------------------------------------------- stil
@@ -516,6 +517,47 @@ def pisaci_tekst(ch, start, T, acc_c, txt_c):
     return "".join(out)
 
 
+def kutija_dogadaji(ch, start, end, y, st, W, H, fs, mv, align, spacing, T, naglasak):
+    """Kutija: svaka riječ komada je zaseban događaj na izmjerenom mjestu (širina kao u libassu), a iza trenutne
+    riječi je nacrtana zaobljena kutija iste širine. Ne oslanja se na to kako libass crta BorderStyle 3 (novije
+    verzije, npr. ffmpeg 9 kod Marka, ne crtaju kutiju po riječi), pa kutija uvijek stoji točno iza riječi."""
+    import titlovi_lice
+    scale = min(W, H) / 1080 * (1.0 if H > W else 0.8)
+    pad = round(st.get("kutija_rub", 12) * scale)
+    ml = round(W * 0.08)
+    sir = [titlovi_lice.sirina_teksta(T(x), st["font"], fs, spacing) for x in ch]
+    razmak = titlovi_lice.sirina_teksta(" ", st["font"], fs) + pad
+    ukupno = sum(sir) + razmak * (len(ch) - 1)
+    k = min(1.0, (W - 2 * ml) / max(1.0, ukupno))          # predugo za redak → sve malo manje
+    if y is None:
+        y = {5: H // 2, 8: round(mv + fs * k / 2)}.get(align, round(H - mv - fs * k / 2))
+    x = W / 2 - ukupno * k / 2
+    xs = []
+    for w_ in sir:
+        xs.append(round(x + w_ * k / 2))
+        x += (w_ + razmak) * k
+    bw = [round(w_ * k + 2 * pad) for w_ in sir]
+    bh = round(fs * k * 0.82 + pad)
+    r = round(min(bh, min(bw)) * 0.22)
+    sc = f"\\fscx{round(k * 100)}\\fscy{round(k * 100)}" if k < 0.999 else ""
+    na_kutiji = ass_color(st.get("boja_teksta_kutije", st["boja_teksta"]))
+    ev = []
+    for j, w in enumerate(ch):
+        s = start if j == 0 else w["s"]
+        e = max((ch[j + 1]["s"] if j + 1 < len(ch) else end), s + 0.05)
+        a, b = bw[j], bh
+        put = (f"m {r} 0 l {a - r} 0 b {a} 0 {a} 0 {a} {r} l {a} {b - r} b {a} {b} {a} {b} {a - r} {b} "
+               f"l {r} {b} b 0 {b} 0 {b} 0 {b - r} l 0 {r} b 0 0 0 0 {r} 0")
+        ev.append((0, s, e, "CapBox", f"{{\\an5\\pos({xs[j]},{y})\\1c{ass_color(st['boja_isticanja'])}\\p1}}{put}{{\\p0}}"))
+        for i, x_ in enumerate(ch):
+            pos = f"\\an5\\pos({xs[i]},{y}){sc}"
+            if i == j:
+                ev.append((1, s, e, "Cap", f"{{{pos}\\c{na_kutiji}\\bord0\\shad0}}{T(x_)}"))
+            else:
+                ev.append((1, s, e, "Cap", f"{{{pos}}}" + (naglasak(x_) if x_["hl"] else T(x_))))
+    return ev
+
+
 def sjaj_dogadaj(ev, st, scale):
     """Neon: kopija događaja titla ispod teksta — samo širok mutan obrub u boji sjaja. Boja istaknute riječi
     (\\c) postaje boja njenog sjaja; prozirnost (\\alpha) vrijedi za sjaj."""
@@ -557,10 +599,9 @@ def write_ass(path, ws, st, edit, W, H, total, spoj=(), fx=(), lica=None):
         f"Style: Hook,{st.get('hook_font', st['font'])},{hook_fs},{ass_color(st.get('hook_boja', '#111111'))},&H000000FF,{ass_color(st.get('hook_pozadina', '#FFFFFF'))},&H00000000,0,0,0,0,100,100,0,0,3,{round(18 * scale)},0,8,{ml},{ml},{hook_mv},1",
         f"Style: Bar,Arial,10,{ass_color(st['boja_trake'])},&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1",
     ]
-    if mode == "kutija":  # kutija iza trenutne riječi: isti tekst, BorderStyle 3, vidi se samo kutija te riječi
-        pad = round(st.get("kutija_rub", 14) * scale)
-        styles.append(f"Style: CapBox,{st['font']},{fs},&HFF000000,&HFF000000,&HFF000000,&HFF000000,0,0,0,0,100,100,"
-                      f"{spacing},0,3,{pad},0,{align},{ml},{ml},{mv},1")
+    if mode == "kutija":  # kutija iza trenutne riječi: nacrtana (\\p1) na izmjerenom mjestu riječi
+        styles.append(f"Style: CapBox,{st['font']},{fs},&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,"
+                      f"0,0,1,0,0,5,0,0,0,1")
     fx_ev = efekti.ass_events(fx, W, H) if fx else []
     if fx_ev:  # oznake zamrznutih kadrova (efekti.py)
         styles += efekti.ass_styles(st, W, H)
@@ -631,21 +672,15 @@ def write_ass(path, ws, st, edit, W, H, total, spoj=(), fx=(), lica=None):
                     col = f"\\c{acc_c}" if w["hl"] else ""
                     txt = f"{{{col}\\fscx{int(big * 0.7)}\\fscy{int(big * 0.7)}\\t(0,90,\\fscx{big}\\fscy{big})}}{T(w)}"
                     ev.append((1, s, max(e, s + 0.1), "Cap", txt))
-            else:  # karaoke, kutija, skok
+            elif mode == "kutija":
+                ev += kutija_dogadaji(ch, start, end, ys[n], st, W, H, fs, mv, align, spacing, T, naglasak)
+            else:  # karaoke, skok
                 for j, w in enumerate(ch):
                     s = start if j == 0 else w["s"]
                     e = ch[j + 1]["s"] if j + 1 < len(ch) else end
-                    parts, box = [], []
+                    parts = []
                     for k, x in enumerate(ch):
-                        if mode == "kutija":
-                            if k == j:
-                                parts.append(f"{{\\c{ass_color(st.get('boja_teksta_kutije', st['boja_teksta']))}"
-                                             f"\\bord0\\shad0}}{T(x)}{{\\r}}")
-                                box.append(f"{{\\3c{hl_c}\\3a&H00&}}{T(x)}{{\\3a&HFF&}}")
-                            else:
-                                parts.append(naglasak(x) if x["hl"] else T(x))
-                                box.append(T(x))
-                        elif mode == "skok":
+                        if mode == "skok":
                             if k == j:
                                 parts.append(f"{{\\c{hl_c}\\alpha&H80&\\fscy35\\t(0,60,\\alpha&H00&)"
                                              f"\\t(0,80,\\fscy{int(pop * 100) + 14})\\t(80,170,\\fscy100)}}{T(x)}{{\\r}}")
@@ -664,11 +699,8 @@ def write_ass(path, ws, st, edit, W, H, total, spoj=(), fx=(), lica=None):
                             parts.append(naglasak(x))
                         else:
                             parts.append(T(x))
-                    raz = " \\h" if box else " "          # kutija: malo više mjesta između riječi
-                    if box:
-                        ev.append((0, s, max(e, s + 0.05), "CapBox", raz.join(box)))
-                    ev.append((1, s, max(e, s + 0.05), "Cap", raz.join(parts)))
-            if pre:
+                    ev.append((1, s, max(e, s + 0.05), "Cap", " ".join(parts)))
+            if pre and mode != "kutija":   # kutija: svaka riječ već ima svoje mjesto (i visinu od titlovi_lice)
                 ev[n_ev:] = [(a, b, c, d, pre + txt) for a, b, c, d, txt in ev[n_ev:]]
         if st.get("sjaj"):  # neon: ispod teksta isti tekst kao mutan obrub u boji (istaknuto svijetli svojom bojom)
             ev += [sjaj_dogadaj(e_, st, scale) for e_ in ev if e_[3] == "Cap"]
@@ -698,6 +730,10 @@ def write_ass(path, ws, st, edit, W, H, total, spoj=(), fx=(), lica=None):
                 moved.append((layer, s, e, sty, txt))
                 continue
             for a, b, na_spoju in split_at(s, e, spoj):
+                if na_spoju and mode == "kutija":   # riječi i kutije na svom x, samo visina na spoj
+                    moved.append((layer, a, b, sty, POS_XY_RE.sub(lambda m: f"{{\\an5\\pos({m.group(1)},{H // 2})",
+                                                                  txt, count=1)))
+                    continue
                 moved.append((layer, a, b, sty, seam + POS_RE.sub("", txt, count=1) if na_spoju else txt))
         ev = moved
     for layer, s, e, sty, txt in sorted(ev, key=lambda x: x[1]):

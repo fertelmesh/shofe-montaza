@@ -5,3 +5,5 @@ lxml
 # lica (kadar.py) i naslovne sličice (naslovna.py): bez njih se ti testovi preskaču
 opencv-python-headless>=4.8
 pillow>=10
+# provjera hrvatskih slova u fontovima (tests/test_stilovi.py), MIT
+fonttools

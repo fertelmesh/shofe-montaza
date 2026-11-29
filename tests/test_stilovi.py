@@ -140,20 +140,32 @@ def test_ass_em_i_sirina_kao_libass(tmp_path):
 
 # ---------------------------------------------------------------- načini titlova (ASS)
 def test_kutija(tmp_path):
+    """Kutija je nacrtana (\\p1) iza trenutne riječi, a svaka riječ ima svoje mjesto — ne ovisi o tome kako
+    libass crta BorderStyle 3 (ffmpeg 9 kod Marka ga ne crta po riječi)."""
     p, ev = ass(tmp_path, "kutija")
-    txt = p.read_text(encoding="utf-8")
-    assert ",0,3," in txt.split("Style: CapBox,")[1].split("\n")[0]     # BorderStyle 3 = kutija
     box = [x for x in ev if ",CapBox," in x]
     cap = [x for x in ev if ",Cap," in x]
-    assert len(box) == len(cap) > 5
-    for b, c in zip(box, cap):
-        assert b.startswith("Dialogue: 0,") and c.startswith("Dialogue: 1,")
-        assert b.count("\\3a&H00&") == 1              # samo trenutna riječ ima kutiju
-        assert b.split(",", 3)[1:3] == c.split(",", 3)[1:3]   # isto vrijeme
-        assert "\\bord0" in c                            # riječ u kutiji bez obruba
+    assert len(box) > 5 and len(cap) > len(box)
+    pos = re.compile(r"\\pos\((\d+),(\d+)\)")
+    vise = 0
+    for b in box:
+        assert b.startswith("Dialogue: 0,") and "\\p1" in b
+        t = b.split(",")[1:3]
+        rijeci = [c for c in cap if c.split(",")[1:3] == t]
+        assert rijeci and all(c.startswith("Dialogue: 1,") for c in rijeci)
+        vise += len(rijeci) >= 2
+        u_kutiji = [c for c in rijeci if pos.search(c).group(1) == pos.search(b).group(1)]
+        assert len(u_kutiji) == 1 and "\\bord0" in u_kutiji[0]       # točno jedna riječ, bez obruba
+        assert len({pos.search(c).group(2) for c in rijeci}) == 1       # cijeli komad u istom retku
+    assert vise > 3
     im = frame(p, 0.4, tmp_path)
-    ljub = (abs(im[..., 0] - 0x7B) < 12) & (abs(im[..., 1] - 0x5C) < 12) & (abs(im[..., 2] - 0xFF) < 12)
+    ljub = (abs(im[..., 0] - 0x7B) < 14) & (abs(im[..., 1] - 0x5C) < 14) & (abs(im[..., 2] - 0xFF) < 14)
     assert ljub.sum() > 3000                            # kutija u boji isticanja
+    ys, xs = np.where(ljub)
+    bijelo = (im.min(axis=2) > 235)
+    # bijela slova prve riječi „Danas“ unutar kutije (kutija stoji iza riječi)
+    unutra = bijelo[ys.min():ys.max() + 1, xs.min():xs.max() + 1].sum()
+    assert unutra > 800
 
 
 def test_neon_sjaj(tmp_path):
@@ -208,7 +220,9 @@ def test_spoj_seli_i_kutiju(tmp_path):
     p = tmp_path / "s.ass"
     render.write_ass(p, ws, stil("kutija"), {"hook": ""}, W, H, total, spoj=[(0.0, total)])
     ev = [x for x in p.read_text(encoding="utf-8").splitlines() if x.startswith("Dialogue")]
-    assert all(f"\\pos({W // 2},{H // 2})" in x for x in ev if ",Cap" in x)
+    cap = [x for x in ev if ",Cap" in x]
+    assert cap and all(re.search(rf"\\pos\(\d+,{H // 2}\)", x) for x in cap)
+    assert len({re.search(r"\\pos\((\d+),", x).group(1) for x in cap}) >= 3    # riječi ostaju jedna do druge
 
 
 # ---------------------------------------------------------------- galerija stilova
