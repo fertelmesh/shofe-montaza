@@ -16,10 +16,13 @@ Stranica projekta ima tri stupca (Markova ideja aplikacije za Sunčani4M):
                naslovne i ostale slike, datoteke (karta videa, tekstovi, SRT, DaVinci);
   pregled    — video (9:16 ili 16:9) s valnim oblikom zvuka i sivim tišinama: cijela snimka i uvećani
                dio oko glave za reprodukciju, klik skače, ‹ › skače na prethodnu/sljedeću tišinu;
-  isječci    — kartice isječaka iz isjecci.json (ocjena, razlog, status), „pusti" svira isječak u
-               izvornoj snimci; bez isječaka najjači trenuci iz analiza.json.
+  isječci    — kartice isječaka iz isjecci.json (ocjena, razlog, status, naslovna), „pusti" svira isječak u
+               izvornoj snimci; odobri / odbij / vrati Claudeu s napomenom (M6.1b, isto što isjecci.py
+               odobri/odbaci/vrati); tekstovi za mreže iz objava.json s gumbom „Kopiraj"; bez isječaka
+               najjači trenuci iz analiza.json.
 Sigurnost: samo 127.0.0.1, provjera zaglavlja Host (DNS rebinding), datoteke samo iz mape projekta,
 naredbe koje mijenjaju nešto samo POST sa zaglavljem X-Shofe (druge stranice ga ne mogu poslati).
+Jedino što stranica mijenja: status i napomena isječka u isjecci.json (+ isjecci.txt).
 """
 import argparse
 import hashlib
@@ -225,22 +228,83 @@ def verzije(proj):
     return out
 
 
-def isjecci(proj):
+def tekstovi_objave(proj):
+    """{id videa: {mreze: [{mreza, ime, naslov, tekst, znakova, najvise, hashtagova}], fali, greske, upozorenja}}
+    iz objava.json (tekstove piše Claude; ovdje samo složeni gotovi tekst kao u <video>.objava.txt)."""
+    import objava as O
+    try:
+        d = O.ucitaj(proj)
+    except O.Greska:
+        return {}
+    if not d.get("videi"):
+        return {}
+    _, serija = O.nadi_seriju(O.ucitaj_serije(), d.get("serija"))
+    out = {}
+    for vid, e in d["videi"].items():
+        if not isinstance(e, dict) or not e.get("video"):
+            continue
+        mreze = []
+        for m in e.get("mreze_popis") or []:
+            n = (e.get("mreze") or {}).get(m) or {}
+            if m not in O.IME_MREZE or not (n.get("opis") or "").strip():
+                continue
+            try:
+                naslov, full, tags = O.slozi(e, m, serija)
+            except Exception:  # noqa: BLE001 — ručno pokvaren unos ne smije srušiti stranicu
+                continue
+            mreze.append({"mreza": m, "ime": O.IME_MREZE[m], "naslov": naslov or "", "tekst": full,
+                          "znakova": len(full), "najvise": O.MAX_OPIS.get(m), "hashtagova": len(tags)})
+        try:
+            fali, gr, up = O.provjeri(e, serija) if mreze else ([], [], [])
+        except Exception:  # noqa: BLE001
+            fali, gr, up = [], [], []
+        fali = [f"{O.IME_MREZE.get(f.split('.')[0], f)}: " + ("još nema naslova" if f.endswith(".naslov") else
+                "još nema teksta") for f in fali]
+        out[str(vid)] = {"video": Path(e["video"]).as_posix(), "mreze": mreze, "fali": fali, "greske": gr,
+                         "upozorenja": up}
+    return out
+
+
+def naslovne_videa(proj, rel):
+    """Naslovne sličice uz video (naslovna.py): [{datoteka, oblik, za}] (9x16 prva)."""
+    out = []
+    if not rel:
+        return out
+    stem = Path(rel).with_suffix("").as_posix()
+    for suf, oblik, za in (("9x16", "9:16", "Instagram, TikTok, Shorts"), ("16x9", "16:9", "YouTube")):
+        f = f"{stem}.naslovna_{suf}.jpg"
+        if (Path(proj) / f).is_file():
+            out.append({"datoteka": f, "oblik": oblik, "za": za})
+    return out
+
+
+def isjecci(proj, tekstovi=None):
     d = _json(proj / "isjecci.json") or {}
+    if tekstovi is None:
+        tekstovi = tekstovi_objave(proj) if (proj / "objava.json").is_file() else {}
     out = []
     for c in d.get("isjecci") or []:
         if not isinstance(c, dict) or "od" not in c or "do" not in c:
             continue
         r = c.get("render") or {}
         f = r.get("datoteka")
+        video = Path(f).as_posix() if f and (proj / f).is_file() else ""
         tekst = c.get("tekst") or ""
+        cid = str(c.get("id", ""))
+        tx = tekstovi.get(cid)
+        if tx and video and tx["video"] != video:   # tekstovi su za stariji render istog isječka
+            tx = dict(tx, stari=True)
+        status = c.get("status") or "prijedlog"
         out.append({
-            "id": str(c.get("id", "")), "od": float(c["od"]), "do": float(c["do"]),
+            "id": cid, "od": float(c["od"]), "do": float(c["do"]),
             "trajanje": c.get("trajanje"), "ocjena": c.get("ocjena"), "razlog": c.get("razlog") or "",
-            "naslov": c.get("naslov") or "", "hook": c.get("hook") or "", "status": c.get("status") or "prijedlog",
+            "naslov": c.get("naslov") or "", "hook": c.get("hook") or "", "status": status,
             "vrsta": c.get("vrsta") or "", "napomena": c.get("napomena_marka") or "",
+            "vraceno": bool(c.get("vraceno")) and status == "prijedlog",
             "tekst": tekst[:400] + ("…" if len(tekst) > 400 else ""),
-            "video": Path(f).as_posix() if f and (proj / f).is_file() else "",
+            "video": video, "brzi": bool(r.get("brzo")) if video else False,
+            "naslovne": naslovne_videa(proj, video),
+            "objava": tx,
         })
     return out
 
@@ -266,7 +330,7 @@ def sazetak(pid, proj):
     pj = _json(proj / "project.json") or {}
     sk = _json(proj / "sinkro.json")
     edit = _json(proj / "edit.json") or {}
-    cs = isjecci(proj)
+    cs = isjecci(proj, tekstovi={})
     vs = verzije(proj)
     kljucne = ["project.json", "sinkro.json", "transcript.json", "analiza.json", "edit.json", "isjecci.json",
                "objava.json"]
@@ -308,7 +372,8 @@ def detalji(pid, proj):
         naslov = f"v{v['v']}" + (f" · {v['naziv']}" if v["naziv"] else "")
         videi.append({"datoteka": v["datoteka"], "naslov": naslov, "vrsta": "verzija", "v": v["v"],
                       "datum": v["datum"], "trajanje": v["trajanje"], "brzi": v["brzi"], "gledano": v["gledano"]})
-    for c in isjecci(proj):
+    cs = isjecci(proj)
+    for c in cs:
         if c["video"]:
             videi.append({"datoteka": c["video"], "naslov": f"{c['id']} · {c['naslov'] or c['hook'] or 'isječak'}",
                           "vrsta": "isjecak", "id": c["id"], "trajanje": c["trajanje"]})
@@ -354,7 +419,7 @@ def detalji(pid, proj):
     trenuci.sort(key=lambda m: (-(m.get("ocjena") or 0), m.get("od", 0)))
     s.update({
         "videi": videi, "snimke": snimke, "slike": slike, "datoteke": datoteke,
-        "isjecci_popis": isjecci(proj),
+        "isjecci_popis": cs,
         "trenuci": trenuci[:30],
         "teme": [t for t in an.get("teme") or [] if isinstance(t, dict) and "od" in t],
         "karta": (proj / "pregled.html").is_file(),
@@ -481,6 +546,7 @@ class Shofe(ThreadingHTTPServer):
         super().__init__(addr, Rukovatelj)
         self.projekti = {}
         self.lock = threading.Lock()
+        self.pisanje = threading.Lock()   # jedno pisanje u isjecci.json u isto vrijeme
         self.osvjezi()
 
     def osvjezi(self):
@@ -638,9 +704,13 @@ class Rukovatelj(BaseHTTPRequestHandler):
         if self.headers.get("X-Shofe") != "1":   # druge stranice ne mogu poslati ovo zaglavlje bez CORS-a
             return self._odbij(403, "nedostaje X-Shofe")
         n = int(self.headers.get("Content-Length") or 0)
-        if n:
-            self.rfile.read(min(n, 1 << 20))
+        if n > 1 << 20:
+            return self._odbij(413, "prevelik zahtjev")
+        body = self.rfile.read(n) if n else b""
         path = urllib.parse.urlsplit(self.path).path
+        parts = [urllib.parse.unquote(p) for p in path.split("/") if p]
+        if len(parts) == 3 and parts[:2] == ["api", "isjecak"]:
+            return self._isjecak(parts[2], body)
         if path == "/api/zaustavi":
             self._json({"ok": True})
             threading.Thread(target=self.server.shutdown, daemon=True).start()
@@ -648,6 +718,34 @@ class Rukovatelj(BaseHTTPRequestHandler):
         if path == "/api/osvjezi":
             return self._json({"ok": True, "projekata": len(self.server.osvjezi())})
         return self._odbij(404, "nema te naredbe")
+
+
+    def _isjecak(self, pid, body):
+        """Odobri / odbaci / vrati isječke: {"ids": ["K1"], "radnja": "odobri", "napomena": "…"} (napomena po želji)."""
+        import isjecci as I
+        import sadrzaj
+        proj = self.server.projekt(pid)
+        if proj is None:
+            return self._odbij(404, "nema tog projekta")
+        try:
+            d = json.loads(body.decode("utf-8") or "{}")
+        except (UnicodeDecodeError, ValueError):
+            return self._json({"ok": False, "greska": "loš zahtjev"}, 400)
+        ids, radnja, napomena = d.get("ids"), d.get("radnja"), d.get("napomena")
+        if isinstance(ids, str):
+            ids = [ids]
+        if (not isinstance(ids, list) or not ids or not all(isinstance(x, str) and re.fullmatch(r"[\w-]{1,20}", x)
+                                                            for x in ids)
+                or radnja not in I.RADNJE or (napomena is not None and not isinstance(napomena, str))):
+            return self._json({"ok": False, "greska": "loš zahtjev"}, 400)
+        with self.server.pisanje:
+            try:
+                _, cs = I.oznaci(proj, ",".join(ids), radnja, napomena)
+            except sadrzaj.Greska as e:
+                return self._json({"ok": False, "greska": str(e)}, 409)
+            except (OSError, ValueError) as e:
+                return self._json({"ok": False, "greska": f"isjecci.json se ne može spremiti ({e})"}, 500)
+        return self._json({"ok": True, "promijenjeno": [c["id"] for c in cs], "isjecci": isjecci(Path(proj))})
 
 
 def posluzi(port=PORT, ispis=True):
@@ -915,7 +1013,7 @@ code { background: var(--chip); padding: 1px 5px; border-radius: 4px; font-size:
 
 .kartica { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 10px; }
 .kartica.odobren { border-color: var(--ok); background: var(--ok-soft); }
-.kartica.odbacen { opacity: .55; }
+.kartica.odbacen > :not(.odluka) { opacity: .55; }
 .kartica .gl { display: flex; gap: 8px; align-items: baseline; }
 .kartica .id { font-weight: 800; }
 .kartica .nsl { font-weight: 600; flex: 1; min-width: 0; }
@@ -926,6 +1024,52 @@ code { background: var(--chip); padding: 1px 5px; border-radius: 4px; font-size:
 .status { font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--chip); color: var(--muted); }
 .status.odobren { background: var(--ok); color: #fff; } .status.odbacen { background: var(--bad-soft); color: var(--bad); }
 .greska { color: var(--bad); }
+.kartica.svira { box-shadow: 0 0 0 2px var(--accent); }
+.kartica.vraceno { border-color: var(--accent); }
+.kartica .sred { display: flex; gap: 10px; align-items: flex-start; }
+.kartica .sred > div { flex: 1; min-width: 0; }
+.kartica .nsl-sl { flex: none; width: 54px; height: 96px; border-radius: 6px; background: #111 center/cover no-repeat;
+  display: block; border: 1px solid var(--line); }
+.kartica .nsl-sl.siroka { width: 96px; height: 54px; }
+.kartica .napomena { font-size: 12px; margin-top: 6px; padding: 5px 8px; border-radius: 8px; background: var(--chip); }
+.kartica .napomena b { font-weight: 650; }
+.kartica .napomena .vr { color: var(--accent); font-weight: 650; }
+.odluka { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.odluka button { flex: 1; min-width: 0; padding: 6px 4px; font-weight: 600; font-size: 13px; white-space: nowrap; }
+.odluka .odobri.akt { background: var(--ok); border-color: var(--ok); color: #fff; }
+.odluka .odbaci.akt { background: var(--bad); border-color: var(--bad); color: #fff; }
+.odluka .odobri:hover { border-color: var(--ok); } .odluka .odbaci:hover { border-color: var(--bad); }
+.odluka button.ceka { opacity: .6; cursor: progress; }
+.forma { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.forma textarea { font: inherit; font-size: 13px; color: inherit; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 8px; min-height: 56px; resize: vertical; width: 100%; }
+.forma textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.forma .gumbi { display: flex; gap: 6px; flex-wrap: wrap; }
+details.tekstovi { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+details.tekstovi summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--muted); list-style: none;
+  display: flex; gap: 6px; align-items: center; }
+details.tekstovi summary::-webkit-details-marker { display: none; }
+details.tekstovi summary::before { content: "▸"; font-size: 10px; }
+details.tekstovi[open] summary::before { content: "▾"; }
+.tabovi { display: flex; gap: 4px; margin: 8px 0 6px; flex-wrap: wrap; }
+.tabovi button { font-size: 12px; padding: 3px 9px; border-radius: 14px; }
+.tabovi button.akt { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tekst-mreze .polje { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin: 6px 0 2px;
+  display: flex; align-items: center; gap: 6px; }
+.tekst-mreze .polje button { margin-left: auto; font-size: 11.5px; padding: 2px 8px; text-transform: none; letter-spacing: 0; }
+.tekst-mreze pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.45 system-ui, -apple-system,
+  "Segoe UI", Roboto, sans-serif; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px;
+  max-height: 220px; overflow: auto; }
+.tekst-mreze .info { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.tekst-mreze .info.prek { color: var(--bad); }
+.upoz { font-size: 11.5px; color: var(--muted); margin: 6px 0 0; padding-left: 16px; }
+.upoz li.gr { color: var(--bad); }
+.savjet { font-size: 12px; color: var(--muted); margin-top: 8px; }
+#poruka { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+  padding: 8px 14px; border-radius: 10px; font-size: 13px; box-shadow: 0 4px 18px rgba(0,0,0,.25); z-index: 20;
+  opacity: 0; pointer-events: none; transition: opacity .2s; max-width: calc(100% - 32px); }
+#poruka.vidi { opacity: 1; }
+#poruka.greska { background: var(--bad); color: #fff; }
 </style>
 </head>
 <body>
@@ -935,6 +1079,7 @@ code { background: var(--chip); padding: 1px 5px; border-radius: 4px; font-size:
   <div class="desno"><span class="muted small">Shofe __VERZIJA__</span></div>
 </header>
 <main id="app"><p class="muted">Učitavam…</p></main>
+<div id="poruka" role="status" aria-live="polite"></div>
 <script>
 "use strict";
 const $ = (s, r = document) => r.querySelector(s);
@@ -1081,10 +1226,14 @@ function materijali() {
 function isjecciPanel() {
   const cs = P.isjecci_popis;
   if (cs.length) {
-    const od = cs.filter((c) => c.status === "odobren").length;
-    return [el("h2", {}, `Isječci · ${od} odobreno od ${cs.length}`),
+    const od = cs.filter((c) => c.status === "odobren").length, odb = cs.filter((c) => c.status === "odbacen").length;
+    const vr = cs.filter((c) => c.vraceno).length;
+    return [el("h2", {id: "isjNaslov"}, `Isječci · ${od} odobreno od ${cs.length - odb}`),
+      vr ? el("p", {class: "small", style: "margin:0 0 8px;color:var(--accent)"},
+        `${vr} vraćeno Claudeu s napomenom — reci mu „popravi isječke koje sam vratio”.`) : null,
       el("div", {id: "isjecci"}, cs.map(karticaIsj)),
-      el("p", {class: "muted small"}, "Odobri / odbij za sada reci Claudeu („odobri K1, K3”); gumbi dolaze uskoro.")];
+      el("p", {class: "muted small"}, od ? "Odobrene isječke renderira Claude: reci „renderiraj odobrene isječke”."
+        : "Odobri isječke koje bi objavio; odbij ostale ili ih vrati Claudeu s napomenom (npr. „počni rečenicu ranije”).")];
   }
   if (P.trenuci.length) {
     return [el("h2", {}, "Najjači trenuci"), el("ul", {class: "lista", id: "trenuci"}, P.trenuci.map((m) => el("li", {
@@ -1094,32 +1243,158 @@ function isjecciPanel() {
   }
   return [el("h2", {}, "Isječci"), el("p", {class: "muted"}, "Nema isječaka. Za dulju snimku reci Claudeu „napravi isječke”.")];
 }
+const OTVORENO = {tekstovi: new Set(), tab: {}, forma: new Set()};   // stanje kartica preživi osvježavanje
 function karticaIsj(c) {
   const imaIzvor = P.videi.some((v) => v.datoteka === "source.mp4");
-  return el("div", {class: "kartica " + c.status, "data-id": c.id},
+  const stat = {odobren: "odobren", odbacen: "odbačen"}[c.status] || (c.vraceno ? "vraćeno Claudeu" : "prijedlog");
+  const nsl = c.naslovne && c.naslovne[0];
+  const k = el("div", {class: "kartica " + c.status + (c.vraceno ? " vraceno" : "") + (ISJ_ID === c.id ? " svira" : ""),
+      "data-id": c.id},
     el("div", {class: "gl"}, el("span", {class: "id"}, c.id), el("span", {class: "nsl"}, c.naslov || c.hook || ""),
       el("span", {class: "oc"}, c.ocjena != null ? c.ocjena + "/10" : "")),
-    c.razlog ? el("div", {class: "raz"}, c.razlog) : null,
-    c.tekst ? el("div", {class: "tx"}, c.tekst) : null,
-    c.napomena ? el("div", {class: "small"}, "Napomena: " + c.napomena) : null,
+    el("div", {class: "sred"},
+      el("div", {},
+        c.razlog ? el("div", {class: "raz"}, c.razlog) : null,
+        c.tekst ? el("div", {class: "tx"}, c.tekst) : null),
+      nsl ? el("a", {class: "nsl-sl" + (nsl.oblik === "16:9" ? " siroka" : ""), href: `/f/${P.id}/${enc(nsl.datoteka)}`,
+        target: "_blank", title: `Naslovna (${nsl.za}) — otvori u punoj veličini`,
+        style: `background-image:url("/f/${P.id}/${enc(nsl.datoteka)}")`}) : null),
+    c.napomena ? el("div", {class: "napomena"}, el("b", {}, "Tvoja napomena: "), c.napomena,
+      c.vraceno ? el("span", {class: "vr"}, " · čeka Claudea") : null) : null,
     el("div", {class: "dno"},
-      el("span", {class: "status " + c.status}, {odobren: "odobren", odbacen: "odbačen"}[c.status] || "prijedlog"),
+      el("span", {class: "status " + c.status}, stat),
       el("span", {class: "muted small"}, `${fmt(c.od)}–${fmt(c.do)} · ${Math.round(c.trajanje || (c.do - c.od))} s`),
-      imaIzvor ? el("button", {class: "pusti", onclick: () => pustiIzvor(c.od, c.do)}, "▶ pusti") : null,
-      c.video ? el("button", {onclick: () => odaberi(c.video)}, "gotov video") : null));
+      imaIzvor ? el("button", {class: "pusti", title: "pusti isječak iz izvorne snimke", onclick: () => pustiIzvor(c.od, c.do, c.id)}, "▶ pusti") : null,
+      c.video ? el("button", {class: "gotov", onclick: () => odaberi(c.video)}, c.brzi ? "brzi pregled" : "gotov video") : null),
+    el("div", {class: "odluka"},
+      el("button", {class: "odobri" + (c.status === "odobren" ? " akt" : ""), title: c.status === "odobren" ? "makni odobrenje" : "objavio bih ga",
+        onclick: (e) => oznaci([c.id], c.status === "odobren" ? "vrati" : "odobri", null, e.currentTarget)},
+        c.status === "odobren" ? "✓ Odobren" : "✓ Odobri"),
+      el("button", {class: "odbaci" + (c.status === "odbacen" ? " akt" : ""), title: c.status === "odbacen" ? "vrati u prijedloge" : "ne želim ovaj isječak",
+        onclick: (e) => oznaci([c.id], c.status === "odbacen" ? "vrati" : "odbaci", null, e.currentTarget)},
+        c.status === "odbacen" ? "✗ Odbijen" : "✗ Odbij"),
+      el("button", {class: "napisi", title: "napomena za Claudea", onclick: () => {
+        OTVORENO.forma.has(c.id) ? OTVORENO.forma.delete(c.id) : OTVORENO.forma.add(c.id); osvjeziKarticu(c.id, true); }},
+        "✎ Napomena")),
+    OTVORENO.forma.has(c.id) ? formaNapomene(c) : null,
+    tekstoviKartice(c));
+  return k;
 }
-function pustiIzvor(od, doo) {
+function formaNapomene(c) {
+  const ta = el("textarea", {placeholder: "Npr. počni od „Znate li…”, skrati kraj, drugi naslov…", maxlength: "500"});
+  ta.value = c.napomena || "";
+  const posalji = (radnja, btn) => {
+    const t = ta.value.trim();
+    if (radnja === "vrati" && !t) { poruka("Napiši što Claude treba popraviti.", true); ta.focus(); return; }
+    OTVORENO.forma.delete(c.id); oznaci([c.id], radnja, t, btn);
+  };
+  ta.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); posalji("vrati", null); }
+    else if (e.key === "Escape") { OTVORENO.forma.delete(c.id); osvjeziKarticu(c.id); }
+  });
+  setTimeout(() => ta.focus(), 0);
+  return el("div", {class: "forma"}, ta, el("div", {class: "gumbi"},
+    el("button", {class: "vrati", title: "Ctrl+Enter", onclick: (e) => posalji("vrati", e.currentTarget)}, "↩ Vrati Claudeu s napomenom"),
+    el("button", {class: "odbaci-n", onclick: (e) => posalji("odbaci", e.currentTarget)}, "✗ Odbij s napomenom"),
+    c.napomena ? el("button", {class: "makni", title: "obriši napomenu", onclick: (e) => { ta.value = "";
+      OTVORENO.forma.delete(c.id); oznaci([c.id], {odobren: "odobri", odbacen: "odbaci"}[c.status] || "vrati", "", e.currentTarget); }}, "Obriši") : null,
+    el("button", {onclick: () => { OTVORENO.forma.delete(c.id); osvjeziKarticu(c.id); }}, "Odustani")));
+}
+const IKONA_MREZE = {instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", podcast: "Podcast"};
+function tekstoviKartice(c) {
+  const o = c.objava;
+  if (!o || !o.mreze.length) {
+    if (!c.video || c.status === "odbacen") return null;
+    return el("div", {class: "savjet"}, c.brzi ? "Za tekstove i naslovnu prvo pravi render (ovo je brzi pregled)." :
+      `Tekstove za mreže i naslovnu napiše Claude: reci „napiši tekstove i naslovnu za ${c.id}”.`);
+  }
+  const det = el("details", {class: "tekstovi"});
+  if (OTVORENO.tekstovi.has(c.id)) det.open = true;
+  det.addEventListener("toggle", () => { det.open ? OTVORENO.tekstovi.add(c.id) : OTVORENO.tekstovi.delete(c.id); });
+  const nGr = o.greske.length + o.fali.length;
+  det.append(el("summary", {}, `Tekstovi za mreže · ${o.mreze.map((m) => m.ime).join(", ")}`,
+    nGr ? el("span", {class: "status odbacen"}, `${nGr} za popraviti`) : null,
+    o.stari ? el("span", {class: "status"}, "za stariji render") : null));
+  const tijelo = el("div", {class: "tekst-mreze"});
+  const tabovi = el("div", {class: "tabovi"});
+  let akt = OTVORENO.tab[c.id];
+  if (!o.mreze.some((m) => m.mreza === akt)) akt = o.mreze[0].mreza;
+  const crtajTab = () => {
+    const m = o.mreze.find((x) => x.mreza === akt);
+    for (const b of tabovi.children) b.classList.toggle("akt", b.dataset.m === akt);
+    const prek = m.najvise && m.znakova > m.najvise;
+    tijelo.replaceChildren(...[
+      m.naslov ? el("div", {class: "polje"}, m.mreza === "podcast" ? "Naslov epizode" : "Naslov",
+        el("button", {class: "kopiraj", onclick: (e) => kopiraj(m.naslov, e.currentTarget)}, "Kopiraj")) : null,
+      m.naslov ? el("pre", {class: "naslov-tekst"}, m.naslov) : null,
+      el("div", {class: "polje"}, m.mreza === "youtube" || m.mreza === "podcast" ? "Opis" : "Tekst objave",
+        el("button", {class: "kopiraj", onclick: (e) => kopiraj(m.tekst, e.currentTarget)}, "Kopiraj")),
+      el("pre", {class: "opis-tekst"}, m.tekst),
+      el("div", {class: "info" + (prek ? " prek" : "")}, `${m.znakova}${m.najvise ? "/" + m.najvise : ""} znakova` +
+        (m.mreza !== "podcast" ? ` · ${m.hashtagova} ${m.hashtagova === 1 ? "hashtag" : m.hashtagova < 5 && m.hashtagova > 1 ? "hashtaga" : "hashtagova"}` : ""))
+    ].filter(Boolean));
+  };
+  for (const m of o.mreze) tabovi.append(el("button", {"data-m": m.mreza, onclick: () => { akt = m.mreza; OTVORENO.tab[c.id] = akt; crtajTab(); }}, m.ime));
+  crtajTab();
+  det.append(tabovi, tijelo);
+  const sve = [...o.fali.map((f) => ["gr", f]), ...o.greske.map((g) => ["gr", g]), ...o.upozorenja.map((u) => ["", u])];
+  if (sve.length) det.append(el("ul", {class: "upoz"}, sve.slice(0, 6).map(([k, t]) => el("li", {class: k}, t))));
+  if (c.naslovne && c.naslovne.length) det.append(el("div", {class: "savjet"}, "Naslovna: ",
+    c.naslovne.flatMap((n, i) => [i ? " · " : "", el("a", {href: `/f/${P.id}/${enc(n.datoteka)}`, download: n.datoteka.split("/").pop()}, `${n.oblik} (${n.za})`)])));
+  return det;
+}
+async function kopiraj(tekst, btn) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(tekst); ok = true; } catch (e) {
+    const ta = el("textarea", {style: "position:fixed;left:-9999px;top:0"}); ta.value = tekst; document.body.append(ta);
+    ta.select(); try { ok = document.execCommand("copy"); } catch (e2) { ok = false; } ta.remove();
+  }
+  if (btn) { const st = btn.textContent; btn.textContent = ok ? "Kopirano ✓" : "Nije uspjelo"; setTimeout(() => { btn.textContent = st; }, 1500); }
+  if (!ok) poruka("Kopiranje nije uspjelo — označi tekst mišem i Ctrl+C.", true);
+}
+let porukaTimer = null;
+function poruka(t, greska) {
+  const p = $("#poruka"); p.textContent = t; p.classList.toggle("greska", !!greska); p.classList.add("vidi");
+  clearTimeout(porukaTimer); porukaTimer = setTimeout(() => p.classList.remove("vidi"), greska ? 5000 : 2200);
+}
+function osvjeziKarticu(id, fokus) {
+  const stara = document.querySelector(`#isjecci .kartica[data-id="${CSS.escape(id)}"]`);
+  const c = P.isjecci_popis.find((x) => x.id === id);
+  if (stara && c) stara.replaceWith(karticaIsj(c));
+}
+async function oznaci(ids, radnja, napomena, btn) {
+  if (btn) { btn.classList.add("ceka"); btn.disabled = true; }
+  const tijelo = {ids, radnja}; if (napomena != null) tijelo.napomena = napomena;
+  let d;
+  try {
+    const r = await fetch(`/api/isjecak/${P.id}`, {method: "POST", headers: {"Content-Type": "application/json", "X-Shofe": "1"},
+      body: JSON.stringify(tijelo)});
+    d = await r.json().catch(() => ({ok: false, greska: `greška ${r.status}`}));
+  } catch (e) { d = {ok: false, greska: "stranica ne odgovara — je li Shofe pokrenut?"}; }
+  if (!d.ok) { poruka("Nije spremljeno: " + d.greska, true); if (btn) { btn.classList.remove("ceka"); btn.disabled = false; } return; }
+  P.isjecci_popis = d.isjecci;
+  const scroll = $(".isj") ? $(".isj").scrollTop : 0;
+  $(".isj").replaceChildren(...isjecciPanel().filter(Boolean));
+  $(".isj").scrollTop = scroll;
+  const c = d.isjecci.find((x) => x.id === ids[0]);
+  const rijec = {odobren: "odobren", odbacen: "odbačen"}[c && c.status] || (c && c.vraceno ? "vraćen Claudeu s napomenom" : "vraćen u prijedloge");
+  poruka(`${ids.join(", ")} ${rijec}` + (napomena === "" ? " · napomena obrisana" : ""));
+}
+function pustiIzvor(od, doo, id) {
   const go = () => { const v = $("#video"); v.currentTime = od; KRAJ = doo; v.play().catch(() => {}); };
   if (ODABRANO !== "source.mp4") { odaberi("source.mp4", go); } else go();
-  ISJ = [od, doo];
+  ISJ = [od, doo]; ISJ_ID = id || null;
+  for (const k of document.querySelectorAll("#isjecci .kartica")) k.classList.toggle("svira", k.dataset.id === ISJ_ID);
 }
+let ISJ_ID = null;
 let ISJ = null;
 function provjeriKraj() {
   const v = $("#video");
   if (KRAJ != null && v.currentTime >= KRAJ) { v.pause(); KRAJ = null; }
 }
 async function odaberi(f, posle) {
-  ODABRANO = f; KRAJ = null; ISJ = null;
+  ODABRANO = f; KRAJ = null; ISJ = null; ISJ_ID = null;
+  for (const k of document.querySelectorAll("#isjecci .kartica.svira")) k.classList.remove("svira");
   const meta = P.videi.find((v) => v.datoteka === f) || {naslov: f};
   for (const li of document.querySelectorAll("#videi li")) li.classList.toggle("akt", li.dataset.f === f);
   $("#naslovVidea").textContent = meta.naslov;
