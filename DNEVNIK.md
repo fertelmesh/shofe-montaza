@@ -656,3 +656,20 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa obavezno. Ako nađeš reel s neon titlovima koji ti se sviđa, „napravi mi stil kao ovaj reel" sad uzme i njegov sjaj.
 - Sljedeće: M5.9 Pregled M5 (demo + issue), jer je M5.8c3 i M5.7d `[čeka Marka]`; zatim M6.1 lokalna stranica.
 
+
+## 2026-11-29 12:55 — M5.9 Pregled M5 (demo + issue)
+- Živa specifikacija (rev 13) i plan efekata (rev 9) pročitani: bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46 bez Markova odgovora.
+- Novo: `tests/make_demo_m5.py` → `demo/`. Dva izmišljena reela (espeak-ng glas, nacrtana osoba kojoj se usta miču po glasu): Markov „SF klima: čišćenje klime" (8 rečenica, soba s klimom) i tuđi reel „Tri greške kod kave" (Neon + energija + kino) kao uzorak. Put kao na laptopu: `plan.py` → `efekti.py predlozi` (Claudeov pregled: oznaka „Marko, SF klima", pad na „I gotovo" umjesto drugog trzaja) → `primijeni` → `dodaj iza` → `render.py` → `efekti.py galerija` → `stilovi.py galerija` + `montaza` → `uzorak.py` → render u stilu iz uzorka → `uzorak.py usporedi`.
+  - `M5_efekti.mp4` (115 s, 7,2 MB): reel s 5 efekata (zamrzni s oznakom, trzaj, film, pad, ZAPRATI iza osobe; zvukovi) + galerija svih 33 (zumovi, boja, zvuk, 11 prijelaza, 10 HTML predložaka, iza, pozadina, klon).
+  - `M5_stilovi.mp4` (113 s, 4,5 MB): 12 stilova titlova + 7 stilova montaže.
+  - `M5_uzorak.mp4` (54 s, 2,3 MB): uzorak → izmjereno → Markov reel u tom stilu → usporedba jedan do drugoga.
+  - `M5_galerija.png`, `M5_usporedba.png`. M4 demo maknut iz `demo/` (link na 915d079 u `demo/README.md`).
+- Nacrtana osoba: prvi pokušaj (ravni likovi iz ranijih demoa) MODNet ne vidi kao osobu (maska samo majica, tekst iza osobe preko glave). Nova osoba sa sjenom, zaobljenim ramenima, kosom oko glave i ušima: MODNet izdvoji glavu i tijelo, YuNet nađe lice (0,77) → tekst iza osobe, pozadina i klon izgledaju ispravno.
+- Provjera očima: reel (oznaka čitljiva iznad glave, ZAPRATI iza glave), `galerija.png` (svih 33), `stilovi.png`, `montaza.png`, kartice demoa (prvi put tekst izlazio iz kartice → kraći retci), `usporedba.png`.
+- Pregledom nađeno (nije popravljeno, novi zadaci M5.10 u ROADMAP-u):
+  - HTML predlošci s karticom dolje (ključna rečenica, brojač, graf, popis, prije/poslije, citat, komentar, poziv na akciju) prekrivaju titlove → M5.10a.
+  - Usporedba s uzorkom: sličnost 68 %; mjeri i Markove efekte (trzaj, pad, film) pa kaže krupni kadar 90 % naspram 54 % i vinjeta 0,98 naspram 0,68; kod neon titlova boja sjaja i isticanja izađu zamijenjene (stil iz uzorka je dobar: sjaj #4ED5EC, isticanje #F25BC8) → M5.10b.
+- Testovi: novi `tests/test_demo_m5.py` (4: scenarij ima okidače za pravila prijedloga, Claudeov pregled (pad umjesto drugog trzaja, oznaka), retci kartica i zadnji reel, nacrtanu osobu YuNet nađe). Cijeli paket lokalno nije stao u krug (2 jezgre, ~2,5 h uz render demoa) → CI.
+- PR #68.
+- Za Marka: issue #67 „Pregled M5" — demo, instalacija 0.51.0, pravi reel (efekti po tekstu, galerija po broju, tekst iza osobe / pozadina / klon na pravoj snimci, stilovi, stil iz uzorka) i tri odluke (gustoća efekata, zvučni efekti, zadani stil).
+- Sljedeće: M5.10a titlovi ne ispod HTML predložaka, M5.10b usporedba bez vlastitih efekata; zatim M6.1 lokalna stranica.
