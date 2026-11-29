@@ -121,10 +121,10 @@ def test_write_ass_mice_komade_s_lica(tmp_path, stil):
     st = render.resolve_style({"stil": stil})
     ass = tmp_path / "c.ass"
     edit = {"hook": ""}
-    assert render.write_ass(ass, _ws(), st, edit, W, H, 6.0) == 0
+    assert render.write_ass(ass, _ws(), st, edit, W, H, 6.0) == (0, 0)
     assert not any(POS.search(x) for x in _cap(ass))
     cy = 0.48 if stil == "udarno" else 0.66          # lice tamo gdje stil stavlja titl
-    n = render.write_ass(ass, _ws(), st, edit, W, H, 6.0, lica=Lazna(cy))
+    n, _ = render.write_ass(ass, _ws(), st, edit, W, H, 6.0, lica=Lazna(cy))
     cap = _cap(ass)
     assert n > 0 and cap and all(POS.search(x) for x in cap)
     z = Lazna(cy).zone(0, 1)[0]

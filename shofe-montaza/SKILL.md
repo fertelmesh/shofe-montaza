@@ -406,6 +406,7 @@ Every render also writes `<video name>.fcpxml` next to the video and its `.srt` 
 ## Subtitles avoid the face
 
 Every render keeps burned-in subtitles off faces (`titlovi_lice.py`, on by default): YuNet finds faces in the kept parts of the recording every 0.5 s (1 s when the final video is over 10 min; cached in `_tmp/lica_titlova.json`), the style zoom and camera effects are taken into account, and each caption chunk (the words shown together) that would touch a face — hair to chin — moves as a whole: first right below the chin, otherwise above the head, always inside the social safe zone (portrait: top 10 % and bottom 20 % stay free; never under the hook while it is on screen). If there is no free place (face fills the frame) it goes where it covers the mouth least. Consecutive chunks of one sentence stay at the same place (no jumping). Typical case: style Udarno (one word in the middle) with the face in the middle → the word sits under the chin. Render prints `Titlovi maknuti s lica: N komada`.
+- HTML graphics too (M5.10a): before the main pass the render already renders the transparent HyperFrames pieces (same cache, inserted later) and measures where each one really stands (alpha, cached in `_tmp/grafika/okviri.json`); every caption chunk shown while a card/counter/list is on screen moves off it, like off a face (usually right below the card). Templates also leave room: in portrait with captions at the bottom (top) the template gets `window.SHOFE.titl = {dno: 0.8, h}` (`{vrh: 0.1, h}`) — the height of the tallest caption chunk during the graphic — and stands above that band (down to the chin, shrunk to ≥ 60 %); if that would put it over the face it stays where it was and the captions go elsewhere (above the head). Captions in the middle (Udarno), 16:9 and graphics with `--pozadina` get no band (captions still avoid the card). Render prints `Titlovi zaobilaze HTML grafiku: N grafika, M komada titla pomaknuto`. Your own HTML: use `SF.smjesti` from the templates or read `window.SHOFE.titl`. Captions over the graphic on purpose → `"titlovi_grafika": false`.
 - User wants captions fixed at the style position even over the face → `"titlovi_lice": false`. Split frame of a podcast clip keeps its own rule (captions on the seam).
 - Without OpenCV/model the render warns `titlovi ne zaobilaze lice: …` and captions stay where the style puts them.
 
@@ -418,6 +419,7 @@ Change `edit.json`, then run `render.py` again. Only rerun `prepare.py` + `trans
 | veći / manji titlovi | `velicina_titlova`: 1.2 / 0.85 (relative) |
 | titlovi gore / u sredini / dolje | `pozicija_titlova`: "gore" / "sredina" / "dolje" |
 | titlovi neka stoje uvijek na istom mjestu (i preko lica) | `titlovi_lice`: false (default true: a caption that would cover a face moves below the chin) |
+| titlovi smiju preko grafike (kartice) | `titlovi_grafika`: false (default true: captions move off an HTML graphic while it is on screen) |
 | bez titlova | `titlovi`: false |
 | velika / mala slova | `velika_slova`: true / false |
 | druga boja, npr. plava | `boja`: "#2F8BFF" (accent: highlight, keywords, hook box) |

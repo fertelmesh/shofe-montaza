@@ -56,16 +56,14 @@ window.SF = (function () {
   }
   // Položaj bloka po visini: gore / sredina / dolje / auto (mjesto gdje ne prekriva lice).
   // Sigurne zone reela: ne u gornjih ~12 % (natpisi mreže), ne u donjih ~26 % (titlovi, opis, gumbi).
+  var POLOZAJI = ["gore", "sredina", "dolje"];
   function smjesti(e, zadano) {
     var p = String(v("polozaj", "auto")).toLowerCase(), usp = H > W;
     var gornja = H * (usp ? 0.125 : 0.07), donja = H * (usp ? 0.735 : 0.80), h = e.offsetHeight;
     var r = e.getBoundingClientRect(), rr = root.getBoundingClientRect();
     var x0 = r.left - rr.left, x1 = x0 + r.width;
-    var mjesta = {gore: gornja, sredina: Math.max(gornja, (gornja + donja) / 2 - h / 2), dolje: Math.max(gornja, donja - h)};
-    var red = [zadano || "dolje", "dolje", "gore", "sredina"];
-    var izbor = mjesta[p] !== undefined ? p : null;
     var lice = S.lice;
-    if (!izbor && !usp) {
+    if (!usp && POLOZAJI.indexOf(p) < 0) {
       // vodoravni video (YouTube): blok u stranu, u polovicu bez lica (bez lica: desno), okomito u sredini
       var lx = lice && lice.h ? lice.x : 0.3, sir = Math.min(e.offsetWidth, W * 0.42);
       e.style.width = sir + "px";
@@ -79,35 +77,61 @@ window.SF = (function () {
       e.dataset.polozaj = lx < 0.5 ? "desno" : "lijevo";
       return e.dataset.polozaj;
     }
-    if (!izbor && lice && lice.h) {
-      var fy0 = (lice.y - 0.85 * lice.h) * H, fy1 = (lice.y + 0.95 * lice.h) * H;
-      var fw = 1.5 * lice.h * H, fx0 = lice.x * W - fw / 2, fx1 = lice.x * W + fw / 2;
-      var najm = Infinity;
-      red.forEach(function (k) {
-        var t = mjesta[k], ov = Math.max(0, Math.min(t + h, fy1) - Math.max(t, fy0)) *
-          Math.max(0, Math.min(x1, fx1) - Math.max(x0, fx0));
-        if (ov < najm - 1) { najm = ov; izbor = k; }
-      });
+    var fy0 = 0, fy1 = 0, fx0 = 0, fx1 = 0;
+    if (lice && lice.h) {
+      fy0 = (lice.y - 0.85 * lice.h) * H; fy1 = (lice.y + 0.95 * lice.h) * H;
+      var fw = 1.5 * lice.h * H; fx0 = lice.x * W - fw / 2; fx1 = lice.x * W + fw / 2;
     }
-    izbor = izbor || (zadano || "dolje");
-    // ne stane nigdje bez lica: smanji blok u veći slobodni pojas (iznad ili ispod lica), najviše na 60 %
-    if (p === "auto" && lice && lice.h) {
-      var g0 = (lice.y - 0.85 * lice.h) * H, g1 = (lice.y + 0.95 * lice.h) * H, t = mjesta[izbor];
-      if (Math.min(t + h, g1) > Math.max(t, g0) + 1) {
-        var ispod = donja - g1 - H * 0.01, iznad = g0 - gornja - H * 0.01, slob = Math.max(ispod, iznad);
-        if (slob >= 0.6 * h) {
-          var z = Math.min(1, slob / h);
+    function naLicu(t, hh, dno) {   // površina bloka (vrh t, visina hh) preko lica (do visine dno, zadano fy1)
+      return Math.max(0, Math.min(t + hh, dno || fy1) - Math.max(t, fy0)) * Math.max(0, Math.min(x1, fx1) - Math.max(x0, fx0));
+    }
+    // jedan pokušaj unutar pojasa [g, d] → {izbor, top (CSS), z (zoom), lice (površina preko lica)};
+    // dno = donji rub zaštićenog lica (zadano fy1: s vratom; za mjesto titlu samo do brade)
+    function pokusaj(g, d, dno) {
+      var fy1 = dno || fy1v;
+      e.style.zoom = "";
+      var hh = h, mjesta = {gore: g, sredina: Math.max(g, (g + d) / 2 - hh / 2), dolje: Math.max(g, d - hh)};
+      var izbor = mjesta[p] !== undefined ? p : null;
+      if (!izbor && lice && lice.h) {
+        var najm = Infinity;
+        [zadano || "dolje", "dolje", "gore", "sredina"].forEach(function (k) {
+          var ov = naLicu(mjesta[k], hh, fy1);
+          if (ov < najm - 1) { najm = ov; izbor = k; }
+        });
+      }
+      izbor = izbor || (zadano || "dolje");
+      var top = mjesta[izbor], z = 1;
+      // ne stane nigdje bez lica: smanji blok u veći slobodni pojas (iznad ili ispod lica), najviše na 60 %
+      if (p === "auto" && lice && lice.h && Math.min(top + hh, fy1) > Math.max(top, fy0) + 1) {
+        var ispod = d - fy1 - H * 0.01, iznad = fy0 - g - H * 0.01, slob = Math.max(ispod, iznad);
+        if (slob >= 0.6 * hh) {
+          z = Math.min(1, slob / hh);
           e.style.zoom = z.toFixed(4);
-          h = e.offsetHeight * z;
-          mjesta.dolje = donja - h; mjesta.gore = gornja;
+          hh = e.offsetHeight * z;
           izbor = ispod >= iznad ? "dolje" : "gore";
-          mjesta[izbor] = (izbor === "dolje" ? donja - h : gornja) / z;
+          top = (izbor === "dolje" ? d - hh : g) / z;
         }
       }
+      e.style.zoom = "";
+      return {izbor: izbor, top: top, z: z, lice: lice && lice.h ? naLicu(top * z, h * z, fy1) : 0};
     }
-    e.style.top = mjesta[izbor] + "px";
-    e.dataset.polozaj = izbor;
-    return izbor;
+    var fy1v = fy1, izb = pokusaj(gornja, donja);
+    // mjesto za titlove (Shofe: S.titl = {dno|vrh, h} u udjelu visine): blok ostavi pojas za titl ispod (ili
+    // iznad), osim kad bi tada morao preko lica — onda titl ide drugdje (Shofe ga makne s bloka)
+    var titl = S.titl;
+    if (usp && titl && titl.h > 0) {
+      var g2 = titl.vrh ? Math.max(gornja, H * (titl.vrh + titl.h + 0.035)) : gornja;
+      var d2 = titl.dno ? Math.min(donja, H * (titl.dno - titl.h - 0.035)) : donja;
+      if (d2 - g2 >= H * 0.2) {
+        // blok smije do brade (bez vrata), smanjen najviše na 60 %; inače ostaje gdje je bio, a titl ide drugdje
+        var s2 = pokusaj(g2, d2, lice && lice.h ? (lice.y + 0.6 * lice.h) * H : 0);
+        if (s2.lice <= 1 || s2.lice <= izb.lice + 1) izb = s2;
+      }
+    }
+    if (izb.z < 1) e.style.zoom = izb.z.toFixed(4);
+    e.style.top = izb.top + "px";
+    e.dataset.polozaj = izb.izbor;
+    return izb.izbor;
   }
   // Hrvatski zapis broja: 1.200 / 2,5
   function broj(x, dec) {

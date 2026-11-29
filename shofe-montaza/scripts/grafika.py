@@ -439,6 +439,8 @@ def pripremi(proj, g, W, H, fps, video=None, ispis=False):
         _izvuci_pozadinu(video, g, fps, W, H, work / "pozadina.mp4")
         bg_hash = _sha_file(work / "pozadina.mp4")
     dodatno = {"stil": g.get("stil") or boje_stila(None), "lice": p.get("lice")}
+    if g.get("titl") and not pozadina:      # mjesto za titlove (M5.10a): predložak ne ide u taj pojas
+        dodatno["titl"] = g["titl"]
     key = _sha(tekst, var, dodatno, [W, H, fps_arg(fps), g["n"], pozadina], bg_hash,
                [[n, f.stat().st_size, int(f.stat().st_mtime)] for n, f in extra], VERZIJA_KOMADA, HF_VERZIJA)
     out = d / f"grafika_{key}{'.mp4' if pozadina else '.mov'}"
@@ -538,10 +540,11 @@ def _komad(proj, g, out, W, H, fps, ispis, napomene, cisto=None):
     return f, nov
 
 
-def umetni(proj, gx, out, W, H, fps, preset="veryfast", crf=18, ispis=True, cisto=None):
+def umetni(proj, gx, out, W, H, fps, preset="veryfast", crf=18, ispis=True, cisto=None, vec_nove=()):
     """Svaka grafika: komad (HyperFrames ili maska osobe, predmemorija), pa ffmpeg prolaz koji ih položi preko
     gotovog videa `out` (zvuk se samo kopira). Nova pozadina ide u prvi prolaz, sve ostalo u drugi, pa tekst i
     grafika iza osobe stoje ispred nove pozadine. cisto = ista slika bez titlova (render), za masku osobe.
+    vec_nove = imena komada koje je ovaj render već renderirao (okviri za titlove) — broje se kao nove.
     Vraća popis linija za ispis."""
     proj, out = Path(proj), Path(out)
     (proj / "_tmp" / "grafika").mkdir(parents=True, exist_ok=True)
@@ -559,7 +562,7 @@ def umetni(proj, gx, out, W, H, fps, preset="veryfast", crf=18, ispis=True, cist
             if k < g["n"]:
                 raise Greska(f"grafika {g['id']}: komad ima {k} sličica, treba {g['n']}")
             gp.append((g, f))
-            novi += nov
+            novi += bool(nov or f.name in vec_nove)
         if gp:
             _polozi(proj, gp, out, W, H, fps, preset, crf)
             svi += gp
@@ -613,6 +616,82 @@ def _u_manifestu(proj, name):
         return any(x["komad"] == name for x in m.get("grafike", []))
     except (OSError, ValueError, KeyError):
         return False
+
+
+# ---------------------------------------------------------------- gdje grafika stoji (za titlove, M5.10a)
+OKVIR_KORAK = 0.2      # s između izmjerenih sličica komada
+OKVIR_ALFA = 128       # piksel grafike: neprozirnost iznad pola (sjena kartice nije kartica)
+OKVIR_VIDLJIVO = 0.5   # sličice na kojima je vidljiva barem polovica najveće površine grafike
+VERZIJA_OKVIRA = 2     # povećaj kad se promijeni mjerenje → okviri.json se mjeri ponovno
+OKVIR_UDIO = 0.3       # piksel je grafika kad je neproziran na barem 30 % tih sličica (ulaz kartice odozdo ne)
+
+
+def _okviri_path(proj):
+    return Path(proj) / "_tmp" / "grafika" / "okviri.json"
+
+
+def okvir_komada(f, W, H, fps):
+    """Prozirni komad grafike → (x0, y0, x1, y1) u pikselima videa ili None (prazan).
+    Mjeri alfu sličica svakih OKVIR_KORAK s (¼ veličine); piksel pripada grafici kad je neproziran na barem
+    OKVIR_UDIO sličica na kojima se grafika vidi — ulaz i izlaz (kartica klizi odozdo, ista površina) ne povećaju
+    okvir, a riječ ključne rečenice koja se pojavi kasnije ipak uđe."""
+    import numpy as np
+    aw, ah = max(2, W // 4 // 2 * 2), max(2, H // 4 // 2 * 2)
+    cmd = [ffmpeg(), "-v", "error", "-nostdin", "-i", str(f), "-an",
+           "-vf", f"fps={1 / OKVIR_KORAK:g},alphaextract,scale={aw}:{ah}:flags=area",
+           "-f", "rawvideo", "-pix_fmt", "gray", "-"]
+    raw = subprocess.run(cmd, capture_output=True).stdout
+    n = len(raw) // (aw * ah)
+    if n == 0:
+        return None
+    a = np.frombuffer(raw[:n * aw * ah], np.uint8).reshape(n, ah, aw) >= OKVIR_ALFA
+    pov = a.reshape(n, -1).sum(1)
+    if pov.max() < 4:
+        return None
+    vid = a[pov >= OKVIR_VIDLJIVO * pov.max()]
+    m = vid.mean(0) >= OKVIR_UDIO
+    ys, xs = np.nonzero(m)
+    sx, sy = W / aw, H / ah
+    return (round(float(xs.min()) * sx), round(float(ys.min()) * sy),
+            round(float(xs.max() + 1) * sx), round(float(ys.max() + 1) * sy))
+
+
+def okviri(proj, gx, W, H, fps, ispis=False):
+    """Prozirne HTML grafike (ne s pozadinom videa) → ({id: (x0, y0, x1, y1)}, napomene, {nova imena komada}).
+    Komad se renderira odmah (predmemorija; render ga poslije samo umetne), okvir se pamti u okviri.json."""
+    proj = Path(proj)
+    out, notes, nova = {}, [], set()
+    hg = [g for g in gx if treba_hyperframes(g) and not g["p"].get("pozadina")]
+    if not hg:
+        return out, notes, nova
+    ok, msg = stanje()
+    if not ok:
+        return out, notes, nova
+    fp = _okviri_path(proj)
+    try:
+        mem = json.loads(fp.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        mem = {}
+    novo = {}
+    for g in hg:
+        try:
+            f, nov = pripremi(proj, g, W, H, fps, ispis=ispis)
+        except (Greska, subprocess.TimeoutExpired) as ex:
+            notes.append(f"titlovi ne zaobilaze grafiku {g['id']}: {str(ex).splitlines()[0]}")
+            continue
+        kl = f"{f.name}|{VERZIJA_OKVIRA}"
+        o = mem[kl] if kl in mem else okvir_komada(f, W, H, fps)
+        novo[kl] = o
+        if nov:
+            nova.add(f.name)
+        if o:
+            out[g["id"]] = tuple(o)
+    zive = {p.name for p in (proj / "_tmp" / "grafika").glob("grafika_*.*")}
+    mem = {k: v for k, v in mem.items() if k.split("|")[0] in zive}
+    mem.update(novo)
+    fp.parent.mkdir(parents=True, exist_ok=True)
+    fp.write_text(json.dumps(mem), encoding="utf-8")
+    return out, notes, nova
 
 
 # ---------------------------------------------------------------- jedna sličica (--kadar, pokazi)
