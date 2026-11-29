@@ -241,3 +241,112 @@ def test_boja_iz_uzorka_kroz_render(renderi, projekt, tmp_path, monkeypatch):
         assert abs(m_topli[k] - cilj[k]) <= abs(m_neu[k] - cilj[k]) + 0.005, (k, m_topli, m_neu, cilj)
     assert abs(m_topli["toplina"] - cilj["toplina"]) < 0.025, (m_topli, cilj)
     assert (projekt / "boja_izvora.json").exists()
+
+
+# ---------------------------------------------------------------- usporedba uzorka i tvog videa (M5.8c2b1)
+def _brojke(**kw):
+    b = {"trajanje": 20.0, "rezova_u_minuti": 20.0, "prosjek_kadra": 3.0, "nagli_u_minuti": 6.0,
+         "faktor_zuma": 1.15, "polagani_udio": 0.0, "krupno_udio": 0.4, "pad": False, "zasicenost": 0.35,
+         "kontrast": 0.15, "svjetlina": 0.45, "toplina": 0.02, "vinjeta": 0.95, "stanke": 0.2, "montaza": "jako",
+         "boja": "neutralno", "titlovi": True, "pozicija": "dolje", "velicina": 80, "rijeci": 2.0,
+         "boja_teksta": "#FFFFFF", "boja_isticanja": "#FFDC00"}
+    b.update(kw)
+    return b
+
+
+def test_ocjena_i_tolerancije():
+    assert uzorak._ocjena("rezova_u_minuti", 20, 22) == "isto"
+    assert uzorak._ocjena("rezova_u_minuti", 20, 30) == "blizu"
+    assert uzorak._ocjena("rezova_u_minuti", 24, 0) == "razlika"
+    assert uzorak._ocjena("rezova_u_minuti", 0, 0.5) == "isto"           # oba bez rezova
+    assert uzorak._ocjena("toplina", 0.0, 0.02) == "isto"
+    assert uzorak._ocjena("toplina", 0.0, -0.07) == "razlika"
+    assert uzorak._ocjena("faktor_zuma", 1.15, None) == "razlika"
+    assert uzorak._ocjena("faktor_zuma", None, None) == "isto"
+    assert uzorak._ocjena("pozicija", "dolje", "sredina") == "razlika"
+    assert uzorak._ocjena("pad", True, True) == "isto"
+    assert uzorak._ocjena("boja_teksta", "#FFFFFF", "#F0F0F0") == "isto"
+    assert uzorak._ocjena("boja_teksta", "#FFFFFF", "#FFDC00") == "razlika"
+
+
+def test_usporedi_brojke_i_savjeti():
+    u = _brojke()
+    red, sl, gr = uzorak.usporedi_brojke(u, dict(u))
+    assert sl == 1.0 and all(r["ocjena"] == "isto" and r["savjet"] is None for r in red)
+    assert {r["grupa"] for r in red} == {"Ritam", "Zumovi", "Boja", "Titlovi"}
+    tv = _brojke(rezova_u_minuti=5.0, prosjek_kadra=12.0, nagli_u_minuti=0.0, faktor_zuma=None, toplina=-0.08,
+                 pozicija="sredina", velicina=120, boja_isticanja=None)
+    red, sl, gr = uzorak.usporedi_brojke(u, tv)
+    po = {r["kljuc"]: r for r in red}
+    assert 0.3 < sl < 0.85 and gr["Ritam"] < 1 and gr["Boja"] < 1
+    assert po["rezova_u_minuti"]["ocjena"] == "razlika" and "više rezova" in po["rezova_u_minuti"]["savjet"]
+    assert "naglasak" in po["nagli_u_minuti"]["savjet"]
+    assert "toplije" in po["toplina"]["savjet"] and "uzorak" in po["toplina"]["savjet"]
+    assert '"pozicija": "dolje"' in po["pozicija"]["savjet"]
+    assert '"velicina": 80' in po["velicina"]["savjet"] and "manji" in po["velicina"]["savjet"]
+    assert '"boja_isticanja": "#FFDC00"' in po["boja_isticanja"]["savjet"]
+    L = uzorak._izvjestaj_usporedbe("u.mp4", "t.mp4", red, sl, gr, u, tv)
+    assert any(x.startswith("Sličnost:") for x in L) and any("Što promijeniti" in x for x in L)
+    # uzorak bez titlova: detalji titlova se ne uspoređuju; bez stanki: nema retka stanki
+    red2, _, _ = uzorak.usporedi_brojke(_brojke(titlovi=False, stanke=None), tv)
+    k2 = {r["kljuc"] for r in red2}
+    assert "titlovi" in k2 and not k2 & {"pozicija", "velicina", "rijeci", "boja_teksta", "stanke"}
+
+
+def test_nadji_video(tmp_path):
+    proj = tmp_path / "projekt"
+    proj.mkdir()
+    for n in ("reel_v1.mp4", "reel_v2.mp4", "reel_v10.mp4", "reel_v11_pregled.mp4"):
+        (proj / n).write_bytes(b"x")
+    assert uzorak._nadji_video(proj).name == "reel_v10.mp4"           # zadnja puna verzija, ne pregled
+    with pytest.raises(uzorak.Greska):
+        uzorak._nadji_video(tmp_path / "nema.mp4")
+    sty = tmp_path / "styles"
+    sty.mkdir()
+    (sty / "moj.json").write_text(json.dumps({"uzorak": {"izvor": "r.mp4", "putanja": str(proj / "reel_v1.mp4")}}),
+                                  encoding="utf-8")
+    assert uzorak._nadji_video("moj", sty, "uzorak").name == "reel_v1.mp4"
+    (sty / "stari.json").write_text(json.dumps({"uzorak": {"izvor": "r.mp4"}}), encoding="utf-8")
+    with pytest.raises(uzorak.Greska, match="ne pamti"):
+        uzorak._nadji_video("stari", sty, "uzorak")
+
+
+def test_usporedi_renderi(renderi, tmp_path):
+    """Uzorak Udarno+jako ↔ tvoj Čisto+mirno: razlike u zumovima i titlovima; slika, video, json, txt."""
+    import subprocess
+
+    from common import ffprobe
+    u, t = renderi[("udarno", "jako")], renderi[("cisto", "mirno")]
+    res = uzorak.usporedi(u, t, izlaz=tmp_path / "usp čć", ispis=False)
+    po = {r["kljuc"]: r for r in res["redovi"]}
+    assert res["slicnost"] < 0.7, res["ispis"]
+    assert po["nagli_u_minuti"]["ocjena"] == "razlika" and po["krupno_udio"]["ocjena"] == "razlika"
+    assert po["pozicija"]["ocjena"] == "razlika" and '"pozicija": "sredina"' in po["pozicija"]["savjet"]
+    assert po["velicina"]["tvoj"] < po["velicina"]["uzorak"]
+    for f in ("usporedba.png", "usporedba.mp4", "usporedba.json", "usporedba.txt"):
+        assert (tmp_path / "usp čć" / f).exists(), f
+    assert "Sličnost" in (tmp_path / "usp čć" / "usporedba.txt").read_text(encoding="utf-8")
+    from PIL import Image
+    im = Image.open(res["slika"])
+    assert im.width > 600 and im.height > 900
+    r = subprocess.run([ffprobe(), "-v", "error", "-show_entries", "stream=codec_type,width,height", "-of", "json",
+                        str(res["video"])], capture_output=True, text=True)
+    st = json.loads(r.stdout)["streams"]
+    v = next(s for s in st if s["codec_type"] == "video")
+    assert v["height"] == 854 and v["width"] >= 2 * 470 and any(s["codec_type"] == "audio" for s in st)
+    # isti video s obje strane: sve isto
+    res2 = uzorak.usporedi(u, u, izlaz=tmp_path / "isto", video=False, ispis=False)
+    assert res2["slicnost"] == 1.0 and res2["video"] is None
+    assert any("isti ili blizu" in x for x in res2["ispis"])
+
+
+def test_usporedi_cli_i_stil_pamti_uzorak(renderi, tmp_path):
+    import shutil
+    sty = tmp_path / "styles"
+    shutil.copytree(STYLES_DIR, sty)
+    res = uzorak.napravi(renderi[("kutija", "prica")], ime="pamti", stilovi_dir=sty, izlaz=tmp_path / "u",
+                         ispis=False)
+    assert Path(res["stil_json"]["uzorak"]["putanja"]) == renderi[("kutija", "prica")].resolve()
+    out = uzorak.usporedi("pamti", renderi[("kutija", "prica")], izlaz=tmp_path / "c", video=False,
+                          stilovi_dir=sty, ispis=False)
+    assert out["slicnost"] == 1.0

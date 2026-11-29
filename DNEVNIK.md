@@ -626,3 +626,20 @@ Jedan unos po krugu, najnoviji na dnu.
 - Poznato: neon titlovi (bez tamnog ruba) se i dalje ne nađu u uzorku → M5.8c2b.
 - Za Marka: ništa obavezno. Kad probaš „napravi mi stil kao ovaj reel", javi izgleda li boja tvog videa kao u uzorku.
 - Sljedeće: M5.8c2b usporedba uzorka i tvog videa jedan do drugoga.
+
+## 2026-11-29 08:10 — M5.8c2b1 usporedba uzorka i tvog videa jedan do drugoga
+- Živa specifikacija (rev 13) i plan efekata (rev 9) pročitani: bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46 bez Markova odgovora.
+- M5.8c2b podijeljen: b1 usporedba (ovaj krug), b2 vlastita montaža u galeriji montaže + prepoznavanje neon titlova.
+- Novo: **`uzorak.py usporedi <uzorak> <tvoj> [--zvuk tvoj|uzorak|bez] [--bez-videa] [--izlaz …]`** — oba videa izmjerena istim prolazom kao stil iz uzorka → `<tvoj>_usporedba/`:
+  - `usporedba.png`: lijevo uzorak, desno tvoj video; po 4 sličice s istih dijelova (12/37/62/87 % trajanja) s označenim titlom, crta zuma i rezova svakog, tablica: ritam (rezova/min, prosječni kadar, stanke), zumovi (nagli u minuti, jačina, polagani, krupni kadar, pad), boja (zasićenost, kontrast, svjetlina, toplina, vinjeta), titlovi (mjesto, veličina, riječi, boja slova/isticanja); točka zeleno isto / žuto blizu / crveno razlika, ispod crvenih savjet s ključem stila (`rezanje`, `montaza`, `boja_slike`, `pozicija`, `velicina`, `max_rijeci`, `boja_teksta`, `boja_isticanja`).
+  - `usporedba.mp4`: oba videa na istoj visini jedan do drugoga, natpisi UZORAK / TVOJ VIDEO, trajanje kraćeg (≤ 90 s), zvuk tvog videa.
+  - `usporedba.json` / `.txt`: brojke, sličnost u % (isto 1, blizu ½), savjeti po veličini razlike.
+  - Uzorak može biti i ime stila iz uzorka (stil sad pamti put do uzorka, `uzorak.putanja`), a tvoj video mapa projekta (zadnji puni `reel_vN.mp4`).
+- Istraženo: usporedba s referencom u DaVinciju (reference wipe, split screen) i Premiereu (Comparison View), slaganje videa ffmpegom (hstack, različite duljine). Odluka, tolerancije, alternative i izvori u ODLUKE.md.
+- Provjera očima: uzorak Neon+energija+kino ↔ tvoj Čisto+mirno (19 %, razlike u ritmu, zumovima, vinjeti, kadar i titlovi vidljivi jedan do drugoga), isti render s obje strane (100 %), uspravni uzorak ↔ vodoravni video (svaka strana svoj okvir, video 1998×854). Usput: crta zuma/rezova iz `uzorak.png` izdvojena u zajedničku funkciju.
+- Testovi: `tests/test_uzorak.py` +5 (tolerancije, tablica i savjeti, preskakanje titlova/stanki, mapa projekta i ime stila kao ulaz, pravi renderi Udarno+jako ↔ Čisto+mirno: razlike, sve 4 datoteke, video 2× širi sa zvukom, isti video = 100 %, stil pamti uzorak).
+- PR #65.
+- Verzija 0.50.0. SKILL.md (usporedba u „Style from a sample reel", okidači, tablica naredbi), README (Usporedi s uzorkom), ODLUKE.md.
+- Poznato: neon titlovi u uzorku se i dalje ne nađu (tablica tada kaže da uzorak nema titlove; savjet to napominje) → M5.8c2b2.
+- Za Marka: kad napraviš reel u stilu iz uzorka, reci „usporedi s uzorkom" i javi slaže li se postotak i savjeti s onim što ti vidiš.
+- Sljedeće: M5.8c2b2 neon titlovi u uzorku + vlastita montaža u galeriji montaže.
