@@ -30,7 +30,9 @@ POS_XY_RE = re.compile(r"^\{\\an5\\pos\((\d+),-?\d+\)")   # isto, x ostaje (kuti
 
 # ---------------------------------------------------------------- stil
 def resolve_style(edit):
+    import montaza
     st = load_style(edit.get("stil") or "suncani")
+    montaza.primijeni(st, edit)       # stil montaže (ritam kamere): edit.montaza > zoom > stil
     acc = edit.get("boja")
     if acc:
         if st.get("hook_pozadina") == st["boja_isticanja"]:
@@ -743,7 +745,11 @@ def write_ass(path, ws, st, edit, W, H, total, spoj=(), fx=(), lica=None):
 
 
 # ---------------------------------------------------------------- zoom
-def zoom_ranges(cuts, st):
+def zoom_ranges(cuts, st, ws=None, fps=30):
+    """Statični krupni kadar stila montaže (montaza.py) → (faktor, [[s, e]])."""
+    if st.get("montaza"):
+        import montaza
+        return montaza.rasponi(cuts, ws, st, fps)
     z = ZOOM.get(st.get("zoom", "nema"))
     if not z:
         return None, []
@@ -864,13 +870,23 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
             x["p"].pop("lice", None)
     subs = "subtitles=filename=captions.ass:fontsdir=fonts"
     grade = GRADES.get(st.get("boja_slike", "neutralno"), GRADES["neutralno"])
-    factor, zr = zoom_ranges(cuts, st)
-    if fx:  # gdje je efekt kamere, stil ne zumira sam na rezu (zum na zum)
-        zr = [[a, b] for a, b in subtract_spans(zr, efekti.kamera_spans(fx)) if b - a >= 2.0 / fps]
+    factor, zr = zoom_ranges(cuts, st, ws, fps)
+    import montaza
+    import titlovi_lice
+    karta_lica, mx = None, []
+    if montaza.ima_pokrete(st) and ws:   # stil montaže: zumovi na naglasku / kroz rečenicu, prema licu
+        lk, korak, _ = titlovi_lice.karta_rendera(proj, cuts, total, izvor)
+        karta_lica = (lk, korak) if lk is not None else None
+        zauzeto = efekti.kamera_spans(fx) + [(x["s"] - 0.1, x["e"] + 0.1) for x in px]
+        mx = montaza.pokreti(ws, st, fps, total, zauzeto, zr,
+                             (lambda t: titlovi_lice.lice_u(lk, korak, cuts, t)) if karta_lica else None, factor)
+    fxv = sorted(fx + mx, key=lambda x: x["s"])   # efekti + pokreti stila montaže (slika)
+    if fxv:  # gdje je efekt kamere, stil ne zumira sam na rezu (zum na zum)
+        zr = [[a, b] for a, b in subtract_spans(zr, efekti.kamera_spans(fxv)) if b - a >= 2.0 / fps]
     lica, lica_napomena = None, None
     if edit.get("titlovi", True) and edit.get("titlovi_lice", True) and ws:   # titlovi ne prekrivaju lice
-        import titlovi_lice
-        lica, lica_napomena = titlovi_lice.iz_rendera(proj, cuts, total, W, H, zr, factor, fx, izvor)
+        lica, lica_napomena = titlovi_lice.iz_rendera(proj, cuts, total, W, H, zr, factor, fxv, izvor,
+                                                      karta_=karta_lica)
     pomaknuto = write_ass(proj / "captions.ass", ws, st, edit, W, H, total, spoj=split_spans(izvor, cuts), fx=fx,
                           lica=lica)
     if lica_napomena:
@@ -904,7 +920,7 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
                 elif note:
                     g_notes.append(note)
         slike = stills_mode(pairs, proj, cuts, zr, factor, grade, subs, speed, W, H, total, izvor,
-                            fx=fx, fps=fps, graf=na_grafiku if gx else None)
+                            fx=fxv, fps=fps, graf=na_grafiku if gx else None)
         for note in g_notes:
             print(f"  ! {note}")
         return {"slike": slike}
@@ -936,7 +952,7 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
         inputs += prijelazi.pripremi(px, src, off, W, H, fps, grade, za, zb, proj, ispis=ispis)
         g += prijelazi.graf(px, prvi, "[v1]", "[v1p]", fps)
         vmain = "[v1p]"
-    pre_subs = efekti.freeze_chain(fx, fps) + efekti.video_chain(fx, W, H, fps, cmd_dir=proj)
+    pre_subs = efekti.freeze_chain(fx, fps) + efekti.video_chain(fxv, W, H, fps, cmd_dir=proj)
     # efekti s maskom osobe (tekst iza osobe, nova pozadina, grafika --iza): ista slika bez titlova u zasebnu
     # datoteku — maska osobe se računa iz nje (titlovi i natpisi u slici zbune model)
     cisto = proj / "_tmp" / "grafika" / "cisto.mp4" if (grafika.treba_cisto(fx) and not kadar) else None
@@ -1102,10 +1118,14 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
                         f"{proj.name} popis")
     if zv:
         fx_lines.append(zvukovi.opis_linija(zv))
+    if zr or mx or st.get("montaza") not in (None, "mirno"):
+        fx_lines.append(montaza.opis(st, zr, mx))
     if pomaknuto:
         fx_lines.append(f"Titlovi maknuti s lica: {pomaknuto} komada (ispod brade ili iznad glave; "
                         "isključi: \"titlovi_lice\": false)")
-    res = {"video": out, "srt": srt, "trajanje": final, "kadrova": n, "zumova": len(zr), "glasnoca": glasnoca,
+    res = {"video": out, "srt": srt, "trajanje": final, "kadrova": n, "zumova": len(zr), "montaza": st.get("montaza"),
+           "krupno": [[round(a, 3), round(b, 3)] for a, b in zr],
+           "pokreti": [{"tip": x["tip"], "s": round(x["s"], 3), "e": round(x["e"], 3)} for x in mx], "glasnoca": glasnoca,
            "titlovi_s_lica": pomaknuto,
            "efekti": [x["id"] for x in fx],
            "zvukovi": [{k: (str(v) if k == "datoteka" else v) for k, v in z.items()} for z in zv], "ispis": translated + resolve_lines + fx_lines}

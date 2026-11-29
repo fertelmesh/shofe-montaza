@@ -16,7 +16,7 @@ from sadrzaj import fold
 MAPA = "isjecci"
 # ključevi koje isječak smije imati sam za sebe (inače vrijedi glavni edit.json)
 PREUZMI = ("stil", "hook", "hook_trajanje", "naglasi", "boja", "velicina_titlova", "pozicija_titlova",
-           "velika_slova", "zoom", "boja_slike", "glazba", "glazba_glasnoca", "brzina", "traka_napretka", "titlovi",
+           "velika_slova", "zoom", "montaza", "boja_slike", "glazba", "glazba_glasnoca", "brzina", "traka_napretka", "titlovi",
            "titlovi_lice")
 
 
