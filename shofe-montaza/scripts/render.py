@@ -6,6 +6,7 @@
 """
 import argparse
 import bisect
+import math
 import re
 import shutil
 import subprocess
@@ -572,22 +573,85 @@ def sjaj_dogadaj(ev, st, scale):
     return (0, s, e, sty, "{" + g + "}" + txt)
 
 
-def write_ass(path, ws, st, edit, W, H, total, spoj=(), fx=(), lica=None):
+def mjere_titla(st, W, H):
+    """Veličina i mjesto titla po stilu: {scale, fs, align, mv, ml, outline} (pikseli videa)."""
+    portrait = H > W
+    scale = min(W, H) / 1080 * (1.0 if portrait else 0.8)
+    pos = st.get("pozicija", "dolje")
+    return {"scale": scale, "fs": round(st["velicina"] * scale),
+            "align": {"dolje": 2, "sredina": 5, "gore": 8}.get(pos, 2),
+            "mv": round(H * (POS_FRAC.get(pos, 0.24) if portrait else 0.07)), "ml": round(W * 0.08),
+            "outline": round((14 if st.get("pozadina", False) else st.get("obrub", 6)) * scale)}
+
+
+def komadi_titla(ws, st, total):
+    """Riječi → komadi titla [(od, do, [riječi])] (vrijeme gotovog videa prije `brzina`)."""
+    chunks = chunk_words(ws, st)
+    out = []
+    for n, ch in enumerate(chunks):
+        start = ch[0]["s"]
+        nxt = chunks[n + 1][0]["s"] if n + 1 < len(chunks) else total
+        end = ch[-1]["e"] + 0.35
+        if nxt - ch[-1]["e"] < 0.3:
+            end = nxt
+        out.append((start, max(min(end, nxt), start + 0.3), ch))
+    return out
+
+
+def _tekst_komada(ch, st):
+    """Tekst komada kako ga mjeri titlovi_lice (način „rijec": na ekranu je uvijek jedna riječ → najdulja)."""
+    ts = [w["t"].upper() if st.get("velika_slova", False) else w["t"] for w in ch]
+    return max(ts, key=len) if st.get("nacin", "karaoke") == "rijec" else " ".join(ts)
+
+
+def _skala_komada(st):
+    return 1.15 if st.get("nacin", "karaoke") == "rijec" else max(1.0, st.get("pop", 1.0))
+
+
+def mjesto_za_titl(ws, st, W, H, total, gx, fx):
+    """HTML grafika ostavlja pojas za titl (M5.10a): za svaku grafiku dok su titlovi na ekranu
+    g["titl"] = {"dno": 0.8, "h": visina najvišeg komada} (titl dolje) ili {"vrh": 0.1, "h"} (titl gore).
+    Predložak (_osnova.html) tada ne ide u taj pojas, a titl (titlovi_lice.mjesto) zaobiđe karticu."""
+    import titlovi_lice
+    if H <= W or not ws:
+        return
+    m = mjere_titla(st, W, H)
+    if m["align"] == 5:          # titl u sredini: kartica gore ili dolje, titl ga sam zaobiđe
+        return
+    vr = {x["id"]: (x["s"], x["e"]) for x in fx}
+    km = komadi_titla(ws, st, total)
+    for g in gx:
+        if g["id"] not in vr or g["p"].get("pozadina") or not grafika.treba_hyperframes(g):
+            continue
+        a, b = vr[g["id"]]
+        hs = [titlovi_lice.okvir(_tekst_komada(ch, st), st, W, H, m["fs"], m["outline"], m["ml"],
+                                 _skala_komada(st))[1] for s, e, ch in km if min(e, b) - max(s, a) > 0]
+        if not hs:
+            continue
+        h = math.ceil(max(hs) / H * 100) / 100           # na 1 %: mala promjena teksta ne renderira grafiku ponovno
+        g["titl"] = ({"dno": round(1 - titlovi_lice.SIGURNO_DOLJE, 3), "h": h} if m["align"] == 2
+                     else {"vrh": titlovi_lice.SIGURNO_GORE, "h": h})
+
+
+def prepreke_grafike(proj, gx, fx, W, H, fps, ispis=False):
+    """Okviri HTML grafike u vremenu titlova → ([(od, do, (x0, y0, x1, y1))], napomene, {novi komadi})."""
+    vr = {x["id"]: (x["s"], x["e"]) for x in fx}
+    ok, notes, nova = grafika.okviri(proj, gx, W, H, fps, ispis=ispis)
+    return [(vr[i][0], vr[i][1], o) for i, o in ok.items() if i in vr], notes, nova
+
+
+def write_ass(path, ws, st, edit, W, H, total, spoj=(), fx=(), lica=None, prepreke=()):
     """spoj = [(od, do)] u vremenu gotovog videa gdje je podijeljen kadar: titlovi idu na spoj (sredina
     visine, između gornjeg i donjeg lica), inače bi stajali preko usta donje osobe.
     lica = titlovi_lice.Zastita: komad titla koji bi stajao preko lica ide ispod brade (ili iznad glave).
-    Vraća broj komada titla koji su pomaknuti s lica."""
+    prepreke = [(od, do, okvir)] HTML grafika (kartica, brojač …): komad titla za to vrijeme ide izvan nje.
+    Vraća (broj pomaknutih komada titla, od toga za vrijeme HTML grafike)."""
     portrait = H > W
-    scale = min(W, H) / 1080 * (1.0 if portrait else 0.8)
-    fs = round(st["velicina"] * scale)
+    m_ = mjere_titla(st, W, H)
+    scale, fs, align, mv, ml, outline = (m_[k] for k in ("scale", "fs", "align", "mv", "ml", "outline"))
     up = st.get("velika_slova", False)
-    pos = st.get("pozicija", "dolje")
-    align = {"dolje": 2, "sredina": 5, "gore": 8}.get(pos, 2)
-    mv = round(H * (POS_FRAC.get(pos, 0.24) if portrait else 0.07))
-    ml = round(W * 0.08)
     box = st.get("pozadina", False)
     border_style = 3 if box else 1
-    outline = round((14 if box else st.get("obrub", 6)) * scale)
     out_col = ass_color(st.get("boja_pozadine", "#000000B0") if box else st.get("boja_obruba", "#000000"))
     shadow = 0 if box else round(st.get("sjena", 0) * scale)
     spacing = st.get("razmak", 0)
@@ -633,28 +697,21 @@ def write_ass(path, ws, st, edit, W, H, total, spoj=(), fx=(), lica=None):
     hook = (edit.get("hook") or "").strip()
     hd = min(float(edit.get("hook_trajanje") or 3.0), total) if hook else 0.0
     ev = []
-    pomaknuto = 0
+    pomaknuto = uz_grafiku = 0
     if edit.get("titlovi", True):
-        chunks = chunk_words(ws, st)
-        spans = []
-        for n, ch in enumerate(chunks):
-            start = ch[0]["s"]
-            nxt = chunks[n + 1][0]["s"] if n + 1 < len(chunks) else total
-            end = ch[-1]["e"] + 0.35
-            if nxt - ch[-1]["e"] < 0.3:
-                end = nxt
-            spans.append((start, max(min(end, nxt), start + 0.3)))
+        km = komadi_titla(ws, st, total)
+        chunks = [ch for _, _, ch in km]
+        spans = [(a, b) for a, b, _ in km]
         ys = [None] * len(chunks)
-        if lica is not None:  # titl ne stoji preko lica (M5.8a)
+        if lica is not None or prepreke:  # titl ne stoji preko lica (M5.8a) ni preko HTML grafike (M5.10a)
             import titlovi_lice
             hook_dno = hook_mv + hook_fs * 1.2 + 2 * round(18 * scale) if hook else None
-            def tekst(ch):   # način „rijec": na ekranu je uvijek jedna riječ → mjeri se najdulja
-                ts = [w["t"].upper() if up else w["t"] for w in ch]
-                return max(ts, key=len) if mode == "rijec" else " ".join(ts)
-            komadi = [(a, b, tekst(ch)) for (a, b), ch in zip(spans, chunks)]
+            komadi = [(a, b, _tekst_komada(ch, st)) for (a, b), ch in zip(spans, chunks)]
             ys = titlovi_lice.raspored(komadi, lica, st, W, H, fs, outline, ml, align, mv, hd, hook_dno,
-                                       skala=1.15 if mode == "rijec" else max(1.0, pop))
+                                       skala=_skala_komada(st), prepreke=prepreke)
             pomaknuto = sum(1 for y in ys if y is not None)
+            uz_grafiku = sum(1 for y, (a, b) in zip(ys, spans)
+                             if y is not None and any(min(b, e_) - max(a, s_) > 0 for s_, e_, _ in prepreke))
         for n, ch in enumerate(chunks):
             start, end = spans[n]
             pre = f"{{\\an5\\pos({W // 2},{ys[n]})}}" if ys[n] is not None else ""
@@ -741,7 +798,7 @@ def write_ass(path, ws, st, edit, W, H, total, spoj=(), fx=(), lica=None):
     for layer, s, e, sty, txt in sorted(ev, key=lambda x: x[1]):
         lines.append(f"Dialogue: {layer},{ass_time(s)},{ass_time(e)},{sty},,0,0,0,,{txt}")
     Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return pomaknuto
+    return pomaknuto, uz_grafiku
 
 
 # ---------------------------------------------------------------- zoom
@@ -888,17 +945,27 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
     if edit.get("titlovi", True) and edit.get("titlovi_lice", True) and ws:   # titlovi ne prekrivaju lice
         lica, lica_napomena = titlovi_lice.iz_rendera(proj, cuts, total, W, H, zr, factor, fxv, izvor,
                                                       karta_=karta_lica)
-    pomaknuto = write_ass(proj / "captions.ass", ws, st, edit, W, H, total, spoj=split_spans(izvor, cuts), fx=fx,
-                          lica=lica)
-    if lica_napomena:
-        fx_notes.append(f"titlovi ne zaobilaze lice: {lica_napomena}")
-
     sp_r, sp_files = None, {}
     if spica.aktivna(edit) and not izlaz and izvor is None:  # špica samo u glavnom videu, ne u isječcima
         sp_r = spica.raspored(edit, cuts, speed, fps, total / speed, ws)
         sp_files = spica.pripremi(proj, edit, W, H, fps, st.get("boja_isticanja", "#FF7A00"), ispis=ispis)
         for note in sp_files["napomene"]:
             print(f"  ! špica: {note}")
+    final = sp_r["ukupno"] if sp_r else total / speed
+    # HTML grafika (HyperFrames): plan u vremenu gotovog videa; prozirni komadi se renderiraju već sad (predmemorija),
+    # da titlovi znaju gdje stoji kartica i zaobiđu je (M5.10a); u video idu nakon glavnog prolaza
+    gx, g_notes = grafika.plan(fx, speed, fps, sp_r, final, stil=st)
+    fx_notes += g_notes
+    prepreke, g_nove = [], set()
+    if gx and edit.get("titlovi", True) and edit.get("titlovi_grafika", True) and ws:
+        mjesto_za_titl(ws, st, W, H, total, gx, fx)
+        prepreke, p_notes, g_nove = prepreke_grafike(proj, gx, fx, W, H, fps, ispis=ispis)
+        fx_notes += p_notes
+    pomaknuto, uz_grafiku = write_ass(proj / "captions.ass", ws, st, edit, W, H, total, spoj=split_spans(izvor, cuts), fx=fx,
+                          lica=lica, prepreke=prepreke)
+    if lica_napomena:
+        fx_notes.append(f"titlovi ne zaobilaze lice: {lica_napomena}")
+
 
     if kadar:
         times = [float(x) for x in str(kadar).split(",") if x.strip()]
@@ -910,7 +977,6 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
                 pairs.append((t, ("file", sp_files[dio], max(0.0, off))))
             else:
                 pairs.append((t, ("main", m)))
-        gx, _ = grafika.plan(fx, speed, fps, sp_r, stil=st)
         g_notes = []
 
         def na_grafiku(png, t, cisto=None):  # HTML grafika preko slike (ista sličica kao u videu); pozadina prva
@@ -1073,12 +1139,7 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
         print(f"Renderiram {rel} ({st.get('naziv', edit.get('stil'))}, {n} rezova)...")
     run(cmd, cwd=proj)
 
-    final = total / speed
-    if sp_r:
-        final = sp_r["ukupno"]
     # HTML grafika (HyperFrames): komadi preko gotovog videa u jednom dodatnom prolazu (zvuk se kopira)
-    gx, g_notes = grafika.plan(fx, speed, fps, sp_r, final, stil=st)
-    fx_notes += g_notes
     g_lines = []
     if gx:
         ok, msg = grafika.stanje()
@@ -1089,7 +1150,7 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
         if gx:
             try:
                 g_lines = grafika.umetni(proj, gx, out, W, H, fps, preset=preset, crf=crf, ispis=ispis,
-                                         cisto=cisto if cisto and cisto.exists() else None)
+                                         cisto=cisto if cisto and cisto.exists() else None, vec_nove=g_nove)
             except (grafika.Greska, subprocess.TimeoutExpired) as ex:
                 fx_notes.append(f"grafika nije u videu: {ex}")
     if cisto and cisto.exists():
@@ -1123,14 +1184,18 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
         fx_lines.append(montaza.opis(st, zr, mx))
     if boja_napomena:
         fx_lines.append(boja_napomena[0].upper() + boja_napomena[1:])
-    if pomaknuto:
-        fx_lines.append(f"Titlovi maknuti s lica: {pomaknuto} komada (ispod brade ili iznad glave; "
+    if pomaknuto - uz_grafiku:
+        fx_lines.append(f"Titlovi maknuti s lica: {pomaknuto - uz_grafiku} komada (ispod brade ili iznad glave; "
                         "isključi: \"titlovi_lice\": false)")
+    if prepreke:
+        fx_lines.append(f"Titlovi zaobilaze HTML grafiku: {len(prepreke)} grafika, {uz_grafiku} komada titla "
+                        "pomaknuto (isključi: \"titlovi_grafika\": false)")
     res = {"video": out, "srt": srt, "trajanje": final, "kadrova": n, "zumova": len(zr), "montaza": st.get("montaza"),
            "krupno": [[round(a, 3), round(b, 3)] for a, b in zr],
            "pokreti": [{"tip": x["tip"], "s": round(x["s"], 3), "e": round(x["e"], 3),
                        "zum": x["p"].get("zum")} for x in mx], "glasnoca": glasnoca,
-           "titlovi_s_lica": pomaknuto,
+           "titlovi_s_lica": pomaknuto - uz_grafiku, "titlovi_uz_grafiku": uz_grafiku,
+           "grafika_okviri": [[round(a_, 3), round(b_, 3), *o] for a_, b_, o in prepreke],
            "efekti": [x["id"] for x in fx],
            "zvukovi": [{k: (str(v) if k == "datoteka" else v) for k, v in z.items()} for z in zv], "ispis": translated + resolve_lines + fx_lines}
     if not ispis:

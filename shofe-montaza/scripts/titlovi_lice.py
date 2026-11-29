@@ -230,11 +230,13 @@ def granice(W, H, hook_dno=None):
     return gore, dolje
 
 
-def mjesto(zone, cy0, bw, bh, W, H, hook_dno=None, prije=None):
-    """Središte titla (y) koje ne dira lica, ili None = ostaje gdje ga stavlja stil.
-    zone = [(x0, y0, x1, y1, usta)], cy0 = središte titla po stilu, bw/bh = okvir, prije = y prošlog komada."""
+def mjesto(zone, cy0, bw, bh, W, H, hook_dno=None, prije=None, karte=()):
+    """Središte titla (y) koje ne dira lica ni grafiku, ili None = ostaje gdje ga stavlja stil.
+    zone = [(x0, y0, x1, y1, usta)], cy0 = središte titla po stilu, bw/bh = okvir, prije = y prošlog komada,
+    karte = [(x0, y0, x1, y1)] HTML grafika na ekranu (kartica, brojač …): titl je ne smije dirati, kao ni usta."""
     bx0, bx1 = (W - bw) / 2, (W + bw) / 2
     zone = [z for z in zone if _preklop(bx0, bx1, z[0], z[2]) > 0]
+    karte = [k for k in karte or () if _preklop(bx0, bx1, k[0], k[2]) > 0]
     gore, dolje = granice(W, H, hook_dno)
     pad = RAZMAK * H
 
@@ -245,10 +247,13 @@ def mjesto(zone, cy0, bw, bh, W, H, hook_dno=None, prije=None):
         r = [(z[4] - 0.12 * (z[3] - z[1]), z[4] + 0.12 * (z[3] - z[1])) for z in zone]
         return sum(_preklop(cy - bh / 2, cy + bh / 2, a, b) for a, b in r)
 
-    if (prije is not None and usta_pr(prije) == 0 and lice_pr(prije) <= 0.1 * bh
+    def karta_pr(cy):
+        return sum(_preklop(cy - bh / 2, cy + bh / 2, k[1] - pad, k[3] + pad) for k in karte)
+
+    if (prije is not None and usta_pr(prije) == 0 and lice_pr(prije) <= 0.1 * bh and karta_pr(prije) == 0
             and gore + bh / 2 <= prije <= dolje - bh / 2):
         return prije if abs(prije - cy0) > 0.5 else None        # mirno: ostaje gdje je bio
-    if not zone or lice_pr(cy0) == 0:
+    if (not zone or lice_pr(cy0) == 0) and karta_pr(cy0) == 0:
         return None
     lo, hi = gore + bh / 2, dolje - bh / 2
     if hi < lo:
@@ -257,7 +262,7 @@ def mjesto(zone, cy0, bw, bh, W, H, hook_dno=None, prije=None):
     korak = max(2.0, H / 400)
     cy = lo
     while cy <= hi + 1e-6:
-        c = (1000 * usta_pr(cy) + 30 * lice_pr(cy)) / max(bh, 1) + abs(cy - cy0) / H
+        c = (1000 * (usta_pr(cy) + karta_pr(cy)) + 30 * lice_pr(cy)) / max(bh, 1) + abs(cy - cy0) / H
         if zone and cy < min(z[1] for z in zone):   # iznad glave: tek kad ispod nema mjesta
             c += 0.25
         if best_c is None or c < best_c - 1e-9:
@@ -266,9 +271,11 @@ def mjesto(zone, cy0, bw, bh, W, H, hook_dno=None, prije=None):
     return round(best)
 
 
-def raspored(komadi, zastita, st, W, H, fs, outline, ml, align, mv, hook_do=0.0, hook_dno=None, skala=1.15):
+def raspored(komadi, zastita, st, W, H, fs, outline, ml, align, mv, hook_do=0.0, hook_dno=None, skala=1.15,
+             prepreke=()):
     """komadi = [(s, e, tekst)] → [y ili None] (središte titla po komadu; None = gdje kaže stil).
-    align/mv = poravnanje i okomiti rub stila (ASS: 2 dolje, 5 sredina, 8 gore)."""
+    align/mv = poravnanje i okomiti rub stila (ASS: 2 dolje, 5 sredina, 8 gore).
+    zastita = Zastita (lica) ili None; prepreke = [(s, e, (x0, y0, x1, y1))] HTML grafika u vremenu titlova."""
     out, prije, kraj, zadnji = [], None, -1.0, ""
     for s, e, tekst in komadi:
         bw, bh = okvir(tekst, st, W, H, fs, outline, ml, skala)
@@ -276,7 +283,8 @@ def raspored(komadi, zastita, st, W, H, fs, outline, ml, align, mv, hook_do=0.0,
         hd = hook_dno if s < hook_do else None
         zone = zastita.zone(s, e) if zastita else []
         nastavak = s - kraj < 0.6 and zadnji[-1:] not in (".", "!", "?")   # nova rečenica: smije se vratiti
-        y = mjesto(zone, cy0, bw, bh, W, H, hd, prije if nastavak else None)
+        karte = [k for a, b, k in prepreke or () if _preklop(s, e, a, b) > 0]
+        y = mjesto(zone, cy0, bw, bh, W, H, hd, prije if nastavak else None, karte)
         out.append(y)
         prije, kraj, zadnji = y, e, tekst
     return out

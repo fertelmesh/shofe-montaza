@@ -673,3 +673,15 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #68.
 - Za Marka: issue #67 „Pregled M5" — demo, instalacija 0.51.0, pravi reel (efekti po tekstu, galerija po broju, tekst iza osobe / pozadina / klon na pravoj snimci, stilovi, stil iz uzorka) i tri odluke (gustoća efekata, zvučni efekti, zadani stil).
 - Sljedeće: M5.10a titlovi ne ispod HTML predložaka, M5.10b usporedba bez vlastitih efekata; zatim M6.1 lokalna stranica.
+
+## 2026-11-29 15:00 — M5.10a titlovi ne ispod HTML grafike
+- Živa specifikacija (rev 13) i plan efekata (rev 9) pročitani: bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67 bez Markova odgovora.
+- Novo: **titlovi zaobilaze HTML grafiku.** Render prozirne komade grafike (HyperFrames) renderira već prije glavnog prolaza (ista predmemorija, poslije se samo umetnu), iz alfe izmjeri gdje kartica stvarno stoji (bez ulazne animacije; `_tmp/grafika/okviri.json`), a svaki komad titla dok je grafika na ekranu ide izvan nje — kao kod lica (M5.8a), obično odmah ispod kartice, unutar sigurne zone mreža. Radi za sve predloške i za Claudeov vlastiti HTML.
+- Novo: **predložak ostavlja mjesto za titl.** Na reelu s titlom dolje (gore) predložak dobije `window.SHOFE.titl` (visina najvišeg komada titla za vrijeme grafike) i stane iznad tog pojasa: smije do brade i smanjiti se do 60 %; ako bi tada morao preko lica, ostaje gdje je bio, a titl ide iznad glave. Render ispiše „Titlovi zaobilaze HTML grafiku: N grafika, M komada titla pomaknuto". Isključi: `"titlovi_grafika": false`.
+- Istraženo: automatsko pozicioniranje titlova uz tekst na ekranu, standardizirani CSS zoom u Chromeu (provjereno u Chromiumu 158). Odluka, alternative i izvori u ODLUKE.md.
+- Provjera očima (efekti klip, brojač i popis, stari i novi render jedan do drugoga): Neon — prije titl potpuno skriven ispod kartice, sad kartica ispod brade, titl cijeli ispod nje; Čisto — prije titl dirao rub kartice, sad razmak; galerija predložaka (Skok): svih 8 kartica iz donje polovice stoji iznad titla. Usput nađeno i popravljeno: prva verzija pustila je karticu do vrata (preko brade), a okvir kartice je uključivao ulaz odozdo (titl nije stao ispod).
+- Testovi: novi `tests/test_titlovi_grafika.py` (5: mjesto titla uz karticu i lice, samo dok je grafika, pojas za titl po stilu/formatu/pozadini, okvir komada bez ulaza, pravi render brojača i popisa: nijedan komad titla ne dira karticu, kartice iznad 75 % visine, predmemorija, isključivanje); `test_titlovi_lice.py` prilagođen (write_ass vraća i broj pomaknutih zbog grafike). Lokalno 94 testa grafike/titlova/efekata/galerije/osobe/klona/špice/stilova/uspravnog prošla.
+- PR #69.
+- Verzija 0.52.0. SKILL.md (captions off faces + HTML graphics, tablica `titlovi_grafika`), README (Grafika), ODLUKE.md.
+- Za Marka: ništa obavezno. Kad staviš karticu (brojač, popis…) u reel, javi stoji li titl gdje očekuješ.
+- Sljedeće: M5.10b usporedba s uzorkom bez vlastitih efekata; zatim M6.1 lokalna stranica.

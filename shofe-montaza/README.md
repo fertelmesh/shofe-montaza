@@ -137,7 +137,7 @@ Jednom treba instalirati Node.js i HyperFrames — `INSTALIRAJ.bat` to sada radi
 | citat | rečenica gosta s imenom | „citat Ivana iz benda" |
 | poziv na akciju | „zaprati", „spremi" na kraju | „na kraju gumb Zaprati" |
 
-Boja grafike je boja tvog stila (žuta u Sunčanom, zelena u Udarnom…), a može i druga („kartica u narančastoj"). Grafika sama sjedne tamo gdje ne prekriva lice ni titlove (gore/dolje; na YouTube videu sa strane), a možeš reći i „kartica gore". Slova č ć š ž đ i brojevi na hrvatski način (1.200 eura, 2,5 %). Sliku predloška bez projekta: `python scripts\grafika.py pokazi brojac`.
+Boja grafike je boja tvog stila (žuta u Sunčanom, zelena u Udarnom…), a može i druga („kartica u narančastoj"). Grafika sama sjedne tamo gdje ne prekriva lice ni titlove (gore/dolje; na YouTube videu sa strane), a možeš reći i „kartica gore". Na reelu kartica ostavi mjesto za titl: stane odmah ispod brade (po potrebi malo manja), a titlovi dok je kartica na ekranu stoje ispod nje; kad su titlovi veliki pa ispod nema mjesta, idu iznad glave. Titl nikad ne ostane skriven ispod kartice. Ako baš želiš titlove preko grafike, reci „titlovi smiju preko grafike". Slova č ć š ž đ i brojevi na hrvatski način (1.200 eura, 2,5 %). Sliku predloška bez projekta: `python scripts\grafika.py pokazi brojac`.
 
 ### Tekst iza osobe
 
