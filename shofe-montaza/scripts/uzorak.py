@@ -400,7 +400,8 @@ def rezanje_iz_stanki(st):
 # ---------------------------------------------------------------- titlovi iz uzoraka
 def _hex(bgr):
     b, g, r = (int(round(v)) for v in bgr)
-    if min(b, g, r) >= 235:          # skoro bijelo = bijelo
+    if min(b, g, r) >= 220 and max(b, g, r) - min(b, g, r) <= 18:   # skoro bijelo = bijelo (ffmpeg 7+ miješa
+        # boje titlova malo drukčije, a obrub posivi rub slova)
         return "#FFFFFF"
     return f"#{r:02X}{g:02X}{b:02X}"
 

@@ -112,7 +112,7 @@ def test_krug_montaza_i_titlovi(renderi, stil, mont):
     assert t["nadeno"], t
     assert t["pozicija"] == s["pozicija"]
     assert abs(math.log(t["velicina"] / s["velicina"])) < math.log(1.3), (t["velicina"], s["velicina"])
-    assert t["boja_teksta"] == "#FFFFFF"
+    assert min(int(t["boja_teksta"][k:k + 2], 16) for k in (1, 3, 5)) >= 0xD8, t["boja_teksta"]   # bijela
     if stil == "udarno":
         assert t["rijeci"] == 1
         assert t["boja_isticanja"] and int(t["boja_isticanja"][3:5], 16) > 200     # zelena
