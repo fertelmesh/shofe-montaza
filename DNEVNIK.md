@@ -681,6 +681,7 @@ Jedan unos po krugu, najnoviji na dnu.
 - Istraženo: automatsko pozicioniranje titlova uz tekst na ekranu, standardizirani CSS zoom u Chromeu (provjereno u Chromiumu 158). Odluka, alternative i izvori u ODLUKE.md.
 - Provjera očima (efekti klip, brojač i popis, stari i novi render jedan do drugoga): Neon — prije titl potpuno skriven ispod kartice, sad kartica ispod brade, titl cijeli ispod nje; Čisto — prije titl dirao rub kartice, sad razmak; galerija predložaka (Skok): svih 8 kartica iz donje polovice stoji iznad titla. Usput nađeno i popravljeno: prva verzija pustila je karticu do vrata (preko brade), a okvir kartice je uključivao ulaz odozdo (titl nije stao ispod).
 - Testovi: novi `tests/test_titlovi_grafika.py` (5: mjesto titla uz karticu i lice, samo dok je grafika, pojas za titl po stilu/formatu/pozadini, okvir komada bez ulaza, pravi render brojača i popisa: nijedan komad titla ne dira karticu, kartice iznad 75 % visine, predmemorija, isključivanje); `test_titlovi_lice.py` prilagođen (write_ass vraća i broj pomaknutih zbog grafike). Lokalno 94 testa grafike/titlova/efekata/galerije/osobe/klona/špice/stilova/uspravnog prošla.
+- PR #69.
 - Verzija 0.52.0. SKILL.md (captions off faces + HTML graphics, tablica `titlovi_grafika`), README (Grafika), ODLUKE.md.
 - Za Marka: ništa obavezno. Kad staviš karticu (brojač, popis…) u reel, javi stoji li titl gdje očekuješ.
 - Sljedeće: M5.10b usporedba s uzorkom bez vlastitih efekata; zatim M6.1 lokalna stranica.
