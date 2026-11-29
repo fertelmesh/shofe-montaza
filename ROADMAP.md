@@ -96,7 +96,10 @@ Markovi zahtjevi iz GitHub issues idu na vrh, u odjeljak „Hitno".
         - [x] M5.8c2b1 Usporedba uzorka i Markova videa jedan do drugoga (`uzorak.py usporedi`: slika, video, ritam/zumovi/boja/titlovi u brojkama s ocjenom i savjetom, sličnost u %); stil pamti put do uzorka (#65)
         - [x] M5.8c2b2 Vlastita montaža u galeriji montaže; prepoznati svijetleće (neon) titlove bez tamnog ruba (uzorak i usporedba) (#66)
     - [ ] M5.8c3 Provjera na pravom reelu koji se Marku sviđa `[čeka Marka]`: issue #38
-- [ ] M5.9 Pregled M5: demo + issue
+- [x] M5.9 Pregled M5: demo + issue (#PR)
+- M5.10 Popravci nađeni pregledom M5 (demo `tests/make_demo_m5.py`):
+  - [ ] M5.10a HTML predlošci s karticom u donjoj polovici (ključna rečenica, brojač, graf, popis, prije/poslije, citat, komentar, poziv na akciju) prekrivaju titlove: za vrijeme grafike titlovi idu iznad kartice (ili kartica izbjegne pojas titla); provjera na galeriji efekata
+  - [ ] M5.10b Usporedba s uzorkom: kad je tvoj video projekt, dijelovi s efektima iz edit.json (zumovi, zamrzni, film) ne ulaze u mjere ritma/zumova/boje (u demu krupni kadar 90 % naspram 54 %, vinjeta 0,98 zbog filma); boja sjaja i isticanja ne smiju se zamijeniti kad istaknute riječi prevladavaju (demo: sjaj #DC59BD / isticanje #4DC3D9 umjesto obrnuto)
 
 ## M6 Sučelje i objava
 
