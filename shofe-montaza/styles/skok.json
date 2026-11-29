@@ -1,0 +1,30 @@
+{
+  "naziv": "Skok",
+  "opis": "Riječi iskaču jedna po jedna i ostaju dok se rečenica ne završi, nova riječ zelena; 4 riječi, jaki zumovi. Za energične savjete i popise.",
+  "font": "Montserrat Black",
+  "velicina": 88,
+  "velika_slova": true,
+  "nacin": "skok",
+  "max_rijeci": 4,
+  "max_znakova": 24,
+  "boja_teksta": "#FFFFFF",
+  "boja_isticanja": "#2EF2A0",
+  "boja_naglaska": "#FFC21A",
+  "obrub": 6,
+  "boja_obruba": "#000000",
+  "sjena": 2,
+  "pop": 1.0,
+  "pozicija": "dolje",
+  "zoom": "jako",
+  "boja_slike": "zivo",
+  "rezanje": [
+    0.04,
+    0.1
+  ],
+  "hook_font": "Montserrat Black",
+  "hook_velicina": 70,
+  "hook_boja": "#0B0B0B",
+  "hook_pozadina": "#2EF2A0",
+  "traka_napretka": true,
+  "zvuk_ciscenje": true
+}

@@ -1,0 +1,32 @@
+{
+  "naziv": "Rukopis",
+  "opis": "Rukom pisana slova, malo nakrivljena, izgovorena riječ žuta; topla slika. Za osobne reelove, Sunčano AJMO!, opuštene vlogove.",
+  "font": "Caveat Brush",
+  "velicina": 118,
+  "velika_slova": false,
+  "nacin": "karaoke",
+  "max_rijeci": 4,
+  "max_znakova": 26,
+  "boja_teksta": "#FFFFFF",
+  "boja_isticanja": "#FFD23F",
+  "boja_naglaska": "#FFD23F",
+  "obrub": 4,
+  "boja_obruba": "#1A1A1A",
+  "sjena": 4,
+  "pop": 1.04,
+  "nagib": 1.0,
+  "pozicija": "dolje",
+  "zoom": "blago",
+  "boja_slike": "toplo",
+  "rezanje": [
+    0.06,
+    0.15
+  ],
+  "hook_font": "Caveat Brush",
+  "hook_velicina": 84,
+  "hook_boja": "#1A1A1A",
+  "hook_pozadina": "#FFD23F",
+  "hook_velika_slova": false,
+  "traka_napretka": false,
+  "zvuk_ciscenje": true
+}

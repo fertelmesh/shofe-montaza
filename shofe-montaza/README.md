@@ -397,6 +397,15 @@ Imaš li svoj intro ili outro video, reci `moj intro je C:\…\intro.mp4, zapamt
 | **udarno** | Viralni hook: jedna ogromna riječ u sredini, agresivni zumovi, traka napretka |
 | **cisto** | Savjeti i YouTube: mirni titlovi na tamnoj podlozi, bez zumova |
 | **kino** | Priče i atmosfera: filmske boje, vinjeta, razmaknuta slova |
+| **kutija** | Savjeti i edukacija: trenutna riječ u ljubičastoj kutiji, dobro se čita i na šarenoj pozadini |
+| **neon** | Večer, glazba, lifestyle: uska slova koja svijetle plavo, izgovorena riječ ružičasto |
+| **pisaci** | Priče, iza kulisa, dnevnik: slova se tipkaju dok govoriš, tamna slova na svijetloj traci |
+| **elegantno** | Putovanja (Sunčani put), emotivno: serifna slova, istaknute riječi ukošene i zlatne |
+| **obris** | Hook kad je Udarno preglasno: šuplja slova, izgovorena riječ se ispuni crveno |
+| **rukopis** | Osobni reelovi, Sunčano AJMO!: rukom pisana, malo nakrivljena slova |
+| **skok** | Energični savjeti i popisi: riječi iskaču jedna po jedna i ostaju |
+
+**Galerija stilova.** Reci Claudeu „pokaži sve stilove" (ili „koji stil da uzmem"): Shofe uzme jedan komad tvog videa (3–4 sekunde) i pokaže ga u svih 12 stilova, jedan za drugim, s brojem i imenom stila gore u kadru. Dobiješ `stilovi.mp4` i `stilovi.png` (sve na jednoj slici). Odgovori brojem: „uzmi 7" i video se napravi u tom stilu. Traje oko minute; tvoj video se ne mijenja. Samo neke: „pokaži neon i kutiju".
 
 **Titlovi ne prekrivaju lice.** Shofe u svakom videu pazi da titl ne stoji preko usta ni očiju: kad bi riječ (npr. u stilu Udarno, gdje je jedna velika riječ u sredini) pala na lice, pomakne je odmah ispod brade, a ako ispod nema mjesta, iznad glave — uvijek unutar dijela kadra koji Instagram i TikTok ne prekrivaju svojim gumbima. Riječi iste rečenice ostaju na istom mjestu, ne skaču. Ako baš želiš da titlovi stoje uvijek na istom mjestu, reci „titlovi neka stoje uvijek na istom mjestu".
 

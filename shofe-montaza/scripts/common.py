@@ -167,6 +167,50 @@ def load_style(name):
     return load_json(p)
 
 
+# ime fonta u stilu (kako ga traži libass) → datoteka u fonts/
+FONT_DATOTEKE = {
+    "Montserrat SemiBold": "Montserrat-SemiBold.ttf", "Montserrat ExtraBold": "Montserrat-ExtraBold.ttf",
+    "Montserrat Black": "Montserrat-Black.ttf", "Anton": "Anton-Regular.ttf",
+    "Bebas Neue": "BebasNeue-Regular.ttf", "Courier Prime Bold": "CourierPrime-Bold.ttf",
+    "Caveat Brush": "CaveatBrush-Regular.ttf", "DM Serif Display": "DMSerifDisplay-Regular.ttf",
+}
+
+
+def font_datoteka(ime, zadano="Montserrat-Black.ttf"):
+    """Datoteka fonta za ime iz stila (Pillow: naslovna, mjerenje titlova)."""
+    ime = (ime or "").strip()
+    cands = [FONT_DATOTEKE.get(ime, ""), ime.replace(" ", "-") + ".ttf", ime.replace(" ", "") + "-Regular.ttf",
+             ime + "-Regular.ttf"]
+    for c in cands:
+        if c and (FONTS_DIR / c).exists():
+            return FONTS_DIR / c
+    return FONTS_DIR / zadano if zadano else None
+
+
+_EM = {}
+
+
+def ass_em(path):
+    """Veličina fonta u ASS-u (libass, kao VSFilter) je visina ćelije (usWinAscent + usWinDescent), a u Pillowu
+    em. → koliko je em u jednoj ASS jedinici (Montserrat 0,64, Anton 0,58)."""
+    import struct
+    key = str(path)
+    if key not in _EM:
+        r = 1.0
+        try:   # tablice 'head' (unitsPerEm) i 'OS/2' (usWinAscent, usWinDescent) čitane izravno, bez fontToolsa
+            b = Path(key).read_bytes()
+            n = struct.unpack(">H", b[4:6])[0]
+            tab = {b[12 + 16 * i:16 + 16 * i]: struct.unpack(">I", b[20 + 16 * i:24 + 16 * i])[0] for i in range(n)}
+            upm = struct.unpack(">H", b[tab[b"head"] + 18:tab[b"head"] + 20])[0]
+            wa, wd = struct.unpack(">HH", b[tab[b"OS/2"] + 74:tab[b"OS/2"] + 78])
+            if upm and wa + wd:
+                r = upm / (wa + wd)
+        except (OSError, KeyError, struct.error):
+            r = 1.0
+        _EM[key] = r
+    return _EM[key]
+
+
 def natural_key(s):
     return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", str(s))]
 

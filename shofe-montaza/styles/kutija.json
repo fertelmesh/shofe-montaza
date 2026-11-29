@@ -1,0 +1,31 @@
+{
+  "naziv": "Kutija",
+  "opis": "Trenutna riječ sjedi u ljubičastoj kutiji, ostale bijele s obrubom; 3 riječi. Za savjete i edukativne reelove, dobro se čita na šarenoj pozadini.",
+  "font": "Montserrat ExtraBold",
+  "velicina": 84,
+  "velika_slova": false,
+  "nacin": "kutija",
+  "max_rijeci": 3,
+  "max_znakova": 24,
+  "boja_teksta": "#FFFFFF",
+  "boja_isticanja": "#7B5CFF",
+  "boja_naglaska": "#FFC21A",
+  "boja_teksta_kutije": "#FFFFFF",
+  "kutija_rub": 10,
+  "obrub": 5,
+  "boja_obruba": "#000000",
+  "sjena": 2,
+  "pozicija": "dolje",
+  "zoom": "blago",
+  "boja_slike": "zivo",
+  "rezanje": [
+    0.05,
+    0.12
+  ],
+  "hook_font": "Montserrat Black",
+  "hook_velicina": 64,
+  "hook_boja": "#FFFFFF",
+  "hook_pozadina": "#7B5CFF",
+  "traka_napretka": false,
+  "zvuk_ciscenje": true
+}

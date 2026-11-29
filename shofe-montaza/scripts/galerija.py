@@ -436,10 +436,11 @@ def ass_events(natpisi, st, W, H):
 
 
 # ---------------------------------------------------------------- slika i popis
-def slika_galerije(video, popis, dst, W, H, fps):
-    """Po jedna sličica svakog efekta (iz gotove galerije, isto što se vidi u videu) u mreži s imenom i vremenom."""
+def slika_galerije(video, popis, dst, W, H, fps, mapa=MAPA):
+    """Po jedna sličica svakog efekta (iz gotove galerije, isto što se vidi u videu) u mreži s imenom i vremenom.
+    Stavka s ključem `naziv` (galerija stilova) piše taj naziv."""
     from PIL import Image, ImageDraw, ImageFont
-    tmp = Path(video).parent / MAPA / "_tmp" / "slike"
+    tmp = Path(video).parent / mapa / "_tmp" / "slike"
     if tmp.exists():
         shutil.rmtree(tmp)
     tmp.mkdir(parents=True)
@@ -470,7 +471,10 @@ def slika_galerije(video, popis, dst, W, H, fps):
         except OSError:
             continue
         sheet.paste(im, (x, y))
-        ime = "bez efekta" if p["vrsta"] is None else opis_efekta(p["vrsta"], p["ime"])[0]
+        if p.get("naziv"):
+            ime = p["naziv"]
+        else:
+            ime = "bez efekta" if p["vrsta"] is None else opis_efekta(p["vrsta"], p["ime"])[0]
         d.text((x + 2, y + th + 4), f"{p['broj']}. {ime}", font=f1, fill=(255, 255, 255))
         d.text((x + 2, y + th + 24), fmt_time(p["s"]), font=f2, fill=(200, 200, 200))
     sheet.save(dst)

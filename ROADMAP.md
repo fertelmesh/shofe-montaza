@@ -85,7 +85,9 @@ Markovi zahtjevi iz GitHub issues idu na vrh, u odjeljak „Hitno".
   - [ ] M5.7d Provjera treperenja maske na Markovim klipovima (`osoba.py treperenje`, tekst iza osobe / pozadina / klon) `[čeka Marka]`: treba pravi klip (issue #38)
 - M5.8 Novi stilovi montaže i titlova + „stil iz uzorka" (podijeljeno):
   - [x] M5.8a Titlovi zaobilaze lice: karta lica (YuNet) u vremenu snimke, komad titla koji bi prekrio usta/lice ide ispod brade (ili iznad glave), unutar sigurne zone mreža; Udarno više ne prekriva usta (primijećeno u demu M3) (#60)
-  - [ ] M5.8b Novi stilovi titlova i montaže (cilj ~12 titlova: serif, kutija po riječi, neon, pisaći stroj …; stilovi montaže s vlastitim ritmom rezova/zumova/boje), svi u galeriji stilova
+  - M5.8b Novi stilovi titlova i montaže (podijeljeno):
+    - [x] M5.8b1 Sedam novih stilova titlova (ukupno 12: kutija, neon, pisaći stroj, elegantno, obris, rukopis, skok) s novim načinima titlova i OFL fontovima + galerija stilova (`stilovi.py galerija`) (#PR)
+    - [ ] M5.8b2 Stilovi montaže s vlastitim ritmom: zum na naglašenim riječima i na početku rečenice (ne samo na rezu), ritam rezova, boja; pokazati u galeriji stilova (komad s rezom unutra)
   - [ ] M5.8c „Stil iz uzorka": iz reela koji ti se sviđa izmjeri tempo rezova, zumove, boju slike, mjesto/veličinu/boju titlova → novi stil u `styles/`
 - [ ] M5.9 Pregled M5: demo + issue
 

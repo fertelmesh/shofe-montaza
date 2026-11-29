@@ -25,6 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
+import common
 from common import FONTS_DIR, GRADES, die, ffmpeg, fmt_time, load_json, run, save_json, video_info
 
 DATOTEKA = "naslovna.json"
@@ -246,11 +247,7 @@ def najbolji(ocjene, n=BROJ_KANDIDATA, razmak=RAZMAK):
 
 # ---------------------------------------------------------------- tekst
 def font_datoteka(ime):
-    ime = (ime or "Montserrat Black").strip()
-    for c in (ime.replace(" ", "-") + ".ttf", ime.replace(" ", "") + "-Regular.ttf", ime + "-Regular.ttf"):
-        if (FONTS_DIR / c).exists():
-            return FONTS_DIR / c
-    return FONTS_DIR / "Montserrat-Black.ttf"
+    return common.font_datoteka(ime or "Montserrat Black")
 
 
 _FONT_BAJTOVI = {}

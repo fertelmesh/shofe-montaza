@@ -1,0 +1,32 @@
+{
+  "naziv": "Obris",
+  "opis": "Šuplja visoka slova (samo bijeli obris), izgovorena riječ se ispuni koraljno crveno; 2 riječi, jaki zumovi. Za hookove i brze reelove kad Udarno previše viče.",
+  "font": "Anton",
+  "velicina": 140,
+  "velika_slova": true,
+  "nacin": "karaoke",
+  "max_rijeci": 2,
+  "max_znakova": 16,
+  "razmak": 2,
+  "boja_teksta": "#FFFFFF00",
+  "boja_isticanja": "#FF4D4D",
+  "boja_naglaska": "#FFC21A",
+  "prazno": true,
+  "obrub": 6,
+  "boja_obruba": "#FFFFFF",
+  "sjena": 4,
+  "pop": 1.0,
+  "pozicija": "dolje",
+  "zoom": "jako",
+  "boja_slike": "zivo",
+  "rezanje": [
+    0.04,
+    0.1
+  ],
+  "hook_font": "Anton",
+  "hook_velicina": 84,
+  "hook_boja": "#FFFFFF",
+  "hook_pozadina": "#FF4D4D",
+  "traka_napretka": false,
+  "zvuk_ciscenje": true
+}

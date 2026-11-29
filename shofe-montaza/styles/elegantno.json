@@ -1,0 +1,32 @@
+{
+  "naziv": "Elegantno",
+  "opis": "Serifna slova u rečenicama, istaknute riječi ukošene i zlatne, mekani ulaz; topla filmska slika. Za putovanja (Sunčani put), lifestyle, emotivne priče.",
+  "font": "DM Serif Display",
+  "velicina": 88,
+  "velika_slova": false,
+  "nacin": "linija",
+  "max_rijeci": 6,
+  "max_znakova": 32,
+  "boja_teksta": "#FBF7F0",
+  "boja_isticanja": "#E8B04B",
+  "boja_naglaska": "#E8B04B",
+  "isticanje_kurziv": true,
+  "ulaz": "fade",
+  "obrub": 2,
+  "sjena": 4,
+  "pozicija": "dolje",
+  "zoom": "nema",
+  "boja_slike": "toplo",
+  "rezanje": [
+    0.1,
+    0.25
+  ],
+  "hook_font": "DM Serif Display",
+  "hook_velicina": 64,
+  "hook_boja": "#1A1A1A",
+  "hook_pozadina": "#FBF7F0",
+  "hook_velika_slova": false,
+  "traka_napretka": false,
+  "zvuk_ciscenje": true,
+  "boja_obruba": "#00000090"
+}
