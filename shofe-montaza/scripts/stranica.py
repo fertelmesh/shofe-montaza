@@ -22,7 +22,9 @@ Stranica projekta ima tri stupca (Markova ideja aplikacije za Sunčani4M):
                najjači trenuci iz analiza.json.
 Sigurnost: samo 127.0.0.1, provjera zaglavlja Host (DNS rebinding), datoteke samo iz mape projekta,
 naredbe koje mijenjaju nešto samo POST sa zaglavljem X-Shofe (druge stranice ga ne mogu poslati).
-Jedino što stranica mijenja: status i napomena isječka u isjecci.json (+ isjecci.txt).
+Naredbe (M6.1c1): polje „Naredba za Claudea" na projektu i na početnoj upiše naredbu (uz video i trenutak
+koji Marko gleda) u red čekanja naredbe.json; Claude ga čita s naredbe.py, a stranica pokaže stanje i odgovor.
+Jedino što stranica mijenja: status i napomena isječka u isjecci.json (+ isjecci.txt) i red naredbi.
 """
 import argparse
 import hashlib
@@ -51,6 +53,7 @@ PRESKOCI = {"_tmp", "verzije", "povijest", "isjecci", "node_modules", "$recycle.
 MIN_TISINA = 0.5           # s, tišina na valnom obliku (kao analyze.py)
 TOCAKA_NAJVISE = 150_000   # valni oblik: 10 stupaca u sekundi do ~4 h snimke
 KOMAD = 256 * 1024         # slanje datoteka u komadima
+NAREDBI_GOTOVIH = 15       # koliko gotovih naredbi stranica pokaže
 
 VRSTE = {
     ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm",
@@ -622,6 +625,8 @@ class Rukovatelj(BaseHTTPRequestHandler):
             lst.sort(key=lambda s: -s["izmijenjeno_ts"])
             reg = ucitaj_registar()
             return self._json({"shofe": version(), "projekti": lst, "mape": reg["mape"]})
+        if parts == ["api", "naredbe"]:
+            return self._naredbe((q.get("p") or [""])[0])
         if len(parts) >= 2 and parts[0] in ("api", "slicica", "f"):
             pid = parts[2] if parts[0] == "api" and len(parts) >= 3 else parts[1]
             proj = self.server.projekt(pid)
@@ -711,6 +716,10 @@ class Rukovatelj(BaseHTTPRequestHandler):
         parts = [urllib.parse.unquote(p) for p in path.split("/") if p]
         if len(parts) == 3 and parts[:2] == ["api", "isjecak"]:
             return self._isjecak(parts[2], body)
+        if parts == ["api", "naredba"]:
+            return self._nova_naredba(body)
+        if len(parts) == 4 and parts[:2] == ["api", "naredba"] and parts[3] == "povuci":
+            return self._povuci_naredbu(parts[2], body)
         if path == "/api/zaustavi":
             self._json({"ok": True})
             threading.Thread(target=self.server.shutdown, daemon=True).start()
@@ -746,6 +755,78 @@ class Rukovatelj(BaseHTTPRequestHandler):
             except (OSError, ValueError) as e:
                 return self._json({"ok": False, "greska": f"isjecci.json se ne može spremiti ({e})"}, 500)
         return self._json({"ok": True, "promijenjeno": [c["id"] for c in cs], "isjecci": isjecci(Path(proj))})
+
+
+    # --- naredbe sa stranice (M6.1c1): red čekanja koji Claude pročita (naredbe.py)
+    def _naredbe_odgovor(self, pid):
+        import naredbe as N
+        if pid:
+            proj = self.server.projekt(pid)
+            if proj is None:
+                return None
+            ns = N.popis(proj, sve=True)
+            ns = [n for n in ns if n["status"] != "gotovo"] + [n for n in ns if n["status"] == "gotovo"][-NAREDBI_GOTOVIH:]
+        else:
+            ns = N.popis(sve=True)
+            ns = [n for n in ns if n["status"] != "gotovo"] + \
+                 [n for n in ns if n["status"] == "gotovo" and not n.get("projekt")][-NAREDBI_GOTOVIH:]
+        out = []
+        for n in ns:
+            n = dict(n)
+            n["pid"] = proj_id(n["projekt"]) if n.get("projekt") else ""
+            n["gledao"] = N.opis_konteksta(n)
+            n.pop("projekt", None)   # puni put ne treba stranici
+            out.append(n)
+        otvorene = sum(n["status"] != "gotovo" for n in N.popis())
+        return {"naredbe": out, "otvorene_sve": otvorene}
+
+    def _naredbe(self, pid):
+        d = self._naredbe_odgovor(pid)
+        if d is None:
+            return self._odbij(404, "nema tog projekta")
+        return self._json(d)
+
+    def _tijelo_json(self, body):
+        try:
+            d = json.loads(body.decode("utf-8") or "{}")
+        except (UnicodeDecodeError, ValueError):
+            return None
+        return d if isinstance(d, dict) else None
+
+    def _nova_naredba(self, body):
+        """{"tekst": "…", "p": "<id projekta>" ili "", "kontekst": {video, vrijeme, isjecak}}"""
+        import naredbe as N
+        d = self._tijelo_json(body)
+        if d is None or not isinstance(d.get("tekst"), str) or not isinstance(d.get("p", ""), str):
+            return self._json({"ok": False, "greska": "loš zahtjev"}, 400)
+        proj = None
+        if d.get("p"):
+            proj = self.server.projekt(d["p"])
+            if proj is None:
+                return self._json({"ok": False, "greska": "nema tog projekta"}, 404)
+        try:
+            n = N.dodaj(d["tekst"], proj, d.get("kontekst") if proj else None)
+        except N.Greska as e:
+            return self._json({"ok": False, "greska": str(e)}, 400 if "prazna" in str(e) or "preduga" in str(e) else 409)
+        except OSError as e:
+            return self._json({"ok": False, "greska": f"naredba se ne može spremiti ({e})"}, 500)
+        return self._json({"ok": True, "id": n["id"], **self._naredbe_odgovor(d.get("p") or "")})
+
+    def _povuci_naredbu(self, nid, body):
+        import naredbe as N
+        d = self._tijelo_json(body)
+        if d is None or not N.ID_RE.fullmatch(nid) or not isinstance(d.get("p", ""), str):
+            return self._json({"ok": False, "greska": "loš zahtjev"}, 400)
+        proj = self.server.projekt(d["p"]) if d.get("p") else None
+        if d.get("p") and proj is None:
+            return self._json({"ok": False, "greska": "nema tog projekta"}, 404)
+        try:
+            N.povuci(nid, proj if proj is not None else None)
+        except N.Greska as e:
+            return self._json({"ok": False, "greska": str(e)}, 404 if str(e).startswith("nema naredbe") else 409)
+        except OSError as e:
+            return self._json({"ok": False, "greska": f"ne može se spremiti ({e})"}, 500)
+        return self._json({"ok": True, **self._naredbe_odgovor(d.get("p") or "")})
 
 
 def posluzi(port=PORT, ispis=True):
@@ -913,6 +994,13 @@ def main():
             webbrowser.open(url)
         except Exception as e:  # noqa: BLE001
             print(f"Ne mogu otvoriti preglednik ({e}); otvori {url} ručno.")
+    try:
+        import naredbe as N
+        otv = N.popis()
+        if otv:
+            print(f"Naredbe sa stranice koje čekaju: {len(otv)} — pročitaj ih: python naredbe.py")
+    except Exception:  # noqa: BLE001 — pokvaren red naredbi ne smije spriječiti otvaranje stranice
+        pass
     print("Zaustavi: python stranica.py --zaustavi")
     return 0
 
@@ -1065,6 +1153,31 @@ details.tekstovi[open] summary::before { content: "▾"; }
 .upoz { font-size: 11.5px; color: var(--muted); margin: 6px 0 0; padding-left: 16px; }
 .upoz li.gr { color: var(--bad); }
 .savjet { font-size: 12px; color: var(--muted); margin-top: 8px; }
+/* naredbe za Claudea */
+.naredbe textarea { font: inherit; font-size: 13.5px; color: inherit; background: var(--bg); border: 1px solid var(--line);
+  border-radius: 8px; padding: 7px 9px; min-height: 52px; resize: vertical; width: 100%; display: block; }
+.naredbe textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.naredbe .red { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.naredbe .uz { display: flex; gap: 6px; align-items: center; color: var(--muted); cursor: pointer; min-width: 0; }
+.naredbe .uz span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.naredbe .posalji { margin-left: auto; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.naredbe .savjet-nar { font-size: 12.5px; margin-top: 8px; padding: 6px 9px; border-radius: 8px; background: var(--accent-soft);
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.naredbe .savjet-nar button { font-size: 12px; padding: 2px 8px; margin-left: auto; }
+.nar-lista { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.nar-lista li { border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; }
+.nar-lista li.gotovo { opacity: .8; }
+.nar-lista .gl { display: flex; gap: 8px; align-items: baseline; }
+.nar-lista .gl .tx { flex: 1; min-width: 0; white-space: pre-wrap; word-break: break-word; }
+.nar-lista .st { font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--chip); color: var(--muted); white-space: nowrap; }
+.nar-lista .st.ceka { background: var(--accent-soft); color: var(--accent); }
+.nar-lista .st.radi { background: var(--accent); color: #fff; }
+.nar-lista .st.gotovo { background: var(--ok-soft); color: var(--ok); }
+.nar-lista .meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.nar-lista .odg { font-size: 12.5px; margin-top: 5px; padding: 5px 8px; border-radius: 6px; background: var(--chip); white-space: pre-wrap; }
+.nar-lista .odg b { font-weight: 650; }
+.nar-lista .povuci { font-size: 11.5px; padding: 1px 8px; }
+.pocetna-nar { max-width: 760px; margin-top: 16px; }
 #poruka { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--ink); color: var(--bg);
   padding: 8px 14px; border-radius: 10px; font-size: 13px; box-shadow: 0 4px 18px rgba(0,0,0,.25); z-index: 20;
   opacity: 0; pointer-events: none; transition: opacity .2s; max-width: calc(100% - 32px); }
@@ -1102,7 +1215,7 @@ function fmt(t) {
   const p = (n) => String(n).padStart(2, "0");
   return h ? `${h}:${p(m)}:${p(s)}` : `${m}:${p(s)}`;
 }
-function fmtTocno(t) { return fmt(t) + "." + Math.floor((t % 1) * 10); }
+function fmtTocno(t) { t = Math.floor(Math.max(0, t || 0) * 10 + 1e-6) / 10; return fmt(t) + "." + Math.round((t % 1) * 10) % 10; }
 function datum(s) {
   if (!s) return "";
   const d = new Date(s);
@@ -1140,12 +1253,15 @@ async function pocetna() {
       el("h2", {}, "Još nema projekata"),
       el("p", {}, "Projekt se ovdje pojavi sam čim Claude pripremi snimke (prepare.py ili sinkro.py). Stare projekte dodaj tako da Claudeu kažeš „dodaj mapu C:/…/Videi na stranicu”, ili:"),
       el("p", {}, el("code", {}, 'python stranica.py "C:/Users/…/Videi"')),
-      d.mape.length ? el("p", {class: "muted small"}, "Mape koje gledam: " + d.mape.join(", ")) : null));
+      d.mape.length ? el("p", {class: "muted small"}, "Mape koje gledam: " + d.mape.join(", ")) : null),
+      el("div", {class: "pocetna-nar"}, naredbePanel("")));
+    ucitajNaredbe();
     return;
   }
   app.replaceChildren(el("div", {class: "vrh"}, el("h1", {style: "font-size:20px;margin:0"}, "Projekti"),
-    el("span", {class: "muted"}, `${PROJEKTI.length}`), trazi), grid);
+    el("span", {class: "muted"}, `${PROJEKTI.length}`), trazi), grid, el("div", {class: "pocetna-nar"}, naredbePanel("")));
   crtaj();
+  ucitajNaredbe();
 }
 function kartica(p) {
   const sl = el("div", {class: "sl"}, p.format ? el("span", {class: "fmt"}, p.vrsta === "epizoda" ? "epizoda" : p.format) : null,
@@ -1188,7 +1304,8 @@ async function projekt(id) {
     el("div", {class: "legenda"}, el("span", {}, el("i", {style: "background:var(--wave)"}), "zvuk"),
       el("span", {}, el("i", {style: "background:var(--silence);border:1px solid var(--silence-edge)"}), "tišina ≥ 0,5 s"),
       el("span", {}, el("i", {style: "background:var(--accent)"}), "reprodukcija"),
-      el("span", {id: "legIsj", hidden: true}, el("i", {style: "background:var(--sel)"}), "isječak")));
+      el("span", {id: "legIsj", hidden: true}, el("i", {style: "background:var(--sel)"}), "isječak")),
+    naredbePanel(P.id));
   const desno = el("aside", {class: "panel isj"}, isjecciPanel());
   app.replaceChildren(el("div", {class: "tri"}, lijevo, sredina, desno));
   video.addEventListener("timeupdate", () => { provjeriKraj(); crtaj(); });
@@ -1197,7 +1314,9 @@ async function projekt(id) {
   for (const c of ["valCijeli", "valDio"]) postaviCanvas(c);
   const prvi = P.videi.find((v) => v.gledano) || P.videi[0];
   if (prvi) odaberi(prvi.datoteka);
-  else $(".pregled").replaceChildren(el("div", {class: "panel"}, "Ovaj projekt još nema video (prepare.py ili sinkro.py + montaža)."));
+  else $(".pregled").replaceChildren(el("div", {class: "panel"}, "Ovaj projekt još nema video (prepare.py ili sinkro.py + montaža)."),
+    naredbePanel(P.id));
+  ucitajNaredbe();
 }
 function materijali() {
   const out = [el("h2", {}, "Videi")];
@@ -1460,6 +1579,8 @@ function vrijeme() {
   $("#vrijeme").textContent = `${fmtTocno(v.currentTime || 0)} / ${fmt(trajanje())}`;
   const ima = VAL && VAL.tisine.length;
   $("#prethodna").disabled = $("#sljedeca").disabled = !ima;
+  const uz = $("#naredbaUzTekst");
+  if (uz && ODABRANO) uz.textContent = `uz ${fmtTocno(v.currentTime || 0)} u ${kratkoIme(ODABRANO)}` + (ISJ_ID ? ` (isječak ${ISJ_ID})` : "");
 }
 function crtajCanvas(id) {
   const c = $("#" + id); if (!c) return;
@@ -1530,6 +1651,124 @@ function crtajCanvas(id) {
   g.fillStyle = boja("--accent"); g.fillRect(Math.round(sx(t)) - 1, 0, 2, H);
 }
 
+// ------------------------------------------------------------ naredbe za Claudea (red čekanja, naredbe.py)
+let NAR = null, NAR_PID = "", NAR_GEN = 0, narTimer = null;
+const IME_STATUSA = {ceka: "čeka Claudea", radi: "Claude radi", gotovo: "gotovo"};
+const RECI = "napravi što sam napisao na stranici";
+function kratkoIme(f) {
+  const m = f.match(/^reel_v(\d+)(_pregled)?\.mp4$/);
+  if (m) return `v${m[1]}` + (m[2] ? " (brzi)" : "");
+  if (f === "source.mp4") return "izvornoj snimci";
+  return f.split("/").pop();
+}
+function opisKonteksta(k) {
+  if (!k || !k.video) return "";
+  return (k.vrijeme != null ? `kod ${fmtTocno(k.vrijeme)} u ${kratkoIme(k.video)}` : `u ${kratkoIme(k.video)}`) +
+    (k.isjecak ? ` (isječak ${k.isjecak})` : "");
+}
+function naredbePanel(pid) {
+  NAR_PID = pid;
+  const ta = el("textarea", {id: "naredbaTekst", maxlength: "1000", "aria-label": "Naredba za Claudea",
+    placeholder: pid ? "Npr. makni ovaj dio, skrati na 45 sekundi, napiši tekstove za K2…"
+                     : "Npr. napravi reel od klipova u mapi C:/…/Snimke, stil udarno"});
+  ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); posaljiNaredbu(); } });
+  const uz = pid ? el("label", {class: "uz small", title: "Claude dobije i video i trenutak koji gledaš (npr. za „makni ovo”)"},
+    el("input", {type: "checkbox", id: "naredbaUz", checked: true}), el("span", {id: "naredbaUzTekst"}, "uz trenutak videa")) : null;
+  return el("div", {class: "panel naredbe", id: "naredbe"},
+    el("h2", {}, "Naredba za Claudea"), ta,
+    el("div", {class: "red"}, uz, el("button", {class: "posalji", id: "naredbaPosalji", title: "Ctrl+Enter", onclick: () => posaljiNaredbu()},
+      "Pošalji Claudeu")),
+    el("div", {id: "naredbeSavjet"}), el("ul", {class: "nar-lista", id: "naredbeLista"}));
+}
+async function ucitajNaredbe() {
+  const gen = NAR_GEN, pid = NAR_PID;
+  clearTimeout(narTimer);
+  if (document.visibilityState !== "hidden" || !NAR) {
+    try {
+      const d = await api(`/api/naredbe${pid ? "?p=" + pid : ""}`);
+      if (gen !== NAR_GEN || !$("#naredbeLista")) return;
+      primiNaredbe(d);
+    } catch (e) { /* stranica je možda zaustavljena; probaj opet */ }
+  }
+  if (gen !== NAR_GEN) return;
+  const otvorene = NAR && NAR.naredbe.some((n) => n.status !== "gotovo");
+  narTimer = setTimeout(ucitajNaredbe, otvorene ? 3000 : 15000);
+}
+function primiNaredbe(d) {
+  const staro = new Map((NAR ? NAR.naredbe : []).map((n) => [n.id, n.status]));
+  const gotove = NAR ? d.naredbe.filter((n) => n.status === "gotovo" && staro.has(n.id) && staro.get(n.id) !== "gotovo") : [];
+  NAR = d;
+  crtajNaredbe();
+  if (gotove.length) {
+    const n = gotove[gotove.length - 1];
+    poruka(`Claude: ${n.id} gotovo` + (n.odgovor ? ` — ${n.odgovor.slice(0, 120)}` : ""));
+    if (P && $(".mat")) osvjeziProjekt();
+  }
+}
+function crtajNaredbe() {
+  const lst = $("#naredbeLista"); if (!lst || !NAR) return;
+  // Claude radi → čekaju → gotove; unutar toga najnovija gore
+  const red = {radi: 0, ceka: 1, gotovo: 2}, broj = (n) => parseInt(n.id.slice(1), 10) || 0;
+  const ns = [...NAR.naredbe].sort((a, b) => (red[a.status] - red[b.status]) || (broj(b) - broj(a)));
+  lst.replaceChildren(...ns.map((n) => el("li", {class: n.status, "data-id": n.id},
+    el("div", {class: "gl"}, el("span", {class: "tx"}, n.tekst), el("span", {class: "st " + n.status}, IME_STATUSA[n.status] || n.status)),
+    el("div", {class: "meta"},
+      !NAR_PID && n.pid ? [el("a", {href: `#/p/${n.pid}`}, n.naziv || "projekt"), " · "] : null,
+      [n.id, datum(n.vrijeme), opisKonteksta(n.kontekst)].filter(Boolean).join(" · "),
+      n.status === "ceka" ? [" ", el("button", {class: "povuci", title: "Claude je još nije počeo", onclick: (e) => povuciNaredbu(n.id, e.currentTarget)}, "Povuci")] : null),
+    n.odgovor ? el("div", {class: "odg"}, el("b", {}, "Claude: "), n.odgovor) : null)));
+  const ceka = NAR.naredbe.filter((n) => n.status === "ceka").length;
+  const malo = ceka % 10 >= 2 && ceka % 10 <= 4 && !(ceka % 100 >= 12 && ceka % 100 <= 14);
+  const sav = $("#naredbeSavjet");
+  sav.replaceChildren(...(ceka ? [el("div", {class: "savjet-nar"},
+    el("span", {}, `${ceka === 1 ? "Naredba čeka" : ceka + (malo ? " naredbe čekaju" : " naredbi čeka")} — reci Claudeu: „${RECI}”`),
+    el("button", {onclick: (e) => kopiraj(RECI, e.currentTarget)}, "Kopiraj"))] : []));
+}
+async function posaljiNaredbu() {
+  const ta = $("#naredbaTekst"), btn = $("#naredbaPosalji");
+  const tekst = ta.value.trim();
+  if (!tekst) { poruka("Napiši naredbu.", true); ta.focus(); return; }
+  const tijelo = {tekst, p: NAR_PID};
+  const v = $("#video");
+  if (NAR_PID && ODABRANO && $("#naredbaUz") && $("#naredbaUz").checked) {
+    tijelo.kontekst = {video: ODABRANO, vrijeme: v ? v.currentTime || 0 : 0};
+    if (ISJ_ID) tijelo.kontekst.isjecak = ISJ_ID;
+  }
+  btn.disabled = true;
+  const d = await post("/api/naredba", tijelo);
+  btn.disabled = false;
+  if (!d.ok) { poruka("Nije poslano: " + d.greska, true); return; }
+  ta.value = "";
+  primiNaredbe(d);
+  poruka(`${d.id} poslano — reci Claudeu: „${RECI}”`);
+  ucitajNaredbe();
+}
+async function povuciNaredbu(id, btn) {
+  if (btn) btn.disabled = true;
+  const d = await post(`/api/naredba/${id}/povuci`, {p: NAR_PID});
+  if (!d.ok) { poruka("Nije povučeno: " + d.greska, true); if (btn) btn.disabled = false; ucitajNaredbe(); return; }
+  primiNaredbe(d);
+  poruka(`${id} povučeno`);
+}
+async function post(path, tijelo) {
+  try {
+    const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json", "X-Shofe": "1"}, body: JSON.stringify(tijelo)});
+    return await r.json().catch(() => ({ok: false, greska: `greška ${r.status}`}));
+  } catch (e) { return {ok: false, greska: "stranica ne odgovara — je li Shofe pokrenut?"}; }
+}
+async function osvjeziProjekt() {
+  // Claude je nešto napravio (nova verzija, isječci…): osvježi materijale i isječke, video ostaje
+  let d;
+  try { d = await api(`/api/projekt/${P.id}`); } catch (e) { return; }
+  if (!P || d.id !== P.id || !$(".mat")) return;
+  P = d;
+  $(".mat").replaceChildren(...materijali());
+  for (const li of document.querySelectorAll("#videi li")) li.classList.toggle("akt", li.dataset.f === ODABRANO);
+  const scroll = $(".isj").scrollTop;
+  $(".isj").replaceChildren(...isjecciPanel().filter(Boolean));
+  $(".isj").scrollTop = scroll;
+}
+
 document.addEventListener("keydown", (e) => {
   const v = $("#video");
   if (!v || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
@@ -1542,6 +1781,7 @@ document.addEventListener("keydown", (e) => {
 
 // ------------------------------------------------------------ usmjeravanje
 function ruta() {
+  NAR_GEN++; clearTimeout(narTimer); NAR = null;
   const m = location.hash.match(/^#\/p\/([0-9a-f]+)/);
   if (m) projekt(m[1]); else pocetna();
 }
