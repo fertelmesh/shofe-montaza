@@ -597,3 +597,19 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #62.
 - Za Marka: na sljedećem reelu reci „pokaži stilove montaže" i odgovori brojem; za `naglasak` je važno da Claude dobro izabere naglašene riječi (2–4 po reelu) — ako zumira na krivim riječima, javi.
 - Sljedeće: M5.8c „stil iz uzorka" (iz reela koji ti se sviđa izmjeriti tempo rezova, zumove, boju, titlove → novi stil).
+
+## 2026-11-29 04:35 — M5.8c1 stil iz uzorka (mjerenje reela → novi stil)
+- Živa specifikacija (rev 13) i plan efekata (rev 9) pročitani: bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46 bez Markova odgovora.
+- M5.8c podijeljen: c1 mjerenje uzorka + novi stil od najbližih postojećih (ovaj krug), c2 vlastiti parametri zuma/ritma/boje iz mjerenja + usporedba uzorka i tvog videa, c3 provjera na pravom reelu `[čeka Marka]`.
+- Novo: **`uzorak.py reel.mp4 --ime moj_stil [--naziv …] [--osnova kutija] [--samo-mjeri] [--prepisi]`** — jedan prolaz kroz reel (640 px, 15 sličica/s + zvuk; ~3 s za reel od 13 s, ~30 s za 2,5 min) mjeri:
+  - ritam: rezovi (nova scena / skok / zum na rezu), rezova u minuti, prosječni kadar;
+  - zumove (ORB + sličnost između sličica, tekst maskiran): nagli (faktor), polagani (mjeren prema sličici 5 unatrag — po sličici se podcijeni ~3×), udio krupnog kadra, „pad" prve riječi → najbliži od 7 stilova montaže s razlogom;
+  - boju (zasićenost, kontrast, toplina, vinjeta) → najbliža boja slike; stanke iz zvuka → `rezanje`;
+  - titlove bez OCR-a: svijetla slova uz tamni rub koja se mijenjaju kroz vrijeme → mjesto, veličina, riječi odjednom, boja slova i isticanja.
+  - Izlaz: `styles/<ime>.json` (najbliži stil titlova kao osnova + izmjereno; mjerenja pod `"uzorak"`), `<reel>_uzorak/uzorak.json` i `uzorak.png` (8 sličica s označenim titlom + crta zuma/rezova). Ugrađeni stilovi se nikad ne prepisuju.
+- Provjera krugom: naši renderi u svih 7 stilova montaže → uzorak prepozna isti stil (mirno, blago, jako, naglasak, prica, dvije_kamere, energija); titlovi: mjesto točno, veličina ±15 %, Udarno 1 riječ zelena, Kutija 2 retka. Pogledao `uzorak.png` za jako, priču i demo isječaka M4. Usput popravljeno: oči nacrtanih likova brojale su se kao tekst (sad traži više poteza u retku), pojas titla birao se po broju redaka (višeredne kartice) → po pokrivenosti × mijeni; brojanje riječi u Kinu (razmak slova) → prag prema uobičajenom razmaku slova; boja isticanja iz šarene pozadine → najčešća nijansa; kod osnove Kutija izmjerena boja ide u naglasak, kutija ostaje; slika se sprema i s č/ć u putu (Windows).
+- Testovi: novi `tests/test_uzorak.py` (10: slug i rezanje, pravila montaže, boja, stanke iz zvuka, krug za udarno+jako / kutija+priča / sunčani+energija / čisto+mirno+crno-bijelo, video bez titlova, `napravi` (ime, osnova, ne prepisuje, ugrađeni odbijen, `--osnova`, render učita novi stil, `--samo-mjeri`)).
+- Verzija 0.48.0. SKILL.md (Style from a sample reel, okidači, tablica), README (Stil iz uzorka), ODLUKE.md.
+- PR #63. CI prvi put crven samo na jednom mjestu (Linux i Windows, ffmpeg 8/9): bijela slova Kutije izmjerena kao #EBE9EB (noviji ffmpeg drukčije miješa boje titlova) → skoro bijelo se sad zaokruži na bijelo, test traži „bijelo" s tolerancijom. Lokalno cijeli skup: 498 prošlo, 14 preskočeno.
+- Za Marka: kad nađeš reel čiji ti se ritam i titlovi sviđaju, skini ga i reci „napravi mi stil kao ovaj reel" — javi mi je li prepoznao dobro (mjesto titla, zumovi) i kako izgleda tvoj video u tom stilu.
+- Sljedeće: M5.8c2 vlastiti parametri iz uzorka (faktor i ritam zumova, boja slike) + usporedba uzorka i tvog videa jedan do drugoga.

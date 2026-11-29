@@ -429,6 +429,20 @@ Zum uvijek ide prema tvom licu i nikad ne krene usred riječi. Efekti koje doda�
 
 **Galerija montaže.** „Pokaži stilove montaže": Shofe uzme dulji komad tvog videa (6–12 sekundi, s rezovima) i pokaže ga u svih 7 montaža, jedan za drugim, s brojem i imenom gore. Dobiješ `montaza.mp4` i `montaza.png`. Odgovori brojem („uzmi 4") i video se napravi s tom montažom. Tvoj video se ne mijenja.
 
+### Stil iz uzorka (reel koji ti se sviđa)
+
+Vidio si reel kojem ti se sviđa ritam i titlovi? Skini ga (mp4) i reci Claudeu: **„napravi mi stil kao ovaj reel"** (i daj mu put do datoteke). Shofe ga izmjeri:
+
+- **ritam**: koliko rezova u minuti, koliko traje prosječni kadar, je li rez nova scena, „skok" ili zum na rezu;
+- **zumove**: nagli zumovi (koliko jaki), polagani zumovi kroz rečenicu, koliko vremena je krupni kadar;
+- **boju slike**: zasićenost, kontrast, toplina, vinjeta;
+- **stanke** između riječi (koliko je tijesno rezano);
+- **titlove**: gdje stoje (gore, sredina, dolje), koliko su veliki, koliko riječi odjednom, boja slova i boja isticanja.
+
+Od toga složi **novi stil** s tvojim imenom (npr. `moj_stil`): najbliži od naših 12 stilova titlova (njegov font) s izmjerenim mjestom, veličinom i bojama, plus najbliži stil montaže, boja slike i rezanje. Claude ti kaže što je izmjereno i pokaže sliku `uzorak.png` (sličice reela s označenim titlovima i crtom zumova i rezova). Onda reci „montiraj u tom stilu" ili „pokaži ga uz Udarno".
+
+Font se ne prepoznaje: ako ti se čini da bi drugi naš stil bolje pasao (npr. kutija), reci „isto, ali na osnovi kutije". Svijetleći (neon) titlovi bez tamnog ruba se ne nađu. Boja slike je okvirna (plava soba izgleda „hladno"). Stil koji napraviš ostaje i kad ponovno instaliraš Shofe; ugrađeni stilovi se nikad ne prepisuju. Uzorak se samo mjeri — ništa iz tuđeg reela ne ide u tvoj video.
+
 ## Rječnik
 
 Shofe pamti tvoje ispravke. Kad u titlovima ispraviš krivo čuto ime (ili ga Claude ispravi), nakon rendera to zapamti; kad isti ispravak vidi **dvaput** (u jednom ili više videa), sljedeći put ga radi sam i javi „Rječnik naučio: Fertelmes → Fertelmeš". Uči samo krivo čute riječi i imena (kvačice, velika slova imena, „esef → SF"), ne gramatiku ni preformulirane rečenice.
