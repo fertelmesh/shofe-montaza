@@ -7,6 +7,7 @@
   python stilovi.py projekt montaza                        isti dulji komad (6–12 s, s rezovima) u svakom stilu
                                                            montaže (montaza.py): zumovi, ritam rezova, boja
   python stilovi.py projekt montaza --samo naglasak,prica [--od 0:20] [--brzo]
+  python stilovi.py projekt montaza --samo vlastita,energija    vlastita = montaža izmjerena iz uzorka (uzorak.py)
 
 Kako radi galerija: Shofe izabere jedan komad gotovog videa (2,2–4,2 s govora, cijela misao, bez reza unutra; isto
 kao galerija efekata), izreže ga u projekt/_stilovi i renderira ga jednom u svakom stilu (titlovi, boja slike,
@@ -19,6 +20,8 @@ vremenom u galeriji i kako se stil uključi).
 
 Galerija montaže: dulji komad (cijele rečenice, 6–12 s govora, s pauzama pa i rezovima; po mogućnosti s
 naglašenom riječi), u tvom stilu titlova, jednom u svakom stilu montaže → montaza.mp4, montaza.png, montaza.txt.
+Ako je tvoj stil titlova napravljen iz uzorka (uzorak.py) i ima vlastitu montažu (izmjerene brojeve zumova), ona
+je prva u galeriji („Vlastita (iz uzorka)"), pa je vidiš uz 7 ugrađenih.
 """
 import argparse
 import hashlib
@@ -262,7 +265,6 @@ def sastavi_montazu(proj, a):
     words = load_json(proj / "transcript.json")["words"]
     edit = load_json(proj / "edit.json")
     fps = int(pj["fps"])
-    sel = odaberi_montaze(a.samo)
     od = None
     if a.od:
         try:
@@ -297,17 +299,47 @@ def sastavi_montazu(proj, a):
     osnova.update({"hook": "", "glazba": None, "brzina": 1.0, "titlovi": True, "zvucni_efekti": False,
                    "odsjecci": segs})
     tekst = " ".join(t for k in sorted(toks) for t in toks[k])
-    info = {"komad": (ka, kb), "tekst": tekst, "trajanje": L, "stil": osnova.get("stil") or "suncani"}
+    vl = vlastita_montaza(osnova)
+    sel = odaberi_montaze(a.samo, vl)
+    info = {"komad": (ka, kb), "tekst": tekst, "trajanje": L, "stil": osnova.get("stil") or "suncani",
+            "vlastita": vl}
     return gal, sel, info, osnova
 
 
-def odaberi_montaze(samo=None):
+def vlastita_montaza(osnova):
+    """Vlastita montaža stila titlova projekta (stil iz uzorka) kao rječnik pravila (montaza.stil), inače None."""
+    import common
+    import montaza
+    p = common.STYLES_DIR / f"{osnova.get('stil') or 'suncani'}.json"
+    st = load_json(p) if p.exists() else {}
+    if not montaza.ocisti_vlastitu(st.get("montaza_vlastita")):
+        return None
+    m = montaza.stil(dict(st))
+    v = {k: m[k] for k in montaza.GRANICE if k in m}
+    try:
+        import uzorak
+        m["opis"] = "Izmjereno iz uzorka: " + uzorak.opis_vlastite(v) + "."
+    except Exception:     # noqa: BLE001 — opis je samo natpis
+        pass
+    m["naziv"] = "Vlastita (iz uzorka)"
+    return m
+
+
+def odaberi_montaze(samo=None, vlastita=None):
+    """Imena stilova montaže za galeriju; "vlastita" (montaža iz uzorka) prva kad je stil titlova ima."""
     import montaza
     if not samo:
-        return list(montaza.REDOSLIJED)
+        return (["vlastita"] if vlastita else []) + list(montaza.REDOSLIJED)
     out = []
     for x in str(samo).replace(";", ",").split(","):
         if not x.strip():
+            continue
+        if x.strip().lower() in montaza.VLASTITA:
+            if not vlastita:
+                raise Greska("tvoj stil titlova nema vlastitu montažu (napravi stil iz uzorka: "
+                             "python uzorak.py reel.mp4 --ime moj_stil)")
+            if "vlastita" not in out:
+                out.append("vlastita")
             continue
         ime = montaza.ime_od(x)
         if not ime:
@@ -319,11 +351,12 @@ def odaberi_montaze(samo=None):
     return out
 
 
-def render_montaze(gal, ime, n, N, osnova, brzo):
-    """Komad u jednom stilu montaže → (video, trajanje, pokreti, iz predmemorije)."""
+def render_montaze(gal, ime, n, N, osnova, brzo, m=None):
+    """Komad u jednom stilu montaže → (video, trajanje, pokreti, iz predmemorije). ime "vlastita" = montaža iz
+    uzorka (m = njena pravila, za natpis i predmemoriju)."""
     import montaza
     import render
-    m = montaza.STILOVI[ime]
+    m = m or montaza.STILOVI[ime]
     g = dict(osnova, montaza=ime, galerija_natpisi=[{"broj": n, "ukupno": N, "naziv": m["naziv"],
                                                      "opis": kratki_opis(m), "od": 0.0, "do": 1e4}])
     snim = load_json(gal / "snimka.json") if (gal / "snimka.json").exists() else {}
@@ -376,8 +409,8 @@ def cmd_montaza(proj, a):
         return {"stilovi": sel, "info": info}
     dijelovi, popis_, t = [], [], 0.0
     for n, ime in enumerate(sel, 1):
-        out, dur, mm, iz_pred = render_montaze(gal, ime, n, len(sel), osnova, a.brzo)
-        m = montaza.STILOVI[ime]
+        m = info["vlastita"] if ime == "vlastita" else montaza.STILOVI[ime]
+        out, dur, mm, iz_pred = render_montaze(gal, ime, n, len(sel), osnova, a.brzo, m)
         print(f"  {n:>3}. {m['naziv']:13s} {'(predmemorija)' if iz_pred else ''}".rstrip())
         dijelovi.append(out)
         popis_.append({"broj": n, "ime": ime, "naziv": m["naziv"], "opis": kratki_opis(m, 90), "s": t,

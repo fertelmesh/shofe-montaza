@@ -12,8 +12,9 @@ pa složi novi stil u styles/.
                 (≥ 4 % za ≤ 0,6 s), polagani zum (≥ 3 % kroz ≥ 0,8 s), pad (prva riječ krene zumirano);
   * boja      — zasićenost, kontrast, toplina (crveno − plavo), vinjeta (kutovi/sredina) → najbliža boja slike;
   * tišine    — koliko daha ostaje između riječi → `rezanje`;
-  * titlovi   — svijetla slova uz tamni obrub/sjenu/kutiju koja se mijenjaju kroz vrijeme (ne mirni predmeti):
-                mjesto (gore/sredina/dolje), visina slova → `velicina`, riječi u retku, boja slova i isticanja.
+  * titlovi   — svijetla slova uz tamni obrub/sjenu/kutiju ili svijetleća slova (bijela jezgra uz obojeni sjaj,
+                neon) koja se mijenjaju kroz vrijeme (ne mirni predmeti): mjesto (gore/sredina/dolje), visina
+                slova → `velicina`, riječi u retku, boja slova, isticanja i sjaja.
 Font se ne prepoznaje: najbliži od naših 12 stilova je `osnova` (Claude pogleda uzorak.png i može dati
 --osnova). Stil montaže je najbliži od 7 (montaza.py); izmjereni brojevi stoje u stilu pod "uzorak".
 Izlaz: <reel>_uzorak/uzorak.json + uzorak.png (sličice s okvirom titla + crta zuma i rezova) i
@@ -86,19 +87,10 @@ def slicice(path, aw, ah, fps=AFPS):
 
 
 # ---------------------------------------------------------------- titlovi u slici
-def maska_teksta(cv2, img):
-    """Kandidati za slova titla: svijetlo (bijelo ili jarka boja) uz tamni piksel unutar 2 px (obrub, sjena,
-    kutija) → (maska, [(x, y, w, h)] redaka nalik tekstu)."""
-    ah, aw = img.shape[:2]
-    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    svijetlo = (g >= 185) | ((hsv[..., 2] >= 170) & (hsv[..., 1] >= 110))
-    tamno = cv2.erode(g, np.ones((5, 5), np.uint8)) <= 70
-    m = (svijetlo & tamno).astype(np.uint8)
+def _redci(cv2, m, ah, aw, keep, redci, uvjet=None):
+    """Spojeni potezi u maski m → redci nalik tekstu (dodaju se u keep i redci)."""
     spoj = cv2.dilate(m, np.ones((1, max(3, aw // 40)), np.uint8))
     n, lab, stats, _ = cv2.connectedComponentsWithStats(spoj, connectivity=8)
-    redci = []
-    keep = np.zeros_like(m)
     for k in range(1, n):
         x, y, w, h, a = stats[k]
         if not (0.012 * ah <= h <= 0.14 * ah) or w < 1.2 * h or w < aw * 0.06:
@@ -111,10 +103,80 @@ def maska_teksta(cv2, img):
         prijelazi = int(np.count_nonzero(np.diff(sred.astype(np.int8)) == 1))
         if prijelazi < max(3, 0.8 * w / h):      # slova = puno poteza u retku (oči, prozori: malo)
             continue
+        if keep[y:y + h, x:x + w].any() or (uvjet and not uvjet(x, y, w, h)):
+            continue
         ys, xs = np.nonzero(sub)
         redci.append((int(x + xs.min()), int(y + ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)))
         keep[y:y + h, x:x + w] |= sub
+
+
+def sabranost_nijansi(hue):
+    """Koliko je nijansi u dvije najjače susjedne skupine (OpenCV H 0–179) → 0–1. Sjaj titla ima jednu ili dvije
+    boje (Neon: plavo + ružičasto istaknute riječi); šarena pozadina iza šupljih slova ima mnogo boja."""
+    if len(hue) < 10:
+        return 0.0
+    c = np.bincount((np.asarray(hue, int) * 18) // 180, minlength=18)
+    c3 = c + np.roll(c, 1) + np.roll(c, -1)          # košara ± susjedne (60°)
+    k1 = int(c3.argmax())
+    c3b = c3.copy()
+    for d in range(-2, 3):
+        c3b[(k1 + d) % 18] = 0
+    return float((c3[k1] + c3b.max()) / c.sum())
+
+
+def maska_teksta(cv2, img, sjaj_out=None):
+    """Kandidati za slova titla → (maska, [(x, y, w, h)] redaka nalik tekstu). Dvije vrste slova:
+      * svijetlo (bijelo ili jarka boja) uz tamni piksel unutar 2 px (obrub, sjena, kutija);
+      * svijetleća (neon), samo gdje nema prvih: bijela jezgra uz jarko obojeni sjaj unutar 2 px, bez tamnog
+        ruba; sjaj oko retka ima jednu ili dvije boje (ne šarena pozadina) i blijedi prema van (ne kutija).
+    sjaj_out (dict): upiše maske `sjaj` (svijetleća slova) i `oreol` (obojeni sjaj oko njih)."""
+    ah, aw = img.shape[:2]
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    svijetlo = (g >= 185) | ((hsv[..., 2] >= 170) & (hsv[..., 1] >= 110))
+    tamno = cv2.erode(g, np.ones((5, 5), np.uint8)) <= 70
+    m = (svijetlo & tamno).astype(np.uint8)
+    redci = []
+    keep = np.zeros_like(m)
+    _redci(cv2, m, ah, aw, keep, redci)
+    bijelo = (g >= 200) & (hsv[..., 1] <= 70)
+    jarko = (hsv[..., 1] >= 110) & (hsv[..., 2] >= 150) & ~bijelo
+    sj = (bijelo & (cv2.dilate(jarko.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & (m == 0)).astype(np.uint8)
+    oreol = jarko & (cv2.dilate(sj, np.ones((7, 7), np.uint8)) > 0)
+
+    def je_sjaj(x, y, w, h):
+        """Sjaj, ne kutija ni šarena pozadina: oko slova jedna ili dvije boje, a svjetlina pada od slova prema
+        van (kutija iza riječi je jednako jarka do ruba)."""
+        p = max(2, h // 4)
+        y0, y1, x0, x1 = max(0, y - p), y + h + p, max(0, x - p), x + w + p
+        if sabranost_nijansi(hsv[y0:y1, x0:x1][oreol[y0:y1, x0:x1], 0]) < 0.75:
+            return False
+        c = sj[y0:y1, x0:x1]
+        d1 = (cv2.dilate(c, np.ones((3, 3), np.uint8)) > 0) & (c == 0)
+        d2 = (cv2.dilate(c, np.ones((9, 9), np.uint8)) > 0) & ~(cv2.dilate(c, np.ones((5, 5), np.uint8)) > 0)
+        v = hsv[y0:y1, x0:x1, 2].astype(np.float32)
+        return bool(d1.any() and d2.any() and float(v[d1].mean()) - float(v[d2].mean()) >= 15.0)
+    prije = keep.copy()
+    if sj.any():
+        _redci(cv2, sj, ah, aw, keep, redci, je_sjaj)
+    if sjaj_out is not None:
+        s8 = (keep > 0) & (prije == 0) & (sj > 0)
+        sjaj_out["sjaj"] = s8.astype(np.uint8)
+        sjaj_out["oreol"] = oreol & (cv2.dilate(sjaj_out["sjaj"], np.ones((7, 7), np.uint8)) > 0)
     return keep, redci
+
+
+def sjaj_retka(sj, img, m, r):
+    """Udio svijetlećih slova (bijela jezgra uz obojeni sjaj, bez tamnog ruba) u retku i uzorak boja sjaja oko
+    njih (BGR) → (udio, [px])."""
+    x, y, w, h = r
+    svi = int(np.count_nonzero(sj["sjaj"][y:y + h, x:x + w]))
+    if not svi:
+        return 0.0, []
+    pad = max(2, h // 4)
+    y0, y1, x0, x1 = max(0, y - pad), y + h + pad, max(0, x - pad), x + w + pad
+    px = img[y0:y1, x0:x1][sj["oreol"][y0:y1, x0:x1]]
+    return svi / max(1, int(np.count_nonzero(m[y:y + h, x:x + w]))), px[::max(1, len(px) // 300)].tolist()
 
 
 def rijeci_u_retku(m, r):
@@ -204,7 +266,8 @@ def mjeri(path, ispis=True):
     n = 0
     for img in slicice(path, aw, ah):
         g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-        tm, redci = maska_teksta(cv2, img)
+        sj = {}
+        tm, redci = maska_teksta(cv2, img, sj)
         maska = np.full_like(g, 255)
         if redci:
             maska[cv2.dilate(tm, np.ones((9, 9), np.uint8)) > 0] = 0
@@ -223,7 +286,9 @@ def mjeri(path, ispis=True):
             for r in redci:
                 px = boje_retka(cv2, img, tm, r)
                 hsv = cv2.cvtColor(px.reshape(-1, 1, 3), cv2.COLOR_BGR2HSV).reshape(-1, 3) if len(px) else px
+                sjaj, oreol = sjaj_retka(sj, img, tm, r)
                 red.append({"x": r[0], "y": r[1], "w": r[2], "h": r[3], "rijeci": rijeci_u_retku(tm, r),
+                            "sjaj": round(sjaj, 3), "oreol": oreol,
                             "px": px[::max(1, len(px) // 300)].tolist(),
                             "sat": hsv[::max(1, len(hsv) // 300), 1].tolist() if len(hsv) else []})
             tit.append({"t": round(t, 2), "redci": red, "m": cv2.resize(tm, (aw // 4, ah // 4),
@@ -479,6 +544,40 @@ def _glavna_boja(px):
     return _hex(np.median(px[kos == glavni], axis=0))
 
 
+def _boje_sjaja(px):
+    """Boje sjaja oko svijetlećih slova → (glavna, druga ili None, udio druge). Druga nijansa (≥ 8 % piksela,
+    ≥ 40° od glavne) je sjaj izgovorene/istaknute riječi (Neon: plavo, istaknuto ružičasto)."""
+    import cv2
+    if len(px) < 10:
+        return None, None, 0.0
+    px = np.asarray(px, np.float32)
+    hsv = cv2.cvtColor(px.astype(np.uint8).reshape(-1, 1, 3), cv2.COLOR_BGR2HSV).reshape(-1, 3)
+    kos = (hsv[:, 0].astype(int) * 18) // 180          # 18 košara po 20°
+    cnt = np.bincount(kos, minlength=18)
+    k1 = int(cnt.argmax())
+    glavna = _hex(np.median(px[kos == k1], axis=0))
+    dalje = [k for k in range(18) if min(abs(k - k1), 18 - abs(k - k1)) >= 2]
+    if not dalje:
+        return glavna, None, 0.0
+    k2 = max(dalje, key=lambda k: cnt[k])
+    udio = float(cnt[k2] / max(1, cnt.sum()))
+    if udio < 0.08:
+        return glavna, None, round(udio, 3)
+    return glavna, _hex(np.median(px[kos == k2], axis=0)), round(udio, 3)
+
+
+def _broj_redaka(rr):
+    """Komadi na istoj visini (riječi s većim razmakom) su jedan redak."""
+    n, dno = 0, -1e9
+    for r in sorted(rr, key=lambda r: r["y"]):
+        if r["y"] >= dno - 0.3 * r["h"]:
+            n += 1
+            dno = r["y"] + r["h"]
+        else:
+            dno = max(dno, r["y"] + r["h"])
+    return n
+
+
 def titlovi_iz_uzoraka(tit, aw, ah):
     """Grupa redaka na istoj visini koja se pojavljuje često i mijenja se (titl, ne mirni natpis u kadru)."""
     sv = [(k, r) for k, u in enumerate(tit) for r in u["redci"]]
@@ -515,7 +614,7 @@ def titlovi_iz_uzoraka(tit, aw, ah):
     for k, r in u_pojasu:
         po_uzorku.setdefault(k, []).append(r)
     rijeci = float(np.median([sum(r["rijeci"] for r in rr) for rr in po_uzorku.values()]))
-    redaka = float(np.median([len(rr) for rr in po_uzorku.values()]))
+    redaka = float(np.median([_broj_redaka(rr) for rr in po_uzorku.values()]))
     px = np.array([p for _, r in u_pojasu for p in r["px"]], np.float32)
     sat = np.array([s for _, r in u_pojasu for s in r["sat"]], np.float32)
     boja_t, boja_i, udio_i = None, None, 0.0
@@ -528,17 +627,31 @@ def titlovi_iz_uzoraka(tit, aw, ah):
             boja_t = _hex(np.median(px[~jarko], axis=0))
             if udio_i >= 0.04:
                 boja_i = _glavna_boja(px[jarko])
+    # svijetleći titlovi (neon): većina slova je bijela jezgra uz obojeni sjaj, bez tamnog ruba
+    udio_sjaja = float(np.median([r.get("sjaj", 0.0) for _, r in u_pojasu]))
+    sjaj = None
+    if udio_sjaja >= 0.5:
+        oreol = [q for _, r in u_pojasu for q in r.get("oreol", [])]
+        b_sj, b_druga, _ = _boje_sjaja(oreol)
+        if b_sj:
+            sjaj = b_sj
+            if b_druga and (not boja_i or udio_i < 0.04):
+                boja_i = b_druga           # neon: izgovorena riječ zasvijetli drugom bojom
     poz = "gore" if cy_m < 0.38 else ("dolje" if cy_m > 0.62 else "sredina")
     velicina = h_m / (min(aw, ah) / 1080) / K_VISINA
     return {"nadeno": True, "pokrivenost": round(pokrivenost, 2), "mijena": round(mijena, 2),
             "sredina_y": round(cy_m, 3), "pozicija": poz, "visina_retka": round(h_m / ah, 4),
             "velicina": int(round(velicina)), "rijeci": rijeci, "redaka": redaka,
-            "boja_teksta": boja_t, "boja_isticanja": boja_i, "udio_isticanja": round(udio_i, 3)}
+            "boja_teksta": boja_t, "boja_isticanja": boja_i, "udio_isticanja": round(udio_i, 3),
+            "sjaj": sjaj, "udio_sjaja": round(udio_sjaja, 3)}
 
 
 # ---------------------------------------------------------------- najbliži stil titlova
 def najblizi_stil(t, stilovi_dir=STYLES_DIR):
-    """Najbliži ugrađeni stil po broju riječi, mjestu i veličini titla."""
+    """Najbliži ugrađeni stil po broju riječi, mjestu i veličini titla; svijetleći titlovi (sjaj bez tamnog ruba)
+    → Neon, jedini naš stil sa sjajem."""
+    if t.get("sjaj") and (stilovi_dir / "neon.json").exists():
+        return "neon"
     best = None
     for p in sorted(stilovi_dir.glob("*.json")):
         if p.stem not in UGRADJENI or p.stem == "podcast":
@@ -588,7 +701,13 @@ def slozi_stil(rez, ime, naziv=None, osnova=None, stilovi_dir=STYLES_DIR, izvor=
                 st["hook_pozadina"] = t["boja_isticanja"]
             for k in ("boja_isticanja", "boja_naglaska"):
                 st[k] = t["boja_isticanja"]
-        dij.append(f"titlovi {t['pozicija']}, ~{t['rijeci']:g} riječi")
+        if t.get("sjaj") and isinstance(st.get("sjaj"), dict):
+            stara = str(st["sjaj"].get("boja", "")).upper()
+            st["sjaj"] = dict(st["sjaj"], boja=t["sjaj"])          # boja sjaja iz uzorka
+            for k in ("boja_obruba", "hook_pozadina"):            # Neon: obrub i kartica hooka iste boje kao sjaj
+                if str(st.get(k, "")).upper() == stara:
+                    st[k] = t["sjaj"]
+        dij.append(f"titlovi {t['pozicija']}, ~{t['rijeci']:g} riječi" + (", svijetleći" if t.get("sjaj") else ""))
     m = rez["montaza"]
     st["montaza"] = m["ime"]
     st["zoom"] = ZOOM_IZ_MONTAZE.get(m["ime"], "jako")
@@ -727,6 +846,7 @@ def izvjestaj(rez):
         L.append(f"Titlovi: {t['pozicija']} (y={t['sredina_y']:.2f}), veličina ~{t['velicina']}, "
                  f"~{t['rijeci']:g} riječi u {t['redaka']:g} retku/a, slova {t['boja_teksta']}" +
                  (f", isticanje {t['boja_isticanja']}" if t["boja_isticanja"] else "") +
+                 (f", svijetle (sjaj {t['sjaj']})" if t.get("sjaj") else "") +
                  f" (vidljivi {t['pokrivenost']:.0%} vremena)")
     else:
         L.append("Titlovi: nisam našao titlove u slici (stil titlova ostaje od osnove)")
@@ -777,7 +897,7 @@ TOLERANCIJE = {
     "zasicenost": ("razlika", 0.04, 0.08), "kontrast": ("razlika", 0.02, 0.045),
     "svjetlina": ("razlika", 0.04, 0.08), "toplina": ("razlika", 0.025, 0.05), "vinjeta": ("razlika", 0.05, 0.10),
     "stanke": ("razlika", 0.08, 0.18), "velicina": ("omjer", 1.15, 1.3), "rijeci": ("razlika", 0.5, 1.2),
-    "boja_teksta": ("rgb", 40, 90), "boja_isticanja": ("rgb", 50, 100),
+    "boja_teksta": ("rgb", 40, 90), "boja_isticanja": ("rgb", 50, 100), "sjaj": ("rgb", 50, 100),
 }
 
 
@@ -787,7 +907,7 @@ def _ocjena(kljuc, a, b):
         return "isto"
     if a is None or b is None:
         return "razlika"
-    if isinstance(a, (bool, str)) and kljuc not in ("boja_teksta", "boja_isticanja"):
+    if isinstance(a, (bool, str)) and kljuc not in ("boja_teksta", "boja_isticanja", "sjaj"):
         return "isto" if a == b else "razlika"
     vrsta, d_isto, d_blizu = TOLERANCIJE[kljuc]
     if vrsta == "omjer":
@@ -820,7 +940,8 @@ def _brojke(rez):
             **{k: b.get(k) for k in ("zasicenost", "kontrast", "svjetlina", "toplina", "vinjeta")},
             "stanke": rez["stanke"]["p75"], "montaza": rez["montaza"]["ime"], "boja": rez["boja"]["ime"],
             "titlovi": bool(t.get("nadeno")), "pozicija": t.get("pozicija"), "velicina": t.get("velicina"),
-            "rijeci": t.get("rijeci"), "boja_teksta": t.get("boja_teksta"), "boja_isticanja": t.get("boja_isticanja")}
+            "rijeci": t.get("rijeci"), "boja_teksta": t.get("boja_teksta"), "boja_isticanja": t.get("boja_isticanja"),
+            "sjaj": t.get("sjaj")}
 
 
 def _f(v, fmt="{:.2f}", jed=""):
@@ -870,8 +991,7 @@ def _savjet(k, a, b, u, tv):
             (f" (stil iz uzorka: \"rezanje\" iz uzorka)")
     if k == "titlovi":
         return ("uzorak ima titlove: \"titlovi\": true" if a else
-                "u uzorku nisam našao titlove: ako ih nema, \"titlovi\": false (svijetleće titlove bez tamnog "
-                "ruba još ne prepoznajem)")
+                "u uzorku nisam našao titlove: ako ih nema, \"titlovi\": false")
     if k == "pozicija":
         return f"titlovi {a}: \"pozicija\": \"{a}\" u stilu" if a else None
     if k == "velicina":
@@ -884,6 +1004,12 @@ def _savjet(k, a, b, u, tv):
     if k == "boja_isticanja":
         return (f"isticanje {a}: \"boja_isticanja\": \"{a}\" u stilu" if a else
                 "uzorak ne ističe riječi bojom: stil bez isticanja (npr. čisto, elegantno)")
+    if k == "sjaj":
+        if a is None:
+            return "uzorak nema svijetleće titlove: stil s tamnim obrubom (npr. sunčani, udarno)"
+        if b is None:
+            return f"uzorak ima svijetleće titlove (sjaj {a}): stil neon ili stil iz uzorka"
+        return f"sjaj {a}: \"sjaj\": {{\"boja\": \"{a}\"}} u stilu"
     return None
 
 
@@ -907,6 +1033,7 @@ REDOVI = [  # (grupa, ključ, naziv, format, jedinica)
     ("Titlovi", "rijeci", "riječi odjednom", "{:g}", ""),
     ("Titlovi", "boja_teksta", "boja slova", "{}", ""),
     ("Titlovi", "boja_isticanja", "boja isticanja", "{}", ""),
+    ("Titlovi", "sjaj", "sjaj slova (neon)", "{}", ""),
 ]
 
 
@@ -920,7 +1047,7 @@ def usporedi_brojke(u, tv):
             continue
         if k == "stanke" and (a is None or b is None):
             continue
-        if k == "boja_isticanja" and a is None and b is None:
+        if k in ("boja_isticanja", "sjaj") and a is None and b is None:
             continue
         oc = _ocjena(k, a, b)
         redovi.append({"grupa": grupa, "kljuc": k, "naziv": naziv, "uzorak": a, "tvoj": b, "ocjena": oc,

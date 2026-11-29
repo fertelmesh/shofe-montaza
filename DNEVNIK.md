@@ -643,3 +643,16 @@ Jedan unos po krugu, najnoviji na dnu.
 - Poznato: neon titlovi u uzorku se i dalje ne nađu (tablica tada kaže da uzorak nema titlove; savjet to napominje) → M5.8c2b2.
 - Za Marka: kad napraviš reel u stilu iz uzorka, reci „usporedi s uzorkom" i javi slaže li se postotak i savjeti s onim što ti vidiš.
 - Sljedeće: M5.8c2b2 neon titlovi u uzorku + vlastita montaža u galeriji montaže.
+
+## 2026-11-29 10:15 — M5.8c2b2 svijetleći (neon) titlovi u uzorku + vlastita montaža u galeriji
+- Živa specifikacija (rev 13) i plan efekata (rev 9) pročitani: bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46 bez Markova odgovora.
+- Novo: **svijetleći (neon) titlovi u uzorku** — uz slova s tamnim obrubom/sjenom/kutijom uzorak sad nađe i slova koja svijetle: bijela jezgra uz obojeni sjaj koji blijedi prema van (jedna ili dvije boje sjaja; šarena pozadina i kutija iza riječi nisu sjaj). Izmjeri boju sjaja i boju istaknute riječi (druga boja sjaja), stil dobije osnovu Neon s bojom sjaja iz uzorka (sjaj, obrub, kartica hooka). `uzorak.png` označi pojas, izvještaj kaže „svijetle (sjaj #…)"; usporedba ima novi red „sjaj slova (neon)" sa savjetom. Usput: broj redaka titla broji retke, ne komade retka.
+- Novo: **vlastita montaža u galeriji montaže** — kad je tvoj stil titlova napravljen iz uzorka, `stilovi.py projekt montaza` pokaže prvo „Vlastita (iz uzorka)" (natpis s izmjerenim zumovima), pa ostalih 7; `--samo vlastita,energija` radi; `montaza.txt` kaže `"montaza": "vlastita"`. Render vraća i faktor svakog pokreta kamere.
+- Istraženo: otkrivanje teksta u videu i izgled sjaja (bloom); odluka, pragovi izmjereni na renderima, alternative i izvori u ODLUKE.md.
+- Provjera očima: `uzorak.png` Neon rendera (pojas titla točno označen na svih 7 sličica s tekstom, i dva retka „PRVO SKINETE / POKLOPAC"), usporedba Neon ↔ Skok (sjaj razlika, savjet „stil neon"), galerija montaže sa stilom iz uzorka (vlastiti zum ×1,30 vidljivo jači od Naglaska ×1,15). Provjereno da se ostalih 8 stilova titlova mjeri kao prije; prva verzija (jedna zajednička maska) je Kutiju pretvarala u „Skok" (bijela slova na ljubičastoj kutiji izgledala su kao sjaj) → sjaj sad mora blijedjeti prema van i ide kao zasebna vrsta slova.
+- Testovi: `tests/test_uzorak.py` +2 (pomoćne funkcije sjaja i redaka; Neon render: nađen, veličina, sjaj i isticanje, stil s osnovom Neon i bojom sjaja, usporedba) i provjera da obrub/sjena/kutija nisu sjaj u krugu; `tests/test_montaza.py` +1 (galerija s vlastitom montažom: prva, ×1,28 prema ×1,15 Naglaska, predmemorija, greška bez vlastite).
+- Verzija 0.51.0. SKILL.md (montage gallery, Style from a sample reel), README (Galerija montaže, Stil iz uzorka), ODLUKE.md.
+- PR #66.
+- Za Marka: ništa obavezno. Ako nađeš reel s neon titlovima koji ti se sviđa, „napravi mi stil kao ovaj reel" sad uzme i njegov sjaj.
+- Sljedeće: M5.9 Pregled M5 (demo + issue), jer je M5.8c3 i M5.7d `[čeka Marka]`; zatim M6.1 lokalna stranica.
+

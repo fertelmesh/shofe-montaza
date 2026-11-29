@@ -114,6 +114,7 @@ def test_krug_montaza_i_titlovi(renderi, stil, mont):
     assert t["pozicija"] == s["pozicija"]
     assert abs(math.log(t["velicina"] / s["velicina"])) < math.log(1.3), (t["velicina"], s["velicina"])
     assert min(int(t["boja_teksta"][k:k + 2], 16) for k in (1, 3, 5)) >= 0xD8, t["boja_teksta"]   # bijela
+    assert t["sjaj"] is None, t                    # obrub, sjena i kutija iza riječi nisu sjaj (neon)
     if stil == "udarno":
         assert t["rijeci"] == 1
         assert t["boja_isticanja"] and int(t["boja_isticanja"][3:5], 16) > 200     # zelena
@@ -137,6 +138,53 @@ def test_krug_montaza_i_titlovi(renderi, stil, mont):
         assert 1.06 < v["rez"]["zum"] < 1.14 and 1.17 < v["naglasak"]["zum"] < 1.27 and v["hook"]["zum"] > 1.15
     if mont == "mirno":
         assert v == {}
+
+
+def test_sjaj_pomocne():
+    assert uzorak.sabranost_nijansi([90] * 50 + [150] * 20) == 1.0        # plavo + ružičasto
+    assert uzorak.sabranost_nijansi(list(range(0, 180, 3)) * 2) < 0.5      # šarena pozadina
+    assert uzorak.sabranost_nijansi([90] * 5) == 0.0
+    cijan, roza = [255, 225, 77], [210, 90, 255]                          # BGR
+    g, d, u = uzorak._boje_sjaja([cijan] * 80 + [roza] * 20)
+    assert g == "#4DE1FF" and d == "#FF5AD2" and abs(u - 0.2) < 0.01
+    assert uzorak._boje_sjaja([cijan] * 98 + [roza] * 2)[1] is None
+    r = lambda y, h=20: {"y": y, "h": h}  # noqa: E731
+    assert uzorak._broj_redaka([r(100), r(101), r(99)]) == 1               # riječi u istom retku
+    assert uzorak._broj_redaka([r(100), r(124)]) == 2
+
+
+def test_neon_titlovi(projekt, renderi, tmp_path):
+    """Svijetleći titlovi bez tamnog ruba (Neon: bijela slova, plavi sjaj, istaknuto ružičasto) → nađeni, sjaj i
+    isticanje izmjereni, osnova Neon s bojom sjaja iz uzorka; usporedba sa stilom bez sjaja javi razliku."""
+    import shutil
+
+    import render
+    edit = json.loads((projekt / "edit.json").read_text(encoding="utf-8"))
+    render.render(projekt, dict(edit, stil="neon", montaza="mirno", titlovi=True), izlaz="r_neon.mp4",
+                  verzija=False, prevedi=False, ispis=False)
+    rez, _, _ = uzorak.analiziraj(projekt / "r_neon.mp4", ispis=False)
+    t = rez["titlovi"]
+    s = load_json(STYLES_DIR / "neon.json")
+    assert t["nadeno"] and t["pozicija"] == "dolje" and t["udio_sjaja"] >= 0.8, t
+    assert abs(math.log(t["velicina"] / s["velicina"])) < math.log(1.3), t["velicina"]
+    rgb = lambda h: [int(h[k:k + 2], 16) for k in (1, 3, 5)]  # noqa: E731
+    assert math.dist(rgb(t["sjaj"]), rgb(s["sjaj"]["boja"])) < 60, t["sjaj"]
+    assert t["boja_isticanja"] and math.dist(rgb(t["boja_isticanja"]), rgb(s["boja_isticanja"])) < 60, t
+    assert t["boja_teksta"] == "#FFFFFF" and t["redaka"] <= 2
+    assert any("svijetle (sjaj" in x for x in uzorak.izvjestaj(rez))
+    sty = tmp_path / "styles"
+    shutil.copytree(STYLES_DIR, sty)
+    res = uzorak.napravi(projekt / "r_neon.mp4", ime="moj_neon", stilovi_dir=sty, izlaz=tmp_path / "u", ispis=False)
+    st = res["stil_json"]
+    assert st["uzorak"]["osnova"] == "neon" and st["sjaj"]["boja"] == t["sjaj"]
+    assert st["boja_obruba"] == t["sjaj"] and st["boja_isticanja"] == t["boja_isticanja"]
+    # usporedba: uzorak neon ↔ Udarno (tamni obrub) → sjaj je razlika sa savjetom
+    u, tv = uzorak._brojke(rez), uzorak._brojke(uzorak.analiziraj(renderi[("udarno", "jako")], ispis=False)[0])
+    red, _, _ = uzorak.usporedi_brojke(u, tv)
+    r = next(x for x in red if x["kljuc"] == "sjaj")
+    assert r["ocjena"] == "razlika" and "neon" in r["savjet"]
+    red, sl, _ = uzorak.usporedi_brojke(u, u)
+    assert sl == 1.0 and next(x for x in red if x["kljuc"] == "sjaj")["ocjena"] == "isto"
 
 
 def test_bez_titlova(projekt):

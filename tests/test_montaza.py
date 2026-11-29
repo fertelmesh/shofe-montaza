@@ -265,6 +265,46 @@ def test_galerija_montaze(projekt):
     assert "montaza" not in edit                                       # galerija ne dira edit.json
 
 
+def test_galerija_montaze_vlastita(projekt, tmp_path, monkeypatch):
+    """Stil titlova iz uzorka s vlastitom montažom → prva u galeriji montaže, s izmjerenim zumom (M5.8c2b2)."""
+    import shutil
+
+    import common
+    import stilovi
+    sty = tmp_path / "styles"
+    shutil.copytree(common.STYLES_DIR, sty)
+    st = load_style("cisto")
+    st.update(montaza="naglasak", montaza_vlastita={"naglasak": {"tip": "trzaj", "zum": 1.28, "razmak": 3.0}})
+    (sty / "moj_zum.json").write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(common, "STYLES_DIR", sty)
+    ep = projekt / "edit.json"
+    staro = ep.read_text(encoding="utf-8")
+    try:
+        ep.write_text(json.dumps(dict(json.loads(staro), stil="moj_zum"), ensure_ascii=False), encoding="utf-8")
+        a = SimpleNamespace(samo=None, od=None, brzo=True, proba=True)
+        res = stilovi.cmd_montaza(projekt, a)
+        assert res["stilovi"][0] == "vlastita" and len(res["stilovi"]) == 8
+        vl = res["info"]["vlastita"]
+        assert vl["naziv"] == "Vlastita (iz uzorka)" and "×1.28" in vl["opis"]
+        a = SimpleNamespace(samo="vlastita,naglasak", od=None, brzo=True, proba=False)
+        res = stilovi.cmd_montaza(projekt, a)
+        assert [p["ime"] for p in res["popis"]] == ["vlastita", "naglasak"]
+        z = [x for x in res["popis"][0]["pokreti"] if x["tip"] == "trzaj"]
+        z2 = [x for x in res["popis"][1]["pokreti"] if x["tip"] == "trzaj"]
+        assert z and z2
+        assert all(abs(x["zum"] - 1.28) < 1e-6 for x in z) and all(abs(x["zum"] - 1.15) < 1e-6 for x in z2)
+        txt = (projekt / "montaza.txt").read_text(encoding="utf-8")
+        assert '"montaza": "vlastita"' in txt and "Vlastita (iz uzorka)" in txt
+        assert stilovi.cmd_montaza(projekt, a)["popis"][0]["predmemorija"]
+    finally:
+        ep.write_text(staro, encoding="utf-8")
+    # stil bez vlastite montaže: "vlastita" u --samo je greška, a galerija je kao prije (7)
+    with pytest.raises(SystemExit):
+        stilovi.cmd_montaza(projekt, SimpleNamespace(samo="vlastita", od=None, brzo=True, proba=True))
+    res = stilovi.cmd_montaza(projekt, SimpleNamespace(samo=None, od=None, brzo=True, proba=True))
+    assert res["stilovi"] == montaza.REDOSLIJED
+
+
 # ---------------------------------------------------------------- vlastita montaža (stil iz uzorka, M5.8c2)
 def test_vlastita_montaza_iz_stila():
     v = {"naglasak": {"tip": "trzaj", "zum": 1.27, "razmak": 3.0}, "rez": {"zum": 9.0, "razmak": 0.1},
