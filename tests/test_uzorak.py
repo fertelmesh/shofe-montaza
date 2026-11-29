@@ -14,6 +14,7 @@ SCRIPTS = ROOT / "shofe-montaza" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(ROOT / "tests"))
 
+import boja  # noqa: E402
 import uzorak  # noqa: E402
 from common import STYLES_DIR, load_json  # noqa: E402
 
@@ -125,6 +126,17 @@ def test_krug_montaza_i_titlovi(renderi, stil, mont):
     if mont == "mirno":
         assert rez["boja"]["ime"] == "crnobijelo"
         assert not p["nagli"] and not p["polagani"]
+    # vlastita montaža (M5.8c2): izmjereni brojevi blizu onih iz stila
+    v = rez["montaza"]["vlastita"]
+    if mont == "jako":
+        assert set(v) == {"rez"} and 1.12 < v["rez"]["zum"] < 1.2
+    if mont == "prica":
+        assert set(v) == {"recenica"} and 1.03 < v["recenica"]["zum"] < 1.12
+    if mont == "energija":
+        assert set(v) == {"rez", "naglasak", "hook"}, v
+        assert 1.06 < v["rez"]["zum"] < 1.14 and 1.17 < v["naglasak"]["zum"] < 1.27 and v["hook"]["zum"] > 1.15
+    if mont == "mirno":
+        assert v == {}
 
 
 def test_bez_titlova(projekt):
@@ -149,6 +161,9 @@ def test_napravi_stil(renderi, tmp_path, monkeypatch):
     st = load_json(sty / "moj_udarni.json")
     assert st["naziv"] == "Moj udarni" and st["montaza"] == "jako" and st["pozicija"] == "sredina"
     assert st["font"] == "Anton" and st["uzorak"]["izvor"] == "r_udarno_jako.mp4"
+    assert 1.12 < st["montaza_vlastita"]["rez"]["zum"] < 1.2                    # vlastiti brojevi (M5.8c2)
+    assert st["boja_slike"] == "uzorak" and set(st["boja_cilj"]) == set(boja.KLJUCEVI)
+    assert any("Vlastita montaža" in x for x in res["ispis"])
     assert (tmp_path / "izl" / "uzorak.png").exists() and (tmp_path / "izl" / "uzorak.json").exists()
     assert any("Novi stil: moj_udarni" in x for x in res["ispis"])
     # ne prepisuje bez --prepisi, nikad ugrađeni stil
@@ -167,8 +182,62 @@ def test_napravi_stil(renderi, tmp_path, monkeypatch):
     import render
     monkeypatch.setattr(common, "STYLES_DIR", sty)
     rs = render.resolve_style({"stil": "moj_udarni", "zoom": None})
-    assert rs["montaza"] == "jako" and rs["naziv"] == "Moj udarni"
+    assert rs["montaza"] == "jako" and rs["naziv"] == "Moj udarni" and rs["montaza_vlastita"]["rez"]
+    # --najblize: samo najbliži od ugrađenih, kao prije
+    uzorak.napravi(renderi[("udarno", "jako")], ime="samo_najblize", stilovi_dir=sty, izlaz=tmp_path / "i6",
+                   ispis=False, vlastito=False)
+    st6 = load_json(sty / "samo_najblize.json")
+    assert "montaza_vlastita" not in st6 and "boja_cilj" not in st6 and st6["boja_slike"] in boja.GRADES
     # samo mjerenja: nema stila
     res3 = uzorak.napravi(renderi[("cisto", "mirno")], samo_mjeri=True, stilovi_dir=sty, izlaz=tmp_path / "i5",
                           ispis=False)
     assert res3["stil"] is None and res3["mjerenja"]["montaza"]["ime"] == "mirno"
+
+
+# ---------------------------------------------------------------- vlastiti brojevi kroz render (M5.8c2)
+def test_vlastita_montaza_kroz_render(projekt, tmp_path, monkeypatch):
+    """Stil s vlastitim zumom koji nema nijedan od 7 (×1,28) → render → uzorak izmjeri ×1,28 natrag."""
+    import shutil
+
+    import common
+    import render
+    sty = tmp_path / "styles"
+    shutil.copytree(STYLES_DIR, sty)
+    st = load_json(sty / "cisto.json")
+    st.update(montaza="naglasak", montaza_vlastita={"naglasak": {"tip": "trzaj", "zum": 1.28, "razmak": 3.0}})
+    (sty / "moj_zum.json").write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(common, "STYLES_DIR", sty)
+    edit = json.loads((projekt / "edit.json").read_text(encoding="utf-8"))
+    e = {k: v for k, v in edit.items() if k not in ("montaza", "zoom")}
+    res = render.render(projekt, dict(e, stil="moj_zum", titlovi=False), izlaz="r_vlastiti.mp4", verzija=False,
+                        prevedi=False, ispis=False)
+    assert res["montaza"] == "naglasak"
+    rez, _, p = uzorak.analiziraj(projekt / "r_vlastiti.mp4", ispis=False)
+    v = rez["montaza"]["vlastita"]
+    assert rez["montaza"]["ime"] == "naglasak" and abs(v["naglasak"]["zum"] - 1.28) < 0.05, (v, p["nagli"])
+
+
+def test_boja_iz_uzorka_kroz_render(renderi, projekt, tmp_path, monkeypatch):
+    """Uzorak u toploj boji (Priča) → stil s bojom iz uzorka → tvoj video izmjeren je blizu uzorka."""
+    import shutil
+
+    import common
+    import render
+    sty = tmp_path / "styles"
+    shutil.copytree(STYLES_DIR, sty)
+    res = uzorak.napravi(renderi[("kutija", "prica")], ime="topli", stilovi_dir=sty, izlaz=tmp_path / "u",
+                         ispis=False)
+    cilj = res["stil_json"]["boja_cilj"]
+    monkeypatch.setattr(common, "STYLES_DIR", sty)
+    edit = json.loads((projekt / "edit.json").read_text(encoding="utf-8"))
+    e = {k: v for k, v in edit.items() if k not in ("montaza", "zoom", "boja_slike")}
+    render.render(projekt, dict(e, stil="topli", titlovi=False), izlaz="r_topli.mp4", verzija=False,
+                  prevedi=False, ispis=False)
+    render.render(projekt, dict(e, stil="cisto", montaza="mirno", titlovi=False), izlaz="r_neutralno.mp4",
+                  verzija=False, prevedi=False, ispis=False)
+    m_topli = uzorak.analiziraj(projekt / "r_topli.mp4", ispis=False)[0]["boja"]["mjere"]
+    m_neu = uzorak.analiziraj(projekt / "r_neutralno.mp4", ispis=False)[0]["boja"]["mjere"]
+    for k in ("toplina", "zasicenost", "kontrast"):
+        assert abs(m_topli[k] - cilj[k]) <= abs(m_neu[k] - cilj[k]) + 0.005, (k, m_topli, m_neu, cilj)
+    assert abs(m_topli["toplina"] - cilj["toplina"]) < 0.025, (m_topli, cilj)
+    assert (projekt / "boja_izvora.json").exists()

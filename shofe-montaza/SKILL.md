@@ -257,7 +257,12 @@ The subtitle style (`stil`) decides font, colours and position of subtitles; the
 - It writes `styles/<ime>.json` = the nearest of our 12 subtitle styles (`osnova`: its font and subtitle mode) with the measured position, size, words, colours, editing style, grade and cut padding; the measurements are stored in the style under `"uzorak"`. Plus `<reel>_uzorak/uzorak.json` and **`uzorak.png`** (8 frames with the detected subtitle band framed + a strip: zoom curve green, cuts red, slow zooms yellow). **Always Read `uzorak.png`** before reporting: if the font/look of the subtitles is clearly closer to another style (box behind the word → `kutija`, serif → `elegantno`, handwritten → `rukopis`, words popping → `skok`, typewriter → `pisaci`, one huge word → `udarno`), rerun with `--osnova that_style --prepisi`; if the detected band is not the subtitles, tell the user and fix `pozicija`/`velicina` in the new style by hand.
 - Tell the user in Croatian what was measured (the printed lines) and which style was made, then offer to apply it: `"stil": "<ime>"` in edit.json (the style's `montaza`, `boja_slike`, `rezanje` come with it; the user's explicit `montaza`/`boja_slike` in edit.json still win) and render, or compare first with `stilovi.py projekt galerija --samo <ime>,<osnova>`.
 - `--samo-mjeri` = measurements and picture only, no style. Built-in style names are refused; an existing own style is kept unless `--prepisi`. Own styles live in `styles/` next to the built-in ones and survive reinstalling (install copies over, never deletes).
-- Not yet (M5.8c2): exact own zoom factors/tempo and a custom colour grade — today the nearest existing editing style and grade are used.
+- **Own numbers, not just the nearest preset** (default since 0.49): the new style also gets
+  - `"montaza_vlastita"`: the measured editing — `rez` (close-up on cuts: factor, min. gap), `izmjena` (wide/close alternation without cuts: factor, min. hold, `"na": "fraze"` = also at phrase starts for a fast rhythm), `naglasak` (punch-in level and min. gap), `recenica` (slow push-in factor and min. sentence length), `hook` (first word drops from a close-up). Same parts as the 7 presets in `montaza.py`, clamped to safe ranges. `montaza` stays the nearest preset (used by DaVinci notes and the montage gallery). The render line reads `Montaža: Vlastita (iz uzorka, najbliže …)`.
+  - `"boja_slike": "uzorak"` + `"boja_cilj"` (the sample's saturation, contrast, brightness, warmth, vignette) + `"boja_najbliza"`: at render `boja.py` measures 8 frames of the user's footage (parts that stay in the video), builds a filter (colorchannelmixer for warmth, eq for contrast/brightness/saturation, vignette) that moves the footage 80 % of the way to the sample, checks it through ffmpeg on those frames and corrects it; limits keep a badly lit clip from going orange or grey. Cached in `boja_izvora.json`. The render prints `Boja slike iz uzorka: zasićenost a→b (uzorak c), …`. `python "<skill>/scripts/boja.py" projekt` shows the filter.
+  - The user's explicit `"montaza": "<preset>"` (or old `zoom`) in edit.json drops the own numbers; `"montaza": "vlastita"` brings them back. Explicit `"boja_slike": "<name>"` beats the sample grade.
+  - `--najblize` = old behaviour (only the nearest of the 7 editing styles and a named grade).
+- Not yet (M5.8c3): side-by-side comparison of the sample and the user's video.
 
 ## Effect gallery (`efekti.py projekt galerija`)
 
@@ -418,7 +423,8 @@ Change `edit.json`, then run `render.py` again. Only rerun `prepare.py` + `trans
 | zumovi na naglašenim riječima, polagani zum, kao dvije kamere, dinamičnije | `montaza`: "naglasak" / "prica" / "dvije_kamere" / "energija" (see "Editing styles") |
 | pokaži stilove montaže, koja montaža | `stilovi.py projekt montaza`, Read `montaza.png` |
 | napravi stil kao ovaj reel, stil iz uzorka, montiraj kao ovaj video | `uzorak.py reel.mp4 --ime …`, Read `uzorak.png` (see "Style from a sample reel") |
-| toplije, hladnije, živje, filmski, crno-bijelo | `boja_slike`: toplo / hladno / zivo / kino / crnobijelo / neutralno |
+| toplije, hladnije, živje, filmski, crno-bijelo | `boja_slike`: toplo / hladno / zivo / kino / crnobijelo / neutralno (style from a sample: "uzorak") |
+| vrati montažu iz uzorka, vlastita montaža | `"montaza": "vlastita"` (only for a style made from a sample) |
 | brže / sporije | `brzina`: 1.1 (max ~1.25 for speech) / 1.0 |
 | dodaj glazbu | `glazba`: path to an mp3/wav the user owns or has rights to |
 | glazba tiša / glasnija | `glazba_glasnoca`: -24 / -16 (dB, default -20) |

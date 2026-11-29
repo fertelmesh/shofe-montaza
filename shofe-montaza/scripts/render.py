@@ -18,7 +18,7 @@ import prijelazi
 import spica
 import titlovi
 import verzije
-from common import (FONTS_DIR, GRADES, die, ffmpeg, filter_script_args, fmt_time, load_json,
+from common import (FONTS_DIR, die, ffmpeg, filter_script_args, fmt_time, load_json,
                     load_style, norm_word, run)
 
 ZOOM = {"nema": None, "blago": (1.08, 1.6), "jako": (1.16, 0.7)}
@@ -869,7 +869,8 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
         for x in fx:
             x["p"].pop("lice", None)
     subs = "subtitles=filename=captions.ass:fontsdir=fonts"
-    grade = GRADES.get(st.get("boja_slike", "neutralno"), GRADES["neutralno"])
+    import boja
+    grade, boja_napomena = boja.grade(st, proj, cuts, izvor)   # ime boje ili izmjereno prema uzorku (stil iz uzorka)
     factor, zr = zoom_ranges(cuts, st, ws, fps)
     import montaza
     import titlovi_lice
@@ -1120,6 +1121,8 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
         fx_lines.append(zvukovi.opis_linija(zv))
     if zr or mx or st.get("montaza") not in (None, "mirno"):
         fx_lines.append(montaza.opis(st, zr, mx))
+    if boja_napomena:
+        fx_lines.append(boja_napomena[0].upper() + boja_napomena[1:])
     if pomaknuto:
         fx_lines.append(f"Titlovi maknuti s lica: {pomaknuto} komada (ispod brade ili iznad glave; "
                         "isključi: \"titlovi_lice\": false)")

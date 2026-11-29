@@ -62,6 +62,15 @@ ZOOM_Y = 0.38             # render.zoom_chain kadrira zum na 38 % visine, ne na 
 
 
 # ---------------------------------------------------------------- vrijeme
+
+def _boja_filter(st, proj, cuts):
+    """Filter boje slike iz Shofeova videa (za oznaku; u timelineu je boja neobrađena)."""
+    import boja
+    try:
+        return boja.grade(st, proj, cuts)[0]
+    except SystemExit:
+        return GRADES.get(st.get("boja_slike", "neutralno"), "")
+
 def ftime(x):
     """Fraction sekundi → FCPXML vrijeme ("1001/30000s", "5s")."""
     x = Fraction(x)
@@ -1121,7 +1130,7 @@ def build(proj, edit, use_originals=True, name=None, izvor=None, glavni=False, s
 
     grade = st.get("boja_slike", "neutralno")
     marker_at(0, f"Shofe stil: {st.get('naziv', edit.get('stil'))}",
-              f"boja slike: {grade} ({GRADES.get(grade, '')}); zvuk i boja u ovom timelineu su neobrađeni")
+              f"boja slike: {grade} ({_boja_filter(st, proj, cuts)}); zvuk i boja u ovom timelineu su neobrađeni")
     hook = (edit.get("hook") or "").strip()
     if hook:
         hd = min(float(edit.get("hook_trajanje") or 3.0), total)
