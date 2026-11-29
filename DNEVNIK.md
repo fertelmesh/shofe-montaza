@@ -670,5 +670,6 @@ Jedan unos po krugu, najnoviji na dnu.
   - HTML predlošci s karticom dolje (ključna rečenica, brojač, graf, popis, prije/poslije, citat, komentar, poziv na akciju) prekrivaju titlove → M5.10a.
   - Usporedba s uzorkom: sličnost 68 %; mjeri i Markove efekte (trzaj, pad, film) pa kaže krupni kadar 90 % naspram 54 % i vinjeta 0,98 naspram 0,68; kod neon titlova boja sjaja i isticanja izađu zamijenjene (stil iz uzorka je dobar: sjaj #4ED5EC, isticanje #F25BC8) → M5.10b.
 - Testovi: novi `tests/test_demo_m5.py` (4: scenarij ima okidače za pravila prijedloga, Claudeov pregled (pad umjesto drugog trzaja, oznaka), retci kartica i zadnji reel, nacrtanu osobu YuNet nađe). Cijeli paket lokalno nije stao u krug (2 jezgre, ~2,5 h uz render demoa) → CI.
+- PR #68.
 - Za Marka: issue #67 „Pregled M5" — demo, instalacija 0.51.0, pravi reel (efekti po tekstu, galerija po broju, tekst iza osobe / pozadina / klon na pravoj snimci, stilovi, stil iz uzorka) i tri odluke (gustoća efekata, zvučni efekti, zadani stil).
 - Sljedeće: M5.10a titlovi ne ispod HTML predložaka, M5.10b usporedba bez vlastitih efekata; zatim M6.1 lokalna stranica.
