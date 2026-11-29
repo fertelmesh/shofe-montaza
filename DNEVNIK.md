@@ -697,3 +697,18 @@ Jedan unos po krugu, najnoviji na dnu.
 - Verzija 0.53.0. SKILL.md (Compare the sample…), README (Usporedi s uzorkom, neon), ODLUKE.md.
 - Za Marka: ništa obavezno. Kad usporediš svoj reel s efektima s uzorkom, sivi dijelovi na crti su tvoji efekti — oni se ne broje.
 - Sljedeće: M6.1 lokalna stranica (projekti, pregled videa s valnim oblikom, kartice isječaka) — prvo podijeliti na manje zadatke.
+
+## 2026-11-29 18:10 — M6.1a lokalna stranica: projekti i pregled videa s valnim oblikom i tišinama
+- Živa specifikacija (rev 13) i plan efekata (rev 9) pročitani: bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67 bez Markova odgovora.
+- M6.1 podijeljen u ROADMAP-u: a) poslužitelj, projekti, pregled videa; b) kartice isječaka s odobri/odbij; c) naredbe sa stranice; d) epizoda Sunčani4M na stranici.
+- Novo: **`stranica.py` — Shofe stranica na `http://127.0.0.1:8765`.** „Otvori Shofe" → Claude je pokrene u pozadini i otvori preglednik (drugi put samo otvori; nakon nadogradnje sama zamijeni staru verziju). Bez interneta i bez novih paketa.
+  - Početna: svi projekti (sličica = naslovna ili kadar iz videa, format, trajanje, hook, gotovi koraci, isječci odobreno/ukupno), traženje. Projekti se pojave sami (prepare.py i sinkro.py ih upišu); stare mape doda „dodaj mapu … na stranicu" (traži 2 razine dublje).
+  - Projekt u tri stupca (Markova ideja za Sunčani4M): materijali (verzije s nazivom i datumom, gotovi isječci, izvorna snimka, originalni klipovi/kamere — „nema datoteke" ako su premješteni, slike, datoteke) · video s valnim oblikom i sivim tišinama (cijeli video + uvećanih 20 s s duljinom svake tišine; klik skače; ‹ tišina / tišina › i `[` `]`; razmaknica, strelice) · kartice isječaka (ocjena, razlog, status; ▶ pusti svira isječak iz izvorne snimke) ili najjači trenuci.
+  - Sigurnost: samo 127.0.0.1, provjera Host, datoteke samo iz mape projekta i samo poznate vrste, POST samo sa zaglavljem X-Shofe, CSP. Video s Range (premotavanje).
+- Istraženo: http.server bez Range (bpo-42643), DNS rebinding i provjera Host, wavesurfer.js naspram vlastitog canvasa, Flask/FastAPI naspram standardne biblioteke. Odluka i izvori u ODLUKE.md.
+- Provjera očima (Chromium, svijetlo i tamno, 1400 px i 420 px): početna s dvije kartice, reel 9:16 (v1, izvorne snimke, datoteke, valni oblik), probna epizoda 16:9 s 4 isječka (odobren zeleno, odbačen blijedo), pusti K1 → izvorna snimka od 0:16, narančasto polje isječka na valnom obliku. Usput nađeno i popravljeno: „tišina ›" je skakao 0,5 s prije tišine pa je drugi klik ostajao na istoj; tekst kartice rezan usred retka; prekinut odgovor kod zaustavljanja rušio `--zaustavi`; odgovor valnog oblika stigao nakon odlaska sa stranice → JS greška; na mobitelu video sad ide prvi.
+- Testovi: novi `tests/test_stranica.py` (14: registar, traženje projekata, prepare.py upiše projekt, siguran put, sažetak i detalji, epizoda iz sinkro.json, valni oblik s tišinama i predmemorijom, 10 stupaca/s za sat vremena, sličica, API, Range 206/416/HEAD, sigurnost (Host, X-Shofe, ../), pokretanje u pozadini/stanje/zaustavi, stranica u pregledniku). Lokalno uz to pregled, pipeline, sinkro, isjecci, verzija: 58 prošlo.
+- PR #71.
+- Verzija 0.54.0. SKILL.md (Local page), README (Shofe stranica), ODLUKE.md.
+- Za Marka: ništa obavezno. Probaj „otvori Shofe" i javi vidiš li svoje projekte i je li valni oblik s tišinama koristan.
+- Sljedeće: M6.1b gumbi odobri/odbij na karticama isječaka (+ tekstovi za mreže i naslovna).

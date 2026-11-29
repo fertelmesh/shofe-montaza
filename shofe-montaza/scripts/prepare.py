@@ -109,6 +109,8 @@ def main():
         "format": a.format, "width": W, "height": H, "fps": a.fps,
         "duration": round(video_info(src)["dur"], 3), "clips": clips,
     })
+    import stranica
+    stranica.zapamti_projekt(out)   # projekt se sam pojavi na lokalnoj stranici
     print(f"\nGotovo: {src}  ({offset:.1f}s, {W}x{H})")
     print(f"Sljedeće: python transcribe.py {out}")
 

@@ -297,6 +297,18 @@ Kartu možeš i **vidjeti**: u mapi `shofe_projekt` je `pregled.html` — dvokli
 
 Za dulje snimke i podcast karta se radi uvijek; za kratki reel po potrebi.
 
+## Shofe stranica (projekti u pregledniku)
+
+Reci Claudeu `otvori Shofe` (ili `pokaži projekte`) i u pregledniku se otvori Shofeova stranica — radi samo na tvom laptopu (`http://127.0.0.1:8765`), bez interneta.
+
+- **Projekti:** svaki projekt sa sličicom, formatom, trajanjem, hookom i koracima koji su gotovi (transkript, analiza, render, isječci…). Gore možeš tražiti po imenu. Novi projekti se pojave sami; stare dodaš rečenicom `dodaj mapu C:/Users/…/Videi na stranicu`.
+- **Projekt** ima tri stupca:
+  - lijevo **materijali**: verzije videa (v3, v2… s nazivom i datumom), gotovi isječci, izvorna snimka, originalni klipovi (crveno „nema datoteke" ako si ih premjestio), naslovne i ostale slike, tekstovi i datoteke za DaVinci;
+  - u sredini **video s valnim oblikom zvuka**: sive pruge su tišine (pola sekunde i dulje). Gornja traka je cijeli video, donja uvećanih 20 sekundi oko mjesta koje gledaš, s duljinom svake tišine. Klik na valni oblik skoči tamo; **‹ tišina / tišina ›** (ili tipke `[` i `]`) skaču na prethodnu/sljedeću tišinu, razmaknica pokreće i zaustavlja, strelice ±1 s (sa Shiftom ±5 s);
+  - desno **isječci**: ocjena, zašto, status (odobren zeleno, odbačen blijedo); **▶ pusti** odsvira isječak iz izvorne snimke, **gotov video** pusti renderirani isječak. Bez isječaka su tu najjači trenuci.
+- Za sada stranica samo pokazuje: isječke i dalje odobravaš Claudeu („odobri K1, K3"); gumbi odobri/odbij i naredbe sa stranice dolaze uskoro.
+- Zaustavi je s `zaustavi stranicu` (ili samo zatvori laptop — ne smeta).
+
 ## Tko govori
 
 Kad u snimci govori više ljudi (podcast, intervju, gost u autu), Shofe prepozna tko govori i svaku rečenicu pripiše govorniku. Claude iz razgovora zaključi tko je tko (ili te pita) i upiše imena, pa u transkriptu piše `Marko: …`, `Ivan: …`. Pitaj npr.:
