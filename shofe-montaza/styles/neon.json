@@ -1,0 +1,36 @@
+{
+  "naziv": "Neon",
+  "opis": "Uska visoka slova koja svijetle plavo, izgovorena riječ zasvijetli ružičasto; hladnija slika. Za večernje snimke, glazbu, lifestyle.",
+  "font": "Bebas Neue",
+  "velicina": 150,
+  "velika_slova": true,
+  "nacin": "karaoke",
+  "max_rijeci": 3,
+  "max_znakova": 22,
+  "razmak": 3,
+  "boja_teksta": "#FFFFFF",
+  "boja_isticanja": "#FF5AD2",
+  "boja_naglaska": "#FF3CC6",
+  "obrub": 3,
+  "boja_obruba": "#4DE1FF",
+  "sjena": 0,
+  "pop": 1.0,
+  "sjaj": {
+    "boja": "#4DE1FF",
+    "sirina": 9,
+    "mutno": 13
+  },
+  "pozicija": "dolje",
+  "zoom": "blago",
+  "boja_slike": "hladno",
+  "rezanje": [
+    0.05,
+    0.12
+  ],
+  "hook_font": "Bebas Neue",
+  "hook_velicina": 96,
+  "hook_boja": "#0B0B1A",
+  "hook_pozadina": "#4DE1FF",
+  "traka_napretka": false,
+  "zvuk_ciscenje": true
+}

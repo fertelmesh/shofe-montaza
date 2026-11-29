@@ -22,7 +22,7 @@ import math
 import subprocess
 from pathlib import Path
 
-from common import FONTS_DIR, ffmpeg
+from common import ass_em, ffmpeg, font_datoteka
 
 KORAK = 0.5             # s između sličica karte lica
 KORAK_DUGO = 1.0        # za gotov video dulji od DUGO
@@ -182,8 +182,7 @@ def _font(ime, px):
     from PIL import ImageFont
     key = (ime, px)
     if key not in _FONTOVI:
-        cands = [FONTS_DIR / f"{ime.replace(' ', '-')}.ttf", FONTS_DIR / f"{ime.replace(' ', '-')}-Regular.ttf"]
-        f = next((c for c in cands if c.exists()), None)
+        f = font_datoteka(ime, zadano=None)
         try:
             _FONTOVI[key] = ImageFont.truetype(str(f), px) if f else None
         except OSError:
@@ -192,12 +191,15 @@ def _font(ime, px):
 
 
 def sirina_teksta(tekst, font, fs, razmak=0):
+    """Širina u pikselima kako je nacrta libass: veličina u ASS-u je visina ćelije fonta, ne em."""
+    f_path = font_datoteka(font, zadano=None)
+    em = fs * (ass_em(f_path) if f_path else 0.64)
     try:
-        f = _font(font, max(8, int(fs)))
+        f = _font(font, max(8, int(round(em))))
     except ImportError:
         f = None
     if f is None:
-        return len(tekst) * fs * 0.62
+        return len(tekst) * fs * 0.42
     return f.getlength(tekst) + razmak * len(tekst)
 
 

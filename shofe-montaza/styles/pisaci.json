@@ -1,0 +1,29 @@
+{
+  "naziv": "Pisaći stroj",
+  "opis": "Slova se tipkaju dok govoriš, tamna slova na svijetloj traci kao etiketa; mirna slika. Za priče, iza kulisa, dnevnik, ozbiljnije teme.",
+  "font": "Courier Prime Bold",
+  "velicina": 66,
+  "velika_slova": false,
+  "nacin": "pisaci",
+  "max_rijeci": 5,
+  "max_znakova": 28,
+  "boja_teksta": "#111111",
+  "boja_isticanja": "#C0392B",
+  "boja_naglaska": "#C0392B",
+  "pozadina": true,
+  "boja_pozadine": "#F2EFE6F0",
+  "pozicija": "dolje",
+  "zoom": "nema",
+  "boja_slike": "neutralno",
+  "rezanje": [
+    0.08,
+    0.2
+  ],
+  "hook_font": "Courier Prime Bold",
+  "hook_velicina": 56,
+  "hook_boja": "#F2EFE6",
+  "hook_pozadina": "#111111",
+  "hook_velika_slova": false,
+  "traka_napretka": false,
+  "zvuk_ciscenje": true
+}

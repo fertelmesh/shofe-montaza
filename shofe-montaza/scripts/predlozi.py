@@ -31,7 +31,7 @@ from sadrzaj import SENT_END, fold
 DATOTEKA = "efekti_prijedlog.json"
 TEKST = "efekti_prijedlog.txt"
 GUSTOCA = {"malo": 0.6, "normalno": 1.0, "puno": 1.6}
-MIRNI_STILOVI = {"cisto", "kino", "podcast"}
+MIRNI_STILOVI = {"cisto", "kino", "podcast", "pisaci", "elegantno"}
 PRAG = 5.0                  # ocjena ispod ovoga Shofe sam ne uzima (Claude može)
 KAMERA_RAZMAK = 3.0         # s od početka do početka dvaju efekata kamere
 ISTI_RAZMAK = 6.0           # ista vrsta zuma ne ponavlja se unutar 6 s
