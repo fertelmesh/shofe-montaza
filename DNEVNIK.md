@@ -685,3 +685,15 @@ Jedan unos po krugu, najnoviji na dnu.
 - Verzija 0.52.0. SKILL.md (captions off faces + HTML graphics, tablica `titlovi_grafika`), README (Grafika), ODLUKE.md.
 - Za Marka: ništa obavezno. Kad staviš karticu (brojač, popis…) u reel, javi stoji li titl gdje očekuješ.
 - Sljedeće: M5.10b usporedba s uzorkom bez vlastitih efekata; zatim M6.1 lokalna stranica.
+
+## 2026-11-29 16:40 — M5.10b usporedba s uzorkom bez tvojih efekata; boje neon titlova se ne zamijene
+- Živa specifikacija (rev 13) i plan efekata (rev 9) pročitani: bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67 bez Markova odgovora.
+- Novo: **tvoji efekti ne ulaze u usporedbu.** Kad je video render projekta (`reel_vN.mp4` + `verzije/edit_vN.json`), `uzorak.py` iz edit.json te verzije izračuna gdje su efekti (trzaj, pad, zamrzni, film, prijelazi, grafika, tekst iza, pozadina, klon) i špica, i ti dijelovi (±0,15 s) ne ulaze u zumove, krupni kadar, polagani zum i boju; grafika/oznake/špica ni u titlove. Rezovi u tim dijelovima broje se samo ako su i rezovi montaže (bljesak i film nisu rez). Izvještaj nabroji efekte, crta zuma u `usporedba.png` ih pokaže sivo, `usporedba.json` ima `izuzeto`. Iznad ¾ videa s efektima mjeri se sve (i to piše).
+- Novo: **uloge boja sjaja po riječima.** Za svaku riječ u retku izmjeri se boja njenog sjaja; isticanje je boja na manje riječi u retcima od 3+ riječi, a kod karaoke (boja se seli s riječi na riječ) boja koja je u gotovo svakom retku. Prije je odlučivao broj piksela, pa su se kod komada od 2 riječi s naglascima boje zamijenile (reproducirano: sjaj #EE59CC / isticanje #4FD5F4 → sad #4FD5F4 / #EE59CC).
+- Istraženo: kako alati za titlove ističu riječi (karaoke aktivna riječ, isticanje ključnih riječi). Odluka, pragovi, alternative i izvori u ODLUKE.md.
+- Provjera očima: `usporedba.png` istog projekta v1 (bez efekata) ↔ v2 (trzaj + film): siva polja na mjestu efekata, crta zuma ravna, sve mjere zelene (100 %; bez izuzimanja 78 %: vinjeta, zum ×1,23, 28 rezova/min). Prva verzija vraćala je i rezove montaže koje detektor ne vidi → tvoj video 18 rezova/min naspram uzorkovih 9 (krivo) → sad ostaju samo detektirani rezovi koji su i rezovi montaže.
+- Testovi: `tests/test_uzorak.py` +5 (riječi u retku, uloge sjaja: retci/karaoke/pikseli, izuzimanje na sirovim mjerenjima i prag, Neon s 2 riječi i 7 naglasaka kroz render, usporedba v1 ↔ v2 s efektima kroz render.py/efekti.py: 100 % i manje bez izuzimanja). Lokalno cijeli `test_uzorak.py` 24/24.
+- PR #70.
+- Verzija 0.53.0. SKILL.md (Compare the sample…), README (Usporedi s uzorkom, neon), ODLUKE.md.
+- Za Marka: ništa obavezno. Kad usporediš svoj reel s efektima s uzorkom, sivi dijelovi na crti su tvoji efekti — oni se ne broje.
+- Sljedeće: M6.1 lokalna stranica (projekti, pregled videa s valnim oblikom, kartice isječaka) — prvo podijeliti na manje zadatke.
