@@ -159,8 +159,10 @@ def test_kutija(tmp_path):
         assert len({pos.search(c).group(2) for c in rijeci}) == 1       # cijeli komad u istom retku
     assert vise > 3
     im = frame(p, 0.4, tmp_path)
-    ljub = (abs(im[..., 0] - 0x7B) < 14) & (abs(im[..., 1] - 0x5C) < 14) & (abs(im[..., 2] - 0xFF) < 14)
-    assert ljub.sum() > 3000                            # kutija u boji isticanja
+    # ljubičasto (#7B5CFF) bez točne vrijednosti: ffmpeg 9 miješa titlove u drugoj matrici boja (TV.709)
+    R, G, B = im[..., 0], im[..., 1], im[..., 2]
+    ljub = (B > 170) & (B - R > 60) & (B - G > 80)
+    assert ljub.sum() > 3000, f"kutija: {ljub.sum()} px; boje oko 1417: {im[1400:1430, 300:400].reshape(-1, 3)[::97][:6]}"
     ys, xs = np.where(ljub)
     bijelo = (im.min(axis=2) > 235)
     # bijela slova prve riječi „Danas“ unutar kutije (kutija stoji iza riječi)
