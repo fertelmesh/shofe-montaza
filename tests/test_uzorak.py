@@ -398,3 +398,134 @@ def test_usporedi_cli_i_stil_pamti_uzorak(renderi, tmp_path):
     out = uzorak.usporedi("pamti", renderi[("kutija", "prica")], izlaz=tmp_path / "c", video=False,
                           stilovi_dir=sty, ispis=False)
     assert out["slicnost"] == 1.0
+
+
+# ---------------------------------------------------------------- M5.10b: efekti tvog videa, uloge boja sjaja
+def test_rijeci_stupci():
+    m = np.zeros((40, 200), np.uint8)
+    for a, b in [(10, 20), (23, 33), (36, 50), (80, 95), (98, 110), (150, 190)]:   # 3 riječi, slova blizu
+        m[10:30, a:b] = 1
+    st = uzorak.rijeci_stupci(m, (0, 10, 200, 20))
+    assert st == [(10, 50), (80, 110), (150, 190)]
+    assert uzorak.rijeci_u_retku(m, (0, 10, 200, 20)) == 3
+    assert uzorak.rijeci_stupci(m, (150, 10, 40, 20)) == [(150, 190)]
+
+
+def _r(y, rijeci, h=40):
+    return {"y": y, "h": h, "sjaj_rijeci": [[cx, k] for cx, k in rijeci]}
+
+
+def test_uloge_sjaja():
+    C, P = 9, 15                     # cijan (sjaj) i ružičasto (isticanje), košare po 20°
+    # retci s 3 riječi: ružičasta na jednoj → isticanje je ružičasta, i kad je glavna (1) po pikselima
+    po = {k: [_r(800, [(0.3, C), (0.5, C), (0.7, P)])] for k in range(6)}
+    assert uzorak._uloge_sjaja(po, C, P) == (2, "retci")
+    assert uzorak._uloge_sjaja(po, P, C) == (1, "retci")
+    # karaoke s 2 riječi: boja se seli s riječi na riječ dok komad stoji; jedna riječ u retku je uvijek istaknuta
+    po = {}
+    for j in range(8):
+        k = 4 * j
+        po[k] = [_r(800, [(0.4, P), (0.6, C)])]
+        po[k + 1] = [_r(800, [(0.4, C), (0.6, P)])]
+        po[k + 2] = [_r(800, [(0.5, P)])]                    # komad od jedne riječi (ili kratka riječ bez sjaja)
+    assert uzorak._uloge_sjaja(po, P, C) == (1, "karaoke")  # ružičasta ima više piksela, ali je isticanje
+    assert uzorak._uloge_sjaja(po, C, P) == (2, "karaoke")
+    # riječi u dva komada retka (svaka riječ svoj redak u maski) su jedan redak
+    po = {k: [_r(800, [(0.3, C)]), _r(802, [(0.5, C)]), _r(799, [(0.7, P)])] for k in range(6)}
+    assert uzorak._uloge_sjaja(po, C, P) == (2, "retci")
+    # bez dokaza: druga boja (manje piksela) je isticanje
+    assert uzorak._uloge_sjaja({0: [_r(800, [(0.5, C)])]}, C, P) == (2, "pikseli")
+    assert uzorak._blizu_kos(10, C, P) == 1 and uzorak._blizu_kos(3, C, P) == 0 and uzorak._blizu_kos(-1, C, P) == 0
+
+
+def test_izuzmi_sirova_mjerenja():
+    n = int(10 * uzorak.AFPS)
+    dl = np.zeros(n)
+    dl[45:47] = 0.13                    # trzaj u efektu (3 s)
+    dl[120:122] = 0.08                  # zum stila izvan efekta (8 s)
+    raw = {"dl": dl, "dl5": np.zeros(n), "ok": np.ones(n, bool), "trajanje": 10.0,
+           "rezovi": [2.0, 3.1, 5.0, 8.0],
+           "titlovi": [{"t": k / 5, "redci": []} for k in range(50)],
+           "boja": [{"x": k} for k in range(50)]}
+    efekti_ = [{"id": "E1", "tip": "trzaj", "skupina": "kamera", "od": 2.0, "do": 3.0},
+               {"id": "E2", "tip": "iza", "skupina": "grafika", "od": 6.0, "do": 7.0}]
+    iz = uzorak.izuzmi(raw, efekti_, rezovi_montaze=[3.05])
+    assert not iz["preskoceno"] and 2.6 < iz["sekundi"] < 3.1
+    assert raw["dl"][45] == 0 and raw["dl"][120] > 0
+    assert raw["rezovi"] == [3.1, 5.0, 8.0]               # 2.0 je početak trzaja, 3.1 je pravi rez montaže
+    assert 12 <= 50 - len(raw["boja"]) <= 16              # boja: 2 × ~1,4 s po 5 uzoraka/s
+    ts = [u["t"] for u in raw["titlovi"]]
+    assert 2.4 in ts and 6.4 not in ts                     # tekst grafike ne ulazi u titlove; trzaj ne smeta titlu
+    assert raw["trajanje_mjereno"] == pytest.approx(10.0 - iz["sekundi"], abs=0.01)
+    p = uzorak.pokreti(raw["dl"], raw["ok"], raw["rezovi"], raw["trajanje_mjereno"], dl5=raw["dl5"],
+                       izuzeto=raw["izuzeto"])
+    assert [round(x["t"]) for x in p["nagli"]] == [8]
+    # efekti preko gotovo cijelog videa: mjeri se sve
+    raw2 = dict(raw, dl=dl.copy(), rezovi=[1.0])
+    iz2 = uzorak.izuzmi(raw2, [{"id": "E1", "tip": "film", "skupina": "boja", "od": 0.0, "do": 9.0}])
+    assert iz2["preskoceno"] and "mjerim cijeli video" in iz2["razlog"] and raw2["rezovi"] == [1.0]
+    assert any("mjerim cijeli video" in x for x in uzorak.opis_izuzeca(iz2))
+
+
+def test_neon_karaoke_dvije_rijeci(projekt, tmp_path, monkeypatch):
+    """Neon s 2 riječi u komadu i puno naglasaka: ružičasto isticanje ima više piksela od plavog sjaja, ali uloge
+    se ne smiju zamijeniti (demo M5: sjaj #DC59BD / isticanje #4DC3D9)."""
+    import shutil
+
+    import common
+    import render
+    sty = tmp_path / "styles"
+    shutil.copytree(STYLES_DIR, sty)
+    s = load_json(sty / "neon.json")
+    (sty / "neon2.json").write_text(json.dumps(dict(s, max_rijeci=2), ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(common, "STYLES_DIR", sty)
+    edit = json.loads((projekt / "edit.json").read_text(encoding="utf-8"))
+    e = dict(edit, stil="neon2", montaza="mirno", titlovi=True,
+             naglasi=["marko", "klimu", "filter", "toplom", "najvažnije", "gotovo", "nova"])
+    render.render(projekt, e, izlaz="r_neon2.mp4", verzija=False, prevedi=False, ispis=False)
+    t = uzorak.analiziraj(projekt / "r_neon2.mp4", ispis=False)[0]["titlovi"]
+    rgb = lambda h: [int(h[k:k + 2], 16) for k in (1, 3, 5)]  # noqa: E731
+    assert t["sjaj"] and math.dist(rgb(t["sjaj"]), rgb(s["sjaj"]["boja"])) < 60, t
+    assert t["boja_isticanja"] and math.dist(rgb(t["boja_isticanja"]), rgb(s["boja_isticanja"])) < 60, t
+    assert t.get("sjaj_po") in ("karaoke", "retci"), t
+
+
+def test_usporedi_bez_efekata_iz_edit_json(projekt, tmp_path, monkeypatch):
+    """Isti montirani reel bez efekata (v1) i s trzajem i starim filmom (v2): mjere zumova i boje kod v2 bez
+    dijelova s efektima → isto kao v1; bez toga film pokvari vinjetu, a trzaj zumove."""
+    import shutil
+    import subprocess
+    proj = tmp_path / "moj projekt"
+    proj.mkdir()
+    for f in ("project.json", "transcript.json", "edit.json", "source.mp4"):
+        shutil.copy(projekt / f, proj / f)
+    e = json.loads((proj / "edit.json").read_text(encoding="utf-8"))
+    e.update(stil="suncani", montaza="naglasak", titlovi=True)
+    (proj / "edit.json").write_text(json.dumps(e, ensure_ascii=False), encoding="utf-8")
+
+    def run(*a):
+        r = subprocess.run([sys.executable, str(SCRIPTS / a[0]), *map(str, a[1:])], capture_output=True,
+                           text=True, encoding="utf-8")
+        assert r.returncode == 0, r.stdout + r.stderr
+    run("render.py", proj)
+    run("efekti.py", proj, "dodaj", "trzaj", "0:01.5-0:02.4")
+    run("efekti.py", proj, "dodaj", "film", "0:05-0:06.5")
+    run("render.py", proj)
+    assert uzorak.efekti_videa(proj / "reel_v1.mp4")["efekti"] == []
+    pv = uzorak.efekti_videa(proj / "reel_v2.mp4")
+    assert [(x["tip"], x["skupina"]) for x in pv["efekti"]] == [("trzaj", "kamera"), ("film", "boja")]
+    assert abs(pv["efekti"][0]["od"] - 1.5) < 0.05 and abs(pv["efekti"][1]["do"] - 6.5) < 0.05
+    assert len(pv["rezovi"]) == 4                         # 5 kadrova
+    shutil.copy(proj / "reel_v2.mp4", proj / "kopija.mp4")
+    assert uzorak.efekti_videa(proj / "kopija.mp4") is None     # ne znamo od kojeg edita je
+    res = uzorak.usporedi(proj / "reel_v1.mp4", proj, izlaz=tmp_path / "s", video=False, ispis=False)
+    po = {r["kljuc"]: r for r in res["redovi"]}
+    assert po["vinjeta"]["ocjena"] == "isto" and po["faktor_zuma"]["ocjena"] == "isto", res["ispis"]
+    assert po["rezova_u_minuti"]["ocjena"] == "isto" and res["slicnost"] >= 0.95, res["ispis"]
+    assert any("E1 trzaj" in x and "ne ulaze u mjere" in x for x in res["ispis"])
+    js = json.loads((tmp_path / "s" / "usporedba.json").read_text(encoding="utf-8"))
+    assert js["izuzeto"]["tvoj"]["efekata"] == 2 and js["izuzeto"]["uzorak"] is None
+    # bez izuzimanja (stari način): razlika
+    monkeypatch.setattr(uzorak, "efekti_videa", lambda v: None)
+    res0 = uzorak.usporedi(proj / "reel_v1.mp4", proj, izlaz=tmp_path / "s0", video=False, ispis=False)
+    assert res0["slicnost"] < res["slicnost"] - 0.1, (res0["ispis"], res["ispis"])

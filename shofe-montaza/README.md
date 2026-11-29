@@ -454,7 +454,9 @@ Ako ipak želiš jedan od naših 7 stilova montaže, reci npr. „montaža energ
 
 Ništa se ne mijenja samo od sebe: Claude ti kaže najveće razlike i pita želiš li ih popraviti.
 
-Font se ne prepoznaje: ako ti se čini da bi drugi naš stil bolje pasao (npr. kutija), reci „isto, ali na osnovi kutije". Svijetleći (neon) titlovi bez tamnog ruba se sad nađu: Shofe izmjeri boju sjaja i boju istaknute riječi, a novi stil dobije osnovu Neon s bojom sjaja iz uzorka. Stil koji napraviš ostaje i kad ponovno instaliraš Shofe; ugrađeni stilovi se nikad ne prepisuju. Uzorak se samo mjeri — ništa iz tuđeg reela ne ide u tvoj video.
+Tvoji efekti ne kvare usporedbu: kad je tvoj video iz Shofe projekta, dijelovi na kojima si stavio efekt (trzaj, pad, zamrzni, stari film, prijelaz, kartica, tekst iza tebe…) i špica ne ulaze u mjere zumova i boje — usporedba gleda tvoju osnovnu montažu, ne efekte. Na crti zuma ti su dijelovi sivi, a izvještaj ih nabroji („E1 trzaj 0:01.5–0:02.4 …").
+
+Font se ne prepoznaje: ako ti se čini da bi drugi naš stil bolje pasao (npr. kutija), reci „isto, ali na osnovi kutije". Svijetleći (neon) titlovi bez tamnog ruba se sad nađu: Shofe izmjeri boju sjaja i boju istaknute riječi, a novi stil dobije osnovu Neon s bojom sjaja iz uzorka. Koja je boja sjaj, a koja istaknuta riječ, Shofe gleda po riječima (istaknuta je jedna riječ u retku, a kod karaoke se seli s riječi na riječ), pa se ne zamijene ni kad su komadi titla od dvije riječi. Stil koji napraviš ostaje i kad ponovno instaliraš Shofe; ugrađeni stilovi se nikad ne prepisuju. Uzorak se samo mjeri — ništa iz tuđeg reela ne ide u tvoj video.
 
 ## Rječnik
 

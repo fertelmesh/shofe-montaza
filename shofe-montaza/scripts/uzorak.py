@@ -179,22 +179,43 @@ def sjaj_retka(sj, img, m, r):
     return svi / max(1, int(np.count_nonzero(m[y:y + h, x:x + w]))), px[::max(1, len(px) // 300)].tolist()
 
 
-def rijeci_u_retku(m, r):
-    """Riječi u retku: praznine među stupcima s tekstom; razmak riječi je puno veći od razmaka slova."""
+def rijeci_stupci(m, r):
+    """Riječi u retku kao stupci [(x0, x1)]: praznine među stupcima s tekstom; razmak riječi je puno veći od
+    razmaka slova."""
     x, y, w, h = r
-    col = m[y:y + h, x:x + w].any(axis=0)
-    gaps, run = [], 0
-    for c in col:
-        if not c:
-            run += 1
-        else:
-            if run:
-                gaps.append(run)
-            run = 0
+    col = np.flatnonzero(m[y:y + h, x:x + w].any(axis=0))
+    if not len(col):
+        return [(x, x + w)]
+    skok = np.flatnonzero(np.diff(col) > 1)
+    gaps = (col[skok + 1] - col[skok] - 1).tolist()
     if not gaps:
-        return 1
+        return [(x + int(col[0]), x + int(col[-1]) + 1)]
     prag = max(2.0, 0.3 * h, 2.2 * float(np.median(gaps)))
-    return 1 + sum(1 for g in gaps if g >= prag)
+    out, st = [], int(col[0])
+    for j, g in zip(skok.tolist(), gaps):
+        if g >= prag:
+            out.append((x + st, x + int(col[j]) + 1))
+            st = int(col[j + 1])
+    out.append((x + st, x + int(col[-1]) + 1))
+    return out
+
+
+def rijeci_u_retku(m, r):
+    return len(rijeci_stupci(m, r))
+
+
+def sjaj_rijeci(sj, hsv, m, r, aw):
+    """Boja sjaja svake riječi u retku → [[sredina x (0–1), košara nijanse 0–17 ili -1]]. Iz toga se vidi koja
+    boja stoji na jednoj riječi (isticanje), a koja na ostalima (sjaj)."""
+    x, y, w, h = r
+    pad = max(2, h // 4)
+    y0, y1 = max(0, y - pad), y + h + pad
+    out = []
+    for a, b in rijeci_stupci(m, r):
+        hh = hsv[y0:y1, a:b, 0][sj["oreol"][y0:y1, a:b] > 0]
+        k = int(np.bincount((hh.astype(int) * 18) // 180, minlength=18).argmax()) if len(hh) >= 6 else -1
+        out.append([round((a + b) / 2 / aw, 4), k])
+    return out
 
 
 def boje_retka(cv2, img, m, r):
@@ -283,12 +304,16 @@ def mjeri(path, ispis=True):
         t = n / AFPS
         if n % 3 == 0:      # titlovi i boja 5×/s
             red = []
+            hsv_img = None
             for r in redci:
                 px = boje_retka(cv2, img, tm, r)
                 hsv = cv2.cvtColor(px.reshape(-1, 1, 3), cv2.COLOR_BGR2HSV).reshape(-1, 3) if len(px) else px
                 sjaj, oreol = sjaj_retka(sj, img, tm, r)
+                if sjaj > 0 and hsv_img is None:
+                    hsv_img = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
                 red.append({"x": r[0], "y": r[1], "w": r[2], "h": r[3], "rijeci": rijeci_u_retku(tm, r),
                             "sjaj": round(sjaj, 3), "oreol": oreol,
+                            "sjaj_rijeci": sjaj_rijeci(sj, hsv_img, tm, r, aw) if sjaj > 0 else [],
                             "px": px[::max(1, len(px) // 300)].tolist(),
                             "sat": hsv[::max(1, len(hsv) // 300), 1].tolist() if len(hsv) else []})
             tit.append({"t": round(t, 2), "redci": red, "m": cv2.resize(tm, (aw // 4, ah // 4),
@@ -323,9 +348,12 @@ def _grupe(idx, praznina=1):
     return out
 
 
-def pokreti(dl, ok, rezovi, trajanje, fps=AFPS, dl5=None):
-    """Nizovi po sličici → nagli zumovi, polagani zumovi, rezovi po vrsti, udio vremena u krupnom kadru."""
+def pokreti(dl, ok, rezovi, trajanje, fps=AFPS, dl5=None, izuzeto=None):
+    """Nizovi po sličici → nagli zumovi, polagani zumovi, rezovi po vrsti, udio vremena u krupnom kadru.
+    izuzeto: bool po sličici (dijelovi s efektima iz edit.json): ne broje se u krupni kadar ni u polagani zum;
+    trajanje je tada trajanje izmjerenog dijela."""
     n = len(dl)
+    izu = np.zeros(n, bool) if izuzeto is None else np.asarray(izuzeto, bool)
     rez_i = {int(round(t * fps)) for t in rezovi}
     scena = [k for k in sorted(rez_i) if k < n and not ok[k]]
     nagli = []
@@ -344,7 +372,7 @@ def pokreti(dl, ok, rezovi, trajanje, fps=AFPS, dl5=None):
     skokovi = [k for k in sorted(rez_i) if k < n and ok[k] and k not in u_naglom]
     # polagani zum: brzina zuma iz mjerenja prema sličici LAG unatrag (bez naglih pokreta i rezova u prozoru)
     L = Zum.LAG
-    zabrana = u_naglom | set(scena)
+    zabrana = u_naglom | set(scena) | set(np.flatnonzero(izu).tolist())
     v = np.full(n, np.nan)
     if dl5 is not None:
         for k in range(L, n):
@@ -369,7 +397,7 @@ def pokreti(dl, ok, rezovi, trajanje, fps=AFPS, dl5=None):
     for a, b in zip(granice[:-1], granice[1:]):
         if b > a:
             z = Zc[a:b] - Zc[a:b].min()
-            krupno += int(np.count_nonzero(z > LOG_KORAK * 0.8))
+            krupno += int(np.count_nonzero((z > LOG_KORAK * 0.8) & ~izu[a:b]))
     zc_min = np.zeros(n)
     for a, b in zip(granice[:-1], granice[1:]):
         if b > a:
@@ -383,7 +411,7 @@ def pokreti(dl, ok, rezovi, trajanje, fps=AFPS, dl5=None):
     return {"nagli": nagli, "polagani": sorted(polagani, key=lambda x: x["t"]),
             "rezovi": {"ukupno": len(rez_i), "scena": len(scena), "skok": len(skokovi),
                        "zum": sum(1 for x in nagli if x["na_rezu"])},
-            "krupno_udio": round(krupno / max(1, n), 3), "pad": pad, "trajanje": round(trajanje, 2)}
+            "krupno_udio": round(krupno / max(1, n - int(izu.sum())), 3), "pad": pad, "trajanje": round(trajanje, 2)}
 
 
 def najbliza_montaza(p):
@@ -544,12 +572,13 @@ def _glavna_boja(px):
     return _hex(np.median(px[kos == glavni], axis=0))
 
 
-def _boje_sjaja(px):
+def _boje_sjaja(px, kose=False):
     """Boje sjaja oko svijetlećih slova → (glavna, druga ili None, udio druge). Druga nijansa (≥ 8 % piksela,
-    ≥ 40° od glavne) je sjaj izgovorene/istaknute riječi (Neon: plavo, istaknuto ružičasto)."""
+    ≥ 40° od glavne) je sjaj izgovorene/istaknute riječi (Neon: plavo, istaknuto ružičasto). Koja je koja
+    odlučuje poslije _uloge_sjaja (po riječima); kose=True doda i košare nijansi (k1, k2)."""
     import cv2
     if len(px) < 10:
-        return None, None, 0.0
+        return (None, None, 0.0, None, None) if kose else (None, None, 0.0)
     px = np.asarray(px, np.float32)
     hsv = cv2.cvtColor(px.astype(np.uint8).reshape(-1, 1, 3), cv2.COLOR_BGR2HSV).reshape(-1, 3)
     kos = (hsv[:, 0].astype(int) * 18) // 180          # 18 košara po 20°
@@ -558,12 +587,72 @@ def _boje_sjaja(px):
     glavna = _hex(np.median(px[kos == k1], axis=0))
     dalje = [k for k in range(18) if min(abs(k - k1), 18 - abs(k - k1)) >= 2]
     if not dalje:
-        return glavna, None, 0.0
+        return (glavna, None, 0.0, k1, None) if kose else (glavna, None, 0.0)
     k2 = max(dalje, key=lambda k: cnt[k])
     udio = float(cnt[k2] / max(1, cnt.sum()))
     if udio < 0.08:
-        return glavna, None, round(udio, 3)
-    return glavna, _hex(np.median(px[kos == k2], axis=0)), round(udio, 3)
+        return (glavna, None, round(udio, 3), k1, None) if kose else (glavna, None, round(udio, 3))
+    druga = _hex(np.median(px[kos == k2], axis=0))
+    return (glavna, druga, round(udio, 3), k1, k2) if kose else (glavna, druga, round(udio, 3))
+
+
+def _blizu_kos(k, k1, k2):
+    """Košara nijanse riječi → 1 (glavna), 2 (druga) ili 0 (ni jedna, ± 20°)."""
+    if k is None or k < 0:
+        return 0
+    d1 = min(abs(k - k1), 18 - abs(k - k1))
+    d2 = min(abs(k - k2), 18 - abs(k - k2))
+    if min(d1, d2) > 1:
+        return 0
+    return 1 if d1 <= d2 else 2
+
+
+def _uloge_sjaja(po_uzorku, k1, k2):
+    """Koja od dvije boje sjaja je isticanje → (1 ili 2, kako). Brojanje piksela ne radi kad komad titla ima
+    2 riječi (karaoke: pola riječi svijetli bojom isticanja) ili kad naglašenih riječi ima puno. Po redu:
+      * retci s 3+ riječi i obje boje: boja na manje riječi je isticanje (istaknuta je jedna riječ);
+      * karaoke (boja riječi se mijenja dok komad stoji): isticanje je u gotovo svakom retku (uvijek jedna
+        izgovorena riječ), sjaj ne (komad od jedne riječi, naglasak);
+      * inače boja s manje piksela (druga)."""
+    glasovi, prisutno, retci, promjene, parovi = {1: 0, 2: 0}, {1: 0, 2: 0}, 0, 0, 0
+    prije = None
+    for k in sorted(po_uzorku):
+        rijeci = []
+        for r in sorted(po_uzorku[k], key=lambda r: r["y"]):
+            for cx, kos in r.get("sjaj_rijeci") or []:
+                rijeci.append((round(r["y"] + r["h"] / 2), r["h"], cx, _blizu_kos(kos, k1, k2)))
+        # retci: riječi na istoj visini (svaki komad retka je zaseban redak u maski)
+        skupine = []
+        for w in sorted(rijeci):
+            if skupine and abs(w[0] - skupine[-1][-1][0]) <= 0.4 * w[1]:
+                skupine[-1].append(w)
+            else:
+                skupine.append([w])
+        sada = {}
+        for sk in skupine:
+            oz = [w[3] for w in sk if w[3]]
+            if not oz:
+                continue
+            retci += 1
+            for c in (1, 2):
+                prisutno[c] += c in oz
+            n1, n2 = oz.count(1), oz.count(2)
+            if n1 and n2 and len(oz) >= 3 and n1 != n2:
+                glasovi[1 if n1 < n2 else 2] += 1
+            sada[round(sk[0][0] / max(1, sk[0][1]))] = sorted((w[2], w[3]) for w in sk if w[3])
+        if prije is not None and k == prije[0] + 1:      # uzastopni uzorci (0,2 s): isti komad, druga boja?
+            for red_, ww in sada.items():
+                st_ = prije[1].get(red_)
+                if st_ and len(st_) == len(ww) >= 2 and all(abs(a[0] - b[0]) < 0.02 for a, b in zip(st_, ww)):
+                    parovi += 1
+                    promjene += any(a[1] != b[1] for a, b in zip(st_, ww))
+        prije = (k, sada)
+    sve = glasovi[1] + glasovi[2]
+    if sve >= 4 and max(glasovi.values()) >= 0.7 * sve:
+        return (1 if glasovi[1] > glasovi[2] else 2), "retci"
+    if promjene >= 2 and parovi and promjene >= 0.15 * parovi and prisutno[1] != prisutno[2]:
+        return (1 if prisutno[1] > prisutno[2] else 2), "karaoke"
+    return 2, "pikseli"
 
 
 def _broj_redaka(rr):
@@ -629,13 +718,16 @@ def titlovi_iz_uzoraka(tit, aw, ah):
                 boja_i = _glavna_boja(px[jarko])
     # svijetleći titlovi (neon): većina slova je bijela jezgra uz obojeni sjaj, bez tamnog ruba
     udio_sjaja = float(np.median([r.get("sjaj", 0.0) for _, r in u_pojasu]))
-    sjaj = None
+    sjaj = sjaj_po = None
     if udio_sjaja >= 0.5:
         oreol = [q for _, r in u_pojasu for q in r.get("oreol", [])]
-        b_sj, b_druga, _ = _boje_sjaja(oreol)
+        b_sj, b_druga, _, k1, k2 = _boje_sjaja(oreol, kose=True)
         if b_sj:
             sjaj = b_sj
             if b_druga and (not boja_i or udio_i < 0.04):
+                uloga, sjaj_po = _uloge_sjaja(po_uzorku, k1, k2)
+                if uloga == 1:             # više piksela ima isticanje (karaoke s 2 riječi, puno naglasaka)
+                    sjaj, b_druga = b_druga, b_sj
                 boja_i = b_druga           # neon: izgovorena riječ zasvijetli drugom bojom
     poz = "gore" if cy_m < 0.38 else ("dolje" if cy_m > 0.62 else "sredina")
     velicina = h_m / (min(aw, ah) / 1080) / K_VISINA
@@ -643,7 +735,7 @@ def titlovi_iz_uzoraka(tit, aw, ah):
             "sredina_y": round(cy_m, 3), "pozicija": poz, "visina_retka": round(h_m / ah, 4),
             "velicina": int(round(velicina)), "rijeci": rijeci, "redaka": redaka,
             "boja_teksta": boja_t, "boja_isticanja": boja_i, "udio_isticanja": round(udio_i, 3),
-            "sjaj": sjaj, "udio_sjaja": round(udio_sjaja, 3)}
+            "sjaj": sjaj, "udio_sjaja": round(udio_sjaja, 3), **({"sjaj_po": sjaj_po} if sjaj_po else {})}
 
 
 # ---------------------------------------------------------------- najbliži stil titlova
@@ -751,6 +843,11 @@ def graf(raw, p, sirina, graf_h=120, natpis=True):
             zz[a:b] -= zz[a:b].min()
     lo, hi = (float(zz.min()), float(zz.max())) if len(zz) else (0.0, 0.0)
     hi = max(hi, lo + math.log(1.1))
+    izu = raw.get("izuzeto")
+    if izu is not None and izu.any():         # dijelovi s efektima iz edit.json (ne mjere se): sivo
+        for g in _grupe(np.flatnonzero(izu).tolist()):
+            cv2.rectangle(out, (6 + int(g[0] / AFPS / dur * W), gy0),
+                          (6 + int((g[-1] + 1) / AFPS / dur * W), gy0 + graf_h - 1), (62, 62, 62), -1)
     cv2.rectangle(out, (6, gy0), (6 + W, gy0 + graf_h - 1), (60, 60, 60), 1)
     for tr in raw["rezovi"]:
         x = 6 + int(tr / dur * W)
@@ -762,7 +859,8 @@ def graf(raw, p, sirina, graf_h=120, natpis=True):
     for x in p["polagani"]:
         cv2.line(out, (6 + int(x["t"] / dur * W), gy0 + 3), (6 + int(x["do"] / dur * W), gy0 + 3), (0, 200, 255), 2)
     if natpis:
-        cv2.putText(out, "zum (zeleno), rezovi (crveno), polagani zum (zuto)", (10, gy0 + graf_h + 15),
+        cv2.putText(out, "zum (zeleno), rezovi (crveno), polagani zum (zuto)" +
+                    (", efekt - ne mjeri se (sivo)" if izu is not None and izu.any() else ""), (10, gy0 + graf_h + 15),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.4, (200, 200, 200), 1, cv2.LINE_AA)
     return out
 
@@ -798,11 +896,134 @@ def slika(raw, p, t, dst):
     return dst
 
 
+# ---------------------------------------------------------------- efekti tvog videa (M5.10b)
+# Što efekt iz edit.json kvari u mjerenju: zum = zumovi (nagli, polagani, krupni kadar, pad), rez = rezovi
+# (bljesak, film, prijelaz, kartica izgledaju kao rez; ostaju samo pravi rezovi montaže iz edit.json),
+# boja = boja slike, titl = titlovi (tekst grafike, oznaka zamrznutog kadra). Zvuk ne mijenja sliku.
+IZUZMI = {"kamera": {"zum", "rez", "boja"}, "boja": {"zum", "rez", "boja"},
+          "grafika": {"zum", "rez", "boja", "titl"}, "prijelaz": {"zum", "rez", "boja"},
+          "spica": {"zum", "rez", "boja", "titl"}}
+RUB = 0.15                  # s oko efekta (ulaz/izlaz zuma, bljesak, povratak na kadar)
+NAJMANJE_OSTAJE = 0.25      # ako bi ostalo manje od četvrtine videa (ili < 3 s), ne izuzimaj ništa
+
+
+def efekti_videa(video):
+    """Video iz Shofe projekta (reel_vN.mp4 u mapi s project.json i verzije/edit_vN.json) → {"efekti": [{id, tip,
+    skupina, od, do}], "rezovi": [s], "napomena"}: dijelovi s efektima iz edit.json te verzije i špice, i pravi
+    rezovi montaže, sve u vremenu tog videa. Drugi video → None."""
+    video = Path(video)
+    proj = video.parent
+    if not all((proj / f).exists() for f in ("project.json", "transcript.json")):
+        return None
+    m = re.fullmatch(r"reel_v(\d+)(_pregled)?", video.stem)
+    ed_p = proj / "verzije" / f"edit_v{m.group(1)}.json" if m else None
+    if not (ed_p and ed_p.exists()):        # galerija, isječak, ručno imenovan render: ne znamo njegov edit
+        return None
+    napomena = None
+    try:
+        import efekti
+        import spica
+        from uredi import spica_of
+        edit = load_json(ed_p)
+        pj = load_json(proj / "project.json")
+        words = load_json(proj / "transcript.json")["words"]
+        cuts, total = efekti._ref_cuts(words, edit, pj)
+        fx, _ = efekti.plan(edit, cuts, pj["fps"], total)
+        r = spica_of(words, edit, pj)
+        sp = float(edit.get("brzina") or 1.0)
+        out = []
+        for x in fx:
+            sk = efekti.TIPOVI[x["tip"]]["skupina"]
+            if sk not in IZUZMI:
+                continue
+            a, b = efekti.to_final(edit, words, pj, x)
+            if x["tip"] == "zamrzni" and x["p"].get("oznaka"):
+                sk = "grafika"                     # oznaka uz lice je tekst u slici
+            out.append({"id": x["id"], "tip": x["tip"], "skupina": sk, "od": round(a, 3), "do": round(b, 3)})
+        rezovi = [round(spica.u_konacno(c["o"] / sp, r), 3) for c0, c in zip(cuts[:-1], cuts[1:])
+                  if abs(c["a"] - c0["b"]) > 1e-3]
+        if r and r.get("uvod"):
+            out.append({"id": "uvod", "tip": "špica", "skupina": "spica", "od": round(r["at"], 3),
+                        "do": round(r["at"] + r["uvod"], 3)})
+            rezovi += [round(r["at"], 3), round(r["at"] + r["uvod"], 3)]
+        if r and r.get("odjava"):
+            out.append({"id": "odjava", "tip": "špica", "skupina": "spica",
+                        "od": round(r["ukupno"] - r["odjava"], 3), "do": round(r["ukupno"], 3)})
+            rezovi.append(round(r["ukupno"] - r["odjava"], 3))
+    except Exception as ex:  # noqa: BLE001  (usporedba radi i bez ovoga, samo s efektima u mjerama)
+        return {"efekti": [], "rezovi": [], "napomena": f"efekti iz edit.json nisu pročitani ({ex}); mjerim cijeli video"}
+    return {"efekti": sorted(out, key=lambda x: x["od"]), "rezovi": sorted(set(rezovi)), "napomena": napomena}
+
+
+def maske_izuzeca(efekti_, n, fps=AFPS):
+    """Efekti → bool nizovi po sličici {zum, rez, boja, titl}."""
+    mk = {k: np.zeros(n, bool) for k in ("zum", "rez", "boja", "titl")}
+    for x in efekti_:
+        k0 = max(0, int(math.floor((x["od"] - RUB) * fps)))
+        k1 = min(n, int(math.ceil((x["do"] + RUB) * fps)) + 1)
+        for k in IZUZMI[x["skupina"]]:
+            mk[k][k0:k1] = True
+    return mk
+
+
+def izuzmi(raw, efekti_, rezovi_montaze=()):
+    """Iz sirovih mjerenja makni dijelove s efektima (raw se mijenja); od rezova u tim dijelovima ostaju samo
+    pravi rezovi montaže (rezovi_montaze), ne bljesak, film ni kartica. → sažetak ili None."""
+    n = len(raw["dl"])
+    if not efekti_ or n < 3:
+        return None
+    mk = maske_izuzeca(efekti_, n)
+    ostaje = 1.0 - float(mk["zum"].mean())
+    if ostaje < NAJMANJE_OSTAJE or ostaje * n / AFPS < 3.0:
+        return {"efekata": len(efekti_), "sekundi": 0.0, "preskoceno": True, "popis": efekti_,
+                "razlog": f"efekti pokrivaju {1 - ostaje:.0%} videa; mjerim cijeli video"}
+    z = mk["zum"]
+    raw["dl"] = np.where(z, 0.0, raw["dl"])
+    raw["dl5"] = np.where(z, np.nan, raw["dl5"])
+    raw["ok"] = np.where(z, True, raw["ok"])
+    k_ = lambda t: min(n - 1, max(0, int(round(t * AFPS))))  # noqa: E731
+    # u efektu ostaje samo rez koji je i rez montaže (isto kao i drugdje: ono što se u slici vidi kao rez)
+    raw["rezovi"] = [t for t in raw["rezovi"] if not mk["rez"][k_(t)] or
+                     any(abs(t - c) <= 2.5 / AFPS for c in rezovi_montaze)]
+    ti = [k_(u["t"]) for u in raw["titlovi"]]
+    raw["boja"] = [b for b, k in zip(raw["boja"], ti) if not mk["boja"][k]]
+    raw["titlovi"] = [u for u, k in zip(raw["titlovi"], ti) if not mk["titl"][k]]
+    raw["izuzeto"] = z
+    sek = float(z.sum()) / AFPS
+    raw["trajanje_mjereno"] = max(1.0, raw["trajanje"] - sek)
+    return {"efekata": len(efekti_), "sekundi": round(sek, 2), "preskoceno": False, "popis": efekti_}
+
+
+def opis_izuzeca(iz, napomena=None):
+    if not iz:
+        return [f"Napomena: {napomena}"] if napomena else []
+    if iz.get("preskoceno"):
+        return [f"Efekti: {iz['razlog']}"]
+    pop = ", ".join(f"{x['id']} {x['tip']} {_mmss(x['od'])}–{_mmss(x['do'])}" for x in iz["popis"][:6])
+    if len(iz["popis"]) > 6:
+        pop += f" i još {len(iz['popis']) - 6}"
+    L = [f"Efekti iz edit.json ({iz['efekata']}, {iz['sekundi']:.1f} s) ne ulaze u mjere zumova i boje (rezovi "
+         f"montaže se broje): {pop}"]
+    if napomena:
+        L.append(f"Napomena: {napomena}")
+    return L
+
+
+def _mmss(t):
+    return f"{int(t // 60)}:{t % 60:04.1f}"
+
+
 # ---------------------------------------------------------------- cijeli tijek
-def analiziraj(path, ispis=True):
+def analiziraj(path, ispis=True, projekt=True):
+    """projekt=True: ako je video iz Shofe projekta, dijelovi s efektima iz edit.json ne ulaze u mjere
+    (efekti_videa); može i gotov rječnik iz efekti_videa ili False (mjeri sve)."""
     path = Path(path)
+    pv = efekti_videa(path) if projekt is True else (projekt or None)
+    napomena = pv.get("napomena") if pv else None
     raw = mjeri(path, ispis=ispis)
-    p = pokreti(raw["dl"], raw["ok"], raw["rezovi"], raw["trajanje"], dl5=raw["dl5"])
+    iz = izuzmi(raw, pv["efekti"], pv.get("rezovi") or []) if pv else None
+    dur = raw.get("trajanje_mjereno", raw["trajanje"])          # zumovi: samo izmjereni dio
+    p = pokreti(raw["dl"], raw["ok"], raw["rezovi"], dur, dl5=raw["dl5"], izuzeto=raw.get("izuzeto"))
     ime, zasto = najbliza_montaza(p)
     bime, bm = boja_iz_mjera(raw["boja"])
     st = stanke(path)
@@ -810,7 +1031,8 @@ def analiziraj(path, ispis=True):
     t = titlovi_iz_uzoraka(raw["titlovi"], raw["info"]["aw"], raw["info"]["ah"])
     n_kad = p["rezovi"]["ukupno"] + 1
     rez = {"video": path.name, "trajanje": round(raw["trajanje"], 2),
-           "ritam": {"rezova": p["rezovi"], "rezova_u_minuti": round(p["rezovi"]["ukupno"] / raw["trajanje"] * 60, 1),
+           "ritam": {"rezova": p["rezovi"],    # rezovi: cijeli video (u efektima pravi rezovi iz edit.json)
+                     "rezova_u_minuti": round(p["rezovi"]["ukupno"] / raw["trajanje"] * 60, 1),
                      "prosjek_kadra": round(raw["trajanje"] / n_kad, 2)},
            "zumovi": {"nagli": p["nagli"], "polagani": p["polagani"], "krupno_udio": p["krupno_udio"],
                       "pad": p["pad"]},
@@ -818,6 +1040,10 @@ def analiziraj(path, ispis=True):
            "boja": {"ime": bime, "mjere": bm},
            "stanke": {"p75": p75, "broj": len(st) if st else 0}, "rezanje": rz,
            "titlovi": t}
+    if iz and not iz.get("preskoceno"):
+        rez["trajanje_mjereno"] = round(dur, 2)
+    if iz or napomena:
+        rez["izuzeto"] = dict(iz or {}, napomena=napomena)
     return rez, raw, p
 
 
@@ -850,6 +1076,9 @@ def izvjestaj(rez):
                  f" (vidljivi {t['pokrivenost']:.0%} vremena)")
     else:
         L.append("Titlovi: nisam našao titlove u slici (stil titlova ostaje od osnove)")
+    iz = rez.get("izuzeto")
+    if iz:
+        L += opis_izuzeca(iz if "efekata" in iz else None, iz.get("napomena"))
     return L
 
 
@@ -924,8 +1153,9 @@ def _ocjena(kljuc, a, b):
 
 
 def _brojke(rez):
-    """Mjerenja iz analiziraj() → ravne brojke za usporedbu (iste jedinice za oba videa)."""
-    dur = max(1.0, rez["trajanje"])
+    """Mjerenja iz analiziraj() → ravne brojke za usporedbu (iste jedinice za oba videa; kod tvog videa samo
+    dijelovi bez efekata iz edit.json)."""
+    dur = max(1.0, rez.get("trajanje_mjereno", rez["trajanje"]))
     z = rez["zumovi"]
     un = [x for x in z["nagli"] if x["faktor"] > 1]
     pol = [x for x in z["polagani"] if x["faktor"] > 1]
@@ -1112,7 +1342,8 @@ def slika_usporedbe(raw_u, p_u, t_u, raw_t, p_t, t_t, redovi, slicnost, imena, d
     W = pole[0] + pole[1] + gap
     zag = 64
     graf_h = 90
-    strana_h = 2 * (bh + 20) + graf_h + 26
+    ima_efekt = any(r.get("izuzeto") is not None and r["izuzeto"].any() for r in (raw_u, raw_t))
+    strana_h = 2 * (bh + 20) + graf_h + 26 + (16 if ima_efekt else 0)
     try:
         f_nas = ImageFont.truetype(str(FONTS_DIR / "Montserrat-ExtraBold.ttf"), 20)
         f_mal = ImageFont.truetype(str(FONTS_DIR / "Montserrat-SemiBold.ttf"), 13)
@@ -1159,8 +1390,12 @@ def slika_usporedbe(raw_u, p_u, t_u, raw_t, p_t, t_t, redovi, slicnost, imena, d
                    f"{int(tt // 60)}:{int(tt % 60):02d}", font=f_mal, fill=(220, 220, 220))
         g = graf(raw, p, pol - gap, graf_h, natpis=False)
         img.paste(Image.fromarray(cv2.cvtColor(g, cv2.COLOR_BGR2RGB)), (x0 + gap // 2, y0 + 2 * (bh + 20)))
+        izu = raw.get("izuzeto")
         d.text((x0 + gap + 4, y0 + 2 * (bh + 20) + graf_h + 4), "zum (zeleno), rezovi (crveno), polagani (žuto)",
                font=f_mal, fill=(170, 170, 170))
+        if izu is not None and izu.any():
+            d.text((x0 + gap + 4, y0 + 2 * (bh + 20) + graf_h + 20), "sivo: efekt iz edit.json, ne mjeri se",
+                   font=f_mal, fill=(170, 170, 170))
     # tablica
     y = zag + strana_h + 16
     kol = [gap + 30, gap + 120, gap + 360, gap + 520]
@@ -1273,6 +1508,11 @@ def usporedi(uzorak_v, tvoj_v, izlaz=None, zvuk="tvoj", video=True, stilovi_dir=
     u, tv = _brojke(rez_u), _brojke(rez_t)
     redovi, slicnost, grupe = usporedi_brojke(u, tv)
     L = _izvjestaj_usporedbe(uzorak_v.name, tvoj_v.name, redovi, slicnost, grupe, u, tv)
+    for ime_, r_ in (("uzorak", rez_u), ("tvoj video", rez_t)):
+        iz = r_.get("izuzeto")
+        if iz:
+            L[3:3] = [f"{ime_.capitalize()}: {x}" for x in opis_izuzeca(iz if "efekata" in iz else None,
+                                                                         iz.get("napomena"))]
     png = slika_usporedbe(raw_u, p_u, rez_u["titlovi"], raw_t, p_t, rez_t["titlovi"], redovi, slicnost,
                           (uzorak_v.name, tvoj_v.name), izlaz / "usporedba.png")
     mp4 = None
@@ -1281,6 +1521,7 @@ def usporedi(uzorak_v, tvoj_v, izlaz=None, zvuk="tvoj", video=True, stilovi_dir=
             print("Slažem video jedan do drugoga…")
         mp4 = video_usporedbe(uzorak_v, tvoj_v, izlaz / "usporedba.mp4", zvuk=zvuk, ispis=ispis)
     save_json(izlaz / "usporedba.json", {"uzorak": str(uzorak_v), "tvoj": str(tvoj_v), "slicnost": slicnost,
+                                         "izuzeto": {"uzorak": rez_u.get("izuzeto"), "tvoj": rez_t.get("izuzeto")},
                                          "grupe": grupe, "redovi": redovi, "brojke": {"uzorak": u, "tvoj": tv}})
     L.append(f"Pregled: {png}" + (f" i {mp4}" if mp4 else ""))
     (izlaz / "usporedba.txt").write_text("\n".join(L) + "\n", encoding="utf-8")
