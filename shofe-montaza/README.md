@@ -439,9 +439,14 @@ Vidio si reel kojem ti se sviđa ritam i titlovi? Skini ga (mp4) i reci Claudeu:
 - **stanke** između riječi (koliko je tijesno rezano);
 - **titlove**: gdje stoje (gore, sredina, dolje), koliko su veliki, koliko riječi odjednom, boja slova i boja isticanja.
 
-Od toga složi **novi stil** s tvojim imenom (npr. `moj_stil`): najbliži od naših 12 stilova titlova (njegov font) s izmjerenim mjestom, veličinom i bojama, plus najbliži stil montaže, boja slike i rezanje. Claude ti kaže što je izmjereno i pokaže sliku `uzorak.png` (sličice reela s označenim titlovima i crtom zumova i rezova). Onda reci „montiraj u tom stilu" ili „pokaži ga uz Udarno".
+Od toga složi **novi stil** s tvojim imenom (npr. `moj_stil`): najbliži od naših 12 stilova titlova (njegov font) s izmjerenim mjestom, veličinom i bojama, plus **vlastita montaža** i **vlastita boja slike** iz uzorka:
 
-Font se ne prepoznaje: ako ti se čini da bi drugi naš stil bolje pasao (npr. kutija), reci „isto, ali na osnovi kutije". Svijetleći (neon) titlovi bez tamnog ruba se ne nađu. Boja slike je okvirna (plava soba izgleda „hladno"). Stil koji napraviš ostaje i kad ponovno instaliraš Shofe; ugrađeni stilovi se nikad ne prepisuju. Uzorak se samo mjeri — ništa iz tuđeg reela ne ide u tvoj video.
+- montaža uzima izmjerene brojeve, ne samo najbliži od 7 stilova: koliko jako zumira na rezu i na naglašenoj riječi, koliko često, polagani zum kroz rečenicu, pada li prva riječ iz krupnog kadra;
+- boja: kod svakog rendera Shofe izmjeri tvoju snimku i približi je boji uzorka (zasićenost, kontrast, toplina, tamni kutovi). Pri renderu piše npr. „Boja slike iz uzorka: zasićenost 0.40→0.37 (uzorak 0.37)". Jako loše osvijetljena snimka ne ode u krajnost (pomak je ograničen).
+
+Ako ipak želiš jedan od naših 7 stilova montaže, reci npr. „montaža energija" — za povratak na izmjerenu reci „vrati montažu iz uzorka". „Toplije" ili „crno-bijelo" i dalje vrijedi i pobjeđuje boju uzorka. Claude ti kaže što je izmjereno i pokaže sliku `uzorak.png` (sličice reela s označenim titlovima i crtom zumova i rezova). Onda reci „montiraj u tom stilu" ili „pokaži ga uz Udarno".
+
+Font se ne prepoznaje: ako ti se čini da bi drugi naš stil bolje pasao (npr. kutija), reci „isto, ali na osnovi kutije". Svijetleći (neon) titlovi bez tamnog ruba se ne nađu. Stil koji napraviš ostaje i kad ponovno instaliraš Shofe; ugrađeni stilovi se nikad ne prepisuju. Uzorak se samo mjeri — ništa iz tuđeg reela ne ide u tvoj video.
 
 ## Rječnik
 

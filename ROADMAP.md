@@ -90,7 +90,9 @@ Markovi zahtjevi iz GitHub issues idu na vrh, u odjeljak „Hitno".
     - [x] M5.8b2 Stilovi montaže s vlastitim ritmom (`montaza`: mirno, blago, jako, naglasak, prica, dvije_kamere, energija): zum na naglašenim riječima, kroz rečenicu i na početku rečenice, ritam rezova, boja; galerija montaže `stilovi.py projekt montaza` (#62)
   - M5.8c „Stil iz uzorka" (podijeljeno):
     - [x] M5.8c1 `uzorak.py`: iz reela izmjeri ritam rezova (scena/skok/zum na rezu), zumove (nagli, polagani, krupni kadar), boju slike, stanke, mjesto/veličinu/riječi/boje titlova → novi stil u `styles/` (najbliži stil titlova i montaže + izmjerene vrijednosti), `uzorak.png` za pregled (#63)
-    - [ ] M5.8c2 Vlastiti parametri iz uzorka: faktor i razmak zumova i ritam rezova kao vlastita montaža u stilu (ne samo najbliža od 7), vlastita boja slike (eq/colorbalance iz mjera), usporedba uzorka i Markova videa jedan do drugoga
+    - M5.8c2 Vlastiti parametri iz uzorka (podijeljeno):
+      - [x] M5.8c2a Vlastita montaža (faktor i razmak zumova, ritam izmjene kadra, polagani zum, pad) i vlastita boja slike (mjerena na Markovoj snimci pri renderu, colorchannelmixer/eq/vignette, provjera kroz ffmpeg) (#64)
+      - [ ] M5.8c2b Usporedba uzorka i Markova videa jedan do drugoga (`uzorak.py usporedi`: video i slika, ritam/zumovi/boja/titlovi u brojkama) + vlastita montaža u galeriji montaže; prepoznati svijetleće (neon) titlove bez tamnog ruba
     - [ ] M5.8c3 Provjera na pravom reelu koji se Marku sviđa `[čeka Marka]`: issue #38
 - [ ] M5.9 Pregled M5: demo + issue
 

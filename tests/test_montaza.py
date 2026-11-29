@@ -263,3 +263,45 @@ def test_galerija_montaze(projekt):
         stilovi.cmd_montaza(projekt, SimpleNamespace(samo="nepostoji", od=None, brzo=True, proba=False))
     edit = json.loads((projekt / "edit.json").read_text(encoding="utf-8"))
     assert "montaza" not in edit                                       # galerija ne dira edit.json
+
+
+# ---------------------------------------------------------------- vlastita montaža (stil iz uzorka, M5.8c2)
+def test_vlastita_montaza_iz_stila():
+    v = {"naglasak": {"tip": "trzaj", "zum": 1.27, "razmak": 3.0}, "rez": {"zum": 9.0, "razmak": 0.1},
+         "recenica": {"zum": "x"}, "nepoznato": {"zum": 1.1}}
+    c = montaza.ocisti_vlastitu(v)
+    assert c["naglasak"] == {"zum": 1.27, "razmak": 3.0, "tip": "trzaj"}
+    assert c["rez"] == {"zum": 1.35, "razmak": 0.4}             # granice
+    assert "recenica" not in c and "nepoznato" not in c
+    st = dict(load_style("cisto"), montaza="naglasak", montaza_vlastita=v)
+    m = montaza.stil(st)
+    assert m.get("vlastita") and m["naglasak"]["zum"] == 1.27 and "recenica" not in m
+    # stil s vlastitom montažom: vrijedi dok edit.json ne izabere drugu montažu ili stari zoom
+    s1 = montaza.primijeni(dict(st), {})
+    assert s1["montaza"] == "naglasak" and s1["montaza_vlastita"]["naglasak"]["zum"] == 1.27
+    s2 = montaza.primijeni(dict(st), {"montaza": "energija"})
+    assert s2["montaza"] == "energija" and "montaza_vlastita" not in s2
+    assert montaza.stil(s2)["naglasak"]["zum"] == 1.22
+    assert "montaza_vlastita" not in montaza.primijeni(dict(st), {"zoom": "jako"})
+    s3 = montaza.primijeni(dict(st), {"montaza": "vlastita"})
+    assert s3["montaza_vlastita"]["naglasak"]["zum"] == 1.27
+    with pytest.raises(SystemExit):
+        montaza.primijeni(dict(load_style("cisto")), {"montaza": "vlastita"})
+    # pokreti: vlastiti faktor i razmak
+    ws, total = ws_iz(REC, nag=("Bok", "Danas", "Prvo", "Filter", "I"))
+    mx = montaza.pokreti(ws, s1, FPS, total)
+    assert mx and all(x["p"]["zum"] == 1.27 for x in mx)
+    rijetko = montaza.primijeni(dict(st, montaza_vlastita={"naglasak": {"zum": 1.27, "razmak": 9.0}}), {})
+    assert len(mx) > len(montaza.pokreti(ws, rijetko, FPS, total))             # razmak 3 s umjesto 9 s
+    assert "vlastita" in montaza.opis(s1, [], mx)
+
+
+def test_izmjena_na_frazama():
+    ws, total = ws_iz(REC)
+    st = dict(load_style("cisto"), montaza="dvije_kamere",
+              montaza_vlastita={"izmjena": {"zum": 1.1, "min": 1.0, "na": "fraze"}})
+    st = montaza.primijeni(st, {})
+    f, r = montaza.rasponi([{"o": 0.0, "a": 0.0, "b": total}], ws, st, FPS)
+    _, r0 = montaza.rasponi([{"o": 0.0, "a": 0.0, "b": total}], ws, st_m("dvije_kamere"), FPS)
+    assert f == 1.1 and len(r) > len(r0)                         # i iza zareza („Bok, ja sam…")
+    assert montaza.fraze(ws)[0] == ws[1]["s"]

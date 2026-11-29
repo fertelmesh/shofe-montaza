@@ -26,7 +26,7 @@ from pathlib import Path
 import numpy as np
 
 import common
-from common import FONTS_DIR, GRADES, die, ffmpeg, fmt_time, load_json, run, save_json, video_info
+from common import FONTS_DIR, die, ffmpeg, fmt_time, load_json, run, save_json, video_info
 
 DATOTEKA = "naslovna.json"
 VELICINA = {"9x16": (1080, 1920), "16x9": (1280, 720)}
@@ -815,9 +815,10 @@ def napravi(proj, v, d, tekst=None, kadar=None, vrijeme=None, bez_teksta=False, 
                     f"ne ponavljaj cijeli naslov: --tekst \"…\"")
     if not txt and not bez_teksta:
         upoz.append("nema teksta (ni hooka) — dodaj: --tekst \"2–5 riječi\"")
-    grade = GRADES.get(st.get("boja_slike", "neutralno"), GRADES["neutralno"])
     t_src = e["izbor"]["izvor"]
     usp = uspravni_izvor(proj, v)
+    import boja
+    grade, _ = boja.grade(st, proj, None, usp)     # boja slike kao u videu (i boja iz uzorka)
     if usp:
         img = kadar_slika(proj, usp["datoteka"], t_src - usp["pomak"], grade)
     else:

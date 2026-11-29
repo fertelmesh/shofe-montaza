@@ -60,6 +60,43 @@ IZA = 0.15               # zum drži još malo iza zadnje riječi rečenice
 HOOK_T = 0.6             # s pada na prvoj riječi
 
 
+# vlastita montaža (stil iz uzorka): "montaza_vlastita" u styles/*.json — isti dijelovi kao gore, izmjereni brojevi;
+# granice štite od krivo izmjerenog ili ručno upisanog broja
+GRANICE = {"rez": {"zum": (1.03, 1.35), "razmak": (0.4, 8.0)},
+           "izmjena": {"zum": (1.03, 1.35), "min": (0.8, 10.0)},
+           "naglasak": {"zum": (1.04, 1.45), "razmak": (1.5, 20.0)},
+           "recenica": {"zum": (1.02, 1.30), "min": (0.8, 8.0), "razmak": (1.0, 15.0)},
+           "hook": {"zum": (1.05, 1.7)}}
+TIPOVI = {"naglasak": ("trzaj",), "recenica": ("guranje",), "hook": ("pad",)}
+VLASTITA = ("vlastita", "uzorak", "iz uzorka", "moja")
+
+
+def ocisti_vlastitu(v):
+    """Rječnik vlastite montaže → samo poznati dijelovi s brojevima unutar granica (ostalo se tiho izbaci)."""
+    out = {}
+    if not isinstance(v, dict):
+        return out
+    for dio, gr in GRANICE.items():
+        x = v.get(dio)
+        if not isinstance(x, dict):
+            continue
+        y = {}
+        for k, (lo, hi) in gr.items():
+            try:
+                y[k] = round(max(lo, min(hi, float(x[k]))), 3)
+            except (KeyError, TypeError, ValueError):
+                y = None
+                break
+        if y is None:
+            continue
+        if dio in TIPOVI:
+            y["tip"] = x.get("tip") if x.get("tip") in TIPOVI[dio] else TIPOVI[dio][0]
+        if dio == "izmjena":
+            y["na"] = "fraze" if x.get("na") == "fraze" else "recenice"
+        out[dio] = y
+    return out
+
+
 def ime_od(x):
     k = str(x or "").strip().lower().replace("-", "_")
     k = ALIASI.get(k, k)
@@ -69,6 +106,11 @@ def ime_od(x):
 def odaberi(edit, st):
     """Ime stila montaže → (ime, izričito u edit.json?). edit.montaza > edit.zoom > stil.montaza > stil.zoom."""
     if edit.get("montaza"):
+        if str(edit["montaza"]).strip().lower() in VLASTITA:
+            if not st.get("montaza_vlastita"):
+                die(f"stil '{st.get('naziv', edit.get('stil'))}' nema vlastitu montažu (napravi ga iz uzorka: "
+                    "python uzorak.py reel.mp4 --ime moj_stil)")
+            return (ime_od(st.get("montaza")) or "mirno"), "vlastita"
         ime = ime_od(edit["montaza"])
         if not ime:
             die(f"nepoznat stil montaže '{edit['montaza']}'. Dostupni: {', '.join(REDOSLIJED)}")
@@ -83,6 +125,15 @@ def odaberi(edit, st):
 def primijeni(st, edit):
     """U rječnik stila upiše `montaza` (ime); izričito izabrana montaža donosi i svoje rezanje i boju slike."""
     ime, izricito = odaberi(edit, st)
+    if izricito == "vlastita" or (not izricito and edit.get("zoom") is None and st.get("montaza_vlastita")):
+        v = ocisti_vlastitu(st.get("montaza_vlastita"))     # vlastita montaža stila (iz uzorka)
+        st["montaza"] = ime
+        if v:
+            st["montaza_vlastita"] = v
+        else:
+            st.pop("montaza_vlastita", None)
+        return st
+    st.pop("montaza_vlastita", None)          # druga montaža izabrana: brojevi uzorka ne vrijede
     st["montaza"] = ime
     m = STILOVI[ime]
     if izricito:
@@ -94,7 +145,14 @@ def primijeni(st, edit):
 
 
 def stil(st):
-    return STILOVI.get(st.get("montaza") or IZ_ZOOMA.get(str(st.get("zoom", "nema")), "mirno"), STILOVI["mirno"])
+    """Pravila montaže stila: jedan od 7 ili vlastita (izmjerena iz uzorka, `montaza_vlastita`)."""
+    osnova = STILOVI.get(st.get("montaza") or IZ_ZOOMA.get(str(st.get("zoom", "nema")), "mirno"), STILOVI["mirno"])
+    v = st.get("montaza_vlastita")
+    if not v:
+        return osnova
+    m = {"naziv": f"Vlastita (iz uzorka, najbliže {osnova['naziv']})", "opis": "Izmjereno iz uzorka.", "vlastita": True}
+    m.update(ocisti_vlastitu(v))
+    return m
 
 
 def ima_pokrete(st):
@@ -115,6 +173,16 @@ def recenice(ws, pauza=PAUZA_RECENICE):
         if kraj:
             out.append((i0, i, ws[i0]["s"], w["e"]))
             i0 = i + 1
+    return out
+
+
+def fraze(ws, pauza=0.3):
+    """Početci fraza (iza zareza/crtice ili kratke stanke), bez prve riječi videa."""
+    out = []
+    for i in range(1, len(ws)):
+        pr = str(ws[i - 1]["t"]).rstrip("\"'»“”)")
+        if pr.endswith((",", ";", "–", "-") + KRAJ) or ws[i]["s"] - ws[i - 1]["e"] > pauza:
+            out.append(ws[i]["s"])
     return out
 
 
@@ -139,7 +207,10 @@ def rasponi(cuts, ws, st, fps):
         factor, min_hold = m["izmjena"]["zum"], m["izmjena"]["min"]
         total = cuts[-1]["o"] + cuts[-1]["b"] - cuts[-1]["a"]
         tocke, last = [], 0.0
-        for _, _, s, _ in recenice(ws)[1:]:
+        pocetci = [s for _, _, s, _ in recenice(ws)[1:]]
+        if m["izmjena"].get("na") == "fraze":      # brži ritam (iz uzorka): i na početku fraze
+            pocetci = sorted(set(pocetci) | set(fraze(ws)))
+        for s in pocetci:
             t = round(max(0.0, s - UNAPRIJED) * fps) / fps
             if t - last >= min_hold and total - t >= min_hold * 0.6:
                 tocke.append(t)
@@ -243,7 +314,9 @@ OBLICI = {"krupno": ("krupni kadar", "krupna kadra", "krupnih kadrova"),
 def opis(st, zr, mx):
     """Jedan redak za ispis rendera."""
     ime = st.get("montaza") or "mirno"
-    m = STILOVI.get(ime, STILOVI["mirno"])
+    m = stil(st) if st.get("montaza_vlastita") else STILOVI.get(ime, STILOVI["mirno"])
+    if m.get("vlastita"):
+        ime = "vlastita"
     dij = [_broj(len(zr), OBLICI["krupno"])] if zr else []
     for tip in ("trzaj", "guranje"):
         k = sum(1 for x in mx if x["tip"] == tip)

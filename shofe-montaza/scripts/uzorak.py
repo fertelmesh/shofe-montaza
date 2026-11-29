@@ -243,20 +243,8 @@ def mjeri(path, ispis=True):
 
 
 def mjere_boje(cv2, img, maska):
-    ah, aw = img.shape[:2]
-    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV).astype(np.float32)
-    y = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(np.float32)
-    ok = maska > 0
-    b, g, r = (img[..., k].astype(np.float32) for k in range(3))
-    srednje = ok & (y > 40) & (y < 215)
-    cy0, cy1, cx0, cx1 = int(ah * 0.3), int(ah * 0.7), int(aw * 0.3), int(aw * 0.7)
-    kx, ky = max(2, int(aw * 0.12)), max(2, int(ah * 0.12))
-    kut = np.concatenate([y[:ky, :kx].ravel(), y[:ky, -kx:].ravel(), y[-ky:, :kx].ravel(), y[-ky:, -kx:].ravel()])
-    return {"zasicenost": float(hsv[..., 1][ok].mean() / 255) if ok.any() else 0.0,
-            "kontrast": float(y[ok].std() / 255) if ok.any() else 0.0,
-            "svjetlina": float(y[ok].mean() / 255) if ok.any() else 0.0,
-            "toplina": float((r - b)[srednje].mean() / 255) if srednje.any() else 0.0,
-            "vinjeta": float(kut.mean() / max(1.0, y[cy0:cy1, cx0:cx1].mean()))}
+    import boja
+    return boja.mjere(img, maska, bgr=True)       # iste mjere kao pri renderu (boja.py)
 
 
 # ---------------------------------------------------------------- montaža iz mjerenja
@@ -317,7 +305,13 @@ def pokreti(dl, ok, rezovi, trajanje, fps=AFPS, dl5=None):
         if b > a:
             z = Zc[a:b] - Zc[a:b].min()
             krupno += int(np.count_nonzero(z > LOG_KORAK * 0.8))
+    zc_min = np.zeros(n)
+    for a, b in zip(granice[:-1], granice[1:]):
+        if b > a:
+            zc_min[a:b] = Zc[a:b].min()
     for x in nagli:
+        k1 = x["_i"][-1]
+        x["razina"] = round(math.exp(Zc[k1] - zc_min[k1]), 3)       # zum nakon pokreta prema najširem u kadru
         x.pop("_i")
     pad = any(x["faktor"] <= 1 / 1.08 and x["t"] <= 1.0 for x in nagli) and not any(
         x["faktor"] > 1 and x["t"] <= 1.0 for x in nagli)   # prva riječ krene zumirano i padne
@@ -348,6 +342,76 @@ def najbliza_montaza(p):
             return "dvije_kamere", f"izmjena široki/krupni ({p['krupno_udio']:.0%} krupno), ×{f:.2f}"
         return "jako", f"česta izmjena široki/krupni ({p['krupno_udio']:.0%} krupno), ×{f:.2f}"
     return "naglasak", f"rijetki nagli zumovi (×{f:.2f}, {p['krupno_udio']:.0%} vremena krupno)"
+
+
+def _med(xs, default=None):
+    return float(np.median(xs)) if len(xs) else default
+
+
+def _razmaci(ts):
+    ts = sorted(ts)
+    return [b - a for a, b in zip(ts[:-1], ts[1:]) if b - a > 0.05]
+
+
+def vlastita_montaza(p, ime, prosjek_kadra=None):
+    """Mjerenja → vlastita montaža (isti dijelovi kao montaza.STILOVI, izmjereni brojevi). Dijelovi:
+    rez/izmjena (krupni kadar: faktor iz zumova na rezu, razmak iz ritma), naglasak (nagli zum izvan reza:
+    razina zuma u kadru i razmak), recenica (polagani zum: faktor i trajanje), hook (pad prve riječi)."""
+    import montaza
+    v = {}
+    nagli = p["nagli"]
+    unutra = [x for x in nagli if x["faktor"] > 1 and not (p["pad"] and x["t"] <= 1.0)]
+    na_rezu = [x for x in unutra if x["na_rezu"]]
+    osnova = montaza.STILOVI[ime]
+    krupni = []           # zumovi koji su krupni kadar stila (rez/izmjena), ostali su naglasci
+    if osnova.get("rez") or osnova.get("izmjena") or len(na_rezu) >= 2:
+        izm = bool(osnova.get("izmjena")) or (not na_rezu and p["krupno_udio"] >= 0.3)
+        kand = unutra if izm else na_rezu
+        if kand:
+            dno = min(x["razina"] for x in kand)
+            krupni = [x for x in kand if x["razina"] <= dno * 1.05]    # jači zum na rezu = naglasak (energija)
+        izvor = [x for x in nagli if izm or x["na_rezu"]]
+        izvor = [x for x in izvor if x in krupni or x["faktor"] < 1]
+        f = _med([x["razina"] for x in krupni]) or osnova.get("rez", osnova.get("izmjena", {})).get("zum", 1.1)
+        razm = _med(_razmaci([x["t"] for x in izvor]))
+        if izm:
+            hold = razm * 0.8 if razm else (osnova.get("izmjena") or {}).get("min", 2.5)
+            v["izmjena"] = {"zum": f, "min": hold, "na": "fraze" if hold < 2.0 else "recenice"}
+        else:
+            v["rez"] = {"zum": f, "razmak": razm * 0.6 if razm else (osnova.get("rez") or {}).get("razmak", 1.0)}
+    izvan = [x for x in unutra if x not in krupni]
+    if izvan and (osnova.get("naglasak") or len(izvan) >= 2) and not v.get("izmjena"):
+        razm = _med(_razmaci([x["t"] for x in izvan]))
+        v["naglasak"] = {"tip": "trzaj", "zum": _med([x["razina"] for x in izvan]),
+                         "razmak": razm * 0.8 if razm else (osnova.get("naglasak") or {}).get("razmak", 6.0)}
+    pol = [x for x in p["polagani"] if x["faktor"] > 1]
+    if pol:
+        d = _med([x["do"] - x["t"] for x in pol])
+        razm = _med(_razmaci([x["t"] for x in pol]))
+        v["recenica"] = {"tip": "guranje", "zum": _med([x["faktor"] for x in pol]), "min": max(0.8, d * 0.8),
+                         "razmak": razm * 0.8 if razm else 3.0}
+    if p["pad"]:
+        prvi = [x for x in nagli if x["faktor"] < 1 and x["t"] <= 1.0]
+        v["hook"] = {"tip": "pad", "zum": 1 / min(x["faktor"] for x in prvi) if prvi else 1.3}
+    return montaza.ocisti_vlastitu(v)
+
+
+def opis_vlastite(v):
+    if not v:
+        return "bez zumova"
+    dij = []
+    if v.get("rez"):
+        dij.append(f"krupni kadar na rezu ×{v['rez']['zum']:.2f} (razmak {v['rez']['razmak']:.1f} s)")
+    if v.get("izmjena"):
+        dij.append(f"izmjena kadra ×{v['izmjena']['zum']:.2f} svakih ≥{v['izmjena']['min']:.1f} s "
+                   f"({'i na frazama' if v['izmjena']['na'] == 'fraze' else 'na rečenicama'})")
+    if v.get("naglasak"):
+        dij.append(f"nagli zum ×{v['naglasak']['zum']:.2f} (razmak ≥{v['naglasak']['razmak']:.1f} s)")
+    if v.get("recenica"):
+        dij.append(f"polagani zum ×{v['recenica']['zum']:.2f} kroz rečenicu ≥{v['recenica']['min']:.1f} s")
+    if v.get("hook"):
+        dij.append(f"prva riječ pada iz ×{v['hook']['zum']:.2f}")
+    return ", ".join(dij)
 
 
 # ---------------------------------------------------------------- boja slike
@@ -499,7 +563,8 @@ def slug(s):
 ZOOM_IZ_MONTAZE = {"mirno": "nema", "blago": "blago"}
 
 
-def slozi_stil(rez, ime, naziv=None, osnova=None, stilovi_dir=STYLES_DIR, izvor=""):
+def slozi_stil(rez, ime, naziv=None, osnova=None, stilovi_dir=STYLES_DIR, izvor="", vlastito=True):
+    """vlastito=False: samo najbliži od ugrađenih (montaža od 7, boja po imenu), kao u M5.8c1."""
     t = rez["titlovi"]
     if osnova:
         if not (stilovi_dir / f"{osnova}.json").exists():
@@ -527,10 +592,21 @@ def slozi_stil(rez, ime, naziv=None, osnova=None, stilovi_dir=STYLES_DIR, izvor=
     m = rez["montaza"]
     st["montaza"] = m["ime"]
     st["zoom"] = ZOOM_IZ_MONTAZE.get(m["ime"], "jako")
-    st["boja_slike"] = rez["boja"]["ime"]
+    st.pop("montaza_vlastita", None)
+    if vlastito and m.get("vlastita"):
+        st["montaza_vlastita"] = m["vlastita"]      # izmjereni brojevi; montaza = najbliža (za DaVinci, galeriju)
+    bm = rez["boja"].get("mjere") or {}
+    if vlastito and bm:
+        st["boja_slike"] = "uzorak"                 # boja.py: tvoja snimka se izmjeri i približi uzorku
+        st["boja_cilj"] = {k: bm[k] for k in ("zasicenost", "kontrast", "svjetlina", "toplina", "vinjeta")}
+        st["boja_najbliza"] = rez["boja"]["ime"]
+    else:
+        st["boja_slike"] = rez["boja"]["ime"]
+        st.pop("boja_cilj", None)
     if rez["rezanje"]:
         st["rezanje"] = rez["rezanje"]
-    dij += [f"montaža {m['ime']}", f"boja {rez['boja']['ime']}"]
+    dij += [f"montaža {'vlastita (najbliže ' + m['ime'] + ')' if st.get('montaza_vlastita') else m['ime']}",
+            f"boja {'iz uzorka (najbliže ' + rez['boja']['ime'] + ')' if st['boja_slike'] == 'uzorak' else rez['boja']['ime']}"]
     st["opis"] = f"Iz uzorka {izvor}: " + ", ".join(dij) + f" (osnova: {osnova})."
     st["uzorak"] = {"izvor": izvor, "datum": datetime.date.today().isoformat(), "osnova": osnova,
                     "rezova_u_minuti": rez["ritam"]["rezova_u_minuti"],
@@ -608,7 +684,7 @@ def analiziraj(path, ispis=True):
                      "prosjek_kadra": round(raw["trajanje"] / n_kad, 2)},
            "zumovi": {"nagli": p["nagli"], "polagani": p["polagani"], "krupno_udio": p["krupno_udio"],
                       "pad": p["pad"]},
-           "montaza": {"ime": ime, "zasto": zasto},
+           "montaza": {"ime": ime, "zasto": zasto, "vlastita": vlastita_montaza(p, ime)},
            "boja": {"ime": bime, "mjere": bm},
            "stanke": {"p75": p75, "broj": len(st) if st else 0}, "rezanje": rz,
            "titlovi": t}
@@ -626,6 +702,8 @@ def izvjestaj(rez):
              f", {len([x for x in z['polagani'] if x['faktor'] > 1])} polaganih, krupni kadar "
              f"{z['krupno_udio']:.0%} vremena" + (", prva riječ pada iz krupnog" if z["pad"] else ""))
     L.append(f"Montaža: najbliže „{rez['montaza']['ime']}” — {rez['montaza']['zasto']}")
+    if "vlastita" in rez["montaza"]:
+        L.append(f"Vlastita montaža (izmjereno): {opis_vlastite(rez['montaza']['vlastita'])}")
     bm = rez["boja"]["mjere"]
     if bm:
         L.append(f"Boja: „{rez['boja']['ime']}” (zasićenost {bm['zasicenost']:.2f}, kontrast {bm['kontrast']:.2f}, "
@@ -649,7 +727,7 @@ def _bez_niza(raw):
 
 
 def napravi(video, ime=None, naziv=None, osnova=None, samo_mjeri=False, prepisi=False, izlaz=None,
-            stilovi_dir=STYLES_DIR, ispis=True):
+            stilovi_dir=STYLES_DIR, ispis=True, vlastito=True):
     video = Path(video)
     if not video.exists():
         raise Greska(f"nema datoteke {video}")
@@ -667,7 +745,7 @@ def napravi(video, ime=None, naziv=None, osnova=None, samo_mjeri=False, prepisi=
     L = izvjestaj(rez)
     out = {"mjerenja": rez, "slika": png, "json": izlaz / "uzorak.json", "ispis": L, "stil": None}
     if not samo_mjeri:
-        st, osn = slozi_stil(rez, ime, naziv, osnova, stilovi_dir, izvor=video.name)
+        st, osn = slozi_stil(rez, ime, naziv, osnova, stilovi_dir, izvor=video.name, vlastito=vlastito)
         save_json(stilovi_dir / f"{ime}.json", st)
         out.update(stil=stilovi_dir / f"{ime}.json", ime=ime, osnova=osn, stil_json=st)
         L.append(f"Novi stil: {ime} („{st['naziv']}”, osnova {osn}) → styles/{ime}.json")
@@ -687,9 +765,11 @@ def main(argv=None):
     ap.add_argument("--samo-mjeri", action="store_true", help="samo mjerenja i slika, bez novog stila")
     ap.add_argument("--prepisi", action="store_true", help="zamijeni svoj postojeći stil istog imena")
     ap.add_argument("--izlaz", default=None, help="mapa za uzorak.json i uzorak.png")
+    ap.add_argument("--najblize", action="store_true",
+                    help="bez vlastitih brojeva: samo najbliži od 7 stilova montaže i boja po imenu")
     a = ap.parse_args(argv)
     try:
-        napravi(a.video, a.ime, a.naziv, a.osnova, a.samo_mjeri, a.prepisi, a.izlaz)
+        napravi(a.video, a.ime, a.naziv, a.osnova, a.samo_mjeri, a.prepisi, a.izlaz, vlastito=not a.najblize)
     except Greska as e:
         die(str(e))
 
