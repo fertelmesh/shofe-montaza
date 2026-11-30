@@ -672,6 +672,22 @@ def spremi(proj, data, pregled=False):
         P.refresh(proj)
 
 
+def zapisi_render(proj, c):
+    """Upiši c["render"] jednog isječka u isjecci.json pročitan ispočetka: Marko za vrijeme rendera može na
+    stranici odobravati i odbijati, pa se ne smije prepisati cijela (stara) datoteka."""
+    data = load(proj)
+    if data is None:
+        return
+    for x in data.get("isjecci") or []:
+        if x.get("id") == c["id"]:
+            x["render"] = c["render"]
+    save_json(path_of(proj), data)
+    try:
+        (Path(proj) / "isjecci.txt").write_text(tekst_popisa(data), encoding="utf-8")
+    except (KeyError, TypeError, ValueError):
+        pass   # nepotpun isječak (ručno upisan) — isjecci.txt osvježi sljedeći `provjeri`
+
+
 # ---------------------------------------------------------------- naredbe
 def cmd_predlozi(proj, sn, a):
     old = load(proj)
@@ -951,12 +967,11 @@ def cmd_render(proj, sn, a):
               f"(renderiram jer je izričito navedeno)")
     try:
         gotovi = serija.renderiraj(proj, data, cs, brzo=a.brzo, kvaliteta=a.kvaliteta, stil=a.stil, kadar=a.kadar,
-                                   oblik=a.format)
+                                   oblik=a.format, gotov=None if a.kadar else lambda c: zapisi_render(proj, c))
     except serija.Greska as e:
         raise sadrzaj.Greska(str(e))
     if a.kadar:
         return 0
-    spremi(proj, data)
     pr = serija.pregled(proj, gotovi)
     print(f"\nGotovo {len(gotovi)} {isjecaka(len(gotovi))} u {Path(proj) / serija.MAPA}:")
     for c, res in gotovi:
