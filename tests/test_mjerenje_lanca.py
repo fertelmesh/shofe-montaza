@@ -45,6 +45,8 @@ def test_kamera_iz_diktafona(tmp_path):
     t = np.arange(int(8 * sr)) / sr
     x = (0.3 * np.sin(2 * np.pi * 220 * t) * (np.sin(2 * np.pi * 3 * t) > 0)).astype(np.float32)
     ED._wav(snim / ED.GLAVNI, x, sr)
+    import make_kadar_klip as MK
+    h_prije = MK.H
     k = dict(ED.KAMERE["MVI_0001.MP4"], w=320, h=180, osobe=[("A", 0.5, 0.47, 50)])
     out = ED.kamera(tmp_path, "MVI_0001.MP4", k, _ref(), preset="ultrafast")
     d = ML.trajanje(out)
@@ -64,6 +66,7 @@ def test_kamera_iz_diktafona(tmp_path):
     razlike = [np.abs(kadar(s)[95:125, 140:180] - tiho[95:125, 140:180]).mean() for s in (1.9, 2.1, 2.3, 2.5, 2.7)]
     assert max(razlike) > 3, razlike
     assert not (tmp_path / "_kam_MVI_0001").exists()
+    assert MK.H == h_prije      # globalna visina u make_kadar_klip vraćena (inače kvari test_naslovna)
 
 
 def test_zvuk_s_pjesmom(tmp_path):

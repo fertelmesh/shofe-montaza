@@ -121,13 +121,16 @@ def _pozadina(k, dst):
         cv2.rectangle(bg, (0, int(H * .8)), (W, H), tamna, -1)
     else:
         cv2.rectangle(bg, (0, int(H * .82)), (W, H), tamna, -1)
-    MK.H = H
+    stari_h, MK.H = MK.H, H      # draw_face crta majicu do dna slike (MK.H); vrati poslije (testovi dijele modul)
     usta = []
-    for g, fx, fy, s in k["osobe"]:
-        cx, cy = int(fx * W), int(fy * H)
-        MK.draw_face(bg, cx, cy, s, *LICA[g], 0.0)
-        # zatvorena usta = tanka crta; otvorena = viša kutija (drawbox mijenja y i h)
-        usta.append((g, cx - int(s * .25), cy + int(s * .48), int(s * .5), max(3, int(s * .08)), int(s * .5)))
+    try:
+        for g, fx, fy, s in k["osobe"]:
+            cx, cy = int(fx * W), int(fy * H)
+            MK.draw_face(bg, cx, cy, s, *LICA[g], 0.0)
+            # zatvorena usta = tanka crta; otvorena = viša kutija (drawbox mijenja y i h)
+            usta.append((g, cx - int(s * .25), cy + int(s * .48), int(s * .5), max(3, int(s * .08)), int(s * .5)))
+    finally:
+        MK.H = stari_h
     cv2.imwrite(str(dst), bg)
     return usta
 
