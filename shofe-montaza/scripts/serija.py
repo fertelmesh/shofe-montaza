@@ -7,10 +7,12 @@ kao glavni video (titlovi, stil, zum, glazba, SRT, FCPXML). Glavni edit.json i v
 """
 import copy
 import datetime as _dt
+import hashlib
+import json
 import re
 from pathlib import Path
 
-from common import die, ffmpeg, fmt_time, load_json, run, save_json
+from common import STYLES_DIR, die, ffmpeg, fmt_time, load_json, run, save_json
 from sadrzaj import fold
 
 MAPA = "isjecci"
@@ -170,6 +172,131 @@ def ukloni_stare(proj, c, novo):
             q.unlink()
 
 
+# ---------------------------------------------------------------- otisak: je li gotov isječak još dobar (M6.4b)
+# Datoteke projekta o kojima ovisi slika ili zvuk isječka (osim edit.json, koji je već u editu isječka).
+ULAZI = ("project.json", "analiza.json", "govornici.json", "kadar.json", "boja_izvora.json", "nastupi.json")
+ULAZI_KAMERE = ("sinkro.json", "rezija.json")   # uspravni isječak podcasta iz originalnih kamera
+RANG = {"brzo": 0, "dobra": 1, "visoka": 2}
+
+
+def _kanon(x):
+    return json.dumps(x, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
+
+
+_SAZETCI = {}   # (put, mtime_ns, veličina) → sažetak sadržaja; stranica pita za stanje isječaka često
+
+
+def _datoteka(h, p):
+    h.update(p.name.encode("utf-8") + b"\0")
+    try:
+        st = p.stat()
+    except OSError:
+        h.update(b"-\0")
+        return
+    kljuc = (str(p), st.st_mtime_ns, st.st_size)
+    if kljuc not in _SAZETCI:
+        if len(_SAZETCI) > 256:
+            _SAZETCI.clear()
+        _SAZETCI[kljuc] = hashlib.sha256(p.read_bytes()).hexdigest()
+    h.update(_SAZETCI[kljuc].encode() + b"\0")
+
+
+def otisak(proj, e, words, kamere=False):
+    """Otisak svega o čemu ovisi render isječka: njegov edit (granice, rezovi, hook, naslov, stil, glazba…),
+    riječi transkripta u njegovom vremenu, datoteka stila, podaci projekta (analiza, govornici, kadar…),
+    izvorna snimka (veličina i vrijeme) i, za 9:16 iz kamera, sinkro.json i rezija.json. Isti otisak = isti video."""
+    proj = Path(proj)
+    h = hashlib.sha256()
+    h.update(_kanon(e).encode("utf-8"))
+    isj = e.get("isjecak") or {}
+    try:
+        od, do = float(isj.get("od", 0)) - 1.0, float(isj.get("do", 1e12)) + 1.0
+    except (TypeError, ValueError):
+        od, do = -1e12, 1e12
+    h.update(_kanon([w for w in words if w.get("e", 0) >= od and w.get("s", 0) <= do]).encode("utf-8"))
+    if e.get("stil"):
+        _datoteka(h, STYLES_DIR / f"{e['stil']}.json")
+    for f in ULAZI + (ULAZI_KAMERE if kamere else ()):
+        _datoteka(h, proj / f)
+    src = proj / "source.mp4"
+    if src.is_file():
+        st = src.stat()
+        h.update(f"source.mp4:{st.st_size}:{int(st.st_mtime)}".encode())
+    h.update(b"kamere" if kamere else b"projekt")
+    return h.hexdigest()[:20]
+
+
+def rang(brzo=False, kvaliteta="dobra"):
+    return RANG["brzo"] if brzo else RANG.get(kvaliteta, 1)
+
+
+def _stari_isti(proj, r, e, kamere):
+    """Render iz vremena prije otiska (Shofe < 0.59): isti je ako je spremljeni .edit.json isti kao novi edit i
+    video je noviji od transkripta, stila i podataka projekta."""
+    proj = Path(proj)
+    video = proj / r["datoteka"]
+    ed = video.with_suffix(".edit.json")
+    try:
+        if _kanon(load_json(ed)) != _kanon(json.loads(_kanon(e))):
+            return False
+    except (OSError, ValueError):
+        return False
+    t = video.stat().st_mtime
+    deps = [proj / f for f in ("transcript.json", "source.mp4") + ULAZI + (ULAZI_KAMERE if kamere else ())]
+    if e.get("stil"):
+        deps.append(STYLES_DIR / f"{e['stil']}.json")
+    return all(not d.exists() or d.stat().st_mtime <= t + 1 for d in deps)
+
+
+def je_gotov(proj, c, e, words, kamere=False, brzo=False, kvaliteta="dobra", oznaci=True):
+    """Je li isječak c već renderiran iz istog (edit isječka, transkript, stil, projekt) u barem traženoj
+    kvaliteti i postoji li video? oznaci=True: stari zapis bez otiska koji je ipak isti dobije otisak."""
+    r = c.get("render") or {}
+    if not r.get("datoteka") or not (Path(proj) / r["datoteka"]).is_file():
+        return False
+    stari = rang(r.get("brzo"), r.get("kvaliteta") or "dobra")
+    if stari < rang(brzo, kvaliteta):
+        return False
+    o = otisak(proj, e, words, kamere)
+    if r.get("otisak"):
+        return r["otisak"] == o
+    if _stari_isti(proj, r, e, kamere):
+        if oznaci:
+            r["otisak"] = o
+        return True
+    return False
+
+
+def kamere_za(pj, oblik=None, proj=None):
+    """Hoće li isječak biti 9:16 iz originalnih kamera (podcast)? Bez provjere samih snimki (to radi
+    uspravno.ucitaj pri renderu)."""
+    ok = pj["width"] > pj["height"] and bool(pj.get("podcast")) and (oblik or "9:16") == "9:16"
+    if ok and proj is not None:
+        ok = all((Path(proj) / f).is_file() for f in ULAZI_KAMERE)
+    return ok
+
+
+def stanje(proj, cs, oblik=None):
+    """Za stranicu i ispis: ({id: "novi" | "gotov"}) za isječke cs, bez rendera. Greška → svi novi."""
+    proj = Path(proj)
+    out = {str(c.get("id")): "novi" for c in cs}
+    try:
+        base = load_json(proj / "edit.json")
+        pj = load_json(proj / "project.json")
+        words = load_json(proj / "transcript.json")["words"]
+        kamere = kamere_za(pj, oblik, proj)
+        for c in cs:
+            try:
+                e, _ = edit_za_isjecak(base, words, c, pj["duration"])
+            except (Greska, KeyError, TypeError, ValueError):
+                continue
+            if je_gotov(proj, c, e, words, kamere, oznaci=False):
+                out[str(c.get("id"))] = "gotov"
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return out
+
+
 def sliku_iz(proj, video, t, png):
     run([ffmpeg(), "-y", "-v", "error", "-ss", f"{t:.2f}", "-i", str(video), "-frames:v", "1",
          "-vf", "scale=360:-2", str(png)], cwd=proj)
@@ -203,12 +330,14 @@ def pregled(proj, gotovi):
 
 
 def renderiraj(proj, data, cs, brzo=False, kvaliteta="dobra", stil=None, kadar=None, ispis=True, oblik=None,
-               gotov=None):
+               gotov=None, ponovo=True, preskoceni=None):
     """Renderiraj isječke `cs` (dio data["isjecci"]) → [(isječak, rezultat)]. Upisuje c["render"].
     gotov(c) = poziva se odmah nakon svakog gotovog isječka (isjecci.py ga tada upiše u isjecci.json, pa
     zaustavljen render sa stranice ne izgubi već gotove isječke).
     oblik = "9:16" | "16:9" | None. Podcast (rezija.py, 16:9 program): zadano 9:16 iz originalnih kamera
-    (uspravno.py); kod ostalih projekata isječak ima oblik projekta."""
+    (uspravno.py); kod ostalih projekata isječak ima oblik projekta.
+    ponovo=False: isječak koji je već renderiran iz istog (otisak) se preskače i dodaje u `preskoceni`
+    [(isječak, {"video", "trajanje"})]."""
     import render  # tek ovdje: render uvozi ffmpeg-alate
     proj = Path(proj).resolve()
     if not (proj / "edit.json").exists():
@@ -238,6 +367,16 @@ def renderiraj(proj, data, cs, brzo=False, kvaliteta="dobra", stil=None, kadar=N
     for k, c in enumerate(cs, 1):
         napredak.korak(k, len(cs), f"{c['id']}: pripremam")
         e, notes = edit_za_isjecak(base, words, c, pj["duration"], stil)
+        kamere = usp is not None
+        if not kadar and not ponovo and je_gotov(proj, c, e, words, kamere, brzo, kvaliteta):
+            r = c["render"]
+            if gotov:
+                gotov(c)   # stari zapis je možda upravo dobio otisak
+            if ispis:
+                print(f"[{k}/{len(cs)}] {c['id']} već gotov i nepromijenjen → {r['datoteka']} (preskačem)")
+            if preskoceni is not None:
+                preskoceni.append((c, {"video": proj / r["datoteka"], "trajanje": r.get("trajanje") or 0.0}))
+            continue
         izvor = None
         if usp is not None:
             import uspravno
@@ -260,6 +399,7 @@ def renderiraj(proj, data, cs, brzo=False, kvaliteta="dobra", stil=None, kadar=N
             gotovi.append((c, res))
             continue
         izlaz = ime_datoteke(c, brzo)
+        oti = otisak(proj, e, words, kamere)   # prije rendera: render dobije svoju kopiju edita
         if ispis:
             print(f"[{k}/{len(cs)}] {c['id']} {fmt_time(c['od'])}–{fmt_time(c['do'])} "
                   f"„{c.get('naslov') or _kratko(c.get('pocetak', ''), 40)}” → {izlaz}")
@@ -271,8 +411,9 @@ def renderiraj(proj, data, cs, brzo=False, kvaliteta="dobra", stil=None, kadar=N
         if not brzo:
             ukloni_stare(proj, c, izlaz)
         c["render"] = {"datoteka": izlaz, "trajanje": round(res["trajanje"], 1), "stil": e.get("stil"),
-                       "hook": e["hook"], "brzo": brzo, "oblik": "9:16" if izvor else
-                       f"{pj['width']}x{pj['height']}",
+                       "hook": e["hook"], "brzo": brzo, "kvaliteta": "brzo" if brzo else kvaliteta,
+                       "oblik": "9:16" if izvor else f"{pj['width']}x{pj['height']}",
+                       "otisak": oti,
                        "datum": _dt.datetime.now().isoformat(timespec="seconds")}
         if gotov:
             gotov(c)

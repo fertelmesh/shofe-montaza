@@ -10,8 +10,9 @@
                                                       isječak iz pjesme: najbolji refren 30–60 s (refren.py)
   python isjecci.py shofe_projekt odobri K1,K3        Marko je odabrao
   python isjecci.py shofe_projekt odbaci K2 [--razlog "…"]
-  python isjecci.py shofe_projekt render [K1,K3] [--brzo] [--stil podcast] [--kadar 1,10] [--format 16:9]
-                                                      odobreni (ili navedeni) → isjecci/K1_naslov.mp4
+  python isjecci.py shofe_projekt render [K1,K3] [--brzo] [--stil podcast] [--kadar 1,10] [--format 16:9] [--ponovo]
+                                                      odobreni (ili navedeni) → isjecci/K1_naslov.mp4; isječak
+                                                      koji je već gotov i nepromijenjen se preskače (--ponovo: svi)
 
 Postupak (isti duh kao Spotifyjevi pregledi epizoda i PodReels, vidi ODLUKE.md):
   1. rečenice → misli (skrati.build_thoughts): pitanje ostaje s odgovorom, rečenica s „A/Ali/To…"
@@ -965,17 +966,31 @@ def cmd_render(proj, sn, a):
     if nije and not a.kadar:
         print(f"Napomena: {', '.join(nije)} {'nije odobren' if len(nije) == 1 else 'nisu odobreni'} "
               f"(renderiram jer je izričito navedeno)")
+    preskoceni = []
     try:
         gotovi = serija.renderiraj(proj, data, cs, brzo=a.brzo, kvaliteta=a.kvaliteta, stil=a.stil, kadar=a.kadar,
-                                   oblik=a.format, gotov=None if a.kadar else lambda c: zapisi_render(proj, c))
+                                   oblik=a.format, gotov=None if a.kadar else lambda c: zapisi_render(proj, c),
+                                   ponovo=a.ponovo, preskoceni=preskoceni)
     except serija.Greska as e:
         raise sadrzaj.Greska(str(e))
     if a.kadar:
         return 0
-    pr = serija.pregled(proj, gotovi)
+    if not gotovi and preskoceni:
+        print(f"\nNema ništa novo: {'svi odabrani isječci su' if len(preskoceni) > 1 else 'isječak je'} već "
+              f"renderiran{'i' if len(preskoceni) > 1 else ''} i nepromijenjen{'i' if len(preskoceni) > 1 else ''} "
+              f"({', '.join(c['id'] for c, _ in preskoceni)}). Za novi render svejedno: render --ponovo")
+        for c, res in preskoceni:
+            print(f"  {c['id']}  {res['trajanje']:4.0f} s  {Path(res['video']).name}")
+        return 0
+    pr = serija.pregled(proj, sorted(gotovi + preskoceni, key=lambda x: cs.index(x[0])))
     print(f"\nGotovo {len(gotovi)} {isjecaka(len(gotovi))} u {Path(proj) / serija.MAPA}:")
     for c, res in gotovi:
         print(f"  {c['id']}  {res['trajanje']:4.0f} s  {Path(res['video']).name}")
+    if preskoceni:
+        print(f"Već gotov{'i' if len(preskoceni) > 1 else ''} i nepromijenjen{'i' if len(preskoceni) > 1 else ''} "
+              f"(preskočeno, za novi render: --ponovo):")
+        for c, res in preskoceni:
+            print(f"  {c['id']}  {res['trajanje']:4.0f} s  {Path(res['video']).name}")
     for u in serija.provjera_trajanja(gotovi, st.get("min_s", MIN_S), st.get("max_s", MAX_S)):
         print(f"Upozorenje: {u}")
     if pr:
@@ -995,7 +1010,8 @@ def main():
     ap.add_argument("--broj", type=int, default=None, help="koliko kandidata (predlozi: 10, novi: 5)")
     ap.add_argument("--min", type=float, default=MIN_S, help="najkraći isječak u sekundama (20)")
     ap.add_argument("--max", type=float, default=MAX_S, help="najdulji isječak u sekundama (60)")
-    ap.add_argument("--ponovo", action="store_true", help="predlozi: sve ispočetka (briše ocjene i odabir)")
+    ap.add_argument("--ponovo", action="store_true",
+                    help="predlozi: sve ispočetka (briše ocjene i odabir); render: i isječke koji su već gotovi")
     ap.add_argument("--od", help="dodaj: doslovni citat početka; pjesma: vrijeme snimke (12:40)")
     ap.add_argument("--do", help="dodaj: doslovni citat kraja; pjesma: vrijeme snimke (13:25)")
     ap.add_argument("--pojava", type=int, help="dodaj: koja pojava citata (ako ih ima više)")

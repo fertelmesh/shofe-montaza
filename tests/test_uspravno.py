@@ -406,7 +406,7 @@ def _izvor(proj, kid):
 def test_titlovi_podijeljenog_kadra_su_na_spoju(isjecci):
     proj, _ = isjecci
     import render
-    run("isjecci.py", proj, "render", "K1")
+    run("isjecci.py", proj, "render", "K1", "--ponovo")   # K1 je već gotov; treba svjež captions.ass
     edit = load(proj / "isjecci" / "K1.edit.json")
     st = render.resolve_style(edit)
     words = load(proj / "transcript.json")["words"]
