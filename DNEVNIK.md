@@ -762,7 +762,7 @@ Jedan unos po krugu, najnoviji na dnu.
 - Istraženo: HEVC u Chromeu (samo uz hardverski dekoder), kako podcast alati prikazuju govornike/kamere. Odluka i izvori u ODLUKE.md.
 - Provjera očima na demo epizodi 12 (tri kamere + diktafon, pjesma, špica; Chromium, svijetlo i tamno, 1400 px i 420 px): na 1:48 gotove epizode traka kaže MVI_2203, a klik na tu kameru pokaže isti kadar s oznakom kamere „00:01:56.120" (= 118,63 s epizode − 2,5 s), natrag na izvornu 118,63 s. Usput popravljeno: pjesma bez boje (`--song` nije postojao na stranici), tekst komada ispod naziva reda, oblačić širi od mobitela (sad unutar širine valnog oblika, lomi se u više redaka), prekinute veze preglednika ispisivale su traceback u konzolu.
 - Testovi: novi `tests/test_stranica_epizoda.py` (7: kamere i uloge, sigurni izvori, trake izvorne snimke, trake u vremenu kamere s driftom, trake gotove verzije točno po `render.to_out` + uvodna špica, pokvareni podaci, API i posluživanje kamera s rasponom i 404/403, preglednik: kamere, trake, oblačić, isti trenutak kamera ↔ verzija). Lokalno stranica, naredbe, poslovi, verzije, epizoda, špica.
-- PR #PR.
+- PR #75.
 - Verzija 0.58.0. SKILL.md (Episodes on the page), README (Epizoda Sunčani4M na stranici), ODLUKE.md.
 - M6.1 (lokalna stranica) je gotov; M6.2 objava čeka Marka. U ROADMAP dodan M6.3 Pregled M6 (demo + issue).
 - Za Marka: ništa obavezno. Otvori Shofe na epizodi, klikni kameru dok gledaš epizodu i javi pušta li se tvoja kamera (GoPro H.265?) i stoji li ista sekunda.
