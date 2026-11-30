@@ -89,14 +89,40 @@ def udio_vremena(recenice, words, tol=TOLERANCIJA_S):
     return (dobro / ukupno if ukupno else 0.0), ukupno
 
 
+def po_recenicama(recenice, words):
+    """Riječi transkripta razdijeljene po rečenicama reference prema vremenu (granica = sredina stanke).
+    → [{i, govornik, ref, hyp, wer}] — da se vidi gdje i kod kojeg glasa model griješi."""
+    granice = [(a["e"] + b["s"]) / 2 for a, b in zip(recenice, recenice[1:])] + [float("inf")]
+    po = [[] for _ in recenice]
+    i = 0
+    for w in words:
+        sred = (w["s"] + w["e"]) / 2
+        while i < len(granice) - 1 and sred > granice[i]:
+            i += 1
+        po[i].append(w["w"])
+    out = []
+    for k, (r, h) in enumerate(zip(recenice, po)):
+        hyp = " ".join(h)
+        out.append({"i": k, "govornik": r.get("govornik"), "ref": r["t"], "hyp": hyp,
+                    "wer": round(wer(normaliziraj(r["t"]), normaliziraj(hyp)), 3)})
+    return out
+
+
 def ocijeni(recenice, words):
     ref = [w for w, _ in ref_rijeci(recenice)]
     ref_bk = [w for w, _ in ref_rijeci(recenice, True)]
     hyp = [w for w, _ in hyp_rijeci(words)]
     hyp_bk = [w for w, _ in hyp_rijeci(words, True)]
     vr, pogodjeno = udio_vremena(recenice, words)
+    rec = po_recenicama(recenice, words)
+    po_glasu = {}
+    for g in sorted({r["govornik"] for r in rec if r["govornik"]}):
+        rr = [r for r in rec if r["govornik"] == g]
+        n = sum(len(normaliziraj(r["ref"])) for r in rr)
+        po_glasu[str(g)] = round(sum(r["wer"] * len(normaliziraj(r["ref"])) for r in rr) / max(1, n), 4)
     return {"rijeci_ref": len(ref), "rijeci": len(hyp), "wer": round(wer(ref, hyp), 4),
-            "wer_bez_kvacica": round(wer(ref_bk, hyp_bk), 4), "vremena": round(vr, 4), "pogodjeno": pogodjeno}
+            "wer_bez_kvacica": round(wer(ref_bk, hyp_bk), 4), "vremena": round(vr, 4), "pogodjeno": pogodjeno,
+            "wer_po_glasu": po_glasu, "recenice": rec}
 
 
 def napravi_projekt(govor_dir, proj):
@@ -240,6 +266,16 @@ def tablica(rez):
                    f"{_pc(o['wer_bez_kvacica'])} | {_pc(o['vremena'])} | {_br(o['ram_gb'])} GB |")
     if "skupno_prema_serijskom" in rez:
         red += ["", f"Skupno se od serijskog razlikuje u {_pc(rez['skupno_prema_serijskom'])} riječi."]
+    for k, o in rez["nacini"].items():
+        if o.get("wer_po_glasu"):
+            red += ["", f"WER po glasu ({k}): " + ", ".join(f"glas {g} {_pc(x)}" for g, x in o["wer_po_glasu"].items())]
+    prvi = next(iter(rez["nacini"].values()), {})
+    if prvi.get("recenice"):
+        rec = prvi["recenice"]
+        primjeri = rec[:3] + sorted(rec[3:], key=lambda r: -r["wer"])[:5]
+        red += ["", f"Primjeri ({next(iter(rez['nacini']))}: prve tri i pet najgorih rečenica):", ""]
+        red += [f"- [{r['i']}, glas {r['govornik']}, {_pc(r['wer'])}] {r['ref']} → _{r['hyp'] or '(ništa)'}_"
+                for r in primjeri]
     p = rez["presuda"]
     red += ["", ("**U redu.** " if p["ok"] else "**NE VALJA:** " + "; ".join(p["razlozi"]) + ". ")
             + (p["preporuka"] or "")]

@@ -191,3 +191,17 @@ def test_cijeli_tijek_lazni_whisper(tmp_path, monkeypatch, kvari):
         assert abs(rez["skupno_prema_serijskom"] - 0.2) < 1e-3 and "zadano serijski" in rez["presuda"]["preporuka"]
     else:
         assert kod == 0 and rez["presuda"]["ok"] and b["wer"] == 0 and rez["skupno_prema_serijskom"] == 0
+
+
+def test_po_recenicama_i_glasu():
+    w = _rijeci(REC, lambda i, x: "krivo" if 8 <= i < 12 else x)   # cijela druga rečenica (glas 2) kriva
+    rec = mj.po_recenicama(REC, w)
+    assert [r["hyp"] for r in rec][0] == REC[0]["t"] and rec[1]["hyp"] == "krivo krivo krivo krivo"
+    assert [r["wer"] for r in rec] == [0, 1.0, 0]
+    o = mj.ocijeni(REC, w)
+    assert o["wer_po_glasu"] == {"1": 0, "2": 1.0}
+    r = _rez(0.1, 0.1)
+    r["nacini"]["serijski"].update(wer_po_glasu=o["wer_po_glasu"], recenice=rec)
+    r["presuda"] = mj.presuda(r)
+    t = mj.tablica(r)
+    assert "glas 1 0,0 %, glas 2 100,0 %" in t and "[1, glas 2, 100,0 %] Filter operite mlakom vodom. → _krivo" in t
