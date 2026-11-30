@@ -817,3 +817,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #80. Verzija 0.60.0. SKILL.md (Transcribe), README (Korištenje), ODLUKE.md.
 - Za Marka: ništa obavezno. Kad sljedeći put transkribiraš epizodu, javi zadnji redak ispisa (brzina i procjena za 60 min) — to je prvo pravo mjerenje na tvom laptopu.
 - Sljedeće: M7.1b `doctor.py --brzina` (mjerenje cijele karte na Markovu laptopu i preporuka modela).
+
+## 2026-11-30 12:15 — M7.1b `doctor.py --brzina` (brzina karte na Markovu laptopu)
+- Živa specifikacija i plan efekata: Claude Docs alati u ovom krugu nisu korišteni, izvor je SPEC.md (rev 13, bez promjena prošlih krugova). Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76 bez Markova odgovora.
+- Novo: `doctor.py --brzina [snimka|projekt] [--model small] [--uzorak 120]` (`scripts/brzina.py`). Izreže 2 min s najviše govora (iz zapamćenog projekta — prednost epizodi s govornicima — ili zadane snimke/diktafona) u privremenu mapu, pokrene **prave alate**: transkripciju serijski i skupno, govornike, analizu, nastupe, i ispiše tablicu (uzorak, × stvarno vrijeme, procjena za 60 min po koraku), **kartu za 60 min naspram cilja 20 min** i preporuku. Pokretanje Pythona (`--help`) i učitavanje modela ne množe se ×30. Rezultat u `%LOCALAPPDATA%/Shofe/brzina.json` (zadnjih 10). Projekti se ne diraju, uzorak se briše.
+- Istraženo: medium je na procesoru **sporiji** od turba (4 naspram 24 sloja dekodera; ailia M2: small 9,4 s / turbo 18,4 s / medium 29,3 s), pa SKILL.md više ne savjetuje „--model medium za slabi laptop" nego small (~2×, procjena). Preporuka: ≤ 20 min turbo; ≤ 30 min turbo u pozadini; inače small za duge epizode ako stiže; inače turbo preko noći. ODLUKE.md.
+- Provjera: `doctor.py --brzina` na probnoj epizodi (razgovor.m4a + slika, lažni whisper): tablica, procjena (~13 min), preporuka, ništa novo u projektu. Usput: govornici ovdje ~7× stvarno vrijeme (2 vCPU) → ~8 min za sat epizode — upisano u M7.3.
+- Testovi: novi `tests/test_brzina.py` (10: prozor s najviše govora, procjena za sat sa startom i učitavanjem, greške koraka, sve grane preporuke, uzorak iz kamere 1440p/projekta/diktafona i pogreške, izbor projekta iz registra, cijeli tijek s lažnim koracima i povijest, doctor.py s pravim alatima i lažnim whisperom, bez izvora).
+- CI: dimni test M7.1a (tiny skupno = serijski) bio je nestabilan (na main pao Linux, ovdje Windows: tiny skupno prvu rečenicu čuje posve drukčije). Ublažen na kraj snimke + vremena zajedničkih riječi; usporedba teksta s turbom → M7.1c.
+- PR #82. Verzija 0.61.0. SKILL.md (Speed check, small umjesto medium), README (Koliko brzo radi na mom laptopu?), ODLUKE.md.
+- Za Marka: issue #81 — pokreni „koliko brzo Shofe radi na mom laptopu?" i zalijepi ispis; reci radije točnije (turbo, u pozadini) ili brže (small).
+- Sljedeće: M7.1c tjedno mjerenje turba u CI-ju, zatim M7.2 nastavak prekinute transkripcije.
