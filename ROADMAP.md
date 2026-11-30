@@ -115,3 +115,15 @@ Markovi zahtjevi iz GitHub issues idu na vrh, u odjeljak „Hitno".
   - [x] M6.4a Tekstovi za objavu uspravnog isječka iz vodoravne epizode dobiju samo YouTube: `objava.py` uzima format iz `project.json` (16:9) umjesto iz samog isječka (1080×1920) → nema Instagrama ni TikToka, a YouTube nije označen kao Shorts. Format i trajanje isječka iz datoteke (ffprobe) / `isjecci.json`; test s epizodom 16:9 i isječkom 9:16 (#78)
   - [x] M6.4b „Render odobrenih isječaka" (gumb i `isjecci.py render`) ponovo renderira i isječke koji su već gotovi i nepromijenjeni (u demu K1 i K5 uz novi K3): preskoči gotove čiji se edit/stil/kadar/hook nisu promijenili (otisak u `isjecci.json`), `--ponovo` za sve; na gumbu „(1 novi, 2 gotova)" (#79)
 - [ ] M6.2 Objava i zakazivanje `[čeka Marka]`: samo uz Markovo izričito odobrenje za svaku uslugu
+
+## M7 Brzina i pouzdanost na laptopu bez NVIDIA (duge epizode)
+
+Cilj iz SPEC-a (modul 2): karta videa za epizodu od 60 min gotova za najviše 20 min, na procesoru. Najsporiji dio je transkripcija (large-v3-turbo na CPU-u).
+
+- M7.1 Brzina transkripcije na procesoru:
+  - [x] M7.1a `transcribe.py`: duga snimka (≥ 5 min) skupno (BatchedInferencePipeline, skupina po slobodnom RAM-u), niti = fizičke jezgre (faster-whisper sam uzme 4), tijek s preostalim vremenom umjesto svake rečenice, povratak na serijski kad ponestane memorije, brzina i procjena za 60 min u `transcript.json` → `obrada`; CI uspoređuje skupno i serijski s pravim modelom (#80)
+  - [ ] M7.1b `doctor.py --brzina`: na Markovu laptopu izmjeri transkripciju 2 min govora (turbo, skupno/serijski) + govornike + analizu + nastupe i procijeni kartu za epizodu od 60 min; preporuka modela (turbo / medium / small) kad cilj od 20 min nije dostižan; pitanje za Marka (issue) da pošalje ispis
+  - [ ] M7.1c Mjerenje u CI-ju: tjedni posao s large-v3-turbo na 10 min sintetskog govora (skupno/serijski, 4 vCPU) → stvarna brzina, zapis u ODLUKE; po potrebi zadani model/skupina za dugu snimku
+- [ ] M7.2 Prekid i nastavak duge transkripcije: dijelovi od ~5 min spremaju se usput (`_tmp/transkript/`), novi poziv nastavlja od zadnjeg gotovog (laptop zaspi, Claude prekine naredbu)
+- [ ] M7.3 Cijeli lanac na epizodi od 60 min (sintetska, 3 kamere + zvuk): vrijeme i RAM svakog koraka (prepare, sinkro, rezija, govornici, analiza, nastupi, render 16:9, MP3), popravci najsporijih; tablica u ODLUKE
+

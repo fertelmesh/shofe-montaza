@@ -807,3 +807,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa obavezno. Kad odobriš još jedan isječak, „Render odobrenih isječaka" radi samo njega.
 - Sljedeće: ROADMAP je prazan osim zadataka koji čekaju Marka (#38, M6.2). Sljedeći krug predlaže nove zadatke iz SPEC-a (pouzdanost i brzina na laptopu bez NVIDIA, duge epizode) i upisuje ih u ROADMAP.
 
+
+## 2026-11-30 10:30 — M7.1a brža transkripcija duge snimke na procesoru
+- Živa specifikacija (rev 13) i plan efekata pročitani: bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76 bez Markova odgovora.
+- ROADMAP je bio prazan osim zadataka koji čekaju Marka → novi **M7 Brzina i pouzdanost na laptopu bez NVIDIA**: M7.1a–c brzina transkripcije (cilj SPEC-a: karta epizode od 60 min ≤ 20 min na procesoru), M7.2 nastavak prekinute transkripcije, M7.3 cijeli lanac na epizodi od 60 min.
+- Novo: `transcribe.py` za snimku ≥ 5 min radi **skupno** (BatchedInferencePipeline, skupina 8/4/2 po slobodnom RAM-u, inače serijski), s **nitima po fizičkim jezgrama** (faster-whisper je sam uzimao 4), ispisuje **tijek** (`[ 40 %] 24:00 od 60:00 · još ~18 min`) umjesto svake rečenice, a kad skupnom načinu ponestane memorije sam krene ispočetka serijski. Na kraju brzina (× stvarno vrijeme) i procjena za epizodu od 60 min; isto u `transcript.json` → `obrada`. Reel < 5 min radi kao prije. `--nacin serijski|skupno`, `--skupina`, `--niti`.
+- Mjerenje turba na procesoru ovdje nije moguće (HuggingFace blokiran u sandboxu) → M7.1b (doctor na Markovu laptopu) i M7.1c (tjedno mjerenje u CI-ju). Tvrdnja o brzini u README-u je oprezna („na mjerenjima faster-whispera oko 2×").
+- Testovi: novi `tests/test_transcribe_nacin.py` (9, lažni faster_whisper: izbor načina po trajanju/RAM-u/uređaju, niti, RAM, prepoznavanje nestašice memorije, tijek svakih 10 %, kratki reel serijski s tekstom, duga snimka skupno s tijekom, povratak na serijski bez ostataka, izričito serijski); `test_transcribe_smoke.py` u CI-ju s pravim modelom tiny usporedi skupno i serijski (iste riječi, vremena ±0,5 s).
+- PR #80. Verzija 0.60.0. SKILL.md (Transcribe), README (Korištenje), ODLUKE.md.
+- Za Marka: ništa obavezno. Kad sljedeći put transkribiraš epizodu, javi zadnji redak ispisa (brzina i procjena za 60 min) — to je prvo pravo mjerenje na tvom laptopu.
+- Sljedeće: M7.1b `doctor.py --brzina` (mjerenje cijele karte na Markovu laptopu i preporuka modela).

@@ -4,15 +4,27 @@ Prvo pokretanje skida model (~1,6 GB za large-v3-turbo), poslije radi bez intern
 
   python transcribe.py shofe_projekt
   python transcribe.py shofe_projekt --model medium      (brže, malo lošije)
+  python transcribe.py shofe_projekt --nacin serijski    (bez skupne obrade, najmanje RAM-a)
+
+Duga snimka (≥ 5 min, epizoda) na procesoru ide **skupno** (BatchedInferencePipeline): govorni dijelovi
+(VAD) obrađuju se po nekoliko odjednom, ~2× brže od jednog po jednog (M7.1a). Koliko odjednom ovisi o
+slobodnom RAM-u; ako memorije ipak ponestane, transkripcija sama krene ispočetka serijski.
+Za dugu snimku ispisuje se tijek (postotak, preostalo vrijeme) umjesto svake rečenice.
 """
 import argparse
+import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 
 from common import die, ffmpeg, fmt_time, save_json
 
 SAMPLE_RATE = 16000
+NACINI = ("auto", "serijski", "skupno")
+SKUPNO_OD = 300.0      # auto: skupna obrada za snimke od 5 min naviše (reel ostaje kao prije)
+DUGA_OD = 300.0        # od te duljine ispisuje se tijek umjesto teksta svake rečenice
+TIJEK_SVAKIH = 120.0   # ispis tijeka: svakih 10 % ili 2 min (sat od 60 min = ~10–30 redaka)
 
 
 def load_audio(path, sr=SAMPLE_RATE):
@@ -46,7 +58,66 @@ def vocabulary_prompt(model=None):
     return rjecnik.build_prompt(rjecnik.prompt_terms(), count)
 
 
-def load_model(name, device):
+def slobodni_ram_gb():
+    """Slobodna (raspoloživa) radna memorija u GB, ili None kad se ne da izmjeriti."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            class MEMORYSTATUSEX(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+            st = MEMORYSTATUSEX()
+            st.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+                return st.ullAvailPhys / 1024 ** 3
+            return None
+        meminfo = Path("/proc/meminfo")
+        if meminfo.exists():
+            for line in meminfo.read_text(encoding="utf-8", errors="replace").splitlines():
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) / 1024 ** 2
+        return os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 1024 ** 3
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def broj_niti(logickih=None):
+    """Niti za procesor. faster-whisper sam uzme 4; laptop sa 6–8 jezgri tako ostaje napola prazan.
+    Logičkih jezgri je obično 2× više od fizičkih (hyper-threading), a whisper najbrže radi s fizičkima."""
+    n = logickih if logickih is not None else (os.cpu_count() or 4)
+    return max(1, min(n, max(4, n // 2)))
+
+
+def odaberi_nacin(nacin, trajanje, uredaj, ram_gb):
+    """(način, koliko odjednom). Skupno: 8 uz ≥ 7 GB slobodnog RAM-a, 4 uz ≥ 4,5 GB, 2 uz ≥ 3 GB.
+    Procjena za large-v3-turbo int8: model ~1 GB + ~0,45 GB po dijelu u skupini (README faster-whispera:
+    model small int8 1,5 GB serijski → 3,6 GB skupno po 8)."""
+    if nacin == "serijski":
+        return "serijski", 1
+    if uredaj == "cuda":
+        skupina = 8
+    elif ram_gb is None:
+        skupina = 4
+    elif ram_gb >= 7:
+        skupina = 8
+    elif ram_gb >= 4.5:
+        skupina = 4
+    elif ram_gb >= 3:
+        skupina = 2
+    else:
+        skupina = 1
+    if nacin == "skupno":
+        return "skupno", max(2, skupina)
+    if trajanje < SKUPNO_OD or skupina < 2:
+        return "serijski", 1
+    return "skupno", skupina
+
+
+def load_model(name, device, niti):
     from faster_whisper import WhisperModel
 
     if device in ("auto", "cuda"):
@@ -57,7 +128,70 @@ def load_model(name, device):
         except Exception as e:
             if device == "cuda":
                 print(f"CUDA ne radi ({e}), prelazim na procesor.")
-    return WhisperModel(name, device="cpu", compute_type="int8"), "cpu"
+    return WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=niti), "cpu"
+
+
+def je_nestasica_memorije(e):
+    if isinstance(e, MemoryError):
+        return True
+    t = str(e).lower()
+    return any(k in t for k in ("bad_alloc", "out of memory", "cannot allocate", "failed to allocate", "not enough memory"))
+
+
+def fmt_trajanje(s):
+    s = max(0, int(round(s)))
+    if s < 60:
+        return f"{s} s"
+    m = (s + 30) // 60
+    return f"{m} min" if m < 60 else f"{m // 60} h {m % 60:02d} min"
+
+
+class Tijek:
+    """Za dugu snimku: „[ 42 %] 25:10 od 60:00 · još ~8 min" svakih 10 % ili 2 min."""
+
+    def __init__(self, trajanje, ispis=print, sat=time.time):
+        self.trajanje, self.ispis, self.sat = trajanje, ispis, sat
+        self.t0 = sat()
+        self.zadnji_t, self.zadnji_p = self.t0, 0.0
+
+    def javi(self, do_sekunde):
+        if self.trajanje <= 0:
+            return
+        p = min(1.0, max(0.0, do_sekunde / self.trajanje))
+        sad = self.sat()
+        if p < 1.0 and sad - self.zadnji_t < TIJEK_SVAKIH and p - self.zadnji_p < 0.10:
+            return
+        if p <= self.zadnji_p:
+            return
+        self.zadnji_t, self.zadnji_p = sad, p
+        proslo = sad - self.t0
+        jos = f" · još ~{fmt_trajanje(proslo * (1 - p) / p)}" if 0.03 <= p < 1.0 and proslo > 0 else ""
+        self.ispis(f"  [{p * 100:3.0f} %] {fmt_time(do_sekunde)[:-3]} od {fmt_time(self.trajanje)[:-3]}{jos}",
+                   flush=True)
+
+
+def transkribiraj(model, audio, nacin, skupina, opcije, trajanje, duga):
+    """Riječi [{w, s, e, p}] + info. Segmenti stižu redom; kratka snimka ispisuje tekst, duga tijek."""
+    if nacin == "skupno":
+        from faster_whisper import BatchedInferencePipeline
+        segs, info = BatchedInferencePipeline(model=model).transcribe(audio, batch_size=skupina, **opcije)
+    else:
+        segs, info = model.transcribe(audio, **opcije)
+    tijek = Tijek(trajanje) if duga else None
+    words = []
+    for s in segs:
+        for w in s.words or []:
+            txt = w.word.strip()
+            if txt:
+                words.append({"w": txt, "s": round(w.start, 3), "e": round(w.end, 3), "p": round(w.probability, 2)})
+        if tijek:
+            tijek.javi(s.end)
+        else:
+            print(f"  {fmt_time(s.start)}  {s.text.strip()}")
+    if tijek:
+        tijek.javi(trajanje)
+    words.sort(key=lambda w: (w["s"], w["e"]))
+    return words, info
 
 
 def main():
@@ -67,6 +201,10 @@ def main():
     ap.add_argument("--jezik", default="hr", help="hr | sr | bs | en ... ili auto")
     ap.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda"])
     ap.add_argument("--prompt", default=None, help="imena i pojmovi za bolji pravopis (inače rječnik: rjecnik.txt + naučeno)")
+    ap.add_argument("--nacin", default="auto", choices=NACINI,
+                    help="auto (skupno za snimke ≥ 5 min) | serijski (najmanje RAM-a) | skupno")
+    ap.add_argument("--skupina", type=int, default=None, help="koliko dijelova odjednom u skupnom načinu (zadano po RAM-u)")
+    ap.add_argument("--niti", type=int, default=None, help="niti procesora (zadano: fizičke jezgre, barem 4)")
     a = ap.parse_args()
 
     proj = Path(a.projekt)
@@ -80,10 +218,21 @@ def main():
 
     t0 = time.time()
     audio = load_audio(src)
-    model, dev = load_model(a.model, a.device)
-    print(f"Model {a.model} na {dev} učitan ({time.time() - t0:.0f}s). Transkribiram...")
-    segs, info = model.transcribe(
-        audio,
+    trajanje = len(audio) / SAMPLE_RATE
+    niti = a.niti if a.niti and a.niti > 0 else broj_niti()
+    model, dev = load_model(a.model, a.device, niti)
+    ram = slobodni_ram_gb()
+    nacin, skupina = odaberi_nacin(a.nacin, trajanje, dev, ram)
+    if nacin == "skupno" and a.skupina:
+        skupina = max(1, a.skupina)
+    duga = trajanje >= DUGA_OD
+    opis = (f"skupno po {skupina}" if nacin == "skupno" else "serijski")
+    ram_txt = f", slobodno {ram:.1f} GB RAM-a" if ram is not None else ""
+    uredaj = f"procesor, {niti} niti" if dev == "cpu" else "NVIDIA (cuda)"
+    print(f"Model {a.model} učitan ({time.time() - t0:.0f}s). Snimka {fmt_time(trajanje)[:-3]} · {uredaj} · "
+          f"{opis}{ram_txt}. Transkribiram...", flush=True)
+
+    opcije = dict(
         language=None if a.jezik == "auto" else a.jezik,
         word_timestamps=True,
         vad_filter=True,
@@ -92,15 +241,30 @@ def main():
         initial_prompt=a.prompt or vocabulary_prompt(model),
         beam_size=5,
     )
-    words = []
-    for s in segs:
-        for w in s.words or []:
-            txt = w.word.strip()
-            if txt:
-                words.append({"w": txt, "s": round(w.start, 3), "e": round(w.end, 3), "p": round(w.probability, 2)})
-        print(f"  {fmt_time(s.start)}  {s.text.strip()}")
-    save_json(proj / "transcript.json", {"language": info.language, "model": a.model, "words": words})
-    print(f"\n{len(words)} riječi za {time.time() - t0:.0f}s → {proj / 'transcript.json'}")
+    t1 = time.perf_counter()   # na Windowsu time.time() ima korak ~16 ms
+    try:
+        words, info = transkribiraj(model, audio, nacin, skupina, opcije, trajanje, duga)
+    except Exception as e:  # noqa: BLE001
+        if nacin != "skupno" or not je_nestasica_memorije(e):
+            raise
+        print(f"Skupnoj obradi ponestalo je memorije ({str(e)[:80]}). Krećem ispočetka serijski "
+              f"(sporije, ali s manje RAM-a; sljedeći put: --nacin serijski).", flush=True)
+        nacin, skupina = "serijski", 1
+        t1 = time.perf_counter()   # na Windowsu time.time() ima korak ~16 ms
+        words, info = transkribiraj(model, audio, nacin, skupina, opcije, trajanje, duga)
+    sekundi = time.perf_counter() - t1
+    brzina = trajanje / sekundi if sekundi > 0 else None
+    obrada = {"nacin": nacin, "skupina": skupina, "uredaj": dev, "niti": niti if dev == "cpu" else None,
+              "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
+              "brzina": round(brzina, 2) if brzina else None}
+    save_json(proj / "transcript.json", {"language": info.language, "model": a.model, "words": words,
+                                         "obrada": obrada})
+    brz = f", {brzina:.1f}× brže od stvarnog vremena" if brzina else ""
+    print(f"\n{len(words)} riječi za {fmt_trajanje(time.time() - t0)} (transkripcija {fmt_trajanje(sekundi)}{brz})"
+          f" → {proj / 'transcript.json'}")
+    if dev == "cpu" and brzina and duga:
+        sat = 3600 / brzina
+        print(f"Procjena za epizodu od 60 min na ovom računalu: transkripcija ~{fmt_trajanje(sat)}.")
     print(f"Sljedeće: python plan.py {proj}")
 
 

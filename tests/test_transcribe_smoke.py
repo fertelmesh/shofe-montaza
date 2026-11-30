@@ -35,3 +35,39 @@ def test_transcribe_tiny(tmp_path):
     starts = [w["s"] for w in words]
     assert starts == sorted(starts)
     assert all(0 <= w["s"] <= w["e"] <= 10.0 for w in words)
+
+
+@pytest.mark.skipif(os.environ.get("SHOFE_WHISPER_TEST") != "1", reason="postavi SHOFE_WHISPER_TEST=1")
+def test_transcribe_tiny_skupno_isto_kao_serijski(tmp_path):
+    """M7.1a: skupna obrada (BatchedInferencePipeline) s pravim modelom daje iste riječi i vremena kao serijska."""
+    pytest.importorskip("faster_whisper")
+    clips = tmp_path / "k"
+    clips.mkdir()
+    shutil.copy(FIX / "klip2.mp4", clips / "klip2.mp4")
+    proj = tmp_path / "p"
+    r = subprocess.run([sys.executable, str(SCRIPTS / "prepare.py"), str(clips), "--out", str(proj)],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    assert r.returncode == 0, r.stderr
+    rez = {}
+    for nacin in ("serijski", "skupno"):
+        r = subprocess.run([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--model", "tiny",
+                            "--nacin", nacin], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        assert r.returncode == 0, r.stderr
+        rez[nacin] = json.loads((proj / "transcript.json").read_text(encoding="utf-8"))
+        assert rez[nacin]["obrada"]["nacin"] == nacin
+        print(nacin, rez[nacin]["obrada"], " ".join(w["w"] for w in rez[nacin]["words"]))
+    a, b = rez["serijski"]["words"], rez["skupno"]["words"]
+    assert len(b) >= 5
+    sa = {w["w"].lower().strip(".,!?") for w in a}
+    sb = {w["w"].lower().strip(".,!?") for w in b}
+    assert len(sa & sb) >= 0.7 * max(len(sa), len(sb))
+    starts = [w["s"] for w in b]
+    assert starts == sorted(starts) and all(0 <= w["s"] <= w["e"] <= 10.0 for w in b)
+    # ista riječ na istom mjestu u nizu ≈ isto vrijeme (±0,5 s); niz poravnan difflibom (riječi se ponavljaju)
+    import difflib
+    na = [w["w"].lower().strip(".,!?") for w in a]
+    nb = [w["w"].lower().strip(".,!?") for w in b]
+    parovi = [(a[m.a + k], b[m.b + k]) for m in difflib.SequenceMatcher(None, na, nb, autojunk=False).get_matching_blocks()
+              for k in range(m.size)]
+    assert len(parovi) >= 5
+    assert sum(abs(x["s"] - y["s"]) <= 0.5 for x, y in parovi) >= 0.8 * len(parovi), parovi
