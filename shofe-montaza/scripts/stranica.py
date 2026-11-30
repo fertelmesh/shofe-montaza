@@ -2354,7 +2354,8 @@ function radnjePanel() {
   const r = P.radnje || {};
   const gumbi = RADNJE.filter((v) => r[v]).map((v) => {
     const x = r[v];
-    const n = v === "isjecci" && x.odobreno && x.odobreno.length ? `${x.naziv} (${x.odobreno.length})` : x.naziv;
+    const n = v === "isjecci" && x.odobreno && x.odobreno.length
+      ? `${x.naziv} (${x.oznaka || x.odobreno.length})` : x.naziv;
     return el("button", {class: "radnja" + (v === "render" ? " glavni" : ""), "data-v": v, title: x.moze ? x.opis : x.zasto,
       disabled: !x.moze, onclick: (e) => pokreniPosao(v, e.currentTarget)}, n);
   });

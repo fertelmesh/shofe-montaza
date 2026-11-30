@@ -794,3 +794,16 @@ Jedan unos po krugu, najnoviji na dnu.
 - Verzija 0.58.1. SKILL.md (mreže po formatu samog videa), README (Tekstovi za objavu), ODLUKE.md.
 - Za Marka: ništa obavezno. Ako si već napisao tekstove za isječke epizode, reci „napiši tekstove za isječke" — Claude dopiše Instagram i TikTok, YouTube ostaje.
 - Sljedeće: M6.4b render samo novih/promijenjenih isječaka (otisak u `isjecci.json`, `--ponovo`).
+
+## 2026-11-30 08:30 — M6.4b render odobrenih isječaka samo za nove i promijenjene
+- Živa specifikacija (rev 13) i plan efekata (rev 9) pročitani: bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76 bez Markova odgovora.
+- Novo: `isjecci.py render` (i gumb „Render odobrenih isječaka") **preskače isječke koji su već gotovi i nepromijenjeni**. Uz svaki render u `isjecci.json` ide `render.otisak` (SHA-256 edita isječka — granice, rezovi, hook, naslov, stil, glazba —, riječi transkripta u vremenu isječka, datoteke stila, podataka projekta, source.mp4, a za 9:16 iz kamera i sinkro/rezija) i `render.kvaliteta`. Isti otisak + video postoji + kvaliteta barem tražena → „K1 već gotov i nepromijenjen … (preskačem)". `--ponovo` renderira sve. `pregled.png` i dalje pokazuje sve odobrene.
+- Stari renderi bez otiska (Markovi od prije): ako je spremljeni `.edit.json` isti kao novi edit i video je noviji od transkripta/stila/podataka, dobiju otisak bez rendera.
+- Stranica: gumb „Render odobrenih isječaka (1 novi, 4 gotova)"; kad su svi gotovi, siv s razlogom („reci Claudeu: renderiraj isječke ponovo").
+- Provjera na demo epizodi iz M4/M6 (podcast, 9:16 iz kamera): K1, K4, K5 renderirani, gumb „3 gotova" (onemogućen); odobren K3 → „1 novi, 3 gotova", render 42 s umjesto ~3 min, samo K3 (vremena K1/K4/K5 nepromijenjena), `pregled.png` sa sva četiri isječka (pogledano); odobren K2 s hookom → snimka stranice „Render odobrenih isječaka (1 novi, 4 gotova)".
+- Testovi: novi `tests/test_isjecci_otisak.py` (5: oblici riječi na gumbu, pokvaren projekt, samo novi/promijenjeni/izričito navedeni/--ponovo, transkript unutar i izvan isječka, stil, kvaliteta, obrisan video, stari zapis bez otiska). Cijeli paket lokalno: 607 prošlo, 15 preskočeno (test_uspravno: render K1 sad treba `--ponovo` za svjež captions.ass).
+- PR #79.
+- Verzija 0.59.0. SKILL.md (Only new or changed clips are rendered, gumb), README (Isječci za mreže, Napravi bez Claudea), ODLUKE.md.
+- Za Marka: ništa obavezno. Kad odobriš još jedan isječak, „Render odobrenih isječaka" radi samo njega.
+- Sljedeće: ROADMAP je prazan osim zadataka koji čekaju Marka (#38, M6.2). Sljedeći krug predlaže nove zadatke iz SPEC-a (pouzdanost i brzina na laptopu bez NVIDIA, duge epizode) i upisuje ih u ROADMAP.
+

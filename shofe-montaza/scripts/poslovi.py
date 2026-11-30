@@ -79,6 +79,11 @@ def mogucnosti(proj):
         import serija
         odob = [c for c in d.get("isjecci") or [] if isinstance(c, dict) and c.get("status") == "odobren"]
         prepreke += [g.replace(" — Claude ga upiše u isjecci.json", "") for g in serija.provjeri_spremnost(odob)]
+    novi, gotovi = [], []
+    if odob and not nedostaje and ima_edit and not prepreke:
+        st = serija.stanje(proj, odob)
+        novi = [k for k, v in st.items() if v == "novi"]
+        gotovi = [k for k, v in st.items() if v == "gotov"]
     if nedostaje:
         z = zasto
     elif d is None:
@@ -88,10 +93,32 @@ def mogucnosti(proj):
     elif prepreke:
         z = "; ".join(prepreke[:3]) + (f" (+{len(prepreke) - 3})" if len(prepreke) > 3 else "") + \
             " — reci Claudeu da to doda"
+    elif gotovi and not novi:
+        z = ("svi odobreni isječci su već renderirani i nepromijenjeni — za novi render svejedno reci Claudeu: "
+             "renderiraj isječke ponovo")
     else:
         z = ""
-    out["isjecci"] = dict(VRSTE["isjecci"], moze=not z, zasto=z, odobreno=[c.get("id") for c in odob])
+    out["isjecci"] = dict(VRSTE["isjecci"], moze=not z, zasto=z, odobreno=[c.get("id") for c in odob],
+                          novi=novi, gotovi=gotovi, oznaka=oznaka_isjecaka(len(novi), len(gotovi)))
     return out
+
+
+def _oblik(n, jedan, dva, pet):
+    if n % 10 == 1 and n % 100 != 11:
+        return jedan
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return dva
+    return pet
+
+
+def oznaka_isjecaka(novih, gotovih):
+    """„1 novi, 2 gotova" za gumb Render odobrenih isječaka."""
+    dio = []
+    if novih:
+        dio.append(f"{novih} {_oblik(novih, 'novi', 'nova', 'novih')}")
+    if gotovih:
+        dio.append(f"{gotovih} {_oblik(gotovih, 'gotov', 'gotova', 'gotovih')}")
+    return ", ".join(dio)
 
 
 def naredba(proj, vrsta):
