@@ -66,32 +66,40 @@ def test_vremena_pomaknuta():
     assert n == 20 and abs(vr - 12 / 20) < 1e-9
 
 
-def _rez(wer_s, wer_b, brz_s=1.0, brz_b=2.0, vr=0.98):
-    o = lambda wer, brz: {"wer": wer, "wer_bez_kvacica": wer, "vremena": vr, "brzina": brz, "skupina": 1,  # noqa: E731
-                          "niti": 4, "sekundi": 600 / brz, "sat_min": 60 / brz, "ram_gb": 2.1}
+def _rez(wer_s, wer_b, brz_s=1.0, brz_b=2.0, vr=0.98, isp_s=0.0, isp_b=0.0):
+    o = lambda wer, brz, isp: {"wer": wer, "wer_bez_kvacica": wer, "vremena": vr, "brzina": brz, "skupina": 1,  # noqa: E731
+                               "niti": 4, "sekundi": 600 / brz, "sat_min": 60 / brz, "ram_gb": 2.1, "ispustene": isp}
     return {"model": "large-v3-turbo", "snimka_s": 600, "sustav": "Linux", "jezgri": 4,
-            "nacini": {"serijski": o(wer_s, brz_s), "skupno": o(wer_b, brz_b)}, "skupno_prema_serijskom": 0.02}
+            "nacini": {"serijski": o(wer_s, brz_s, isp_s), "skupno": o(wer_b, brz_b, isp_b)},
+            "skupno_prema_serijskom": 0.02}
 
 
 def test_presuda():
     p = mj.presuda(_rez(0.10, 0.11))
-    assert p["ok"] and "ostaje zadano" in p["preporuka"]
-    p = mj.presuda(_rez(0.10, 0.15))
-    assert not p["ok"] and "zadano serijski" in p["preporuka"] and "skupno WER 15.0%" in p["razlozi"][0]
+    assert p["ok"] and "ostaje zadano (brže" in p["preporuka"] and not p["upozorenja"]
+    p = mj.presuda(_rez(0.50, 0.57))                       # unutar šuma espeaka (CI: ±4 boda)
+    assert p["ok"]
+    p = mj.presuda(_rez(0.10, 0.20))
+    assert not p["ok"] and "zadano serijski" in p["preporuka"] and "skupno WER 20.0%" in p["razlozi"][0]
     p = mj.presuda(_rez(0.10, 0.10, brz_s=1.0, brz_b=1.05))
-    assert p["ok"] and "ne donosi brzinu" in p["preporuka"]
-    p = mj.presuda(_rez(0.50, 0.50))
+    assert p["ok"] and "ni brzinu ni točnost" in p["preporuka"]
+    # CI 2026-11-30: skupno nije brže, ali serijski ispušta rečenice → upozorenje, skupno ostaje
+    p = mj.presuda(_rez(0.54, 0.57, brz_s=4.6, brz_b=4.0, isp_s=0.08, isp_b=0.0))
+    assert p["ok"] and "serijski ispušta" in p["preporuka"] and "serijski: ispušteno 8.0%" in p["upozorenja"][0]
+    p = mj.presuda(_rez(0.5, 0.5, isp_b=0.10))             # zadani način za dugu snimku ispušta → crveno
+    assert not p["ok"] and "skupno: ispušteno" in p["razlozi"][0] and "skupno ispušta" in p["preporuka"]
+    p = mj.presuda(_rez(0.90, 0.90))
     assert not p["ok"] and len(p["razlozi"]) == 2
     p = mj.presuda(_rez(0.1, 0.1, vr=0.5))
     assert not p["ok"] and "vremena" in p["razlozi"][0]
 
 
 def test_tablica():
-    r = _rez(0.1234, 0.13)
+    r = _rez(0.1234, 0.13, isp_s=0.0612)
     r["presuda"] = mj.presuda(r)
     t = mj.tablica(r)
-    assert "| serijski | 1 | 4 | 600 s | 1,00× | 60 min | 12,3 % |" in t
-    assert "| skupno |" in t and "2,1 GB" in t and "razlikuje u 2,0 %" in t and "**U redu.**" in t
+    assert "| serijski | 1 | 4 | 600 s | 1,00× | 60 min | 12,3 % | 12,3 % | 6,1 % | 98,0 % | 2,1 GB |" in t
+    assert "| skupno |" in t and "razlikuje u 2,0 %" in t and "**U redu.** Upozorenje: serijski: ispušteno" in t
 
 
 def test_recenice_razlicite_bez_brojki():
@@ -191,6 +199,7 @@ def test_cijeli_tijek_lazni_whisper(tmp_path, monkeypatch, kvari):
         assert abs(rez["skupno_prema_serijskom"] - 0.2) < 1e-3 and "zadano serijski" in rez["presuda"]["preporuka"]
     else:
         assert kod == 0 and rez["presuda"]["ok"] and b["wer"] == 0 and rez["skupno_prema_serijskom"] == 0
+        assert s["ispustene"] == b["ispustene"] == 0
 
 
 def test_po_recenicama_i_glasu():
@@ -199,7 +208,7 @@ def test_po_recenicama_i_glasu():
     assert [r["hyp"] for r in rec][0] == REC[0]["t"] and rec[1]["hyp"] == "krivo krivo krivo krivo"
     assert [r["wer"] for r in rec] == [0, 1.0, 0]
     o = mj.ocijeni(REC, w)
-    assert o["wer_po_glasu"] == {"1": 0, "2": 1.0}
+    assert o["wer_po_glasu"] == {"1": 0, "2": 1.0} and o["ispustene"] == 0   # krive riječi nisu ispuštena rečenica
     r = _rez(0.1, 0.1)
     r["nacini"]["serijski"].update(wer_po_glasu=o["wer_po_glasu"], recenice=rec)
     r["presuda"] = mj.presuda(r)

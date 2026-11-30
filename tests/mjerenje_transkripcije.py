@@ -31,9 +31,14 @@ SCRIPTS = ROOT / "shofe-montaza" / "scripts"
 NACINI = ("serijski", "skupno")
 SAT = 3600.0
 # Pragovi (izlazni kod 1 kad nisu ispunjeni)
-SKUPNO_GORE_NAJVISE = 0.03   # WER skupno smije biti najviše 3 postotna boda lošiji od serijskog
+# espeak-ng nije pravi glas: turbo na njemu ima WER ~55 %, a isti način između dva pokretanja varira ±4 boda
+# (CI 2026-11-30). Zato apsolutni WER služi samo da uhvati pokvaren model/jezik, a usporedba skupno/serijski
+# tek kad je razlika veća od šuma. Najvažnija mjera su ISPUŠTENE rečenice (whisper preskoči cijeli komad).
+SKUPNO_GORE_NAJVISE = 0.08   # WER skupno smije biti najviše 8 postotnih bodova lošiji od serijskog
+ISPUSTENE_NAJVISE = 0.05     # u zadanom načinu za dugu snimku (skupno) najviše 5 % rečenica bez teksta
+ISPUSTENA_ISPOD = 0.3        # rečenica je „ispuštena" kad transkript ima < 30 % njezinih riječi
 VREMENA_BAREM = 0.90         # barem 90 % pogođenih riječi u svojoj rečenici (±0,5 s)
-WER_NAJVISE = 0.35           # grubi strop za turbo na čistom sintetskom govoru (pokvaren model / jezik)
+WER_NAJVISE = 0.75           # grubi strop: iznad toga je model ili jezik pokvaren, ne glas
 TOLERANCIJA_S = 0.5
 
 _KVACICE = str.maketrans({"č": "c", "ć": "c", "š": "s", "ž": "z", "đ": "d"})
@@ -122,7 +127,12 @@ def ocijeni(recenice, words):
         po_glasu[str(g)] = round(sum(r["wer"] * len(normaliziraj(r["ref"])) for r in rr) / max(1, n), 4)
     return {"rijeci_ref": len(ref), "rijeci": len(hyp), "wer": round(wer(ref, hyp), 4),
             "wer_bez_kvacica": round(wer(ref_bk, hyp_bk), 4), "vremena": round(vr, 4), "pogodjeno": pogodjeno,
-            "wer_po_glasu": po_glasu, "recenice": rec}
+            "wer_po_glasu": po_glasu, "ispustene": round(sum(_ispustena(r) for r in rec) / max(1, len(rec)), 4),
+            "recenice": rec}
+
+
+def _ispustena(r):
+    return len(normaliziraj(r["hyp"])) < ISPUSTENA_ISPOD * len(normaliziraj(r["ref"]))
 
 
 def napravi_projekt(govor_dir, proj):
@@ -225,25 +235,34 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
 
 
 def presuda(rez):
-    """{ok, razlozi[], preporuka} prema pragovima."""
+    """{ok, razlozi[], upozorenja[], preporuka}. Crveno samo za ono što je sigurno greška; ostalo upozorenje."""
     n = rez["nacini"]
-    razlozi = []
+    razlozi, upoz = [], []
     for k, o in n.items():
         if o["wer"] > WER_NAJVISE:
             razlozi.append(f"{k}: WER {o['wer']:.1%} > {WER_NAJVISE:.0%} (model ili jezik ne valja)")
         if o["vremena"] < VREMENA_BAREM:
             razlozi.append(f"{k}: vremena riječi {o['vremena']:.1%} < {VREMENA_BAREM:.0%}")
+        if o.get("ispustene", 0) > ISPUSTENE_NAJVISE:
+            (razlozi if k == "skupno" else upoz).append(
+                f"{k}: ispušteno {o['ispustene']:.1%} rečenica (> {ISPUSTENE_NAJVISE:.0%})")
     preporuka = None
     if "serijski" in n and "skupno" in n:
         s, b = n["serijski"], n["skupno"]
-        if b["wer"] > s["wer"] + SKUPNO_GORE_NAJVISE:
+        brze = bool(s.get("brzina") and b.get("brzina") and b["brzina"] >= s["brzina"] * 1.1)
+        if b.get("ispustene", 0) > ISPUSTENE_NAJVISE and s.get("ispustene", 0) <= ISPUSTENE_NAJVISE:
+            preporuka = "duga snimka: zadano serijski (skupno ispušta rečenice)"
+        elif b["wer"] > s["wer"] + SKUPNO_GORE_NAJVISE:
             razlozi.append(f"skupno WER {b['wer']:.1%} naspram serijski {s['wer']:.1%} (> +{SKUPNO_GORE_NAJVISE:.0%})")
             preporuka = "duga snimka: zadano serijski (skupno je netočnije)"
-        elif s.get("brzina") and b.get("brzina") and b["brzina"] < s["brzina"] * 1.1:
-            preporuka = "duga snimka: skupno ne donosi brzinu na ovom računalu — razmotri serijski"
-        else:
+        elif brze:
             preporuka = "duga snimka: skupno ostaje zadano (brže, jednako točno)"
-    return {"ok": not razlozi, "razlozi": razlozi, "preporuka": preporuka}
+        elif s.get("ispustene", 0) > b.get("ispustene", 0):
+            preporuka = ("duga snimka: skupno ostaje zadano — nije brže na ovom računalu, ali serijski ispušta "
+                         "rečenice; razmotri manju skupinu (manje RAM-a)")
+        else:
+            preporuka = "duga snimka: skupno ne donosi ni brzinu ni točnost na ovom računalu — razmotri serijski"
+    return {"ok": not razlozi, "razlozi": razlozi, "upozorenja": upoz, "preporuka": preporuka}
 
 
 def _pc(x):
@@ -258,12 +277,12 @@ def tablica(rez):
     red = [f"### Transkripcija {rez['model']} · {rez['snimka_s'] / 60:.1f} min govora · {rez['sustav']}, "
            f"{rez['jezgri']} jezgri".replace(".", ",", 1),
            "",
-           "| način | skupina | niti | transkripcija | × stvarno | 60 min ≈ | WER | WER bez kvačica | vremena | RAM vrh |",
-           "|---|---|---|---|---|---|---|---|---|---|"]
+           "| način | skupina | niti | transkripcija | × stvarno | 60 min ≈ | WER | WER bez kvačica | ispuštene rečenice | vremena | RAM vrh |",
+           "|---|---|---|---|---|---|---|---|---|---|---|"]
     for k, o in rez["nacini"].items():
         red.append(f"| {k} | {o['skupina'] or '–'} | {o['niti'] or '–'} | {_br(o['sekundi'], 0)} s | "
                    f"{_br(o['brzina'], 2)}× | {_br(o['sat_min'], 0)} min | {_pc(o['wer'])} | "
-                   f"{_pc(o['wer_bez_kvacica'])} | {_pc(o['vremena'])} | {_br(o['ram_gb'])} GB |")
+                   f"{_pc(o['wer_bez_kvacica'])} | {_pc(o.get('ispustene'))} | {_pc(o['vremena'])} | {_br(o['ram_gb'])} GB |")
     if "skupno_prema_serijskom" in rez:
         red += ["", f"Skupno se od serijskog razlikuje u {_pc(rez['skupno_prema_serijskom'])} riječi."]
     for k, o in rez["nacini"].items():
@@ -278,6 +297,7 @@ def tablica(rez):
                 for r in primjeri]
     p = rez["presuda"]
     red += ["", ("**U redu.** " if p["ok"] else "**NE VALJA:** " + "; ".join(p["razlozi"]) + ". ")
+            + ("Upozorenje: " + "; ".join(p["upozorenja"]) + ". " if p.get("upozorenja") else "")
             + (p["preporuka"] or "")]
     return "\n".join(red)
 
