@@ -3,6 +3,8 @@
   python doctor.py            provjeri sve
   python doctor.py --popravi  instaliraj što nedostaje (ffmpeg preko wingeta, Python pakete iz requirements.txt)
   python doctor.py --verzija  samo ispiši verziju Shofea
+  python doctor.py --brzina [snimka ili projekt] [--model small] [--uzorak 120]
+                              izmjeri koliko brzo ovo računalo radi kartu videa i procijeni epizodu od 60 min
 """
 import argparse
 import os
@@ -65,10 +67,22 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--popravi", action="store_true")
     ap.add_argument("--verzija", action="store_true")
+    ap.add_argument("--brzina", nargs="?", const="", default=None, metavar="SNIMKA",
+                    help="izmjeri brzinu karte videa na uzorku govora (snimka/projekt; zadano: zapamćeni projekt)")
+    ap.add_argument("--model", default="large-v3-turbo", help="model za --brzina (zadano large-v3-turbo)")
+    ap.add_argument("--uzorak", type=float, default=None, help="duljina uzorka za --brzina u sekundama (zadano 120)")
     a = ap.parse_args()
 
     print(f"Shofe {version()}")
     if a.verzija:
+        return
+    if a.brzina is not None:
+        import brzina
+        try:
+            brzina.main(a.brzina or None, model=a.model, duljina=a.uzorak or brzina.UZORAK)
+        except brzina.Greska as ex:
+            print(f"{BAD} brzina: {ex}")
+            sys.exit(1)
         return
 
     checks = {

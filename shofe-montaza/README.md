@@ -302,6 +302,17 @@ Kartu možeš i **vidjeti**: u mapi `shofe_projekt` je `pregled.html` — dvokli
 
 Za dulje snimke i podcast karta se radi uvijek; za kratki reel po potrebi.
 
+### Koliko brzo radi na mom laptopu?
+
+Reci Claudeu `koliko brzo Shofe radi na mom laptopu?` (ili sam: `python doctor.py --brzina`). Shofe uzme 2 minute govora iz tvog projekta (prednost ima epizoda s više govornika; možeš dati i snimku: `python doctor.py --brzina "C:/Videi/ep12.mp4"`), na kopiji izvrši sve korake karte — transkripciju na dva načina, govornike, analizu i pjesme — i ispiše tablicu: koliko je trajao svaki korak i **koliko bi trajala karta za epizodu od sat vremena** (cilj: najviše 20 minuta). Traje nekoliko minuta; tvoji projekti se ne mijenjaju, a kopija se na kraju obriše.
+
+Na kraju dobiješ preporuku:
+- cilj dostignut ili blizu → ostani na modelu large-v3-turbo (najtočniji hrvatski), dugu epizodu pusti u pozadini;
+- puno sporije → za duge epizode `--model small` (oko 2× brži, ali više krivih riječi); provjeri ga s `python doctor.py --brzina --model small`;
+- model „medium" na procesoru **nije brži** od turba, pa ga Shofe ne preporučuje.
+
+Ako možeš, pošalji mi (agentu) taj ispis u issue na GitHubu — to je prvo pravo mjerenje na tvom laptopu.
+
 ## Shofe stranica (projekti u pregledniku)
 
 Reci Claudeu `otvori Shofe` (ili `pokaži projekte`) i u pregledniku se otvori Shofeova stranica — radi samo na tvom laptopu (`http://127.0.0.1:8765`), bez interneta.
