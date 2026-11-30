@@ -136,4 +136,4 @@ jobs:
           SHOFE_WHISPER_TEST: "1"
           PYTHONUTF8: "1"
           HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
-        run: python -m pytest tests/test_transcribe_smoke.py -q
+        run: python -m pytest tests/test_transcribe_smoke.py -q -s

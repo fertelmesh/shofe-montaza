@@ -25,6 +25,8 @@ U Claude desktopu otvori **Code**, odaberi mapu u kojoj su klipovi i napiši npr
 
 Prvi put transkripcija skida model (~1,6 GB), pa traje nekoliko minuta. Poslije reel od minute traje 1-3 minute.
 
+Duga snimka (epizoda, snimka od 5 minuta naviše) transkribira se **skupno**: Shofe obrađuje nekoliko dijelova govora odjednom i iskoristi sve jezgre procesora, pa je brže nego prije (na mjerenjima faster-whispera oko 2×; koliko točno na tvom laptopu, Shofe ispiše na kraju). Umjesto svake rečenice vidiš tijek, npr. `[ 40 %] 24:00 od 60:00 · još ~18 min`, a na kraju koliko je trajalo i procjenu za epizodu od sat vremena na tvom laptopu. Ako laptopu ponestane memorije, Shofe sam nastavi sporijim načinom. Kad radiš još nešto teško uz transkripciju (npr. DaVinci), reci „transkribiraj serijski“ — sporije, ali troši najmanje memorije.
+
 Ispravci se traže običnim riječima, novi render traje oko minutu:
 "povećaj titlove", "titlovi gore", "bez zumova", "toplije boje", "malo brže", "makni dio o cijeni", "promijeni naslov u ...", "plava boja", "glazba tiša", "probaj stil udarno".
 
