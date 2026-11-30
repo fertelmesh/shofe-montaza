@@ -258,7 +258,10 @@ def tekstovi_objave(proj):
                 naslov, full, tags = O.slozi(e, m, serija)
             except Exception:  # noqa: BLE001 — ručno pokvaren unos ne smije srušiti stranicu
                 continue
-            mreze.append({"mreza": m, "ime": O.IME_MREZE[m], "naslov": naslov or "", "tekst": full,
+            ime = O.IME_MREZE[m]
+            if m == "youtube" and e.get("format") != "16:9" and float(e.get("trajanje") or 0) <= O.SHORTS_MAX:
+                ime = "YouTube Shorts"
+            mreze.append({"mreza": m, "ime": ime, "naslov": naslov or "", "tekst": full,
                           "znakova": len(full), "najvise": O.MAX_OPIS.get(m), "hashtagova": len(tags)})
         try:
             fali, gr, up = O.provjeri(e, serija) if mreze else ([], [], [])

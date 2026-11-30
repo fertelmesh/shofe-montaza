@@ -212,13 +212,60 @@ def _format(proj):
         return "9:16"
 
 
+_INFO = {}
+
+
+def _info(path):
+    """ffprobe videa bez ispisa greške (prazna/pokvarena datoteka → None); jednom po datoteci."""
+    path = Path(path)
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    key = (str(path.resolve()), st.st_mtime_ns, st.st_size)
+    if key not in _INFO:
+        import contextlib
+        import io
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                _INFO[key] = video_info(path) if st.st_size else None
+        except (SystemExit, Exception):
+            _INFO[key] = None
+    return _INFO[key]
+
+
+def oblik_u_format(w, h):
+    """Širina × visina → "16:9" (vodoravno), "9:16" (uspravno) ili "1:1" (kvadrat, ±5 %)."""
+    w, h = float(w), float(h)
+    if w <= 0 or h <= 0:
+        return None
+    if abs(w - h) <= 0.05 * max(w, h):
+        return "1:1"
+    return "16:9" if w > h else "9:16"
+
+
+def format_videa(proj, video, oblik=None):
+    """Format samog videa: iz datoteke (ffprobe), inače iz zapisa rendera (`oblik` "9:16" / "1080x1920"),
+    tek onda iz project.json. Uspravni isječak iz vodoravne epizode je 9:16, ne 16:9 projekta."""
+    i = _info(Path(proj) / video)
+    if i and i.get("w") and i.get("h"):
+        return oblik_u_format(i["w"], i["h"])
+    o = str(oblik or "").strip().lower()
+    if o in ("9:16", "16:9", "1:1"):
+        return o
+    m = re.fullmatch(r"(\d+)\s*[x×:]\s*(\d+)", o)
+    if m:
+        f = oblik_u_format(int(m.group(1)), int(m.group(2)))
+        if f:
+            return f
+    return _format(proj)
+
+
 def _trajanje(path, poznato=None):
     if poznato:
         return float(poznato)
-    try:
-        return round(video_info(path)["dur"], 1)
-    except SystemExit:
-        return 0.0
+    i = _info(path)
+    return round(i["dur"], 1) if i else 0.0
 
 
 def zadane_mreze(fmt, trajanje, vrsta=None):
@@ -263,6 +310,7 @@ def videi_isjecaka(proj, spec=None):
         if r.get("brzo"):
             raise Greska(f"{k} je renderiran samo kao brzi pregled — prvo pravi render: isjecci.py {proj} render {k}")
         out.append({"id": k, "vrsta": "isjecak", "video": f, "trajanje": _trajanje(Path(proj) / f, r.get("trajanje")),
+                    "format": format_videa(proj, f, r.get("oblik")),
                     "hook": r.get("hook") or c.get("hook") or "", "naslov": c.get("naslov") or "",
                     "razlog": c.get("razlog") or ""})
         if c.get("vrsta") == "pjesma":   # isječak iz pjesme: bez govora, Claude piše o nastupu
@@ -290,7 +338,8 @@ def video_reela(proj, v=None):
         except (OSError, ValueError):
             pass
     return {"id": Path(f).stem.replace("_pregled", ""), "vrsta": "reel", "video": f, "v": v,
-            "trajanje": _trajanje(Path(proj) / f, info.get("trajanje")), "hook": hook, "naslov": "",
+            "trajanje": _trajanje(Path(proj) / f, info.get("trajanje")), "format": format_videa(proj, f),
+            "hook": hook, "naslov": "",
             "razlog": "", "brzo": bool(info.get("brzi_pregled"))}
 
 
@@ -387,13 +436,15 @@ def ucitaj(proj):
 
 def uskladi(proj, d, videi, mreze=None):
     """Upiši/osvježi videe u objava.json; tekstove koje je Claude napisao ne dira. → upozorenja."""
-    fmt = _format(proj)
     upoz = []
     for v in videi:
+        fmt = v.get("format") or format_videa(proj, v["video"])
         tekst = srt_tekst((Path(proj) / v["video"]).with_suffix(".srt"))
         h = hashlib.sha1(tekst.encode("utf-8")).hexdigest()[:12]
         e = d["videi"].setdefault(v["id"], {})
         old_h = e.get("tekst_hash")
+        if e.get("format") and e["format"] != fmt and not e.get("mreze_izabrane") and not mreze:
+            e.pop("mreze_popis", None)   # format je bio krivo upisan (npr. 16:9 projekta za uspravni isječak)
         if v["vrsta"] == "reel" and (e.get("vrsta") == "epizoda" or je_epizoda(proj, fmt, v["trajanje"])):
             v["vrsta"] = "epizoda"
         e.update({"video": v["video"], "vrsta": v["vrsta"], "trajanje": v["trajanje"], "format": fmt,

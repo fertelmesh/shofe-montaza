@@ -2,6 +2,14 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-11-30 — Mreže za objavu po formatu samog videa, ne projekta (M6.4a)
+- Odluka: `objava.py` za svaki video odredi format iz **same datoteke** (ffprobe širina × visina, s rotacijom; bez ispisa greške za praznu/pokvarenu datoteku), zatim iz zapisa rendera u `isjecci.json` (`render.oblik`: `9:16` ili `1080x1920`), tek onda iz `project.json`. Kvadrat (±5 %) = `1:1`. Uspravni isječak iz vodoravne epizode (rezija.py/uspravno.py) tako dobije Instagram, TikTok i YouTube Shorts; vodoravni isječak ostaje samo YouTube. Trajanje kao prije: zapis rendera, inače ffprobe.
+- Stari `objava.json` s krivim formatom (npr. `16:9` projekta za uspravni isječak): kad se format promijeni, popis mreža se izračuna ponovno, a već napisani tekstovi (YouTube) ostaju; ako je Marko sam birao mreže (`--mreze`, `mreze_izabrane`), njegov izbor ostaje.
+- Alternative: (1) samo `render.oblik` iz `isjecci.json` — stari zapisi nemaju `oblik`, a reel (verzija) ga nema nikad; (2) samo `project.json` (dosadašnje) — kriv za podcast isječke koji se renderiraju iz originalnih uspravnih kamera; (3) ffprobe bez zamjene — prazne/pomaknute datoteke bi izgubile format.
+- Pravilo Shortsa nepromijenjeno: uspravno ili kvadratno, do 3 min.
+- Nove ovisnosti: nema.
+- Izvori: https://support.google.com/youtube/answer/15424877 (Shorts do 3 min, kvadratni ili uspravni omjer)
+
 ## 2026-11-30 — Epizoda na stranici: originalne kamere u istom trenutku, trake u vremenu datoteke koju gledaš (M6.1d)
 - Odluka: stranica projekta iz `sinkro.py` u materijalima pokazuje **Kamere i zvuk** iz `sinkro.json` (uloga iz `rezija.json`, pomak, sigurnost, raspon u vremenu epizode = vrijeme glavnog − `pocetak`). Originalne snimke su izvan mape projekta, pa ih stranica poslužuje samo kroz `/izvor/<projekt>/<n>`: n je redni broj u `sinkro.json` tog projekta, datoteka mora postojati i biti video/zvuk (nikad .json/.txt, čak i da je upisan) — nema puta iz URL-a, pa nema ni `../`. Valni oblik kamere ide istim putem (`?f=izvor:N`).
 - Trake (govornici, kamera u programu, pjesme, teme/poglavlja) poslužitelj vraća **u vremenu datoteke koja se gleda** i uz njih `segmenti` = komadno-linearna veza datoteka ↔ epizoda `[f_od, f_do, ep_od, nagib]`: izvorna snimka 1:1; kamera jedan komad `t_dat = (t_ep + pocetak − pomak) × brzina` (sinkro.py drift); gotova verzija iz `verzije/edit_vN.json` → `render.build_cuts` (isti rezovi kao render) ÷ `brzina`, komad presječen na mjestu uvodne špice i pomaknut iza nje (`spica.raspored`, kao poglavlja). Isto `segmenti` u pregledniku daje „isti trenutak" pri prelasku kamera ↔ program ↔ verzija (izrezan dio → prvi sljedeći kadar). Poglavlja na verziji su `epizoda.poglavlja_za` — točno ona za YouTube opis, sa špicama.
