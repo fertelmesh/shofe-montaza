@@ -7,10 +7,15 @@ serijski i skupno, pa izmjeri:
   - koliko se skupno razlikuje od serijskog (WER skupno prema serijskom),
   - vremena riječi (udio pogođenih riječi koje padaju u svoju rečenicu ±0,5 s),
   - vrh RAM-a procesa.
-Rezultat: mjerenje.json + tablica (i u $GITHUB_STEP_SUMMARY). Izlazni kod 1 kad skupno bitno lošije od
-serijskog ili vremena ne valjaju — tada transcribe.py treba drukčije zadano za dugu snimku.
+M7.1d: uz zadane načine (serijski, skupno, oba s popravkom rupa) mjere se i stari bez popravka
+(`serijski-bez-popravka`, `skupno-bez-popravka`). Iz dijagnoze faster-whispera (SHOFE_DIJAGNOZA=1) broje se
+preskočeni „tihi" prozori i ponovna dekodiranja, a u dijelovima bez riječi (glazba, šum vožnje) **izmišljene
+riječi**; „mrmljanje" (govor unatrag) se samo prikazuje — whisper ga piše kao nerazumljiv govor.
+Rezultat: mjerenje.json + tablica (i u $GITHUB_STEP_SUMMARY). Izlazni kod 1 kad zadani način ispušta
+rečenice, izmišlja riječi, skupno je bitno lošije od serijskog ili vremena ne valjaju.
 
   python tests/mjerenje_transkripcije.py RADNA_MAPA [--govor MAPA_S_GOVOROM] [--minuta 10] [--model large-v3-turbo]
+      [--nacini serijski,skupno,serijski-bez-popravka,skupno-bez-popravka]
 """
 import argparse
 import datetime as _dt
@@ -28,7 +33,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "shofe-montaza" / "scripts"
-NACINI = ("serijski", "skupno")
+# Varijanta → argumenti za transcribe.py. „serijski" i „skupno" su zadano ponašanje proizvoda (reel / duga
+# snimka); ostale su usporedbe (staro ponašanje bez popravka rupa) i ne ruše mjerenje.
+VARIJANTE = {
+    "serijski": ["--nacin", "serijski"],
+    "skupno": ["--nacin", "skupno"],
+    "serijski-bez-popravka": ["--nacin", "serijski", "--bez-popravka"],
+    "skupno-bez-popravka": ["--nacin", "skupno", "--bez-popravka"],
+}
+NACINI = tuple(VARIJANTE)
+ZADANI = ("serijski", "skupno")
 SAT = 3600.0
 # Pragovi (izlazni kod 1 kad nisu ispunjeni)
 # espeak-ng nije pravi glas: turbo na njemu ima WER ~55 %, a isti način između dva pokretanja varira ±4 boda
@@ -36,7 +50,10 @@ SAT = 3600.0
 # tek kad je razlika veća od šuma. Najvažnija mjera su ISPUŠTENE rečenice (whisper preskoči cijeli komad).
 SKUPNO_GORE_NAJVISE = 0.08   # WER skupno smije biti najviše 8 postotnih bodova lošiji od serijskog
 ISPUSTENE_UPOZORI = 0.05     # iznad 5 % rečenica bez teksta: upozorenje (CI 2026-11-30: serijski 9–12 %)
-ISPUSTENE_NAJVISE = 0.10     # zadani način za dugu snimku (skupno) iznad 10 %: crveno (CI: skupno 3–4 %)
+ISPUSTENE_NAJVISE = 0.10     # zadani način iznad 10 %: crveno (CI 2026-11-30, bez popravka: skupno 3–4 %, serijski 6–12 %)
+IZMISLJENE_NAJVISE = 3       # riječi u glazbi i šumu vožnje — više je crveno
+SAMO_PRIKAZ = ("mrmljanje",)  # govor unatrag: whisper ga piše kao nerazumljiv govor; ne broji se u presudi
+RUB_NEGOVORA = 0.3           # riječ se broji kao izmišljena tek ako joj je sredina 0,3 s unutar takvog dijela
 ISPUSTENA_ISPOD = 0.3        # rečenica je „ispuštena" kad transkript ima < 30 % njezinih riječi
 VREMENA_BAREM = 0.90         # barem 90 % pogođenih riječi u svojoj rečenici (±0,5 s)
 WER_NAJVISE = 0.75           # grubi strop: iznad toga je model ili jezik pokvaren, ne glas
@@ -132,6 +149,17 @@ def ocijeni(recenice, words):
             "recenice": rec}
 
 
+def izmisljene(negovor, words, rub=RUB_NEGOVORA):
+    """Riječi transkripta čija sredina pada u dio bez riječi (±rub od ruba). → {vrsta: [riječi]}"""
+    out = {n["vrsta"]: [] for n in negovor}
+    for w in words:
+        sred = (w["s"] + w["e"]) / 2
+        for n in negovor:
+            if n["s"] + rub <= sred <= n["e"] - rub:
+                out[n["vrsta"]].append(w["w"])
+    return out
+
+
 def _ispustena(r):
     return len(normaliziraj(r["hyp"])) < ISPUSTENA_ISPOD * len(normaliziraj(r["ref"]))
 
@@ -182,12 +210,13 @@ class VrhRAM:
 
 
 def transkribiraj(proj, model, nacin, ispis=print):
-    """Pravi transcribe.py u zasebnom procesu. → (transcript dict, ukupno sekundi, vrh RAM-a GB)."""
+    """Pravi transcribe.py u zasebnom procesu (s dijagnozom). → (transcript dict, ukupno sekundi, vrh RAM-a GB)."""
     t0 = time.perf_counter()
+    env = dict(os.environ, SHOFE_DIJAGNOZA="1", PYTHONUTF8="1")
     p = subprocess.Popen([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--model", model,
-                          "--nacin", nacin, "--device", "cpu"],
+                          *VARIJANTE.get(nacin, ["--nacin", nacin]), "--device", "cpu"],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                         errors="replace")
+                         errors="replace", env=env)
     ram = VrhRAM(p.pid)
     zadnji = []
     for line in p.stdout:
@@ -220,6 +249,11 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
         t, ukupno, ram = transkribiraj(proj, model, nacin)
         ob = t.get("obrada", {})
         o = ocijeni(ref["recenice"], t["words"])
+        izm = izmisljene(ref.get("negovor", []), t["words"])
+        o["izmisljene"] = {k: len(v) for k, v in izm.items()}
+        o["izmisljene_rijeci"] = {k: " ".join(v)[:200] for k, v in izm.items() if v}
+        o["dijagnoza"] = ob.get("dijagnoza")
+        o["popravak"] = ob.get("popravak")
         brz = ob.get("brzina")
         o.update({"skupina": ob.get("skupina"), "niti": ob.get("niti"), "sekundi": ob.get("sekundi"),
                   "ukupno_s": round(ukupno, 1), "brzina": brz, "sat_min": round(SAT / brz / 60, 1) if brz else None,
@@ -240,12 +274,16 @@ def presuda(rez):
     n = rez["nacini"]
     razlozi, upoz = [], []
     for k, o in n.items():
+        zadani = k in ZADANI
+        izm = sum(v for k2, v in (o.get("izmisljene") or {}).items() if k2 not in SAMO_PRIKAZ)
+        if zadani and izm > IZMISLJENE_NAJVISE:
+            razlozi.append(f"{k}: {izm} izmišljenih riječi u glazbi/šumu (> {IZMISLJENE_NAJVISE})")
         if o["wer"] > WER_NAJVISE:
             razlozi.append(f"{k}: WER {o['wer']:.1%} > {WER_NAJVISE:.0%} (model ili jezik ne valja)")
         if o["vremena"] < VREMENA_BAREM:
             razlozi.append(f"{k}: vremena riječi {o['vremena']:.1%} < {VREMENA_BAREM:.0%}")
         isp = o.get("ispustene", 0)
-        if k == "skupno" and isp > ISPUSTENE_NAJVISE:
+        if zadani and isp > ISPUSTENE_NAJVISE:
             razlozi.append(f"{k}: ispušteno {isp:.1%} rečenica (> {ISPUSTENE_NAJVISE:.0%})")
         elif isp > ISPUSTENE_UPOZORI:
             upoz.append(f"{k}: ispušteno {isp:.1%} rečenica (> {ISPUSTENE_UPOZORI:.0%})")
@@ -280,12 +318,27 @@ def tablica(rez):
     red = [f"### Transkripcija {rez['model']} · {rez['snimka_s'] / 60:.1f} min govora · {rez['sustav']}, "
            f"{rez['jezgri']} jezgri".replace(".", ",", 1),
            "",
-           "| način | skupina | niti | transkripcija | × stvarno | 60 min ≈ | WER | WER bez kvačica | ispuštene rečenice | vremena | RAM vrh |",
-           "|---|---|---|---|---|---|---|---|---|---|---|"]
+           "| način | skupina | niti | transkripcija | × stvarno | 60 min ≈ | WER | WER bez kvačica | ispuštene rečenice "
+           "| izmišljene (glazba + šum + mrmljanje) | popravak | preskočeni prozori | ponovna dekodiranja | vremena | RAM vrh |",
+           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for k, o in rez["nacini"].items():
+        d = o.get("dijagnoza") or {}
+        izm = o.get("izmisljene")
+        ponovno = (d.get("ponovno_logprob", 0) + d.get("ponovno_ponavljanje", 0)) if d else None
+        pop = o.get("popravak")
+        pop_txt = f"{pop['rupa']} rupa, {_br(pop['sekundi'], 0)} s, +{pop['rijeci']}" if pop else "–"
+        izm_txt = "–" if izm is None else " + ".join(str(v) for v in izm.values())
         red.append(f"| {k} | {o['skupina'] or '–'} | {o['niti'] or '–'} | {_br(o['sekundi'], 0)} s | "
                    f"{_br(o['brzina'], 2)}× | {_br(o['sat_min'], 0)} min | {_pc(o['wer'])} | "
-                   f"{_pc(o['wer_bez_kvacica'])} | {_pc(o.get('ispustene'))} | {_pc(o['vremena'])} | {_br(o['ram_gb'])} GB |")
+                   f"{_pc(o['wer_bez_kvacica'])} | {_pc(o.get('ispustene'))} | {izm_txt} | {pop_txt} | "
+                   f"{d.get('preskoceni_prozori', '–') if d else '–'} | {'–' if ponovno is None else ponovno} | "
+                   f"{_pc(o['vremena'])} | {_br(o['ram_gb'])} GB |")
+    for k, o in rez["nacini"].items():
+        isp = [r["i"] for r in o.get("recenice", []) if _ispustena(r)]
+        if isp:
+            red += ["", f"Ispuštene rečenice ({k}): " + ", ".join(map(str, isp))]
+        for vrsta, rijeci in (o.get("izmisljene_rijeci") or {}).items():
+            red += ["", f"Izmišljeno ({k}, {vrsta}): _{rijeci}_"]
     if "skupno_prema_serijskom" in rez:
         red += ["", f"Skupno se od serijskog razlikuje u {_pc(rez['skupno_prema_serijskom'])} riječi."]
     for k, o in rez["nacini"].items():

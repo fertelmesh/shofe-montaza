@@ -838,3 +838,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #83.
 - Za Marka: ništa obavezno. Issue #81 (ispis `doctor.py --brzina` s tvog laptopa) i dalje je najvažniji podatak za brzinu.
 - Sljedeće: M7.1d — zašto serijski ispušta rečenice (i reel ide serijski), skupina 4 umjesto 8 na procesoru; potvrda istim mjerenjem.
+
+## 2026-11-30 16:15 — M7.1d transkripcija više ne ispušta cijele rečenice (popravak rupa)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #83 (M7.1c) bio je otvoren s pipelineom u tijeku → zelen, spojen. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Prvo provjerena hipoteza iz M7.1c (whisper preskače „tihe" prozore od 30 s): dodana dijagnoza (`SHOFE_DIJAGNOZA=1` broji poruke faster-whispera) i varijanta bez te provjere. CI: 0 preskočenih prozora, transkript identičan → nije to. Whisper sam ranije završi prozor (i serijski i skupno).
+- Novo: **popravak rupa** u `transcribe.py` — Silero VAD (već u faster-whisperu) kaže gdje je govor; dio govora ≥ 1,2 s bez ijedne riječi transkribira se ponovno, zasebno, i riječi se umetnu na svoje mjesto (samo ako whisper to ne smatra tišinom i ne preklapa postojeće). Ispis `Popravak: N dio(va) govora bez teksta (X s)` i `+N riječi`, `obrada.popravak`; `--bez-popravka` za usporedbu. Skupina na procesoru najviše 4 (8 = isti tekst i brzina, +0,8 GB RAM-a).
+- Mjerenje (CI, turbo, 10 min): ispuštene rečenice **0 %** u sva četiri slučaja (prije: Linux serijski 1 %, skupno 3 %; Windows serijski 15 %, skupno 3 %); 0 izmišljenih riječi u umetnutoj glazbi i šumu vožnje. Cijena: Windows serijski +40 % vremena (12 rupa, 92 s), ostalo ±6 %. Tablica u ODLUKE.md.
+- Mjerenje: sintetski govor dobio je glazbu, šum vožnje i mrmljanje (govor unatrag); varijante serijski/skupno s popravkom i bez; stupci izmišljene riječi, popravak, preskočeni prozori, ponovna dekodiranja; popis ispuštenih rečenica.
+- Testovi: `test_transcribe_nacin.py` (+4: nađi rupe, popravak s lažnim modelom — pomak vremena, filtar tišine, riječ izvan rupe, bez rupa bez poziva; dijagnoza; skupina 4), `test_mjerenje.py` (dijelovi bez riječi, izmišljene riječi, presuda, tablica, cijeli tijek: lažni whisper baci rečenicu, popravak je vrati). Pravi model (tiny) u CI dimnom testu prolazi s popravkom.
+- PR #84. Verzija 0.62.0. SKILL.md (Gap repair, batch 4 na CPU), README (popravak, skupno nije brže na procesoru).
+- Za Marka: ništa obavezno. Kod sljedeće transkripcije u ispisu možeš vidjeti „Popravak: …" — to su rečenice koje bi inače nedostajale u titlovima.
+- Sljedeće: M7.2 prekid i nastavak duge transkripcije.

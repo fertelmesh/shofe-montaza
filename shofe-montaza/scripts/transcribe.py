@@ -7,11 +7,17 @@ Prvo pokretanje skida model (~1,6 GB za large-v3-turbo), poslije radi bez intern
   python transcribe.py shofe_projekt --nacin serijski    (bez skupne obrade, najmanje RAM-a)
 
 Duga snimka (≥ 5 min, epizoda) na procesoru ide **skupno** (BatchedInferencePipeline): govorni dijelovi
-(VAD) obrađuju se po nekoliko odjednom, ~2× brže od jednog po jednog (M7.1a). Koliko odjednom ovisi o
-slobodnom RAM-u; ako memorije ipak ponestane, transkripcija sama krene ispočetka serijski.
+(VAD) obrađuju se po nekoliko odjednom (M7.1a). Koliko odjednom ovisi o slobodnom RAM-u; ako memorije ipak
+ponestane, transkripcija sama krene ispočetka serijski.
 Za dugu snimku ispisuje se tijek (postotak, preostalo vrijeme) umjesto svake rečenice.
+
+Popravak rupa (M7.1d): whisper zna u prozoru od 30 s stati ranije i preskočiti 3–5 rečenica zaredom
+(mjerenje M7.1c/d: 4–12 % rečenica, u oba načina). Nakon transkripcije Shofe usporedi govor koji je našao VAD
+s riječima i svaki dio govora bez teksta (≥ 1,2 s) transkribira ponovno, zasebno. `--bez-popravka` = staro.
+Dijagnoza (preskočeni „tihi" prozori, ponovna dekodiranja): okolina SHOFE_DIJAGNOZA=1.
 """
 import argparse
+import logging
 import os
 import subprocess
 import sys
@@ -25,6 +31,7 @@ NACINI = ("auto", "serijski", "skupno")
 SKUPNO_OD = 300.0      # auto: skupna obrada za snimke od 5 min naviše (reel ostaje kao prije)
 DUGA_OD = 300.0        # od te duljine ispisuje se tijek umjesto teksta svake rečenice
 TIJEK_SVAKIH = 120.0   # ispis tijeka: svakih 10 % ili 2 min (sat od 60 min = ~10–30 redaka)
+SKUPINA_CPU_NAJVISE = 4  # M7.1c/d: na procesoru skupina nije brža od serijskog, samo troši RAM (+0,2 GB/dio)
 
 
 def load_audio(path, sr=SAMPLE_RATE):
@@ -93,23 +100,23 @@ def broj_niti(logickih=None):
 
 
 def odaberi_nacin(nacin, trajanje, uredaj, ram_gb):
-    """(način, koliko odjednom). Skupno: 8 uz ≥ 7 GB slobodnog RAM-a, 4 uz ≥ 4,5 GB, 2 uz ≥ 3 GB.
-    Procjena za large-v3-turbo int8: model ~1 GB + ~0,45 GB po dijelu u skupini (README faster-whispera:
-    model small int8 1,5 GB serijski → 3,6 GB skupno po 8)."""
+    """(način, koliko odjednom). Skupno na procesoru: 4 uz ≥ 4,5 GB slobodnog RAM-a, 2 uz ≥ 3 GB; NVIDIA 8.
+    Na procesoru (M7.1c, 4 vCPU) skupina 8 nije brža od serijskog (0,87–1,04×), a troši +1,2–1,7 GB RAM-a
+    (turbo int8: ~2 GB serijski, ~3,8 GB po 8) → najviše 4."""
     if nacin == "serijski":
         return "serijski", 1
     if uredaj == "cuda":
         skupina = 8
     elif ram_gb is None:
         skupina = 4
-    elif ram_gb >= 7:
-        skupina = 8
     elif ram_gb >= 4.5:
         skupina = 4
     elif ram_gb >= 3:
         skupina = 2
     else:
         skupina = 1
+    if uredaj != "cuda":
+        skupina = min(skupina, SKUPINA_CPU_NAJVISE)
     if nacin == "skupno":
         return "skupno", max(2, skupina)
     if trajanje < SKUPNO_OD or skupina < 2:
@@ -170,6 +177,118 @@ class Tijek:
                    flush=True)
 
 
+RUPA_BAREM = 1.2       # dio govora (VAD) bez ijedne riječi barem ovoliko sekundi → ponovna transkripcija
+RUPA_RUB = 0.3         # riječ „pokriva" i 0,3 s oko sebe (stanke među riječima, netočna vremena)
+RUPA_SPOJI = 0.6       # rupe bliže od ovoga idu u jedan komad
+RUPA_OKVIR = 0.25      # zvuk oko rupe koji se doda (da prva i zadnja riječ ne budu odrezane)
+
+
+def _spoji(intervali, razmak):
+    out = []
+    for a, b in sorted(intervali):
+        if out and a - out[-1][1] <= razmak:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return out
+
+
+def nadji_rupe(govor, words, barem=RUPA_BAREM, rub=RUPA_RUB, spoji=RUPA_SPOJI):
+    """Dijelovi govora (VAD, [(od, do)] u s) koje ne pokriva nijedna riječ (±rub). → [(od, do)] ≥ barem s.
+    Tako se vidi kad je whisper preskočio rečenice: VAD čuje govor, a u transkriptu ga nema."""
+    pokriveno = _spoji([(w["s"] - rub, w["e"] + rub) for w in words], 0.0)
+    rupe = []
+    for a, b in _spoji(govor, 0.3):
+        t = a
+        for pa, pb in pokriveno:
+            if pb <= t:
+                continue
+            if pa >= b:
+                break
+            if pa > t:
+                rupe.append((t, pa))
+            t = max(t, pb)
+            if t >= b:
+                break
+        if t < b:
+            rupe.append((t, b))
+    return [(round(a, 3), round(b, 3)) for a, b in _spoji(rupe, spoji) if b - a >= barem]
+
+
+def govor_vad(audio, min_tisina_ms=300):
+    """Govor po Sileru (isti VAD koji faster-whisper koristi) → [(od, do)] u sekundama; None bez VAD-a."""
+    try:
+        from faster_whisper.vad import VadOptions, get_speech_timestamps
+    except ImportError:
+        return None
+    ts = get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=min_tisina_ms))
+    return [(t["start"] / SAMPLE_RATE, t["end"] / SAMPLE_RATE) for t in ts]
+
+
+def popravi_rupe(model, audio, words, opcije, govor=None, ispis=print):
+    """Svaki dio govora bez teksta transkribira se ponovno, zasebno (serijski, bez VAD-a — već je govor).
+    Prihvaća se samo ono što whisper ne smatra tišinom (no_speech_prob ≤ 0,6 ili avg_logprob ≥ −1) i nove
+    riječi koje padaju u rupu, a ne preklapaju postojeće. → (words, {rupa, sekundi, rijeci})"""
+    if govor is None:
+        govor = govor_vad(audio)
+        if govor is None:
+            return words, None
+    rupe = nadji_rupe(govor, words)
+    stat = {"rupa": len(rupe), "sekundi": round(sum(b - a for a, b in rupe), 1), "rijeci": 0}
+    if not rupe:
+        return words, stat
+    ispis(f"Popravak: {len(rupe)} dio(va) govora bez teksta ({stat['sekundi']:.0f} s) — transkribiram ponovno...",
+          flush=True)
+    opc = {k: v for k, v in opcije.items() if k not in ("vad_filter", "vad_parameters")}
+    nove = []
+    for a, b in rupe:
+        od = max(0.0, a - RUPA_OKVIR)
+        isj = audio[int(od * SAMPLE_RATE):int((b + RUPA_OKVIR) * SAMPLE_RATE)]
+        segs, _ = model.transcribe(isj, vad_filter=False, **opc)
+        for sg in segs:
+            if getattr(sg, "no_speech_prob", 0) > 0.6 and getattr(sg, "avg_logprob", 0) < -1.0:
+                continue
+            for w in sg.words or []:
+                txt = w.word.strip()
+                s, e = round(w.start + od, 3), round(w.end + od, 3)
+                sred = (s + e) / 2
+                if txt and a - RUPA_OKVIR <= sred <= b + RUPA_OKVIR and \
+                        not any(x["s"] < e and s < x["e"] for x in words):
+                    nove.append({"w": txt, "s": s, "e": e, "p": round(w.probability, 2)})
+    stat["rijeci"] = len(nove)
+    ispis(f"Popravak: +{len(nove)} riječi.", flush=True)
+    return sorted(words + nove, key=lambda w: (w["s"], w["e"])), stat
+
+
+class Dijagnoza(logging.Handler):
+    """Broji poruke faster-whispera (SHOFE_DIJAGNOZA=1): preskočeni prozori, ponovna dekodiranja."""
+
+    VRSTE = {"No speech threshold is met": "preskoceni_prozori",
+             "Log probability threshold is not met": "ponovno_logprob",
+             "Compression ratio threshold is not met": "ponovno_ponavljanje"}
+
+    def __init__(self):
+        super().__init__(logging.DEBUG)
+        self.broj = {v: 0 for v in self.VRSTE.values()}
+
+    def emit(self, record):
+        poruka = record.getMessage()
+        for k, v in self.VRSTE.items():
+            if poruka.startswith(k):
+                self.broj[v] += 1
+
+
+def ukljuci_dijagnozu():
+    if os.environ.get("SHOFE_DIJAGNOZA") != "1":
+        return None
+    d = Dijagnoza()
+    log = logging.getLogger("faster_whisper")
+    log.addHandler(d)
+    log.setLevel(logging.DEBUG)
+    log.propagate = False
+    return d
+
+
 def transkribiraj(model, audio, nacin, skupina, opcije, trajanje, duga):
     """Riječi [{w, s, e, p}] + info. Segmenti stižu redom; kratka snimka ispisuje tekst, duga tijek."""
     if nacin == "skupno":
@@ -205,6 +324,8 @@ def main():
                     help="auto (skupno za snimke ≥ 5 min) | serijski (najmanje RAM-a) | skupno")
     ap.add_argument("--skupina", type=int, default=None, help="koliko dijelova odjednom u skupnom načinu (zadano po RAM-u)")
     ap.add_argument("--niti", type=int, default=None, help="niti procesora (zadano: fizičke jezgre, barem 4)")
+    ap.add_argument("--bez-popravka", action="store_true",
+                    help="ne transkribiraj ponovno dijelove govora koje je whisper preskočio")
     a = ap.parse_args()
 
     proj = Path(a.projekt)
@@ -241,6 +362,7 @@ def main():
         initial_prompt=a.prompt or vocabulary_prompt(model),
         beam_size=5,
     )
+    dijagnoza = ukljuci_dijagnozu()
     t1 = time.perf_counter()   # na Windowsu time.time() ima korak ~16 ms
     try:
         words, info = transkribiraj(model, audio, nacin, skupina, opcije, trajanje, duga)
@@ -252,11 +374,17 @@ def main():
         nacin, skupina = "serijski", 1
         t1 = time.perf_counter()   # na Windowsu time.time() ima korak ~16 ms
         words, info = transkribiraj(model, audio, nacin, skupina, opcije, trajanje, duga)
+    popravak = None
+    if not a.bez_popravka:
+        words, popravak = popravi_rupe(model, audio, words, opcije)
     sekundi = time.perf_counter() - t1
     brzina = trajanje / sekundi if sekundi > 0 else None
     obrada = {"nacin": nacin, "skupina": skupina, "uredaj": dev, "niti": niti if dev == "cpu" else None,
               "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
-              "brzina": round(brzina, 2) if brzina else None}
+              "brzina": round(brzina, 2) if brzina else None,
+              "popravak": popravak}
+    if dijagnoza:
+        obrada["dijagnoza"] = dijagnoza.broj
     save_json(proj / "transcript.json", {"language": info.language, "model": a.model, "words": words,
                                          "obrada": obrada})
     brz = f", {brzina:.1f}× brže od stvarnog vremena" if brzina else ""
