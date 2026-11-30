@@ -849,3 +849,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #84. Verzija 0.62.0. SKILL.md (Gap repair, batch 4 na CPU), README (popravak, skupno nije brže na procesoru).
 - Za Marka: ništa obavezno. Kod sljedeće transkripcije u ispisu možeš vidjeti „Popravak: …" — to su rečenice koje bi inače nedostajale u titlovima.
 - Sljedeće: M7.2 prekid i nastavak duge transkripcije.
+
+## 2026-11-30 18:10 — M7.2 nastavak prekinute transkripcije
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Novo: `transcribe.py` snimku dulju od 7,5 min radi u **dijelovima od ~5 min** rezanima usred najdulje tišine (Silero VAD). Svaki gotov dio (transkripcija + popravak rupa) odmah se spremi u `_tmp/transkript/`; nakon prekida (laptop zaspi, Claude prekine naredbu, Ctrl+C) **ista naredba nastavlja** od prvog nedovršenog dijela: `Nastavljam prekinutu transkripciju: gotovo 7 od 12 dijelova (35:00 od 60:00)`. Gubi se najviše ~5 min posla. Spremljeno vrijedi samo za istu snimku, model, jezik i rječnik; način/skupina/niti smiju se promijeniti; `--ispocetka` briše. Nestašica memorije ponavlja samo taj dio. Tijek i procjena preostalog vremena računaju samo novi posao.
+- Provjera: 20 min sintetskog govora (espeak) s pravim VAD-om → 4 dijela (310/308/328/284 s), 0 rezova u rečenici ili govoru; VAD ~565× brži od stvarnog vremena (~6 s za sat). Pravi model ovdje blokiran (HuggingFace) → kvaliteta u CI-ju (`mjerenje.yml`, 10 min = 2 dijela).
+- Testovi: novi `tests/test_transcribe_nastavak.py` (10: granice u tišini, govor po dijelu, tijek nakon nastavka, učitavanje/pokvareno/drugi otisak, otisak, tvrdi prekid usred 3. dijela pa nastavak skupno = iste riječi kao bez prekida, Ctrl+C (izlaz 130), drugi rječnik i `--ispocetka`, `--jezik auto`, reel bez spremanja). Postojeći testovi transkripcije, brzine i mjerenja prolaze lokalno; cijeli paket u CI-ju (Linux i Windows).
+- PR #85. Verzija 0.63.0. SKILL.md (Resume), README (prekinuta transkripcija), ODLUKE.md.
+- Za Marka: ništa obavezno. Ako se transkripcija epizode prekine, reci Claudeu „nastavi transkripciju".
+- Sljedeće: M7.3 cijeli lanac na epizodi od 60 min (vrijeme i RAM svakog koraka, popravci najsporijih).
