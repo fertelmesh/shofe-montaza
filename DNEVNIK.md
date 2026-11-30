@@ -867,3 +867,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #86. Mjerenje 60 min u `lanac.yml` traje 2–4 h — rezultat upisujem u sljedećem krugu (M7.3d).
 - Za Marka: ništa obavezno.
 - Sljedeće: M7.3b rezija ne kodira ponovo nepromijenjene kadrove + redoslijed nastupi prije rezije (jedna rezija manje).
+
+## 2026-11-30 22:10 — M7.3b režija kodira samo promijenjene kadrove, pjesme prije režije
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov); `lanac.yml` za #86 (60 min, turbo) još radi — brojke idu u M7.3d. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Novo: `rezija.py` sprema svaki kodirani kadar u `_tmp/rezija/` pod otiskom (datoteka kamere, trenutak, sličice, izrez, veličina, fps, crf); ponovna režija kodira samo nove/promijenjene kadrove i spoji sve bez kodiranja, zvuk u istom prolazu (nema više `slika.mp4`). Ista režija ne dira `source.mp4` (isječci ostaju „nepromijenjeni"); prekinuta režija nastavlja od gotovih kadrova (kodiranje u `_k_…` pa preimenovanje); nekorišteni kadrovi se brišu; jasna poruka ako je `source.mp4` otvoren u playeru.
+- Redoslijed u SKILL.md i README: rezija → transcribe → govornici → nastupi → rezija (jedna rezija cijele epizode manje). `nastupi.py` treba samo zvuk i transkript.
+- Mjerenje (lokalno, 2 vCPU, 6,6 min s pjesmom, transkript iz reference): rezija 1 = 23 min/h, rezija 2 = 25 min/h, **lanac bez transkripcije 93 min za sat (prije 125)**, sve provjere točnosti prošle. Izmjena `--pjesma-kadar 12` kodira samo 10 kadrova pjesme; ~1 min svake rezije je traženje lica (ne raste s duljinom) → novi zadatak M7.3b2.
+- `mjerenje_lanca.py`: novi redoslijed + dodatni korak „sporiji rezovi u pjesmi" (ne broji se u lanac).
+- Testovi: `test_rezija.py` +3 (ista režija → 0 kadrova i netaknut source.mp4; `--min-kadar 4` kodira samo nove, a program ima **iste sličice (framemd5)** kao kodiran iznova; prekinuto kodiranje; otisak kadra), `test_mjerenje_lanca.py` (redoslijed, dodatni korak izvan zbroja). Rezija/pjesme/mjerenje lokalno zeleni; cijeli paket u CI-ju (Linux i Windows).
+- PR #87. Verzija 0.64.0. SKILL.md (redoslijed, spremljeni kadrovi), README (Promjene režije su brze), ODLUKE.md.
+- Za Marka: ništa obavezno. Kad mijenjaš režiju epizode („kamera 2 je Ivan", „sporiji rezovi u pjesmi"), sad ide u minutama umjesto pola sata.
+- Sljedeće: M7.3b2 (ponovna rezija bez ponovnog traženja lica) ili M7.3c (brži prvi source.mp4).
