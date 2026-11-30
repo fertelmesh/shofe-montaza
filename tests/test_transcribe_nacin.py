@@ -137,24 +137,72 @@ def test_kratki_reel_serijski_s_tekstom(lazni, tmp_path):
     assert "riječ druga" in out and "[" not in out.split("Transkribiram...")[1].split("\n\n")[0]
     assert tr["obrada"]["nacin"] == "serijski" and tr["obrada"]["skupina"] == 1
     assert tr["language"] == "hr" and len(tr["words"]) == 6
-    # M7.1d: serijski ne preskače „tihe" prozore (VAD je tišinu već izbacio)
-    assert log[1]["no_speech"] is None and tr["obrada"]["preskakanje"] is False
+    # whisperove postavke tišine ostaju zadane; lažni paket nema VAD → bez popravka rupa
+    assert log[1]["no_speech"] == "zadano" and tr["obrada"]["popravak"] is None
     assert "dijagnoza" not in tr["obrada"]
 
 
-def test_preskakanje_i_dijagnoza(lazni, tmp_path, monkeypatch):
+def test_dijagnoza_u_obradi(lazni, tmp_path, monkeypatch):
     monkeypatch.setenv("SHOFE_DIJAGNOZA", "1")
-    _, log, tr = _pokreni(lazni, _projekt(tmp_path, 45), "--preskakanje", "da")
-    assert log[1]["no_speech"] == "zadano" and tr["obrada"]["preskakanje"] is True
+    _, log, tr = _pokreni(lazni, _projekt(tmp_path, 45), "--bez-popravka")
     assert tr["obrada"]["dijagnoza"] == {"preskoceni_prozori": 0, "ponovno_logprob": 0, "ponovno_ponavljanje": 0}
+    assert tr["obrada"]["popravak"] is None
 
 
-def test_opcije_za():
-    o = {"beam_size": 5}
-    assert transcribe.opcije_za("serijski", o) == {"beam_size": 5, "no_speech_threshold": None}
-    assert transcribe.opcije_za("serijski", o, preskakanje=True) == o
-    assert transcribe.opcije_za("skupno", o) == o
-    assert o == {"beam_size": 5}
+def _w(s, e, w="x"):
+    return {"w": w, "s": s, "e": e, "p": 0.9}
+
+
+def test_nadji_rupe():
+    r = transcribe.nadji_rupe
+    govor = [(0.0, 10.0), (12.0, 20.0)]
+    rijeci = [_w(0.2, 0.6), _w(0.7, 1.2), _w(6.0, 6.4), _w(12.1, 19.9)]
+    # 1,5–5,7 bez riječi → rupa; 6,7–10 = 3,3 s → rupa; drugi govor pokriven
+    assert r(govor, rijeci) == [(1.5, 5.7), (6.7, 10.0)]
+    assert r(govor, rijeci, barem=3.5) == [(1.5, 5.7)]
+    assert r(govor, []) == [(0.0, 10.0), (12.0, 20.0)]
+    assert r([], rijeci) == []
+    assert r([(0.0, 3.0)], [_w(0.2, 0.5), _w(1.3, 1.7), _w(2.5, 2.9)]) == []      # stanke < 1,2 s nisu rupe
+    # dvije kratke rupe razdvojene jednom riječju (< 0,6 s pokrivenosti) spoje se u jednu
+    assert r([(0.0, 4.0)], [_w(2.0, 2.0)], barem=1.0) == [(0.0, 4.0)]
+
+
+class _Model:
+    """Lažni WhisperModel za popravak: vraća zadane riječi (u vremenu isječka) i bilježi pozive."""
+
+    def __init__(self, odgovori):
+        self.odgovori, self.pozivi = list(odgovori), []
+
+    def transcribe(self, audio, **kw):
+        from types import SimpleNamespace as NS
+        self.pozivi.append((len(audio) / 16000, kw))
+        rijeci, nsp, lp = self.odgovori.pop(0)
+        ws = [NS(word=" " + w, start=s, end=e, probability=0.8) for w, s, e in rijeci]
+        return iter([NS(words=ws, no_speech_prob=nsp, avg_logprob=lp)]), NS(language="hr")
+
+
+def test_popravi_rupe():
+    import numpy as np
+    audio = np.zeros(30 * 16000, np.float32)
+    words = [_w(0.5, 1.0, "prva"), _w(1.1, 1.5, "druga"), _w(20.0, 20.5, "zadnja")]
+    govor = [(0.4, 9.0), (19.8, 21.0)]
+    m = _Model([([("nova", 0.5, 0.9), ("rečenica", 1.0, 1.6), ("van", 9.0, 9.4)], 0.1, -0.4)])
+    out, stat = transcribe.popravi_rupe(m, audio, words, {"vad_filter": True, "vad_parameters": {}, "beam_size": 5},
+                                        govor=govor, ispis=lambda *a, **k: None)
+    assert stat == {"rupa": 1, "sekundi": 7.2, "rijeci": 2}
+    dur, kw = m.pozivi[0]
+    assert abs(dur - 7.7) < 0.01 and kw["vad_filter"] is False and "vad_parameters" not in kw and kw["beam_size"] == 5
+    # isječak počinje 0,25 s prije rupe (1,8 → 1,55); „van" je izvan rupe i ne ulazi
+    assert [(w["w"], w["s"]) for w in out] == [("prva", 0.5), ("druga", 1.1), ("nova", 2.05),
+                                               ("rečenica", 2.55), ("zadnja", 20.0)]
+    # whisper misli da je tišina (no_speech > 0,6 i logprob < −1) → ništa se ne dodaje
+    m = _Model([([("hvala", 0.5, 0.9)], 0.9, -1.5)])
+    out, stat = transcribe.popravi_rupe(m, audio, words, {}, govor=govor, ispis=lambda *a, **k: None)
+    assert stat["rupa"] == 1 and stat["rijeci"] == 0 and out == words
+    # bez rupa nema poziva
+    m = _Model([])
+    out, stat = transcribe.popravi_rupe(m, audio, words, {}, govor=[(0.4, 1.6)], ispis=lambda *a, **k: None)
+    assert stat == {"rupa": 0, "sekundi": 0, "rijeci": 0} and out == words and not m.pozivi
 
 
 def test_dijagnoza_broji():
