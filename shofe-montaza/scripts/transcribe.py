@@ -241,7 +241,7 @@ def main():
         initial_prompt=a.prompt or vocabulary_prompt(model),
         beam_size=5,
     )
-    t1 = time.time()
+    t1 = time.perf_counter()   # na Windowsu time.time() ima korak ~16 ms
     try:
         words, info = transkribiraj(model, audio, nacin, skupina, opcije, trajanje, duga)
     except Exception as e:  # noqa: BLE001
@@ -250,9 +250,9 @@ def main():
         print(f"Skupnoj obradi ponestalo je memorije ({str(e)[:80]}). Krećem ispočetka serijski "
               f"(sporije, ali s manje RAM-a; sljedeći put: --nacin serijski).", flush=True)
         nacin, skupina = "serijski", 1
-        t1 = time.time()
+        t1 = time.perf_counter()   # na Windowsu time.time() ima korak ~16 ms
         words, info = transkribiraj(model, audio, nacin, skupina, opcije, trajanje, duga)
-    sekundi = time.time() - t1
+    sekundi = time.perf_counter() - t1
     brzina = trajanje / sekundi if sekundi > 0 else None
     obrada = {"nacin": nacin, "skupina": skupina, "uredaj": dev, "niti": niti if dev == "cpu" else None,
               "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
