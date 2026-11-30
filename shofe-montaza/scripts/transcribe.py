@@ -15,10 +15,18 @@ Popravak rupa (M7.1d): whisper zna u prozoru od 30 s stati ranije i preskočiti 
 (mjerenje M7.1c/d: 4–12 % rečenica, u oba načina). Nakon transkripcije Shofe usporedi govor koji je našao VAD
 s riječima i svaki dio govora bez teksta (≥ 1,2 s) transkribira ponovno, zasebno. `--bez-popravka` = staro.
 Dijagnoza (preskočeni „tihi" prozori, ponovna dekodiranja): okolina SHOFE_DIJAGNOZA=1.
+
+Nastavak (M7.2): snimka dulja od 7,5 min transkribira se u dijelovima od ~5 min, rezanima usred tišine (VAD).
+Svaki gotov dio (s popravkom rupa) odmah se spremi u `_tmp/transkript/`; kad se transkripcija prekine (laptop
+zaspi, Claude prekine naredbu, Ctrl+C), ista naredba nastavlja od prvog nedovršenog dijela. Spremljeno vrijedi
+samo za istu snimku, model, jezik i rječnik; `--ispocetka` sve briše. Na kraju se mapa obriše.
 """
 import argparse
+import hashlib
+import json
 import logging
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -156,10 +164,12 @@ def fmt_trajanje(s):
 class Tijek:
     """Za dugu snimku: „[ 42 %] 25:10 od 60:00 · još ~8 min" svakih 10 % ili 2 min."""
 
-    def __init__(self, trajanje, ispis=print, sat=time.time):
+    def __init__(self, trajanje, ispis=print, sat=time.time, pocetak=0.0):
+        """`pocetak` = sekunde snimke gotove u prijašnjem pokretanju (nastavak, M7.2): ne ulaze u procjenu."""
         self.trajanje, self.ispis, self.sat = trajanje, ispis, sat
         self.t0 = sat()
-        self.zadnji_t, self.zadnji_p = self.t0, 0.0
+        self.p0 = min(1.0, max(0.0, pocetak / trajanje)) if trajanje > 0 else 0.0
+        self.zadnji_t, self.zadnji_p = self.t0, self.p0
 
     def javi(self, do_sekunde):
         if self.trajanje <= 0:
@@ -172,7 +182,9 @@ class Tijek:
             return
         self.zadnji_t, self.zadnji_p = sad, p
         proslo = sad - self.t0
-        jos = f" · još ~{fmt_trajanje(proslo * (1 - p) / p)}" if 0.03 <= p < 1.0 and proslo > 0 else ""
+        gotovo = p - self.p0
+        jos = f" · još ~{fmt_trajanje(proslo * (1 - p) / gotovo)}" \
+            if gotovo >= 0.03 and p < 1.0 and proslo > 0 else ""
         self.ispis(f"  [{p * 100:3.0f} %] {fmt_time(do_sekunde)[:-3]} od {fmt_time(self.trajanje)[:-3]}{jos}",
                    flush=True)
 
@@ -289,14 +301,14 @@ def ukljuci_dijagnozu():
     return d
 
 
-def transkribiraj(model, audio, nacin, skupina, opcije, trajanje, duga):
-    """Riječi [{w, s, e, p}] + info. Segmenti stižu redom; kratka snimka ispisuje tekst, duga tijek."""
+def transkribiraj(model, audio, nacin, skupina, opcije, tijek=None, pomak=0.0):
+    """Riječi [{w, s, e, p}] u vremenu `audio` + info. Segmenti stižu redom; kratka snimka ispisuje tekst,
+    duga tijek (`tijek`, u vremenu cijele snimke: `pomak` = gdje ovaj dio počinje)."""
     if nacin == "skupno":
         from faster_whisper import BatchedInferencePipeline
         segs, info = BatchedInferencePipeline(model=model).transcribe(audio, batch_size=skupina, **opcije)
     else:
         segs, info = model.transcribe(audio, **opcije)
-    tijek = Tijek(trajanje) if duga else None
     words = []
     for s in segs:
         for w in s.words or []:
@@ -304,13 +316,112 @@ def transkribiraj(model, audio, nacin, skupina, opcije, trajanje, duga):
             if txt:
                 words.append({"w": txt, "s": round(w.start, 3), "e": round(w.end, 3), "p": round(w.probability, 2)})
         if tijek:
-            tijek.javi(s.end)
+            tijek.javi(pomak + s.end)
         else:
-            print(f"  {fmt_time(s.start)}  {s.text.strip()}")
-    if tijek:
-        tijek.javi(trajanje)
+            print(f"  {fmt_time(pomak + s.start)}  {s.text.strip()}")
     words.sort(key=lambda w: (w["s"], w["e"]))
     return words, info
+
+
+# --- M7.2: dijelovi, spremanje usput i nastavak prekinute transkripcije -------------------------------------
+DIO_CILJ = 300.0       # duga snimka ide u dijelovima od ~5 min; svaki gotov dio se odmah spremi
+DIO_RASPON = 60.0      # rez usred najdulje tišine (VAD) unutar ±60 s od cilja (inače ±2,5 min, inače na cilju)
+STANJE_VERZIJA = 1
+NASTAVAK_MAPA = Path("_tmp") / "transkript"
+
+
+def podijeli(trajanje, govor, cilj=DIO_CILJ, raspon=DIO_RASPON):
+    """Granice dijelova [(od, do)] u s. Snimka do 1,5 × cilj ostaje jedan dio. Rez je usred najdulje tišine
+    između govora (VAD, s njegovim rubom) blizu svakih `cilj` s, pa nijedna riječ ne pada na rez."""
+    if trajanje <= cilj * 1.5:
+        return [(0.0, round(trajanje, 3))]
+    g = _spoji([tuple(x) for x in (govor or [])], 0.0)
+    tisine = [(g[k][1], g[k + 1][0]) for k in range(len(g) - 1) if g[k + 1][0] > g[k][1]]
+    granice = [0.0]
+    while trajanje - granice[-1] > cilj * 1.5:
+        meta = granice[-1] + cilj
+        rez = meta
+        for r in (raspon, cilj / 2):
+            kand = [(round(b - a, 2), -abs((a + b) / 2 - meta), (a + b) / 2) for a, b in tisine
+                    if abs((a + b) / 2 - meta) <= r]
+            if kand:
+                rez = max(kand)[2]
+                break
+        granice.append(round(rez, 3))
+    granice.append(round(trajanje, 3))
+    return list(zip(granice[:-1], granice[1:]))
+
+
+def govor_u_dijelu(govor, od, do):
+    """Govor (VAD) unutar dijela, u vremenu dijela."""
+    return [(round(max(a, od) - od, 3), round(min(b, do) - od, 3)) for a, b in govor if b > od and a < do]
+
+
+def otisak_posla(src, model, jezik, upit, popravak, trajanje):
+    """Što mora biti isto da se spremljeni dijelovi smiju uzeti: snimka (veličina + vrijeme izmjene), model,
+    jezik, početni upit (rječnik), popravak. Način (serijski/skupno), skupina i niti smiju se promijeniti."""
+    st = Path(src).stat()
+    return {"verzija": STANJE_VERZIJA, "izvor": [st.st_size, st.st_mtime_ns], "trajanje": round(trajanje, 3),
+            "model": model, "jezik": jezik,
+            "upit": hashlib.sha256(str(upit or "").encode("utf-8")).hexdigest()[:16], "popravak": bool(popravak)}
+
+
+def spremi_atomski(p, data):
+    """Prvo u .tmp, pa zamjena: prekid usred pisanja ne ostavi pola datoteke."""
+    tmp = p.with_name(p.name + ".tmp")
+    save_json(tmp, data)
+    os.replace(tmp, p)
+
+
+def _citaj(p):
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def ucitaj_nastavak(mapa, otisak):
+    """→ (stanje, {i: dio}, razlog). razlog: None (nema ničega), "nastavak", "drugi" (spremljeno je od druge
+    snimke ili postavki — obrisano)."""
+    stanje = _citaj(mapa / "stanje.json") if mapa.exists() else None
+    if stanje is None:
+        if mapa.exists():
+            shutil.rmtree(mapa, ignore_errors=True)
+        return None, {}, None
+    if stanje.get("otisak") != otisak:
+        shutil.rmtree(mapa, ignore_errors=True)
+        return None, {}, "drugi"
+    gotovi = {}
+    for i, (od, do) in enumerate(stanje["dijelovi"]):
+        d = _citaj(mapa / f"dio_{i:03d}.json")
+        if d and d.get("od") == od and d.get("do") == do and isinstance(d.get("words"), list):
+            gotovi[i] = d
+    return stanje, gotovi, "nastavak"
+
+
+def obradi_dio(model, audio, nacin, skupina, opcije, tijek, pomak, govor, popravak):
+    """Jedan dio (ili cijela kratka snimka): transkripcija (+ povratak na serijski kad ponestane memorije)
+    + popravak rupa. → (riječi u vremenu dijela, info, način, skupina, popravak)"""
+    try:
+        words, info = transkribiraj(model, audio, nacin, skupina, opcije, tijek, pomak)
+    except Exception as e:  # noqa: BLE001
+        if nacin != "skupno" or not je_nestasica_memorije(e):
+            raise
+        print(f"Skupnoj obradi ponestalo je memorije ({str(e)[:80]}). Krećem ispočetka serijski "
+              f"(sporije, ali s manje RAM-a; sljedeći put: --nacin serijski).", flush=True)
+        nacin, skupina = "serijski", 1
+        words, info = transkribiraj(model, audio, nacin, skupina, opcije, tijek, pomak)
+    stat = None
+    if popravak and govor is not None:
+        words, stat = popravi_rupe(model, audio, words, opcije, govor=govor)
+    return words, info, nacin, skupina, stat
+
+
+def zbroji_popravke(stats):
+    if not stats or any(s is None for s in stats):
+        return None
+    return {"rupa": sum(s["rupa"] for s in stats), "sekundi": round(sum(s["sekundi"] for s in stats), 1),
+            "rijeci": sum(s["rijeci"] for s in stats)}
 
 
 def main():
@@ -326,6 +437,8 @@ def main():
     ap.add_argument("--niti", type=int, default=None, help="niti procesora (zadano: fizičke jezgre, barem 4)")
     ap.add_argument("--bez-popravka", action="store_true",
                     help="ne transkribiraj ponovno dijelove govora koje je whisper preskočio")
+    ap.add_argument("--ispocetka", action="store_true",
+                    help="zaboravi spremljene dijelove prekinute transkripcije i kreni od početka")
     a = ap.parse_args()
 
     proj = Path(a.projekt)
@@ -351,45 +464,114 @@ def main():
     ram_txt = f", slobodno {ram:.1f} GB RAM-a" if ram is not None else ""
     uredaj = f"procesor, {niti} niti" if dev == "cpu" else "NVIDIA (cuda)"
     print(f"Model {a.model} učitan ({time.time() - t0:.0f}s). Snimka {fmt_time(trajanje)[:-3]} · {uredaj} · "
-          f"{opis}{ram_txt}. Transkribiram...", flush=True)
+          f"{opis}{ram_txt}.", flush=True)
 
+    upit = a.prompt or vocabulary_prompt(model)
     opcije = dict(
         language=None if a.jezik == "auto" else a.jezik,
         word_timestamps=True,
         vad_filter=True,
         vad_parameters={"min_silence_duration_ms": 300},
         condition_on_previous_text=False,
-        initial_prompt=a.prompt or vocabulary_prompt(model),
+        initial_prompt=upit,
         beam_size=5,
     )
+    popravak = not a.bez_popravka
+    mapa = proj / NASTAVAK_MAPA
+    u_dijelovima = trajanje > DIO_CILJ * 1.5
+    gotovi, vad_sekundi = {}, 0.0
+    if a.ispocetka and mapa.exists():
+        shutil.rmtree(mapa, ignore_errors=True)
+        print("Spremljeni dijelovi obrisani (--ispocetka).")
+    if u_dijelovima:
+        otisak = otisak_posla(src, a.model, a.jezik, upit, popravak, trajanje)
+        stanje, gotovi, razlog = ucitaj_nastavak(mapa, otisak)
+        if razlog == "drugi":
+            print("Spremljeni dijelovi prekinute transkripcije su od druge snimke ili postavki "
+                  "(model, jezik, rječnik) — krećem ispočetka.")
+        if stanje is None:
+            tv = time.perf_counter()
+            govor = govor_vad(audio)
+            vad_sekundi = time.perf_counter() - tv
+            dijelovi = podijeli(trajanje, govor)
+            stanje = {"otisak": otisak, "dijelovi": [list(d) for d in dijelovi],
+                      "govor": None if govor is None else [[round(x, 3), round(y, 3)] for x, y in govor],
+                      "vad_sekundi": round(vad_sekundi, 1)}
+            mapa.mkdir(parents=True, exist_ok=True)
+            spremi_atomski(mapa / "stanje.json", stanje)
+        govor = stanje["govor"]
+        dijelovi = [tuple(d) for d in stanje["dijelovi"]]
+        vad_sekundi = stanje.get("vad_sekundi") or 0.0
+    else:
+        dijelovi = [(0.0, trajanje)]
+        tv = time.perf_counter()
+        govor = govor_vad(audio) if popravak else None
+        vad_sekundi = time.perf_counter() - tv
+    n = len(dijelovi)
+    if gotovi:
+        do_sad = sum(dijelovi[i][1] - dijelovi[i][0] for i in gotovi)
+        print(f"Nastavljam prekinutu transkripciju: gotovo {len(gotovi)} od {n} dijelova "
+              f"({fmt_time(do_sad)[:-3]} od {fmt_time(trajanje)[:-3]}).", flush=True)
+    elif n > 1:
+        print(f"Transkribiram u {n} dijelova od ~{DIO_CILJ / 60:.0f} min; svaki gotov dio se sprema, pa prekinuta "
+              f"transkripcija (laptop zaspi, prekid) nastavlja gdje je stala — ista naredba.", flush=True)
+    else:
+        print("Transkribiram...", flush=True)
+
     dijagnoza = ukljuci_dijagnozu()
-    t1 = time.perf_counter()   # na Windowsu time.time() ima korak ~16 ms
+    pocetak = sum(dijelovi[i][1] - dijelovi[i][0] for i in gotovi)
+    tijek = Tijek(trajanje, pocetak=pocetak) if duga else None
+    rezultati = dict(gotovi)
     try:
-        words, info = transkribiraj(model, audio, nacin, skupina, opcije, trajanje, duga)
-    except Exception as e:  # noqa: BLE001
-        if nacin != "skupno" or not je_nestasica_memorije(e):
-            raise
-        print(f"Skupnoj obradi ponestalo je memorije ({str(e)[:80]}). Krećem ispočetka serijski "
-              f"(sporije, ali s manje RAM-a; sljedeći put: --nacin serijski).", flush=True)
-        nacin, skupina = "serijski", 1
-        t1 = time.perf_counter()   # na Windowsu time.time() ima korak ~16 ms
-        words, info = transkribiraj(model, audio, nacin, skupina, opcije, trajanje, duga)
-    popravak = None
-    if not a.bez_popravka:
-        words, popravak = popravi_rupe(model, audio, words, opcije)
-    sekundi = time.perf_counter() - t1
+        for i, (od, do) in enumerate(dijelovi):
+            if i in rezultati:
+                continue
+            t1 = time.perf_counter()   # na Windowsu time.time() ima korak ~16 ms
+            isj = audio[int(round(od * SAMPLE_RATE)):int(round(do * SAMPLE_RATE))] if n > 1 else audio
+            gd = None if govor is None else govor_u_dijelu(govor, od, do)
+            words, info, nacin, skupina, stat = obradi_dio(model, isj, nacin, skupina, opcije, tijek, od, gd,
+                                                           popravak)
+            if opcije["language"] is None:      # --jezik auto: jezik prvog dijela vrijedi za ostale
+                opcije["language"] = info.language
+            for w in words:
+                w["s"], w["e"] = round(w["s"] + od, 3), round(w["e"] + od, 3)
+            dio = {"od": od, "do": do, "words": words, "jezik": info.language, "nacin": nacin, "skupina": skupina,
+                   "popravak": stat, "sekundi": round(time.perf_counter() - t1, 2)}
+            rezultati[i] = dio
+            if n > 1:
+                spremi_atomski(mapa / f"dio_{i:03d}.json", dio)
+            if tijek:
+                tijek.javi(do)
+    except KeyboardInterrupt:
+        if n > 1:
+            print(f"\nPrekinuto. Spremljeno {len(rezultati)} od {n} dijelova — ista naredba nastavlja odande "
+                  f"(--ispocetka = sve ponovno).", flush=True)
+            sys.exit(130)
+        raise
+    if tijek:
+        tijek.javi(trajanje)
+
+    redom = [rezultati[i] for i in range(n)]
+    words = sorted((w for d in redom for w in d["words"]), key=lambda w: (w["s"], w["e"]))
+    zadnji = redom[-1]
+    sekundi = vad_sekundi + sum(d["sekundi"] for d in redom)
     brzina = trajanje / sekundi if sekundi > 0 else None
-    obrada = {"nacin": nacin, "skupina": skupina, "uredaj": dev, "niti": niti if dev == "cpu" else None,
+    obrada = {"nacin": zadnji["nacin"], "skupina": zadnji["skupina"], "uredaj": dev,
+              "niti": niti if dev == "cpu" else None,
               "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
               "brzina": round(brzina, 2) if brzina else None,
-              "popravak": popravak}
+              "popravak": zbroji_popravke([d["popravak"] for d in redom]) if popravak else None,
+              "dijelova": n, "nastavljeno": len(gotovi)}
     if dijagnoza:
         obrada["dijagnoza"] = dijagnoza.broj
-    save_json(proj / "transcript.json", {"language": info.language, "model": a.model, "words": words,
+    save_json(proj / "transcript.json", {"language": redom[0]["jezik"], "model": a.model, "words": words,
                                          "obrada": obrada})
+    if mapa.exists():
+        shutil.rmtree(mapa, ignore_errors=True)
     brz = f", {brzina:.1f}× brže od stvarnog vremena" if brzina else ""
-    print(f"\n{len(words)} riječi za {fmt_trajanje(time.time() - t0)} (transkripcija {fmt_trajanje(sekundi)}{brz})"
-          f" → {proj / 'transcript.json'}")
+    nast = f"; {len(gotovi)} od {n} dijelova iz prekinutog pokretanja" if gotovi else ""
+    print(f"\n{len(words)} riječi za {fmt_trajanje(time.time() - t0)} (transkripcija {fmt_trajanje(sekundi)}{brz}"
+          f"{nast}) → {proj / 'transcript.json'}")
     if dev == "cpu" and brzina and duga:
         sat = 3600 / brzina
         print(f"Procjena za epizodu od 60 min na ovom računalu: transkripcija ~{fmt_trajanje(sat)}.")
