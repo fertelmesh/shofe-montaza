@@ -429,6 +429,7 @@ def detalji(pid, proj):
         "trenuci": trenuci[:30],
         "teme": [t for t in an.get("teme") or [] if isinstance(t, dict) and "od" in t],
         "karta": (proj / "pregled.html").is_file(),
+        "epizoda": epizoda(proj),
     })
     return s
 
@@ -491,10 +492,11 @@ def valni_oblik(proj, rel):
     import analyze as A
     import pregled as P
     proj = Path(proj)
-    f = siguran_put(proj, rel)
-    if f is None or f.suffix.lower() not in VIDEO | ZVUK:
+    iz = izvor_epizode(proj, rel)
+    f = iz[2] if iz else siguran_put(proj, rel)
+    if f is None or (not iz and f.suffix.lower() not in VIDEO | ZVUK):
         return None
-    cache = proj / "_tmp" / "stranica" / (re.sub(r"[^\w.-]+", "_", rel) + ".valni.json")
+    cache = proj / "_tmp" / "stranica" / (re.sub(r"[^\w.-]+", "_", rel) + (f"_{f.name}" if iz else "") + ".valni.json")
     an_p = proj / "analiza.json"
     k = f"{_velicina(f)}|{_mtime(f)}|{_mtime(an_p) if rel == 'source.mp4' else 0}"
     c = _json(cache)
@@ -524,6 +526,255 @@ def valni_oblik(proj, rel):
     return d
 
 
+def izvor_epizode(proj, rel):
+    """'izvor:N' → (N, zapis iz sinkro.json, Path) za kameru ili zasebni zvuk epizode, inače None.
+    Stranica smije pustiti samo datoteke koje su upisane u sinkro.json tog projekta (Markove originalne snimke)."""
+    m = re.fullmatch(r"izvor:(\d{1,3})", rel or "")
+    if not m:
+        return None
+    sk = _json(Path(proj) / "sinkro.json") or {}
+    izv = [e for e in sk.get("izvori") or [] if isinstance(e, dict)]
+    n = int(m.group(1))
+    if n >= len(izv) or not izv[n].get("datoteka"):
+        return None
+    f = Path(izv[n]["datoteka"])
+    return (n, izv[n], f) if f.is_file() else None
+
+
+def datoteka_za(proj, rel):
+    """Datoteka u projektu (siguran_put) ili izvor epizode ('izvor:N')."""
+    iz = izvor_epizode(proj, rel)
+    return iz[2] if iz else siguran_put(proj, rel)
+
+
+# ---------------------------------------------------------------- epizoda (sinkro.json) i trake na valnom obliku
+
+ULOGE = {"krupni": "krupni kadar", "siroki": "široki kadar", "bez_lica": "bez lica", "crno": "crno"}
+
+
+def _govornici(proj):
+    """([{id, ime, boja}], [{od, do, g}]) iz govornici.json (vrijeme source.mp4)."""
+    g = _json(Path(proj) / "govornici.json") or {}
+    imena = {}
+    for x in g.get("govornici") or []:
+        if isinstance(x, dict) and x.get("id"):
+            imena[str(x["id"])] = x.get("ime") or ""
+    seg = []
+    for s in g.get("odsjecci") or []:
+        try:
+            a, b, gid = float(s["od"]), float(s["do"]), str(s["govornik"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if b > a:
+            seg.append({"od": a, "do": b, "g": gid})
+            imena.setdefault(gid, "")
+    seg.sort(key=lambda s: s["od"])
+    ids = sorted(imena, key=natural_key)
+    return [{"id": i, "ime": imena[i], "boja": k} for k, i in enumerate(ids)], seg
+
+
+def _pjesme(proj):
+    import nastupi as N
+    try:
+        d = N.load(proj)
+    except (ValueError, OSError):
+        return []
+    out = []
+    for k, n in enumerate(N.active(d)):
+        try:
+            a, b = float(n["od"]), float(n["do"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        out.append({"od": a, "do": b, "id": str(n.get("id") or f"P{k + 1}"), "naziv": n.get("naziv") or ""})
+    return out
+
+
+def epizoda(proj):
+    """None ili {pocetak, glavni, izvori: [{n, ime, vrsta, glavni, uloga, opis, govornik, pomak, sigurnost,
+    od, do (vrijeme epizode = source.mp4), trajanje, postoji, pusti, w, h}]} za projekt iz sinkro.py."""
+    proj = Path(proj)
+    sk = _json(proj / "sinkro.json")
+    if not sk:
+        return None
+    rz = _json(proj / "rezija.json") or {}
+    try:
+        poc = float(rz.get("pocetak") or 0.0)
+    except (TypeError, ValueError):
+        poc = 0.0
+    uloge = {str(r.get("ime")): r for r in rz.get("kamere") or [] if isinstance(r, dict)}
+    gov, _ = _govornici(proj)
+    imena = {g["id"]: g["ime"] for g in gov}
+    out = []
+    for n, e in enumerate(x for x in sk.get("izvori") or [] if isinstance(x, dict)):
+        f = Path(e.get("datoteka") or "")
+        ime = e.get("ime") or f.name
+        r = uloge.get(ime) or {}
+        uloga = r.get("uloga") or ""
+        gid = r.get("govornik")
+        if e.get("vrsta") == "zvuk":
+            opis = "zasebni zvuk"
+        else:
+            opis = ULOGE.get(uloga, "kamera")
+            if uloga == "krupni" and gid:
+                opis += " · " + (imena.get(gid) or gid)
+        if e.get("glavni"):
+            opis += " · glavni zvuk"
+        pronaden = e.get("pronaden", True)
+        try:
+            od, do = float(e.get("od", 0.0)) - poc, float(e.get("do", e.get("trajanje") or 0.0)) - poc
+        except (TypeError, ValueError):
+            od = do = None
+        postoji = f.is_file()
+        out.append({
+            "n": n, "ime": ime, "put": str(f), "vrsta": e.get("vrsta") or "", "glavni": bool(e.get("glavni")),
+            "uloga": uloga, "govornik": gid, "opis": opis, "pronaden": bool(pronaden),
+            "pomak": e.get("pomak"), "sigurnost": e.get("sigurnost") or "", "rucno": bool(e.get("rucno")),
+            "od": round(od, 3) if pronaden and od is not None else None,
+            "do": round(do, 3) if pronaden and do is not None else None,
+            "trajanje": e.get("trajanje"), "postoji": postoji,
+            "pusti": postoji and f.suffix.lower() in VIDEO | ZVUK,
+            "w": e.get("w"), "h": e.get("h"),
+        })
+    return {"pocetak": poc, "glavni": sk.get("glavni") or "", "izvori": out}
+
+
+def _segmenti_verzije(proj, v):
+    """Dijelovi gotovog videa reel_vN: [(f_od, f_do, ep_od, nagib)] — u videu od f_od do f_do je izvorna
+    snimka od ep_od (nagib = s snimke po s videa, tj. brzina) — i [(od, do, vrsta)] špica. None ako ne ide."""
+    import render
+    import spica
+    import verzije as V
+    p = V.found_versions(proj).get(v)
+    if not p or not (proj / "transcript.json").is_file() or not (proj / "project.json").is_file():
+        return None
+    edit = load_json(p)
+    pj = load_json(proj / "project.json")
+    words = load_json(proj / "transcript.json")["words"]
+    st = render.resolve_style(edit)
+    cuts, kept, total = render.build_cuts(words, edit, st, pj["fps"], pj["duration"])
+    speed = float(edit.get("brzina") or 1.0)
+    sp_r = None
+    if spica.aktivna(edit):
+        sp_r = spica.raspored(edit, cuts, speed, pj["fps"], total / speed,
+                              render.out_words(words, kept, cuts, set()))
+    seg = []
+    for c in cuts:
+        m0, m1 = c["o"] / speed, (c["o"] + c["b"] - c["a"]) / speed     # vrijeme glavnog videa
+        dijelovi = [(m0, m1)]
+        if sp_r and sp_r["uvod"] and m0 < sp_r["at"] < m1:
+            dijelovi = [(m0, sp_r["at"]), (sp_r["at"], m1)]
+        for x0, x1 in dijelovi:
+            ep0 = c["a"] + (x0 - m0) * speed
+            f0 = spica.u_konacno(x0, sp_r) if sp_r else x0
+            seg.append((f0, f0 + (x1 - x0), ep0, speed))
+    spice = []
+    if sp_r:
+        if sp_r["uvod"]:
+            spice.append((sp_r["at"], sp_r["at"] + sp_r["uvod"], "uvodna špica"))
+        if sp_r["odjava"]:
+            spice.append((sp_r["glavni"] + sp_r["uvod"], sp_r["ukupno"], "odjavna špica"))
+    return seg, spice, edit
+
+
+def _mapiraj(intervali, seg):
+    """Intervali u vremenu epizode → komadi u vremenu datoteke (jedan interval može postati više komada)."""
+    out = []
+    for x in intervali:
+        a, b = x["od"], x["do"]
+        for f0, f1, e0, k in seg:
+            e1 = e0 + (f1 - f0) * k
+            lo, hi = max(a, e0), min(b, e1)
+            if hi - lo > 1e-3:
+                out.append(dict(x, od=round(f0 + (lo - e0) / k, 3), do=round(f0 + (hi - e0) / k, 3)))
+    out.sort(key=lambda x: x["od"])
+    return out
+
+
+def trake(proj, rel):
+    """Trake ispod valnog oblika za video `rel`, u vremenu TE datoteke:
+    {vrijeme: izvor|verzija|kamera|nema, govornici, govori [{od, do, g}], kadrovi [{od, do, kamera, n, uloga,
+    zasto}], pjesme [{od, do, id, naziv}], teme [{od, do, naslov, vrsta}], segmenti [[f_od, f_do, ep_od, nagib]]}.
+    segmenti preslikavaju vrijeme datoteke u vrijeme epizode (source.mp4), za „isti trenutak u drugoj kameri".
+    Isječci (isjecci/…) nemaju traka: imaju svoje kartice."""
+    proj = Path(proj)
+    gov, govori = _govornici(proj)
+    prazno = {"vrijeme": "nema", "govornici": gov, "govori": [], "kadrovi": [], "pjesme": [], "teme": [],
+              "segmenti": [], "napomena": ""}
+    f = datoteka_za(proj, rel)
+    if f is None:
+        return None
+    rz = _json(proj / "rezija.json") or {}
+    ep = epizoda(proj)
+    br = {i["ime"]: i["n"] for i in (ep or {}).get("izvori") or []}
+    kadrovi = []
+    for k in rz.get("kadrovi") or []:
+        try:
+            a, b = float(k["od"]), float(k["do"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if b > a:
+            kadrovi.append({"od": a, "do": b, "kamera": k.get("kamera"), "n": br.get(k.get("kamera")),
+                            "uloga": k.get("uloga") or "", "zasto": k.get("zasto") or ""})
+    pjesme = _pjesme(proj)
+    an = _json(proj / "analiza.json") or {}
+    teme = []
+    for t in an.get("teme") or []:
+        try:
+            teme.append({"od": float(t["od"]), "do": float(t["do"]), "naslov": t.get("naslov") or "Tema",
+                         "vrsta": "tema"})
+        except (KeyError, TypeError, ValueError):
+            continue
+    dur = None
+    iz = izvor_epizode(proj, rel)
+    if rel == "source.mp4":
+        seg, vrijeme = None, "izvor"
+    elif iz:
+        _, e, _ = iz
+        if not e.get("pronaden", True):
+            return dict(prazno, napomena="ovaj izvor nije sinkroniziran (sinkro.py ga nije našao)")
+        poc = float(rz.get("pocetak") or 0.0)
+        brz = float(e.get("brzina") or 1.0)
+        dur = float(e.get("trajanje") or 0.0)
+        # t_datoteke = (t_ep + pocetak − pomak) × brzina
+        seg, vrijeme = [(0.0, dur, float(e.get("pomak") or 0.0) - poc, 1.0 / brz)], "kamera"
+    else:
+        m = re.fullmatch(r"reel_v(\d+)(?:_pregled)?\.mp4", rel)
+        if not m:
+            return prazno
+        try:
+            r = _segmenti_verzije(proj, int(m.group(1)))
+        except Exception as e:  # noqa: BLE001 — pokvaren edit ne smije srušiti stranicu
+            return dict(prazno, napomena=f"vremena verzije nisu izračunata: {e}")
+        if r is None:
+            return dict(prazno, napomena="za ovu verziju nema verzije/edit_vN.json ili transkripta")
+        seg, spice, edit = r
+        vrijeme = "verzija"
+        try:   # poglavlja točno kao za YouTube (teme + pjesme + špice), već u vremenu gotovog videa
+            import epizoda as EP
+            ch, final, _ = EP.poglavlja_za(proj, edit)
+        except Exception:  # noqa: BLE001
+            ch, final = [], None
+        if ch:
+            teme = [{"od": c["od"], "do": (ch[i + 1]["od"] if i + 1 < len(ch) else final), "naslov": c["naslov"],
+                     "vrsta": c.get("vrsta") or "tema"} for i, c in enumerate(ch)]
+        else:
+            teme = _mapiraj(teme, seg) + [{"od": a, "do": b, "naslov": t, "vrsta": "spica"} for a, b, t in spice]
+            teme.sort(key=lambda x: x["od"])
+        pjesme = _mapiraj(pjesme, seg)     # pjesma se ne reže iznutra: ostane jedan komad
+    if seg is not None:
+        govori, kadrovi = _mapiraj(govori, seg), _mapiraj(kadrovi, seg)
+        if vrijeme == "kamera":
+            pjesme, teme = _mapiraj(pjesme, seg), _mapiraj(teme, seg)
+    else:
+        seg = [(0.0, float((_json(proj / "project.json") or {}).get("duration") or 0.0) or 1e9, 0.0, 1.0)]
+    if dur:
+        clip = lambda xs: [x for x in xs if x["do"] > 0 and x["od"] < dur]  # noqa: E731
+        govori, kadrovi, pjesme, teme = clip(govori), clip(kadrovi), clip(pjesme), clip(teme)
+    return {"vrijeme": vrijeme, "govornici": gov, "govori": govori, "kadrovi": kadrovi, "pjesme": pjesme,
+            "teme": teme, "segmenti": [[round(a, 3), round(b, 3), round(c, 3), d] for a, b, c, d in seg],
+            "napomena": ""}
+
+
 def siguran_put(proj, rel):
     """Datoteka unutar mape projekta (bez ../, bez apsolutnih putova, bez skrivenih mapa), inače None."""
     if not rel or "\\" in rel or rel.startswith("/") or ":" in rel:
@@ -543,6 +794,11 @@ def siguran_put(proj, rel):
 # ---------------------------------------------------------------- poslužitelj
 
 class Shofe(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)):
+            return   # preglednik je prekinuo vezu (premotavanje, zatvorena kartica): nije greška
+        super().handle_error(request, client_address)
+
     daemon_threads = True
     # Linux/macOS: ponovno pokretanje odmah na istom portu (TIME_WAIT); na Windowsu SO_REUSEADDR bi dopustio
     # dva poslužitelja na istom portu, a tamo TIME_WAIT ionako ne smeta
@@ -634,7 +890,7 @@ class Rukovatelj(BaseHTTPRequestHandler):
             return self._naredbe((q.get("p") or [""])[0])
         if parts == ["api", "posao"]:
             return self._json({"posao": self.server.poslovi.stanje()})
-        if len(parts) >= 2 and parts[0] in ("api", "slicica", "f"):
+        if len(parts) >= 2 and parts[0] in ("api", "slicica", "f", "izvor"):
             pid = parts[2] if parts[0] == "api" and len(parts) >= 3 else parts[1]
             proj = self.server.projekt(pid)
             if proj is None:
@@ -646,10 +902,20 @@ class Rukovatelj(BaseHTTPRequestHandler):
                 return self._posalji(200, b, "image/jpeg")
             if parts[0] == "f":
                 return self._datoteka(proj, "/".join(parts[2:]))
+            if parts[0] == "izvor":   # /izvor/<pid>/<n>[/ime]: kamera ili zvuk iz sinkro.json (samo za gledanje)
+                iz = izvor_epizode(proj, f"izvor:{parts[2]}") if len(parts) >= 3 else None
+                if iz is None or iz[2].suffix.lower() not in VIDEO | ZVUK:
+                    return self._odbij(404, "nema te snimke")
+                return self._datoteka(proj, None, iz[2])
             if parts[1] == "projekt" and len(parts) == 3:
                 import poslovi
                 d = detalji(pid, proj)
                 d["radnje"] = poslovi.mogucnosti(proj)
+                return self._json(d)
+            if parts[1] == "trake" and len(parts) == 3:
+                d = trake(proj, (q.get("f") or [""])[0])
+                if d is None:
+                    return self._odbij(404, "nema te datoteke")
                 return self._json(d)
             if parts[1] == "valni" and len(parts) == 3:
                 d = valni_oblik(proj, (q.get("f") or [""])[0])
@@ -658,8 +924,8 @@ class Rukovatelj(BaseHTTPRequestHandler):
                 return self._json(d)
         return self._odbij(404, "nema te stranice")
 
-    def _datoteka(self, proj, rel):
-        f = siguran_put(proj, rel)
+    def _datoteka(self, proj, rel, f=None):
+        f = f or siguran_put(proj, rel)
         if f is None or f.suffix.lower() not in VRSTE:
             return self._odbij(404, "nema te datoteke")
         size = f.stat().st_size
@@ -1069,7 +1335,7 @@ STRANICA = r"""<!doctype html>
   --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a66; --line: #e3e1dc; --chip: #efede8;
   --wave: #8a99ad; --wave-dim: #c3cad4; --silence: rgba(120, 120, 120, .20); --silence-edge: rgba(90, 90, 90, .55);
   --accent: #e0661f; --accent-soft: rgba(224, 102, 31, .12); --ok: #2e9d5b; --ok-soft: rgba(46, 157, 91, .14);
-  --bad: #c83a3a; --bad-soft: rgba(200, 58, 58, .12); --sel: rgba(224, 102, 31, .22);
+  --bad: #c83a3a; --bad-soft: rgba(200, 58, 58, .12); --sel: rgba(224, 102, 31, .22); --song: #2e9d5b;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -1144,8 +1410,16 @@ code { background: var(--chip); padding: 1px 5px; border-radius: 4px; font-size:
 .val { position: relative; }
 .val canvas { display: block; width: 100%; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); cursor: pointer; }
 #valCijeli { height: 64px; } #valDio { height: 110px; margin-top: 6px; }
-.val .tip { position: absolute; top: -24px; transform: translateX(-50%); background: var(--ink); color: var(--bg);
-  font-size: 11px; padding: 2px 6px; border-radius: 6px; pointer-events: none; white-space: nowrap; display: none; }
+.val canvas.trake { margin-top: 3px; border-radius: 6px; height: 0; }
+.val canvas.trake[hidden] { display: none; }
+.legenda .gov i { border-radius: 50%; }
+.lista li.izv { flex-wrap: wrap; row-gap: 1px; }
+.lista li.izv .sub { flex-basis: 100%; font-size: 11.5px; color: var(--muted); padding-left: 18px; }
+.lista li.izv .sub.upoz { color: var(--bad); }
+.lista li .tocka { width: 10px; height: 10px; border-radius: 3px; flex: none; align-self: center; }
+.val .tip { position: absolute; bottom: calc(100% + 4px); transform: translateX(-50%); background: var(--ink); color: var(--bg);
+  font-size: 11px; padding: 2px 6px; border-radius: 6px; pointer-events: none; width: max-content; max-width: 100%;
+  display: none; z-index: 2; }
 .kontrole { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .legenda { display: flex; gap: 14px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
 .legenda i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 5px; }
@@ -1363,7 +1637,7 @@ function kartica(p) {
 let P = null, VAL = null, ODABRANO = null, KRAJ = null;
 async function projekt(id) {
   const app = $("#app");
-  ODABRANO = null; VAL = null; ISJ = null; KRAJ = null;
+  ODABRANO = null; VAL = null; TR = null; ISJ = null; KRAJ = null;
   try { P = await api(`/api/projekt/${id}`); } catch (e) {
     app.replaceChildren(el("p", {class: "greska"}, "Nema tog projekta. "), el("a", {href: "#/"}, "Natrag na projekte"));
     return;
@@ -1381,19 +1655,26 @@ async function projekt(id) {
       el("button", {id: "sljedeca", title: "sljedeća tišina", onclick: () => skokTisina(1)}, "tišina ›"),
       el("span", {class: "vrijeme", id: "vrijeme"}, "0:00 / 0:00"),
       el("span", {class: "muted small", id: "tisineInfo"})),
-    el("div", {class: "val"}, el("canvas", {id: "valCijeli"}), el("div", {class: "tip", id: "tipCijeli"})),
-    el("div", {class: "val"}, el("canvas", {id: "valDio"}), el("div", {class: "tip", id: "tipDio"})),
+    el("div", {class: "val"}, el("canvas", {id: "valCijeli"}), el("canvas", {id: "trCijeli", class: "trake", hidden: true}),
+      el("div", {class: "tip", id: "tipCijeli"})),
+    el("div", {class: "val"}, el("canvas", {id: "valDio"}), el("canvas", {id: "trDio", class: "trake", hidden: true}),
+      el("div", {class: "tip", id: "tipDio"})),
     el("div", {class: "legenda"}, el("span", {}, el("i", {style: "background:var(--wave)"}), "zvuk"),
       el("span", {}, el("i", {style: "background:var(--silence);border:1px solid var(--silence-edge)"}), "tišina ≥ 0,5 s"),
       el("span", {}, el("i", {style: "background:var(--accent)"}), "reprodukcija"),
-      el("span", {id: "legIsj", hidden: true}, el("i", {style: "background:var(--sel)"}), "isječak")),
+      el("span", {id: "legIsj", hidden: true}, el("i", {style: "background:var(--sel)"}), "isječak"),
+      el("span", {id: "legTrake", style: "display:contents"})),
     radnjePanel(), naredbePanel(P.id));
   const desno = el("aside", {class: "panel isj"}, isjecciPanel());
   app.replaceChildren(el("div", {class: "tri"}, lijevo, sredina, desno));
   video.addEventListener("timeupdate", () => { provjeriKraj(); crtaj(); });
   video.addEventListener("seeked", crtaj);
+  video.addEventListener("error", () => {   // npr. HEVC (H.265) s GoPra bez hardverskog dekodera u pregledniku
+    if (!ODABRANO || !$("#opisVidea")) return;
+    $("#opisVidea").textContent = "preglednik ne može pustiti ovu snimku (vjerojatno H.265/HEVC) — Shofe s njom i dalje radi";
+  });
   video.addEventListener("loadedmetadata", crtaj);
-  for (const c of ["valCijeli", "valDio"]) postaviCanvas(c);
+  for (const c of ["valCijeli", "valDio", "trCijeli", "trDio"]) postaviCanvas(c);
   const prvi = P.videi.find((v) => v.gledano) || P.videi[0];
   if (prvi) odaberi(prvi.datoteka);
   else $(".pregled").replaceChildren(el("div", {class: "panel"}, "Ovaj projekt još nema video (prepare.py ili sinkro.py + montaža)."),
@@ -1404,12 +1685,30 @@ async function projekt(id) {
 function materijali() {
   const out = [el("h2", {}, "Videi")];
   out.push(el("ul", {class: "lista", id: "videi"}, P.videi.map((v) => el("li", {"data-f": v.datoteka, title: v.datoteka,
-      onclick: () => odaberi(v.datoteka)},
+      onclick: () => (ODABRANO || "").startsWith("izvor:") ? prebaci(v.datoteka) : odaberi(v.datoteka)},
     el("span", {class: "n"}, v.naslov + (v.brzi ? " (brzi pregled)" : "")),
     el("span", {class: "t"}, fmt(v.trajanje))))));
-  if (P.snimke.length) {
+  if (P.epizoda && P.epizoda.izvori.length) {
+    out.push(el("h2", {}, "Kamere i zvuk"));
+    out.push(el("ul", {class: "lista", id: "izvori"}, P.epizoda.izvori.map((s) => {
+      const f = "izvor:" + s.n, sub = [s.opis];
+      if (s.pronaden && !s.glavni && s.pomak != null) sub.push(pomakTekst(s));
+      if (s.od != null && P.trajanje) sub.push(`snima ${fmt(Math.max(0, s.od))}–${fmt(Math.min(P.trajanje, s.do))}`);
+      const upoz = !s.postoji ? "nema datoteke na disku" : !s.pronaden ? "nije sinkroniziran" :
+        s.sigurnost === "niska" ? "sinkronizacija nesigurna — provjeri" : "";
+      return el("li", {class: "izv" + (s.pusti ? "" : " ne"), "data-f": f, title: s.put + (s.pusti ? "\nklik: isti trenutak u ovoj snimci" : ""),
+          onclick: s.pusti ? () => prebaci(f) : null},
+        el("i", {class: "tocka", style: `background:${bojaKamere(s)}`}),
+        el("span", {class: "n"}, s.ime + (s.glavni ? " ★" : "")),
+        s.postoji ? el("span", {class: "t"}, fmt(s.trajanje)) : el("span", {class: "fali"}, "nema datoteke"),
+        el("div", {class: "sub"}, sub.join(" · ")),
+        upoz ? el("div", {class: "sub upoz"}, upoz) : (!s.pusti && s.postoji ? el("div", {class: "sub"}, "preglednik ne može pustiti ovu vrstu datoteke") : null));
+    })));
+  }
+  const snimke = P.epizoda ? P.snimke.filter((s) => !P.epizoda.izvori.some((e) => e.put === s.put)) : P.snimke;
+  if (snimke.length) {
     out.push(el("h2", {}, "Izvorne snimke"));
-    out.push(el("ul", {class: "lista"}, P.snimke.map((s) => el("li", {class: "ne", title: s.put},
+    out.push(el("ul", {class: "lista"}, snimke.map((s) => el("li", {class: "ne", title: s.put},
       el("span", {class: "n"}, s.ime + (s.glavni ? " ★" : "")),
       s.postoji ? el("span", {class: "t"}, fmt(s.trajanje)) : el("span", {class: "fali"}, "nema datoteke")))));
   }
@@ -1595,17 +1894,34 @@ function provjeriKraj() {
   const v = $("#video");
   if (KRAJ != null && v.currentTime >= KRAJ) { v.pause(); KRAJ = null; }
 }
-async function odaberi(f, posle) {
+function izvorMeta(f) {
+  const m = /^izvor:(\d+)$/.exec(f);
+  return m && P.epizoda ? P.epizoda.izvori.find((s) => s.n === +m[1]) : null;
+}
+async function odaberi(f, posle, tEp) {
+  // tEp: trenutak epizode (vrijeme source.mp4) na koji skočiti u novoj datoteci (kamere: „isti trenutak")
   ODABRANO = f; KRAJ = null; ISJ = null; ISJ_ID = null;
   for (const k of document.querySelectorAll("#isjecci .kartica.svira")) k.classList.remove("svira");
-  const meta = P.videi.find((v) => v.datoteka === f) || {naslov: f};
-  for (const li of document.querySelectorAll("#videi li")) li.classList.toggle("akt", li.dataset.f === f);
+  const iz = izvorMeta(f);
+  const meta = iz ? {naslov: iz.ime} : (P.videi.find((v) => v.datoteka === f) || {naslov: f});
+  for (const li of document.querySelectorAll("#videi li, #izvori li")) li.classList.toggle("akt", li.dataset.f === f);
   $("#naslovVidea").textContent = meta.naslov;
-  $("#opisVidea").textContent = [meta.datum ? datum(meta.datum) : "", meta.brzi ? "brzi pregled" : ""].filter(Boolean).join(" · ");
+  $("#opisVidea").textContent = iz ? [iz.opis, iz.glavni ? "" : pomakTekst(iz)].filter(Boolean).join(" · ")
+    : [meta.datum ? datum(meta.datum) : "", meta.brzi ? "brzi pregled" : ""].filter(Boolean).join(" · ");
   const v = $("#video");
-  v.src = `/f/${P.id}/${enc(f)}`;
-  if (posle) v.addEventListener("loadedmetadata", posle, {once: true});
-  VAL = null; crtaj();
+  v.src = iz ? `/izvor/${P.id}/${iz.n}` : `/f/${P.id}/${enc(f)}`;
+  const meta_ = new Promise((ok) => v.addEventListener("loadedmetadata", ok, {once: true}));
+  if (posle) meta_.then(posle);
+  VAL = null; TR = null; crtaj(); legendaTraka();
+  api(`/api/trake/${P.id}?f=${encodeURIComponent(f)}`).then(async (d) => {
+    if (ODABRANO !== f) return;
+    TR = d; legendaTraka(); crtaj();
+    if (tEp != null && TR.segmenti.length) {   // nesinkronizirana kamera počinje od 0
+      const t = uDatoteci(tEp);
+      await meta_;
+      if (ODABRANO === f && t != null) { v.currentTime = Math.max(0, Math.min(t, (v.duration || t + 1) - 0.05)); }
+    }
+  }).catch(() => {});
   $("#tisineInfo").textContent = "valni oblik…";
   try {
     const d = await api(`/api/valni/${P.id}?f=${encodeURIComponent(f)}`);
@@ -1615,6 +1931,157 @@ async function odaberi(f, posle) {
     $("#tisineInfo").textContent = d.v.length ? `${d.tisine.length} tišina, ukupno ${uk.toFixed(1).replace(".", ",")} s` : "video nema zvuka";
   } catch (e) { if (ODABRANO === f && $("#tisineInfo")) $("#tisineInfo").textContent = "valni oblik nije uspio"; }
   crtaj();
+}
+// ------------------------------------------------------------ epizoda: kamere i trake (M6.1d)
+let TR = null;
+const SPK = ["#2f7de1", "#8a5cd6", "#16a3a3", "#9a7b4f", "#5d8f2b", "#c2549d", "#5a6b85", "#b07c00"];
+function bojaGovornika(g) {
+  const x = TR && TR.govornici.find((y) => y.id === g);
+  return SPK[(x ? x.boja : 0) % SPK.length];
+}
+function imeGovornika(g) {
+  const x = TR && TR.govornici.find((y) => y.id === g);
+  return (x && x.ime) || g;
+}
+function bojaKamere(s) {
+  if (!s) return boja("--muted");
+  if (s.vrsta === "zvuk") return boja("--muted");
+  if (s.uloga === "krupni" && s.govornik) {
+    const gs = (TR && TR.govornici) || [];
+    const x = gs.find((y) => y.id === s.govornik);
+    return SPK[(x ? x.boja : (parseInt(String(s.govornik).replace(/\D/g, "")) || 1) - 1) % SPK.length];
+  }
+  if (s.uloga === "siroki") return "#6f7f99";
+  return "#9a9890";
+}
+function kameraPoImenu(ime) { return P.epizoda ? P.epizoda.izvori.find((s) => s.ime === ime) : null; }
+function pomakTekst(s) {
+  if (s.pomak == null) return "";
+  const p = Math.abs(s.pomak).toFixed(1).replace(".", ",");
+  return Math.abs(s.pomak) < 0.05 ? "kreće s glavnim" : `kreće ${p} s ${s.pomak > 0 ? "nakon" : "prije"} glavnog`;
+}
+function uEpizodi(t) {     // vrijeme ove datoteke → vrijeme epizode (source.mp4); špica → najbliži rub
+  if (!TR || !TR.segmenti.length) return t;
+  let best = null, bd = Infinity;
+  for (const [f0, f1, e0, k] of TR.segmenti) {
+    if (t >= f0 - 1e-3 && t <= f1 + 1e-3) return e0 + (t - f0) * k;
+    const d = t < f0 ? f0 - t : t - f1;
+    if (d < bd) { bd = d; best = t < f0 ? e0 : e0 + (f1 - f0) * k; }
+  }
+  return best;
+}
+function uDatoteci(tEp) {  // vrijeme epizode → vrijeme ove datoteke; izrezan dio → prvi sljedeći kadar
+  if (!TR || !TR.segmenti.length) return tEp;
+  let sljedeci = null;
+  for (const [f0, f1, e0, k] of TR.segmenti) {
+    const e1 = e0 + (f1 - f0) * k;
+    if (tEp >= e0 - 1e-3 && tEp <= e1 + 1e-3) return f0 + (tEp - e0) / k;
+    if (e0 > tEp && (sljedeci == null || e0 < sljedeci[0])) sljedeci = [e0, f0];
+  }
+  return sljedeci ? sljedeci[1] : null;
+}
+function prebaci(f) {      // druga datoteka u isti trenutak (kamera ↔ program ↔ gotova verzija)
+  const v = $("#video");
+  const tEp = ODABRANO && TR ? uEpizodi(v.currentTime || 0) : null;
+  const svira = !v.paused;
+  odaberi(f, svira ? () => v.play().catch(() => {}) : null, tEp);
+}
+function redoviTraka() {
+  if (!TR) return [];
+  const r = [];
+  if (TR.govori.length) r.push(["govori", "Govori"]);
+  if (TR.kadrovi.length) r.push(["kadrovi", "Kamera"]);
+  if (TR.pjesme.length) r.push(["pjesme", "Pjesma"]);
+  if (TR.teme.length) r.push(["teme", TR.vrijeme === "verzija" ? "Poglavlja" : "Teme"]);
+  return r;
+}
+function legendaTraka() {
+  const l = $("#legTrake"); if (!l) return;
+  const out = [];
+  if (TR && TR.govori.length) {
+    const ima = new Set(TR.govori.map((x) => x.g));
+    for (const g of TR.govornici.filter((x) => ima.has(x.id)))
+      out.push(el("span", {class: "gov"}, el("i", {style: `background:${SPK[g.boja % SPK.length]}`}), g.ime || g.id));
+  }
+  if (TR && TR.kadrovi.some((k) => k.uloga === "siroki")) out.push(el("span", {}, el("i", {style: "background:#6f7f99"}), "široki kadar"));
+  if (TR && TR.pjesme.length) out.push(el("span", {}, el("i", {style: "background:var(--song)"}), "pjesma"));
+  if (TR && TR.napomena) out.push(el("span", {class: "small"}, TR.napomena));
+  l.replaceChildren(...out);
+  for (const id of ["trCijeli", "trDio"]) {
+    const c = $("#" + id); if (!c) continue;
+    const n = redoviTraka().length, h = id === "trDio" ? 17 : 11;
+    c.hidden = !n; c.style.height = n ? (n * h + 2) + "px" : "0";
+  }
+}
+function naTrenutku(t) {   // opis traka u trenutku t (za oblačić)
+  if (!TR) return [];
+  const u = (xs) => xs.filter((x) => t >= x.od && t < x.do);
+  const out = [];
+  const g = u(TR.govori);
+  if (g.length) out.push([...new Set(g.map((x) => imeGovornika(x.g)))].join(" + ") + " govori");
+  const k = u(TR.kadrovi)[0];
+  if (k) out.push(k.kamera ? `kamera ${k.kamera.replace(/\.[^.]+$/, "")} (${k.uloga === "krupni" ? "krupni" : k.uloga === "siroki" ? "široki" : k.uloga})` : "crno");
+  const p = u(TR.pjesme)[0];
+  if (p) out.push(p.id + (p.naziv ? " " + p.naziv : ""));
+  const c = u(TR.teme)[0];
+  if (c) out.push(c.naslov);
+  return out;
+}
+function crtajTrake(id) {
+  const c = $("#" + id); if (!c || c.hidden) return;
+  const dpr = window.devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
+  if (!W || !H) return;
+  if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  const g = c.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  const D = trajanje(); if (!D || !TR) return;
+  const veliko = id === "trDio";
+  const [a, b] = prozor(veliko ? "valDio" : "valCijeli"), sx = (t) => (t - a) / (b - a) * W;
+  const rh = veliko ? 17 : 11, pad = 1;
+  g.font = (veliko ? "11px" : "9px") + " system-ui, sans-serif"; g.textBaseline = "middle";
+  const redovi = redoviTraka();
+  let lijevo = 0;   // tekst komada ne ide ispod naziva reda
+  if (veliko) { g.font = "10px system-ui, sans-serif"; lijevo = Math.max(0, ...redovi.map(([, ime]) => g.measureText(ime).width + 8)); }
+  g.font = (veliko ? "11px" : "9px") + " system-ui, sans-serif";
+  const tekst = (s, x0, x1, y, h, boja_) => {
+    if (!veliko) return;
+    const w = g.measureText(s).width, p = Math.max(x0, lijevo) + 4;
+    if (Math.min(x1, W) - p < w + 4) return;
+    g.fillStyle = boja_; g.fillText(s, p, y + h / 2 + .5);
+  };
+  redovi.forEach(([kljuc], r) => {
+    const y = r * rh + pad, h = rh - 2;
+    for (const [i, x] of TR[kljuc].entries()) {
+      if (x.do < a || x.od > b) continue;
+      const x0 = sx(x.od), x1 = Math.max(x0 + 1, sx(x.do));
+      let fill, ink = "#fff", s = "";
+      if (kljuc === "govori") { fill = bojaGovornika(x.g); s = imeGovornika(x.g); }
+      else if (kljuc === "kadrovi") {
+        const cam = kameraPoImenu(x.kamera);
+        fill = x.kamera ? (cam ? bojaKamere(cam) : (x.uloga === "siroki" ? "#6f7f99" : "#9a9890")) : "#222";
+        s = x.kamera ? x.kamera.replace(/\.[^.]+$/, "") : "crno";
+      } else if (kljuc === "pjesme") { fill = boja("--song"); s = x.id + (x.naziv ? " · " + x.naziv : ""); }
+      else {
+        fill = x.vrsta === "pjesma" ? boja("--ok-soft") : x.vrsta === "spica" || /špica/i.test(x.naslov) ? boja("--accent-soft")
+          : (i % 2 ? boja("--line") : boja("--chip"));
+        ink = boja("--ink"); s = x.naslov;
+      }
+      g.fillStyle = fill;
+      g.fillRect(x0, y, x1 - x0 - (kljuc === "kadrovi" || kljuc === "teme" ? .5 : 0), h);
+      tekst(s, x0, x1, y, h, ink);
+    }
+  });
+  if (veliko) {   // naziv reda (lijevo, na podlozi)
+    g.font = "10px system-ui, sans-serif";
+    redovi.forEach(([, ime], r) => {
+      const y = r * rh + pad, w = g.measureText(ime).width + 8;
+      g.fillStyle = boja("--panel"); g.globalAlpha = .85; g.fillRect(0, y, w, rh - 2); g.globalAlpha = 1;
+      g.fillStyle = boja("--muted"); g.fillText(ime, 4, y + (rh - 2) / 2 + .5);
+    });
+  }
+  const t = $("#video").currentTime || 0;
+  g.fillStyle = boja("--accent"); g.fillRect(Math.round(sx(t)) - 1, 0, 2, H);
 }
 function trajanje() { const v = $("#video"); return (VAL && VAL.trajanje) || (v && isFinite(v.duration) ? v.duration : 0); }
 function skokTisina(smjer) {
@@ -1638,15 +2105,19 @@ function prozor(id) {
   return [a, a + w];
 }
 function postaviCanvas(id) {
-  const c = $("#" + id), tip = $("#" + id.replace("val", "tip"));
-  const vrijemeNa = (e) => { const r = c.getBoundingClientRect(), [a, b] = prozor(id); return a + (e.clientX - r.left) / r.width * (b - a); };
+  const osn = id.replace("tr", "val");   // trake dijele prozor i oblačić s valnim oblikom iznad sebe
+  const c = $("#" + id), tip = $("#" + osn.replace("val", "tip"));
+  const vrijemeNa = (e) => { const r = c.getBoundingClientRect(), [a, b] = prozor(osn); return a + (e.clientX - r.left) / r.width * (b - a); };
   c.addEventListener("click", (e) => { const v = $("#video"); KRAJ = null; v.currentTime = Math.max(0, Math.min(trajanje(), vrijemeNa(e))); });
   c.addEventListener("mousemove", (e) => {
     const t = vrijemeNa(e), r = c.getBoundingClientRect();
     let s = fmtTocno(t);
     const tis = VAL && VAL.tisine.find((x) => t >= x.od && t <= x.do);
     if (tis) s += ` · tišina ${(tis.do - tis.od).toFixed(1).replace(".", ",")} s`;
-    tip.textContent = s; tip.style.left = (e.clientX - r.left) + "px"; tip.style.display = "block";
+    for (const x of naTrenutku(t)) s += " · " + x;
+    tip.textContent = s; tip.style.display = "block";
+    const pw = tip.parentElement.clientWidth, tw = tip.offsetWidth;   // oblačić ne izlazi iz širine valnog oblika
+    tip.style.left = Math.max(tw / 2, Math.min(pw - tw / 2, e.clientX - r.left)) + "px";
   });
   c.addEventListener("mouseleave", () => { tip.style.display = "none"; });
   new ResizeObserver(crtaj).observe(c);
@@ -1655,7 +2126,8 @@ let crtajZakazano = false;
 function crtaj() {
   if (crtajZakazano) return;
   crtajZakazano = true;
-  requestAnimationFrame(() => { crtajZakazano = false; crtajCanvas("valCijeli"); crtajCanvas("valDio"); vrijeme(); });
+  requestAnimationFrame(() => { crtajZakazano = false; crtajCanvas("valCijeli"); crtajCanvas("valDio");
+    crtajTrake("trCijeli"); crtajTrake("trDio"); vrijeme(); });
 }
 function vrijeme() {
   const v = $("#video"); if (!v || !$("#vrijeme")) return;
@@ -1847,7 +2319,7 @@ async function osvjeziProjekt() {
   if (!P || d.id !== P.id || !$(".mat")) return;
   P = d;
   $(".mat").replaceChildren(...materijali());
-  for (const li of document.querySelectorAll("#videi li")) li.classList.toggle("akt", li.dataset.f === ODABRANO);
+  for (const li of document.querySelectorAll("#videi li, #izvori li")) li.classList.toggle("akt", li.dataset.f === ODABRANO);
   const scroll = $(".isj").scrollTop;
   $(".isj").replaceChildren(...isjecciPanel().filter(Boolean));
   $(".isj").scrollTop = scroll;
