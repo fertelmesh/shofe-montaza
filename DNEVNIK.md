@@ -767,3 +767,18 @@ Jedan unos po krugu, najnoviji na dnu.
 - M6.1 (lokalna stranica) je gotov; M6.2 objava čeka Marka. U ROADMAP dodan M6.3 Pregled M6 (demo + issue).
 - Za Marka: ništa obavezno. Otvori Shofe na epizodi, klikni kameru dok gledaš epizodu i javi pušta li se tvoja kamera (GoPro H.265?) i stoji li ista sekunda.
 - Sljedeće: M6.3 pregled M6 — demo stranice + issue.
+
+## 2026-11-30 04:15 — M6.3 Pregled M6 (demo Shofe stranice + issue)
+- Živa specifikacija (rev 13) i plan efekata (rev 9) pročitani: bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67 bez Markova odgovora.
+- Novo: `tests/make_demo_m6.py` → `demo/`. Tri projekta kao na laptopu u jednoj mapi „Videi": reel „SF klima čišćenje" (nacrtana osoba iz demo M5, render v1), tek pripremljeni „SF klima ljeto" (bez rendera) i epizoda „Sunčani4M ep12" iz demo M4 (tri kamere + diktafon, pjesma, špice, poglavlja, 5 kandidata za isječke, 3 odobrena i renderirana, Claudeovi tekstovi za mreže i naslovne). Stranica radi kao zaseban proces (`stranica.py --posluzi`), Chromium (Playwright) klikće po njoj i snima ekran; Claudea glumi skripta (`naredbe.py radim` → `uredi.py makni --od` → `render.py` → `naredbe.py gotovo`). Natpis je traka ispod stranice (ASS, ne prekriva stranicu), miš je crveni kružić, dugi renderi ubrzani (×8/×16 na stranici).
+  - `M6_reel.mp4` (73 s, 1,7 MB): početna i traženje → projekt u tri stupca → valni oblik, tišine i „tišina ›" na izvornoj snimci → „makni ovu rečenicu" uz trenutak koji gledaš → Claude radi → gotovo, v2 u materijalima (rečenica maknuta) → Brzi pregled s trakom napretka → ▶ v3.
+  - `M6_epizoda.mp4` (64 s, 3,3 MB): kamere i zvuk, trake s oblačićem, klik na MVI_2203/GOPR0412 = ista sekunda i natrag na v1 → kartica: pusti, tekstovi + Kopiraj, odobri K3 / odbij K2 / vrati K4 s napomenom → Render odobrenih isječaka (3 isječka, 1 min 41 s) → ▶ isječak 9:16.
+  - `M6_pocetna.png`, `M6_reel.png`, `M6_epizoda.png`, `M6_mobitel.png` (420 px). M5 demo maknut iz `demo/` (link na 580a7a5 u `demo/README.md`).
+- Provjera očima (listovi sličica svakih 4–5 s i kraj): prvi put natpis na stranici prekrivao naredbe i kartice → traka ispod; reel v1 nema tišina (render ih je izrezao) → tišine na izvornoj snimci; put radne mape u zaglavlju → „…/Videi/…" samo u snimci; kraj epizode pustio isječak izvan ekrana → skok na vrh; mobilna slika čekala polje naredbe s početne.
+- Pregledom nađeno (nije popravljeno, novi zadaci M6.4 u ROADMAP-u):
+  - **M6.4a** uspravni isječak (1080×1920) iz vodoravne epizode u `objava.json` ima `format: 16:9` (iz `project.json`) → tekstovi samo za YouTube, bez Instagrama/TikToka, nije Shorts. Važno za Sunčani4M isječke.
+  - **M6.4b** „Render odobrenih isječaka" ponovo renderira i gotove nepromijenjene isječke (K1 i K5 uz novi K3).
+- PR #77.
+- Testovi: novi `tests/test_demo_m6.py` (3: scenarij i tekstovi, ASS natpisi (isticanje, vremena, položaj), ubrzani dijelovi i traka natpisa na pravom ffmpegu). Lokalno demo testovi M2–M6: 19 prošlo; ostalo CI.
+- Za Marka: issue #76 „Pregled M6" — demo, instalacija 0.58.0, stranica na pravom materijalu (naredba uz trenutak, Brzi pregled i Zaustavi, kamera s GoPra, kartice) i tri pitanja (raspored, mobitel u Wi-Fi mreži, objava).
+- Sljedeće: M6.4a tekstovi za uspravni isječak iz epizode, M6.4b render samo novih isječaka. Nakon toga je ROADMAP prazan osim zadataka koji čekaju Marka (#38, M6.2) — sljedeći krug predlaže nove zadatke iz SPEC-a (pouzdanost i brzina na laptopu bez NVIDIA, duge epizode).

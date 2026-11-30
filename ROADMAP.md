@@ -110,5 +110,8 @@ Markovi zahtjevi iz GitHub issues idu na vrh, u odjeljak „Hitno".
     - [x] M6.1c1 Polje „Naredba za Claudea" (projekt + početna) uz video i trenutak koji gledaš → red čekanja `naredbe.json`; `naredbe.py` za Claudea (popis / radim / gotovo s odgovorom); stanje i odgovor na stranici, povuci, materijali se osvježe sami (#73)
     - [x] M6.1c2 Gumbi za radnje bez Claudea (render, brzi pregled, render odobrenih isječaka) s tijekom i zaustavljanjem (#74)
   - [x] M6.1d Epizoda Sunčani4M na stranici: kamere i zasebni zvuk iz `sinkro.json` u materijalima (klik = ista sekunda u originalnoj kameri), trake ispod valnog oblika (govornici, kamera u programu, pjesme, teme/poglavlja) u vremenu videa koji gledaš; provjera na demo epizodi (#75)
-- [ ] M6.3 Pregled M6 (Shofe stranica): demo (projekti, reel s valnim oblikom i naredbom, epizoda s kamerama i trakama, kartice isječaka, render s gumba) + issue za Marka
+- [x] M6.3 Pregled M6 (Shofe stranica): demo (projekti, reel s valnim oblikom i naredbom, epizoda s kamerama i trakama, kartice isječaka, render s gumba) + issue #76 (#77)
+- M6.4 Popravci nađeni pregledom M6 (demo `tests/make_demo_m6.py`):
+  - [ ] M6.4a Tekstovi za objavu uspravnog isječka iz vodoravne epizode dobiju samo YouTube: `objava.py` uzima format iz `project.json` (16:9) umjesto iz samog isječka (1080×1920) → nema Instagrama ni TikToka, a YouTube nije označen kao Shorts. Format i trajanje isječka iz datoteke (ffprobe) / `isjecci.json`; test s epizodom 16:9 i isječkom 9:16
+  - [ ] M6.4b „Render odobrenih isječaka" (gumb i `isjecci.py render`) ponovo renderira i isječke koji su već gotovi i nepromijenjeni (u demu K1 i K5 uz novi K3): preskoči gotove čiji se edit/stil/kadar/hook nisu promijenili (otisak u `isjecci.json`), `--ponovo` za sve; na gumbu „(1 novi, 2 gotova)"
 - [ ] M6.2 Objava i zakazivanje `[čeka Marka]`: samo uz Markovo izričito odobrenje za svaku uslugu
