@@ -778,6 +778,7 @@ Jedan unos po krugu, najnoviji na dnu.
 - Pregledom nađeno (nije popravljeno, novi zadaci M6.4 u ROADMAP-u):
   - **M6.4a** uspravni isječak (1080×1920) iz vodoravne epizode u `objava.json` ima `format: 16:9` (iz `project.json`) → tekstovi samo za YouTube, bez Instagrama/TikToka, nije Shorts. Važno za Sunčani4M isječke.
   - **M6.4b** „Render odobrenih isječaka" ponovo renderira i gotove nepromijenjene isječke (K1 i K5 uz novi K3).
+- PR #77.
 - Testovi: novi `tests/test_demo_m6.py` (3: scenarij i tekstovi, ASS natpisi (isticanje, vremena, položaj), ubrzani dijelovi i traka natpisa na pravom ffmpegu). Lokalno demo testovi M2–M6: 19 prošlo; ostalo CI.
 - Za Marka: issue #76 „Pregled M6" — demo, instalacija 0.58.0, stranica na pravom materijalu (naredba uz trenutak, Brzi pregled i Zaustavi, kamera s GoPra, kartice) i tri pitanja (raspored, mobitel u Wi-Fi mreži, objava).
 - Sljedeće: M6.4a tekstovi za uspravni isječak iz epizode, M6.4b render samo novih isječaka. Nakon toga je ROADMAP prazan osim zadataka koji čekaju Marka (#38, M6.2) — sljedeći krug predlaže nove zadatke iz SPEC-a (pouzdanost i brzina na laptopu bez NVIDIA, duge epizode).
