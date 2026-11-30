@@ -589,7 +589,9 @@ def _polozi(proj, gp, out, W, H, fps, preset, crf):
     ins = []
     for _, f in gp:
         ins += ["-i", f.relative_to(proj).as_posix()]
-    cmd = [ffmpeg(), "-y", "-v", "error", "-nostdin", "-i", out.relative_to(proj).as_posix(), *ins,
+    import napredak
+    napredak.faza("Umećem HTML grafiku", info.get("dur"), izlaz=tmp, raspon=(0.85, 0.97))
+    cmd = [ffmpeg(), "-y", "-v", "error", "-nostdin", *napredak.ffmpeg_args(), "-i", out.relative_to(proj).as_posix(), *ins,
            *filter_script_args(fc.relative_to(proj).as_posix()), "-map", "[v]", "-map", "0:a?", "-c:a", "copy",
            "-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p", "-profile:v", "high",
            "-r", fps_arg(fps), "-movflags", "+faststart", tmp.relative_to(proj).as_posix()]

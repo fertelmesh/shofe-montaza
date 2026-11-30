@@ -202,8 +202,11 @@ def pregled(proj, gotovi):
     return out
 
 
-def renderiraj(proj, data, cs, brzo=False, kvaliteta="dobra", stil=None, kadar=None, ispis=True, oblik=None):
+def renderiraj(proj, data, cs, brzo=False, kvaliteta="dobra", stil=None, kadar=None, ispis=True, oblik=None,
+               gotov=None):
     """Renderiraj isječke `cs` (dio data["isjecci"]) → [(isječak, rezultat)]. Upisuje c["render"].
+    gotov(c) = poziva se odmah nakon svakog gotovog isječka (isjecci.py ga tada upiše u isjecci.json, pa
+    zaustavljen render sa stranice ne izgubi već gotove isječke).
     oblik = "9:16" | "16:9" | None. Podcast (rezija.py, 16:9 program): zadano 9:16 iz originalnih kamera
     (uspravno.py); kod ostalih projekata isječak ima oblik projekta."""
     import render  # tek ovdje: render uvozi ffmpeg-alate
@@ -231,13 +234,17 @@ def renderiraj(proj, data, cs, brzo=False, kvaliteta="dobra", stil=None, kadar=N
               f"pripremi snimku u 9:16 (prepare.py --format 9:16, pa kadar.py) — isječci će biti vodoravni.")
     (proj / MAPA).mkdir(exist_ok=True)
     gotovi = []
+    import napredak  # tijek za Shofe stranicu
     for k, c in enumerate(cs, 1):
+        napredak.korak(k, len(cs), f"{c['id']}: pripremam")
         e, notes = edit_za_isjecak(base, words, c, pj["duration"], stil)
         izvor = None
         if usp is not None:
             import uspravno
+            napredak.faza(f"{c['id']}: slažem 9:16 iz kamera", izlaz=proj / MAPA / "izvor_9x16" / f"{c['id']}.mp4")
             izvor = uspravno.pripremi(usp, c, proj / MAPA / "izvor_9x16" / f"{c['id']}.mp4",
                                       fps=int(round(pj["fps"])))
+            napredak.gotov_izlaz(izvor["datoteka"])
             if ispis:
                 print(f"{c['id']}: {uspravno.sazetak(izvor['kadrovi'])}")
         if kadar:
@@ -267,6 +274,8 @@ def renderiraj(proj, data, cs, brzo=False, kvaliteta="dobra", stil=None, kadar=N
                        "hook": e["hook"], "brzo": brzo, "oblik": "9:16" if izvor else
                        f"{pj['width']}x{pj['height']}",
                        "datum": _dt.datetime.now().isoformat(timespec="seconds")}
+        if gotov:
+            gotov(c)
         if ispis:
             print(f"     gotovo: {res['trajanje']:.1f} s, {res['kadrova']} kadrova, stil {e.get('stil')}, "
                   f"hook „{e['hook'] or '—'}”, titlovi {Path(res['srt']).name}"

@@ -24,7 +24,10 @@ Sigurnost: samo 127.0.0.1, provjera zaglavlja Host (DNS rebinding), datoteke sam
 naredbe koje mijenjaju nešto samo POST sa zaglavljem X-Shofe (druge stranice ga ne mogu poslati).
 Naredbe (M6.1c1): polje „Naredba za Claudea" na projektu i na početnoj upiše naredbu (uz video i trenutak
 koji Marko gleda) u red čekanja naredbe.json; Claude ga čita s naredbe.py, a stranica pokaže stanje i odgovor.
-Jedino što stranica mijenja: status i napomena isječka u isjecci.json (+ isjecci.txt) i red naredbi.
+Radnje bez Claudea (M6.1c2, poslovi.py): Render, Brzi pregled i Render odobrenih isječaka pokreću render.py /
+isjecci.py render kao zaseban proces, s tijekom (napredak.py) i zaustavljanjem.
+Stranica sama mijenja samo: status i napomenu isječka u isjecci.json (+ isjecci.txt) i red naredbi; sve ostalo
+rade alati koje pokrenu gumbi, isto kao kad ih pokrene Claude.
 """
 import argparse
 import hashlib
@@ -550,6 +553,8 @@ class Shofe(ThreadingHTTPServer):
         self.projekti = {}
         self.lock = threading.Lock()
         self.pisanje = threading.Lock()   # jedno pisanje u isjecci.json u isto vrijeme
+        import poslovi
+        self.poslovi = poslovi.Poslovi()   # render / brzi pregled / isječci sa stranice (M6.1c2)
         self.osvjezi()
 
     def osvjezi(self):
@@ -627,6 +632,8 @@ class Rukovatelj(BaseHTTPRequestHandler):
             return self._json({"shofe": version(), "projekti": lst, "mape": reg["mape"]})
         if parts == ["api", "naredbe"]:
             return self._naredbe((q.get("p") or [""])[0])
+        if parts == ["api", "posao"]:
+            return self._json({"posao": self.server.poslovi.stanje()})
         if len(parts) >= 2 and parts[0] in ("api", "slicica", "f"):
             pid = parts[2] if parts[0] == "api" and len(parts) >= 3 else parts[1]
             proj = self.server.projekt(pid)
@@ -640,7 +647,10 @@ class Rukovatelj(BaseHTTPRequestHandler):
             if parts[0] == "f":
                 return self._datoteka(proj, "/".join(parts[2:]))
             if parts[1] == "projekt" and len(parts) == 3:
-                return self._json(detalji(pid, proj))
+                import poslovi
+                d = detalji(pid, proj)
+                d["radnje"] = poslovi.mogucnosti(proj)
+                return self._json(d)
             if parts[1] == "valni" and len(parts) == 3:
                 d = valni_oblik(proj, (q.get("f") or [""])[0])
                 if d is None:
@@ -720,6 +730,10 @@ class Rukovatelj(BaseHTTPRequestHandler):
             return self._nova_naredba(body)
         if len(parts) == 4 and parts[:2] == ["api", "naredba"] and parts[3] == "povuci":
             return self._povuci_naredbu(parts[2], body)
+        if parts == ["api", "posao"]:
+            return self._novi_posao(body)
+        if len(parts) == 4 and parts[:2] == ["api", "posao"] and parts[3] in ("zaustavi", "makni"):
+            return self._posao_radnja(parts[2], parts[3])
         if path == "/api/zaustavi":
             self._json({"ok": True})
             threading.Thread(target=self.server.shutdown, daemon=True).start()
@@ -754,7 +768,9 @@ class Rukovatelj(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "greska": str(e)}, 409)
             except (OSError, ValueError) as e:
                 return self._json({"ok": False, "greska": f"isjecci.json se ne može spremiti ({e})"}, 500)
-        return self._json({"ok": True, "promijenjeno": [c["id"] for c in cs], "isjecci": isjecci(Path(proj))})
+        import poslovi
+        return self._json({"ok": True, "promijenjeno": [c["id"] for c in cs], "isjecci": isjecci(Path(proj)),
+                           "radnje": poslovi.mogucnosti(proj)})
 
 
     # --- naredbe sa stranice (M6.1c1): red čekanja koji Claude pročita (naredbe.py)
@@ -812,6 +828,36 @@ class Rukovatelj(BaseHTTPRequestHandler):
             return self._json({"ok": False, "greska": f"naredba se ne može spremiti ({e})"}, 500)
         return self._json({"ok": True, "id": n["id"], **self._naredbe_odgovor(d.get("p") or "")})
 
+    # --- radnje bez Claudea (M6.1c2): render, brzi pregled, render odobrenih isječaka
+    def _novi_posao(self, body):
+        """{"p": "<id projekta>", "vrsta": "render" | "pregled" | "isjecci"}"""
+        import poslovi
+        d = self._tijelo_json(body)
+        if d is None or not isinstance(d.get("p"), str) or d.get("vrsta") not in poslovi.VRSTE:
+            return self._json({"ok": False, "greska": "loš zahtjev"}, 400)
+        proj = self.server.projekt(d["p"])
+        if proj is None:
+            return self._json({"ok": False, "greska": "nema tog projekta"}, 404)
+        try:
+            st = self.server.poslovi.pokreni(proj, d["vrsta"], d["p"])
+        except poslovi.Greska as e:
+            return self._json({"ok": False, "greska": str(e), "posao": self.server.poslovi.stanje()}, e.kod)
+        return self._json({"ok": True, "posao": st})
+
+    def _posao_radnja(self, pid_posla, radnja):
+        import poslovi
+        if not re.fullmatch(r"P\d{1,20}", pid_posla):
+            return self._json({"ok": False, "greska": "loš zahtjev"}, 400)
+        try:
+            if radnja == "zaustavi":
+                st = self.server.poslovi.zaustavi(pid_posla)
+            else:
+                self.server.poslovi.makni(pid_posla)
+                st = None
+        except poslovi.Greska as e:
+            return self._json({"ok": False, "greska": str(e), "posao": self.server.poslovi.stanje()}, e.kod)
+        return self._json({"ok": True, "posao": st})
+
     def _povuci_naredbu(self, nid, body):
         import naredbe as N
         d = self._tijelo_json(body)
@@ -849,6 +895,7 @@ def posluzi(port=PORT, ispis=True):
     except KeyboardInterrupt:
         pass
     finally:
+        srv.poslovi.zaustavi_sve()   # render sa stranice ne ostaje raditi bez stranice
         srv.server_close()
         try:
             st = _json(stanje_path()) or {}
@@ -966,6 +1013,10 @@ def main():
         print(f"Stranica radi: http://{HOST}:{r[0]}  (Shofe {r[1]['shofe']})" if r else "Stranica ne radi.")
         reg = ucitaj_registar()
         print(f"Mape: {', '.join(reg['mape']) or 'nijedna'}")
+        import poslovi
+        po = poslovi.opis_za_claudea()
+        if po:
+            print(f"Posao sa stranice: {po}")
         print(f"Projekti ({len(projekti)}):")
         for _, p in projekti:
             print(f"  {p}")
@@ -1178,6 +1229,37 @@ details.tekstovi[open] summary::before { content: "▾"; }
 .nar-lista .odg b { font-weight: 650; }
 .nar-lista .povuci { font-size: 11.5px; padding: 1px 8px; }
 .pocetna-nar { max-width: 760px; margin-top: 16px; }
+/* radnje bez Claudea (render, brzi pregled, isječci) */
+.radnje .gumbi { display: flex; gap: 8px; flex-wrap: wrap; }
+.radnje .gumbi button { font-weight: 600; }
+.radnje .gumbi button.glavni { background: var(--accent); border-color: var(--accent); color: #fff; }
+.radnje .zasto { font-size: 12px; color: var(--muted); margin: 6px 0 0; padding-left: 16px; }
+.posao { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; }
+.posao.gotovo { border-color: var(--ok); background: var(--ok-soft); }
+.posao.greska { border-color: var(--bad); background: var(--bad-soft); color: var(--ink); }   /* ne globalni .greska */
+.posao .gl { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.posao .gl b { font-weight: 650; }
+.posao .gl .t { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; }
+.traka { height: 8px; border-radius: 4px; background: var(--chip); overflow: hidden; margin: 8px 0 6px; position: relative; }
+.traka > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; transition: width .6s; }
+.traka.neodredeno > i { width: 30% !important; position: absolute; animation: klizi 1.4s ease-in-out infinite; }
+@keyframes klizi { from { left: -30%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .traka.neodredeno > i { animation: none; left: 0; width: 100% !important; opacity: .4; } }
+.posao .faza { font-size: 12.5px; color: var(--muted); }
+.posao .red { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.posao .red .desno { margin-left: auto; display: flex; gap: 6px; }
+.posao .zaustavi { border-color: var(--bad); color: var(--bad); font-weight: 600; }
+.posao .gr { color: var(--bad); font-size: 12.5px; margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
+.posao details { margin-top: 6px; font-size: 12px; }
+.posao details summary { cursor: pointer; color: var(--muted); }
+.posao pre { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.4 ui-monospace, Consolas, monospace;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; max-height: 200px; overflow: auto; }
+.posao .rez { font-size: 12.5px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.posao .rez button { font-size: 12px; padding: 2px 8px; }
+header .posao-chip { font-size: 12px; padding: 3px 9px; border-radius: 12px; background: var(--accent); color: #fff;
+  text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+header .posao-chip[hidden] { display: none; }
+@media (max-width: 600px) { header .put { display: none; } }
 #poruka { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--ink); color: var(--bg);
   padding: 8px 14px; border-radius: 10px; font-size: 13px; box-shadow: 0 4px 18px rgba(0,0,0,.25); z-index: 20;
   opacity: 0; pointer-events: none; transition: opacity .2s; max-width: calc(100% - 32px); }
@@ -1189,7 +1271,7 @@ details.tekstovi[open] summary::before { content: "▾"; }
 <header>
   <a class="logo" href="#/">SHO<span>FE</span></a>
   <div class="put" id="put"></div>
-  <div class="desno"><span class="muted small">Shofe __VERZIJA__</span></div>
+  <div class="desno"><a class="posao-chip" id="posaoChip" hidden></a><span class="muted small">Shofe __VERZIJA__</span></div>
 </header>
 <main id="app"><p class="muted">Učitavam…</p></main>
 <div id="poruka" role="status" aria-live="polite"></div>
@@ -1305,7 +1387,7 @@ async function projekt(id) {
       el("span", {}, el("i", {style: "background:var(--silence);border:1px solid var(--silence-edge)"}), "tišina ≥ 0,5 s"),
       el("span", {}, el("i", {style: "background:var(--accent)"}), "reprodukcija"),
       el("span", {id: "legIsj", hidden: true}, el("i", {style: "background:var(--sel)"}), "isječak")),
-    naredbePanel(P.id));
+    radnjePanel(), naredbePanel(P.id));
   const desno = el("aside", {class: "panel isj"}, isjecciPanel());
   app.replaceChildren(el("div", {class: "tri"}, lijevo, sredina, desno));
   video.addEventListener("timeupdate", () => { provjeriKraj(); crtaj(); });
@@ -1315,8 +1397,9 @@ async function projekt(id) {
   const prvi = P.videi.find((v) => v.gledano) || P.videi[0];
   if (prvi) odaberi(prvi.datoteka);
   else $(".pregled").replaceChildren(el("div", {class: "panel"}, "Ovaj projekt još nema video (prepare.py ili sinkro.py + montaža)."),
-    naredbePanel(P.id));
+    radnjePanel(), naredbePanel(P.id));
   ucitajNaredbe();
+  crtajPosao();
 }
 function materijali() {
   const out = [el("h2", {}, "Videi")];
@@ -1351,7 +1434,7 @@ function isjecciPanel() {
       vr ? el("p", {class: "small", style: "margin:0 0 8px;color:var(--accent)"},
         `${vr} vraćeno Claudeu s napomenom — reci mu „popravi isječke koje sam vratio”.`) : null,
       el("div", {id: "isjecci"}, cs.map(karticaIsj)),
-      el("p", {class: "muted small"}, od ? "Odobrene isječke renderira Claude: reci „renderiraj odobrene isječke”."
+      el("p", {class: "muted small"}, od ? "Odobrene isječke renderiraj gumbom „Render odobrenih isječaka” (ispod videa) ili reci Claudeu „renderiraj odobrene isječke”."
         : "Odobri isječke koje bi objavio; odbij ostale ili ih vrati Claudeu s napomenom (npr. „počni rečenicu ranije”).")];
   }
   if (P.trenuci.length) {
@@ -1492,6 +1575,7 @@ async function oznaci(ids, radnja, napomena, btn) {
   } catch (e) { d = {ok: false, greska: "stranica ne odgovara — je li Shofe pokrenut?"}; }
   if (!d.ok) { poruka("Nije spremljeno: " + d.greska, true); if (btn) { btn.classList.remove("ceka"); btn.disabled = false; } return; }
   P.isjecci_popis = d.isjecci;
+  if (d.radnje) { P.radnje = d.radnje; osvjeziRadnje(); }
   const scroll = $(".isj") ? $(".isj").scrollTop : 0;
   $(".isj").replaceChildren(...isjecciPanel().filter(Boolean));
   $(".isj").scrollTop = scroll;
@@ -1767,6 +1851,15 @@ async function osvjeziProjekt() {
   const scroll = $(".isj").scrollTop;
   $(".isj").replaceChildren(...isjecciPanel().filter(Boolean));
   $(".isj").scrollTop = scroll;
+  osvjeziRadnje();
+}
+function osvjeziRadnje() {
+  const staro = $("#radnje");
+  if (!staro || !P) return;
+  const otv = staro.querySelector("details") && staro.querySelector("details").open;
+  staro.replaceWith(radnjePanel());
+  crtajPosao();
+  if (otv && $("#radnje details")) $("#radnje details").open = true;
 }
 
 document.addEventListener("keydown", (e) => {
@@ -1779,6 +1872,143 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "]") skokTisina(1);
 });
 
+// ------------------------------------------------------------ radnje bez Claudea (poslovi.py): render, brzi pregled, isječci
+let POSAO = null, posTimer = null, POSAO_ZADNJE = null;
+const RADNJE = ["render", "pregled", "isjecci"];
+function radnjePanel() {
+  const r = P.radnje || {};
+  const gumbi = RADNJE.filter((v) => r[v]).map((v) => {
+    const x = r[v];
+    const n = v === "isjecci" && x.odobreno && x.odobreno.length ? `${x.naziv} (${x.odobreno.length})` : x.naziv;
+    return el("button", {class: "radnja" + (v === "render" ? " glavni" : ""), "data-v": v, title: x.moze ? x.opis : x.zasto,
+      disabled: !x.moze, onclick: (e) => pokreniPosao(v, e.currentTarget)}, n);
+  });
+  // zašto gumb ne radi: render ima prednost (bez njega ni isječci); isječci samo ako ima isječaka
+  const zasto = [];
+  if (r.render && !r.render.moze) zasto.push(r.render.zasto);
+  else if (r.isjecci && !r.isjecci.moze && P.isjecci_popis.length) zasto.push("Isječci: " + r.isjecci.zasto);
+  return el("div", {class: "panel radnje", id: "radnje"},
+    el("h2", {}, "Napravi bez Claudea"),
+    el("div", {class: "gumbi"}, gumbi),
+    zasto.length ? el("ul", {class: "zasto"}, zasto.map((z) => el("li", {}, z))) : null,
+    el("div", {id: "posao"}));
+}
+function trajanjeTekst(s) {
+  if (s == null) return "";
+  s = Math.round(s);
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
+}
+function procjena(s) {
+  if (s == null) return "";
+  if (s < 50) return "još manje od minute";
+  return `još oko ${Math.round(s / 60)} min`;
+}
+async function ucitajPosao() {
+  clearTimeout(posTimer);
+  try { primiPosao((await api("/api/posao")).posao); } catch (e) { /* stranica ne radi; probaj kasnije */ }
+  posTimer = setTimeout(ucitajPosao, POSAO && POSAO.stanje === "radi" ? 1000 : 10000);
+}
+function primiPosao(p) {
+  const prije = POSAO_ZADNJE;
+  POSAO = p;
+  POSAO_ZADNJE = p ? p.id + ":" + p.stanje : null;
+  if (prije && p && prije === p.id + ":radi" && p.stanje !== "radi") zavrsen(p);
+  crtajPosao();
+}
+function zavrsen(p) {
+  if (p.stanje === "gotovo") poruka(`${p.naziv} gotov` + (p.rezultat.length ? `: ${p.rezultat.map((f) => f.split("/").pop()).join(", ")}` : ""));
+  else if (p.stanje === "greska") poruka(`${p.naziv} nije uspio`, true);
+  if (P && $(".mat") && p.pid === P.id) osvjeziProjekt();
+}
+function crtajPosao() {
+  const p = POSAO, chip = $("#posaoChip");
+  if (chip) {
+    const radi = p && p.stanje === "radi";
+    chip.hidden = !radi;
+    if (radi) {
+      chip.textContent = `${p.naziv} · ${p.projekt_ime}` + (p.udio != null ? ` · ${Math.floor(p.udio * 100)} %` : " · radi");
+      chip.href = p.pid ? `#/p/${p.pid}` : "#/";
+      chip.title = p.faza || "";
+    }
+  }
+  const box = $("#posao");
+  if (!box || !P) return;
+  const radiDrugdje = p && p.stanje === "radi" && p.pid !== P.id;
+  for (const b of document.querySelectorAll("#radnje .radnja")) {
+    const x = (P.radnje || {})[b.dataset.v];
+    b.disabled = !x || !x.moze || (p && p.stanje === "radi");
+  }
+  if (!p || (p.pid !== P.id && !radiDrugdje)) { box.replaceChildren(); return; }
+  if (radiDrugdje) {
+    box.replaceChildren(el("div", {class: "posao"}, el("div", {class: "gl"},
+      el("span", {}, `Radi ${p.naziv.toLowerCase()} za projekt `, el("a", {href: `#/p/${p.pid}`}, p.projekt_ime),
+        " — novi posao kad on završi."))));
+    return;
+  }
+  const kraj = p.stanje !== "radi";
+  const dio = [];
+  dio.push(el("div", {class: "gl"}, el("b", {}, p.naziv), el("span", {class: "status-posla"}, p.ime_stanja),
+    el("span", {class: "t"}, (kraj ? "trajalo " : "") + trajanjeTekst(p.proteklo))));
+  if (!kraj) {
+    const traka = el("div", {class: "traka" + (p.udio == null ? " neodredeno" : ""), role: "progressbar",
+      "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": p.udio == null ? null : String(Math.floor(p.udio * 100))},
+      el("i", {style: `width:${p.udio == null ? 30 : Math.max(1, p.udio * 100)}%`}));
+    dio.push(traka);
+    const k = p.koraka > 1 ? `isječak ${p.korak} od ${p.koraka} · ` : "";
+    dio.push(el("div", {class: "faza"}, k + (p.faza || "pokrećem…") +
+      (p.udio != null ? ` · ${Math.floor(p.udio * 100)} %` : "") + (p.preostalo != null ? ` · ${procjena(p.preostalo)}` : "")));
+    dio.push(el("div", {class: "red"}, el("span", {class: "muted small"}, "Možeš gledati i raditi dalje; Claude za to vrijeme ne pokreće drugi render."),
+      el("span", {class: "desno"}, el("button", {class: "zaustavi", onclick: (e) => zaustaviPosao(p.id, e.currentTarget)}, "■ Zaustavi"))));
+  } else {
+    if (p.stanje === "greska") dio.push(el("div", {class: "gr"}, p.greska || "nije uspjelo"));
+    if (p.poruka) dio.push(el("div", {class: "faza"}, p.poruka));
+    const rez = p.stanje === "gotovo" && p.rezultat.length ? el("div", {class: "rez"}, "Novo:", p.rezultat.map((f) => el("button", {title: f,
+        onclick: () => { if (P.videi.some((v) => v.datoteka === f)) odaberi(f); else osvjeziProjekt().then(() => odaberi(f)); }},
+        "▶ " + kratkoIme(f)))) : null;
+    const gumbi = [];
+    if (p.stanje === "greska") gumbi.push(el("button", {onclick: (e) => greskaClaudeu(p, e.currentTarget)}, "Pošalji Claudeu"));
+    gumbi.push(el("button", {onclick: (e) => makniPosao(p.id, e.currentTarget)}, "U redu"));
+    dio.push(el("div", {class: "red"}, rez, el("span", {class: "desno"}, gumbi)));
+  }
+  if (p.ispis && p.ispis.length) {
+    const otv = box.querySelector("details") && box.querySelector("details").open;
+    dio.push(el("details", {open: otv || null}, el("summary", {}, "Ispis alata"), el("pre", {}, p.ispis.join("\n"))));
+  }
+  box.replaceChildren(el("div", {class: "posao " + p.stanje, "data-stanje": p.stanje}, dio));
+}
+async function pokreniPosao(v, btn) {
+  if (btn) btn.disabled = true;
+  const d = await post("/api/posao", {p: P.id, vrsta: v});
+  if (!d.ok) { poruka("Nije pokrenuto: " + d.greska, true); primiPosao(d.posao || POSAO); return; }
+  primiPosao(d.posao);
+  ucitajPosao();
+}
+async function zaustaviPosao(id, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = "Zaustavljam…"; }
+  const d = await post(`/api/posao/${id}/zaustavi`, {});
+  if (!d.ok) poruka("Nije zaustavljeno: " + d.greska, true);
+  else poruka("Zaustavljeno" + (d.posao && d.posao.poruka ? ` — ${d.posao.poruka}` : ""));
+  POSAO_ZADNJE = null;   // zaustavljeno nije „gotovo”: bez poruke o završetku
+  primiPosao(d.posao || null);
+  if (P && $(".mat")) osvjeziProjekt();
+  ucitajPosao();
+}
+async function makniPosao(id, btn) {
+  if (btn) btn.disabled = true;
+  const d = await post(`/api/posao/${id}/makni`, {});
+  if (!d.ok) poruka(d.greska, true);
+  primiPosao(null);
+}
+async function greskaClaudeu(p, btn) {
+  if (btn) btn.disabled = true;
+  const tekst = `${p.naziv} sa stranice nije uspio: ${(p.greska || "").slice(0, 600)} — pogledaj što je krivo i popravi.`;
+  const d = await post("/api/naredba", {tekst, p: P.id});
+  if (!d.ok) { poruka("Nije poslano: " + d.greska, true); if (btn) btn.disabled = false; return; }
+  primiNaredbe(d);
+  poruka(`${d.id} poslano — reci Claudeu: „${RECI}”`);
+  await makniPosao(p.id);
+}
+
 // ------------------------------------------------------------ usmjeravanje
 function ruta() {
   NAR_GEN++; clearTimeout(narTimer); NAR = null;
@@ -1787,6 +2017,7 @@ function ruta() {
 }
 window.addEventListener("hashchange", ruta);
 ruta();
+ucitajPosao();
 </script>
 </body>
 </html>

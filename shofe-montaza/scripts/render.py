@@ -882,7 +882,10 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
     Vraća {"video", "srt", "trajanje", "kadrova", "zumova"} (za `kadar`: {"slike": [...]}).
     """
     import copy
+    import napredak  # tijek za Shofe stranicu (bez SHOFE_NAPREDAK ne radi ništa)
     proj = Path(proj).resolve()
+    if not kadar:
+        napredak.faza("Pripremam montažu (rezovi, titlovi, efekti)", raspon=(0, 0))
     for f in ("project.json", "transcript.json", "source.mp4"):
         if not (proj / f).exists():
             die(f"nedostaje {proj / f}")
@@ -1137,7 +1140,10 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
                 "-pix_fmt", "yuv420p", cisto.relative_to(proj).as_posix()]
     if ispis:
         print(f"Renderiram {rel} ({st.get('naziv', edit.get('stil'))}, {n} rezova)...")
+    kraj_glavnog = 0.85 if gx else 0.97   # HTML grafika je još jedan prolaz kroz cijeli video
+    napredak.faza(f"Renderiram {out.name}", final, izlaz=out, raspon=(0, kraj_glavnog))
     run(cmd, cwd=proj)
+    napredak.faza("Dovršavam (titlovi, DaVinci timeline)", raspon=(kraj_glavnog, kraj_glavnog))
 
     # HTML grafika (HyperFrames): komadi preko gotovog videa u jednom dodatnom prolazu (zvuk se kopira)
     g_lines = []
@@ -1155,6 +1161,7 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
                 fx_notes.append(f"grafika nije u videu: {ex}")
     if cisto and cisto.exists():
         cisto.unlink()
+    napredak.faza("Dovršavam (titlovi, DaVinci timeline)", raspon=(0.97, 0.97))
     # titlovi kao datoteka uz video (isto ime → YouTube, VLC i DaVinci ih nađu)
     srt = out.with_suffix(".srt")
     cues = titlovi.make_cues([dict(w, s=w["s"] / speed, e=w["e"] / speed) for w in ws], total / speed, fps)
@@ -1173,6 +1180,7 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
     if verzija and v is not None:  # nova verzija: točno ovaj edit.json, datum, trajanje; korisnik sada gleda nju
         verzije.record_render(proj, v, edit_raw, out.name, final, brzo, kvaliteta)
         learn_vocabulary(proj, edit_raw, words)
+    napredak.gotov_izlaz(out)
     fx_lines = g_lines + [f"  ! {x}" for x in fx_notes + zv_notes]
     if fx:
         fx_lines.append(f"Efekti: {len(fx)} ({', '.join(x['id'] + ' ' + x['tip'] for x in fx)}); "

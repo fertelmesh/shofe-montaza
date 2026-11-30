@@ -112,6 +112,9 @@ def filter_script_args(path):
 
 def run(cmd, cwd=None, quiet=True):
     cmd = [str(c) for c in cmd]
+    if cmd and Path(cmd[0]).stem.lower() == "ffmpeg" and "-progress" not in cmd:
+        import napredak  # tijek za Shofe stranicu (samo kad je stranica pokrenula render)
+        cmd[1:1] = napredak.ffmpeg_args()
     r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         tail = "\n".join(r.stderr.strip().splitlines()[-25:])
