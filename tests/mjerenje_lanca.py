@@ -1,0 +1,280 @@
+"""M7.3: cijeli lanac podcasta na dugoj sintetskoj epizodi — vrijeme i vrh RAM-a svakog koraka.
+
+  python tests/make_epizoda_dugo.py sve RAD --minuta 60
+  python tests/mjerenje_lanca.py RAD [--model large-v3-turbo | --model referenca] [--do render]
+
+Koraci su isti kao kod Marka (SKILL.md, podcast): sinkro.py → rezija.py (široki kadar) → transcribe.py →
+govornici.py → rezija.py (kamera prati govornika) → nastupi.py → rezija.py (pjesma) → analyze.py → plan.py →
+render.py (16:9, SRT, poglavlja, DaVinci) → epizoda.py mp3. Svaki korak je pravi alat u svom procesu; mjeri se
+ukupno vrijeme i najveća radna memorija procesa s djecom (ffmpeg). „--model referenca" preskoči whisper i upiše
+transkript iz referenca.json (za sandbox bez HuggingFacea; vrijeme transkripcije tada nije izmjereno).
+
+Uz vrijeme provjeri i je li lanac na dugoj snimci i dalje točan: pomaci kamera (sinkro), govornik po rečenici
+(SPEC: 9 od 10), uloge kamera (rezija), pjesma (nastupi), gotov video i MP3. Izlaz: RAD/lanac.json, logovi
+koraka u RAD/logovi/, tablica na ekranu i u sažetku posla na GitHubu. Izlazni kod 1 = korak pao ili provjera
+točnosti nije prošla (sporost sama nije greška, samo se ispiše).
+"""
+import argparse
+import json
+import os
+import platform
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+SCRIPTS = HERE.parent / "shofe-montaza" / "scripts"
+
+import make_epizoda_dugo as ED  # noqa: E402
+from mjerenje_transkripcije import VrhRAM  # noqa: E402
+
+CILJ_KARTA = 20 * 60       # SPEC modul 2: karta epizode od 60 min za najviše 20 min
+KARTA = ("transkripcija", "govornici", "nastupi", "analiza")
+GOVORNIK_CILJ = 0.9        # SPEC: govornik točan u 9 od 10 rečenica
+SINKRO_TOL = 0.1           # s
+PJESMA_PREKLOP = 0.9
+
+
+def koraci(snim, proj, model):
+    s, p = str(snim), str(proj)
+    t = ["transcribe.py", p, "--model", model, "--device", "cpu"] if model != "referenca" else None
+    return [
+        ("sinkro", ["sinkro.py", s, "--out", p], "uskladi 3 kamere i diktafon"),
+        ("rezija_1", ["rezija.py", p], "source.mp4 iz širokog kadra"),
+        ("transkripcija", t, f"whisper {model}"),
+        ("govornici", ["govornici.py", p, "--broj", "2"], "tko govori"),
+        ("rezija_2", ["rezija.py", p], "kamera prati govornika"),
+        ("nastupi", ["nastupi.py", p], "pjesme benda"),
+        ("rezija_3", ["rezija.py", p], "režija pjesme"),
+        ("analiza", ["analyze.py", p], "tišine, kadrovi, zvuk"),
+        ("plan", ["plan.py", p, "--stil", "podcast"], "edit.json"),
+        ("render", ["render.py", p], "16:9 + SRT + DaVinci"),
+        ("mp3", ["epizoda.py", p, "mp3"], "MP3 −16 LUFS + poglavlja"),
+    ]
+
+
+# koraci čiji izlazni kod nije 0 iako su napravili posao (analyze.py: „Claude, napiši teme")
+DOPUSTEN_KOD = {"analiza": {0, 1}}
+
+
+def pokreni(ime, args, log, ispis=print):
+    t0 = time.perf_counter()
+    env = dict(os.environ, PYTHONUTF8="1")
+    with open(log, "w", encoding="utf-8") as f:
+        p = subprocess.Popen([sys.executable, str(SCRIPTS / args[0]), *args[1:]], stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env)
+        ram = VrhRAM(p.pid)
+        zadnji = []
+        for line in p.stdout:
+            f.write(line)
+            zadnji = (zadnji + [line.rstrip()])[-12:]
+        p.wait()
+    sek = time.perf_counter() - t0
+    vrh = ram.zaustavi()
+    ok = p.returncode in DOPUSTEN_KOD.get(ime, {0})
+    ispis(f"   {ime}: {sek:.1f} s, RAM {vrh} GB, kod {p.returncode}", flush=True)
+    if not ok:
+        ispis("   " + "\n   ".join(zadnji), flush=True)
+    return {"korak": ime, "sekundi": round(sek, 1), "ram_gb": vrh, "kod": p.returncode, "ok": ok,
+            "kraj_ispisa": zadnji[-6:]}
+
+
+def _load(p):
+    return json.loads(Path(p).read_text(encoding="utf-8"))
+
+
+def transkript_iz_reference(ref, proj):
+    """transcript.json iz poznatog teksta (vrijeme epizode = diktafon − pocetak), riječi ravnomjerno."""
+    poc = float(_load(proj / "rezija.json").get("pocetak", 0.0))
+    words = []
+    for r in ref["recenice"]:
+        toks = r["t"].split()
+        a0, a1 = r["s"] - poc + 0.05, r["e"] - poc - 0.08
+        tot, acc = sum(len(x) for x in toks), 0
+        for x in toks:
+            s = a0 + (a1 - a0) * acc / tot
+            acc += len(x)
+            words.append({"w": x, "s": round(s, 3), "e": round(a0 + (a1 - a0) * acc / tot - 0.02, 3), "p": 0.95})
+    (proj / "transcript.json").write_text(json.dumps({"language": "hr", "model": "referenca", "words": words},
+                                                     ensure_ascii=False), encoding="utf-8")
+
+
+# ------------------------------------------------------------------ provjere točnosti
+def provjera_sinkro(proj):
+    izv = {e["ime"]: e for e in _load(proj / "sinkro.json")["izvori"]}
+    out = []
+    for ime, k in ED.KAMERE.items():
+        e = izv.get(ime)
+        got = None if not e or not e.get("pronaden", True) else float(e["pomak"])
+        ok = got is not None and abs(got - k["pomak"]) <= SINKRO_TOL
+        out.append({"provjera": f"sinkro {ime}", "ok": ok,
+                    "opis": f"pomak {got if got is None else round(got, 3)} s (točno {k['pomak']})"})
+    return out
+
+
+def govornik_po_recenici(ref, proj):
+    """Udio rečenica kojima je govornici.py dao pravog govornika (G-id → glas po većini)."""
+    g = _load(proj / "govornici.json")
+    poc = float(_load(proj / "rezija.json").get("pocetak", 0.0))
+    segs = [(float(s["od"]), float(s["do"]), s["govornik"]) for s in g.get("odsjecci", [])]
+    labels = []
+    for r in ref["recenice"]:
+        a, b = r["s"] - poc, r["e"] - poc
+        ov = {}
+        for s0, s1, gid in segs:
+            x = min(b, s1) - max(a, s0)
+            if x > 0:
+                ov[gid] = ov.get(gid, 0) + x
+        labels.append((r["govornik"], max(ov, key=ov.get) if ov else None))
+    mapa = {}
+    for gid in {lab for _, lab in labels if lab}:
+        glasovi = [v for v, lab in labels if lab == gid]
+        mapa[gid] = max(set(glasovi), key=glasovi.count)
+    tocno = sum(1 for v, lab in labels if lab and mapa.get(lab) == v)
+    return tocno / max(1, len(labels)), mapa, len(g.get("govornici", []))
+
+
+def provjera_govornici(ref, proj):
+    udio, mapa, n = govornik_po_recenici(ref, proj)
+    return [{"provjera": "govornici", "ok": udio >= GOVORNIK_CILJ and n == 2, "udio": round(udio, 3),
+             "opis": f"{n} govornika, točan u {udio:.0%} rečenica (cilj {GOVORNIK_CILJ:.0%})"}], mapa
+
+
+def provjera_rezija(proj, mapa):
+    """Uloge kamera: široka = siroki, MVI = krupni Marka (glas 1), mobitel = krupni Ivana (glas 2)."""
+    uloge = {k["ime"]: k for k in _load(proj / "rezija.json").get("kamere", [])}
+    ocek = {"GOPR0001.MP4": ("siroki", None), "MVI_0001.MP4": ("krupni", 1), "VID_ivan.mp4": ("krupni", 2)}
+    out = []
+    for ime, (uloga, glas) in ocek.items():
+        k = uloge.get(ime, {})
+        ok = k.get("uloga") == uloga and (glas is None or mapa.get(k.get("govornik")) == glas)
+        out.append({"provjera": f"rezija {ime}", "ok": ok, "opis": f"{k.get('uloga')} {k.get('govornik') or ''}".strip()})
+    return out
+
+
+def provjera_nastupi(ref, proj):
+    poc = float(_load(proj / "rezija.json").get("pocetak", 0.0))
+    p = ref["pjesma"]
+    a, b = p["od"] - poc, p["sviranje_do"] - poc
+    pj = [n for n in _load(proj / "nastupi.json").get("nastupi", []) if not n.get("odbijeno")]
+    pre = max((min(b, float(n["do"])) - max(a, float(n["od"])) for n in pj), default=0.0) / (b - a)
+    return [{"provjera": "nastupi", "ok": len(pj) == 1 and pre >= PJESMA_PREKLOP,
+             "opis": f"{len(pj)} pjesma/e, pokriva {pre:.0%} prave pjesme"}]
+
+
+def trajanje(path):
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+                       capture_output=True, text=True)
+    try:
+        return float(r.stdout.strip())
+    except ValueError:
+        return 0.0
+
+
+def provjera_izlaz(proj, ep):
+    out = []
+    for ime, najmanje in (("reel_v1.mp4", 0.5 * ep), ("reel_v1.mp3", 0.5 * ep), ("reel_v1.srt", None),
+                          ("reel_v1.fcpxml", None)):
+        f = proj / ime
+        d = trajanje(f) if f.exists() and najmanje else None
+        ok = f.exists() and (najmanje is None or (d or 0) >= najmanje)
+        out.append({"provjera": ime, "ok": ok, "opis": ("nema" if not f.exists() else
+                                                        f"{d / 60:.1f} min" if d else "postoji")})
+    return out
+
+
+# ------------------------------------------------------------------ ispis
+def fmt_min(s):
+    return "–" if s is None else (f"{s:.0f} s" if s < 90 else f"{s / 60:.1f} min")
+
+
+def tablica(rez):
+    ep = rez["trajanje_epizode"]
+    redci = [f"### Cijeli lanac podcasta — {rez['sustav']}, {rez['jezgre']} jezgri, epizoda {ep / 60:.1f} min, "
+             f"whisper {rez['model']}", "",
+             "| korak | što | vrijeme | × stvarno vrijeme | za 60 min | RAM vrh |", "|---|---|---|---|---|---|"]
+    for k in rez["koraci"]:
+        if k.get("preskoceno"):
+            redci.append(f"| {k['korak']} | {k['opis']} | (nije mjereno) | | | |")
+            continue
+        x = ep / k["sekundi"] if k["sekundi"] else 0
+        redci.append(f"| {k['korak']}{'' if k['ok'] else ' ❌'} | {k['opis']} | {fmt_min(k['sekundi'])} | "
+                     f"{x:.1f}× | {fmt_min(k['sekundi'] * 3600 / ep)} | "
+                     f"{'–' if k['ram_gb'] is None else str(k['ram_gb']).replace('.', ',') + ' GB'} |")
+    s = rez["sazetak"]
+    redci += ["", f"**Karta** ({' + '.join(KARTA)}) za 60 min: **{fmt_min(s['karta_60'])}** "
+                  f"(cilj {fmt_min(CILJ_KARTA)}{'' if s['karta_potpuna'] else ', bez transkripcije'}). "
+                  f"**Cijeli lanac** za 60 min: {fmt_min(s['ukupno_60'])}. Najveći RAM: {s['ram_vrh']} GB "
+                  f"({s['ram_korak']}).", "",
+              "| provjera točnosti | | |", "|---|---|---|"]
+    redci += [f"| {p['provjera']} | {'✅' if p['ok'] else '❌'} | {p['opis']} |" for p in rez["provjere"]]
+    return "\n".join(redci)
+
+
+def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print):
+    rad = Path(rad)
+    ref = _load(rad / "referenca.json")
+    snim, proj = rad / "snimke", rad / "projekt"
+    (rad / "logovi").mkdir(exist_ok=True)
+    rez = {"sustav": f"{platform.system()} {platform.release()}", "jezgre": os.cpu_count(), "model": model,
+           "trajanje_epizode": ref["trajanje"], "koraci": [], "provjere": []}
+    for ime, args, opis in koraci(snim, proj, model):
+        ispis(f"== {ime}: {opis}", flush=True)
+        if args is None:
+            transkript_iz_reference(ref, proj)
+            rez["koraci"].append({"korak": ime, "opis": opis, "preskoceno": True, "ok": True})
+            continue
+        k = pokreni(ime, args, rad / "logovi" / f"{ime}.txt", ispis)
+        k["opis"] = opis
+        rez["koraci"].append(k)
+        if not k["ok"] or ime == do:
+            break
+    gotovi = {k["korak"] for k in rez["koraci"] if k["ok"]}
+    mapa = {}
+    for treba, fn in (("sinkro", lambda: provjera_sinkro(proj)),
+                      ("govornici", lambda: provjera_govornici(ref, proj)),
+                      ("rezija_2", lambda: provjera_rezija(proj, mapa)),
+                      ("nastupi", lambda: provjera_nastupi(ref, proj)),
+                      ("mp3", lambda: provjera_izlaz(proj, ref["trajanje"]))):
+        if treba not in gotovi:
+            continue
+        try:
+            r = fn()
+        except (OSError, KeyError, ValueError, TypeError) as e:   # nema datoteke / drukčiji oblik → provjera pala
+            rez["provjere"].append({"provjera": treba, "ok": False, "opis": f"greška: {type(e).__name__}: {e}"})
+            continue
+        if treba == "govornici":
+            r, mapa = r
+        rez["provjere"] += r
+    mj = [k for k in rez["koraci"] if not k.get("preskoceno")]
+    ep = ref["trajanje"]
+    karta = [k for k in mj if k["korak"] in KARTA]
+    vrh = max(mj, key=lambda k: k["ram_gb"] or 0, default={"ram_gb": None, "korak": "–"})
+    rez["sazetak"] = {"karta_60": round(sum(k["sekundi"] for k in karta) * 3600 / ep, 1),
+                      "karta_potpuna": len(karta) == len(KARTA),
+                      "ukupno_60": round(sum(k["sekundi"] for k in mj) * 3600 / ep, 1),
+                      "ram_vrh": vrh["ram_gb"], "ram_korak": vrh["korak"]}
+    rez["ok"] = all(k["ok"] for k in rez["koraci"]) and all(p["ok"] for p in rez["provjere"])
+    (rad / "lanac.json").write_text(json.dumps(rez, ensure_ascii=False, indent=1), encoding="utf-8")
+    return rez
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("rad", help="mapa iz make_epizoda_dugo.py (referenca.json + snimke/)")
+    ap.add_argument("--model", default="large-v3-turbo", help="whisper model ili 'referenca' (bez whispera)")
+    ap.add_argument("--do", help="stani nakon ovog koraka (npr. rezija_2)")
+    a = ap.parse_args(argv)
+    rez = izmjeri(a.rad, a.model, a.do)
+    t = tablica(rez)
+    print("\n" + t)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write(t + "\n")
+    return 0 if rez["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

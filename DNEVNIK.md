@@ -858,3 +858,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #85. Verzija 0.63.0. SKILL.md (Resume), README (prekinuta transkripcija), ODLUKE.md.
 - Za Marka: ništa obavezno. Ako se transkripcija epizode prekine, reci Claudeu „nastavi transkripciju".
 - Sljedeće: M7.3 cijeli lanac na epizodi od 60 min (vrijeme i RAM svakog koraka, popravci najsporijih).
+
+## 2026-11-30 20:50 — M7.3a mjerenje cijelog lanca podcasta na dugoj epizodi
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- M7.3 podijeljen na a–d (ROADMAP). Novo (samo testovi i CI, proizvod nepromijenjen): `tests/make_epizoda_dugo.py` — sintetska epizoda do 60 min: diktafon (dva glasa, poznat tekst, pjesma benda na polovici) + 3 kamere 1080p kao u autu, video izravno iz ffmpega, usta se miču po glasu (drawbox + sendcmd). `tests/mjerenje_lanca.py` — pravi alati redom kao kod Marka (sinkro → rezija → transcribe → govornici → rezija → nastupi → rezija → analyze → plan → render → MP3): vrijeme, vrh RAM-a, karta naspram 20 min, provjere točnosti. `lanac.yml` — Linux i Windows, pravi turbo, 60 min (ručno, 1. u mjesecu, PR koji dira mjerenje).
+- Prvo mjerenje (lokalno, 2 jezgre, 4,6 min, transkript iz reference): **tri rezije = 83 od ~125 min lanca za sat** (svaka iznova kodira cijeli source.mp4), render ~26 min, govornici ~6 min, sinkro/nastupi/analiza/MP3 po 2–4 min; RAM < 1 GB. Karta bez transkripcije ~13 min → s turbom (13–33 min) iznad cilja 20. Sve provjere točnosti prošle (pomaci, govornik 100 %, uloge kamera, pjesma 99 %, video/MP3/SRT/FCPXML). Tablica u ODLUKE.md.
+- Testovi: novi `tests/test_mjerenje_lanca.py` (7). CI je prvo pao na `test_naslovna` (lice premalo): moj generator je mijenjao globalnu visinu slike u `make_kadar_klip` koju test naslovne koristi kasnije u istom pokretanju → vraća se nakon crtanja, test to provjerava. Prvi pokušaj šuma preko slike odbačen (x264 ga izgladi, a kodiranje 6× sporije); umjesto toga pokretni prozor auta.
+- PR #86. Mjerenje 60 min u `lanac.yml` traje 2–4 h — rezultat upisujem u sljedećem krugu (M7.3d).
+- Za Marka: ništa obavezno.
+- Sljedeće: M7.3b rezija ne kodira ponovo nepromijenjene kadrove + redoslijed nastupi prije rezije (jedna rezija manje).

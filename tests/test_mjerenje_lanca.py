@@ -1,0 +1,176 @@
+"""M7.3: generator duge epizode i mjerenje cijelog lanca (bez pravih modela; cijeli lanac radi lanac.yml)."""
+import json
+import shutil
+import subprocess
+import wave
+
+import numpy as np
+import pytest
+
+import make_epizoda_dugo as ED
+import mjerenje_lanca as ML
+
+
+def _ref(trajanje=8.0):
+    return {"trajanje": trajanje, "recenice": [
+        {"t": "Dobrodošli u novu epizodu.", "s": 0.5, "e": 2.0, "govornik": 1},
+        {"t": "Hvala, drago mi je.", "s": 2.6, "e": 3.8, "govornik": 2},
+        {"t": "Idemo dalje cestom.", "s": 4.2, "e": 5.4, "govornik": 1}],
+        "pjesma": {"od": 6.0, "sviranje_do": 7.5, "do": 7.9}, "negovor": []}
+
+
+def test_sendcmd_usta_samo_dok_govori():
+    usta = [("A", 100, 200, 50, 4, 40), ("B", 300, 200, 50, 4, 40)]
+    cmd = ED.sendcmd(usta, ED._govori(_ref()), pomak=0.5, trajanje=7.0, sjeme=1)
+    redci = [r.split(" ", 1) for r in cmd.strip().splitlines()]
+    t = [float(a) for a, _ in redci]
+    assert t == sorted(t)
+    a_t = [float(a) for a, c in redci if "drawbox@A" in c]
+    b_t = [float(a) for a, c in redci if "drawbox@B" in c]
+    # A govori 0,5–2,0 i 4,2–5,4 na diktafonu = 0,0–1,5 i 3,7–4,9 u datoteci kamere (pomak 0,5)
+    assert a_t and all(0 <= x <= 1.65 or 3.7 <= x <= 5.05 for x in a_t)
+    assert b_t and all(2.1 <= x <= 3.45 for x in b_t)
+    # svaki otvoreni zalogaj završi zatvaranjem (h = 4)
+    assert redci[-1][1].endswith("h 4;") or any("h 4;" in c for _, c in redci[-2:])
+
+
+def test_kamera_iz_diktafona(tmp_path):
+    """Kratka kamera: trajanje = diktafon − pomak, zvuk postoji, usta se miču (sličice se razlikuju)."""
+    if not shutil.which("ffmpeg"):
+        pytest.skip("nema ffmpega")
+    pytest.importorskip("cv2")
+    snim = tmp_path / "snimke"
+    snim.mkdir()
+    sr = 48000
+    t = np.arange(int(8 * sr)) / sr
+    x = (0.3 * np.sin(2 * np.pi * 220 * t) * (np.sin(2 * np.pi * 3 * t) > 0)).astype(np.float32)
+    ED._wav(snim / ED.GLAVNI, x, sr)
+    import make_kadar_klip as MK
+    h_prije = MK.H
+    k = dict(ED.KAMERE["MVI_0001.MP4"], w=320, h=180, osobe=[("A", 0.5, 0.47, 50)])
+    out = ED.kamera(tmp_path, "MVI_0001.MP4", k, _ref(), preset="ultrafast")
+    d = ML.trajanje(out)
+    assert abs(d - (8.0 + 1.0 - 2.5)) < 0.15
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(out)],
+                       capture_output=True, text=True)
+    assert "audio" in r.stdout and "video" in r.stdout
+
+    def kadar(sek):
+        r = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(sek), "-i", str(out), "-frames:v", "1",
+                            "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True, check=True)
+        return np.frombuffer(r.stdout, np.uint8).reshape(180, 320).astype(int)
+
+    # usta (oko y = 0,47·180 + 0,48·50) u tišini (5,5 s kamere = 8 s diktafona) su zatvorena; dok A govori
+    # (1,9–2,9 s kamere) barem jednom otvorena
+    tiho = kadar(5.3)
+    razlike = [np.abs(kadar(s)[95:125, 140:180] - tiho[95:125, 140:180]).mean() for s in (1.9, 2.1, 2.3, 2.5, 2.7)]
+    assert max(razlike) > 3, razlike
+    assert not (tmp_path / "_kam_MVI_0001").exists()
+    assert MK.H == h_prije      # globalna visina u make_kadar_klip vraćena (inače kvari test_naslovna)
+
+
+def test_zvuk_s_pjesmom(tmp_path):
+    if not (shutil.which("espeak-ng") or shutil.which("espeak")) or not shutil.which("ffmpeg"):
+        pytest.skip("nema espeak-ng / ffmpega")
+    ref = ED.zvuk(tmp_path, minuta=0.4, sjeme=3)
+    with wave.open(str(tmp_path / "snimke" / ED.GLAVNI)) as w:
+        assert w.getframerate() == 48000
+        dur = w.getnframes() / 48000
+    assert abs(dur - ref["trajanje"]) < 0.05
+    p = ref["pjesma"]
+    assert p["sviranje_do"] - p["od"] > 30 and p["do"] > p["sviranje_do"]
+    # nijedna rečenica ne preklapa pjesmu, a ima ih prije i poslije
+    assert all(r["e"] <= p["od"] or r["s"] >= p["do"] for r in ref["recenice"])
+    assert any(r["e"] <= p["od"] for r in ref["recenice"]) and any(r["s"] >= p["do"] for r in ref["recenice"])
+    assert not (tmp_path / "_govor").exists()
+
+
+def _proj(tmp_path, ref, odsjecci, kamere=None, nastupi=None, pocetak=0.5):
+    p = tmp_path / "projekt"
+    p.mkdir()
+    (p / "rezija.json").write_text(json.dumps({"pocetak": pocetak, "kamere": kamere or []}), encoding="utf-8")
+    (p / "govornici.json").write_text(json.dumps({"govornici": [{"id": "G1"}, {"id": "G2"}], "odsjecci": odsjecci}),
+                                      encoding="utf-8")
+    (p / "nastupi.json").write_text(json.dumps({"nastupi": nastupi or []}), encoding="utf-8")
+    return p
+
+
+def test_govornik_po_recenici_i_uloge(tmp_path):
+    ref = _ref()
+    # vrijeme epizode = diktafon − 0,5; G2 je glas 1, G1 glas 2 (oznake ne moraju pratiti brojeve glasova)
+    ods = [{"od": 0.0, "do": 1.6, "govornik": "G2"}, {"od": 2.0, "do": 3.4, "govornik": "G1"},
+           {"od": 3.6, "do": 5.0, "govornik": "G1"}]
+    kam = [{"ime": "GOPR0001.MP4", "uloga": "siroki"}, {"ime": "MVI_0001.MP4", "uloga": "krupni", "govornik": "G2"},
+           {"ime": "VID_ivan.mp4", "uloga": "krupni", "govornik": "G1"}]
+    p = _proj(tmp_path, ref, ods, kam, [{"od": 5.4, "do": 7.2}])
+    udio, mapa, n = ML.govornik_po_recenici(ref, p)
+    assert n == 2 and mapa["G2"] == 1
+    assert udio == pytest.approx(2 / 3)       # treća rečenica (glas 1) dodijeljena G1 = glas 2
+    (r,), _ = ML.provjera_govornici(ref, p)
+    assert not r["ok"] and "67%" in r["opis"]
+    mapa = {"G2": 1, "G1": 2}
+    assert all(x["ok"] for x in ML.provjera_rezija(p, mapa))
+    assert not all(x["ok"] for x in ML.provjera_rezija(p, {"G1": 1, "G2": 2}))
+    (n,) = ML.provjera_nastupi(ref, p)
+    assert n["ok"], n                         # 5,5–7,0 u vremenu epizode pokriveno
+
+
+def test_transkript_iz_reference(tmp_path):
+    ref = _ref()
+    p = _proj(tmp_path, ref, [])
+    ML.transkript_iz_reference(ref, p)
+    w = json.loads((p / "transcript.json").read_text(encoding="utf-8"))["words"]
+    assert [x["w"] for x in w[:4]] == ["Dobrodošli", "u", "novu", "epizodu."]
+    assert w[0]["s"] == pytest.approx(0.05, abs=0.01)
+    assert all(a["e"] <= b["s"] for a, b in zip(w, w[1:]))
+
+
+def test_izmjeri_s_laznim_koracima(tmp_path, monkeypatch):
+    """Redoslijed koraka, preskočena transkripcija, prekid nakon pale, sažetak i tablica."""
+    rad = tmp_path / "ep"
+    (rad / "snimke").mkdir(parents=True)
+    ref = _ref(600.0)
+    (rad / "referenca.json").write_text(json.dumps(ref), encoding="utf-8")
+    pozvani = []
+
+    def lazni(ime, args, log, ispis=print):
+        pozvani.append((ime, args[0]))
+        proj = rad / "projekt"
+        if ime == "rezija_1":
+            proj.mkdir(exist_ok=True)
+            (proj / "rezija.json").write_text(json.dumps({"pocetak": 0.0}), encoding="utf-8")
+        ok = ime != "analiza"
+        return {"korak": ime, "sekundi": 60.0, "ram_gb": 1.5 if ime == "govornici" else 0.4,
+                "kod": 0 if ok else 2, "ok": ok, "kraj_ispisa": []}
+
+    monkeypatch.setattr(ML, "pokreni", lazni)
+    monkeypatch.setattr(ML, "provjera_sinkro", lambda proj: [{"provjera": "sinkro x", "ok": True, "opis": "ok"}])
+    rez = ML.izmjeri(rad, model="referenca", ispis=lambda *a, **k: None)
+    assert [p[0] for p in pozvani] == ["sinkro", "rezija_1", "govornici", "rezija_2", "nastupi", "rezija_3",
+                                       "analiza"]
+    assert (rad / "projekt" / "transcript.json").exists()
+    assert not rez["ok"]                                   # analiza pala → lanac stao
+    pr = {p["provjera"]: p for p in rez["provjere"]}
+    assert pr["sinkro x"]["ok"] and not pr["govornici"]["ok"] and "greška" in pr["govornici"]["opis"]
+    s = rez["sazetak"]
+    assert s["karta_60"] == pytest.approx(3 * 60 * 6)     # govornici + nastupi + analiza, 6× (10 min → 60)
+    assert not s["karta_potpuna"] and s["ram_korak"] == "govornici"
+    t = ML.tablica(rez)
+    assert "(nije mjereno)" in t and "analiza ❌" in t and "bez transkripcije" in t and "1,5 GB" in t
+    assert json.loads((rad / "lanac.json").read_text(encoding="utf-8"))["sazetak"] == s
+
+
+def test_dopusten_kod_analize(tmp_path):
+    import sys
+    skr = tmp_path / "s.py"
+    skr.write_text("import sys\nprint('napiši teme')\nsys.exit(1)\n", encoding="utf-8")
+    monkey_scripts = ML.SCRIPTS
+    try:
+        ML.SCRIPTS = tmp_path
+        k = ML.pokreni("analiza", ["s.py"], tmp_path / "log.txt", ispis=lambda *a, **kw: None)
+        assert k["ok"] and k["kod"] == 1
+        k = ML.pokreni("render", ["s.py"], tmp_path / "log2.txt", ispis=lambda *a, **kw: None)
+        assert not k["ok"] and "napiši teme" in (tmp_path / "log2.txt").read_text(encoding="utf-8")
+    finally:
+        ML.SCRIPTS = monkey_scripts
+    assert sys.executable
