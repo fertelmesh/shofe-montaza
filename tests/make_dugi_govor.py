@@ -6,7 +6,12 @@ iz predložaka bez brojki (da „5" i „pet" ne kvare usporedbu) i ne ponavljaj
 
   python tests/make_dugi_govor.py IZLAZNA_MAPA --minuta 10
 
-Izlaz: govor.wav (16 kHz mono) + referenca.json {trajanje, recenice: [{t, s, e, govornik}]}.
+Na četvrtini, polovici i tri četvrtine snimke umetnut je dio BEZ riječi (M7.1d): ~10 s glazbe (akordi,
+bubanj), ~8 s šuma vožnje i ~6 s „mrmljanja" (rečenice puštene unatrag: zvuči kao govor pa ga VAD pusti, ali
+nema riječi) — da se vidi izmišlja li whisper riječi gdje ih nema.
+
+Izlaz: govor.wav (16 kHz mono) + referenca.json {trajanje, recenice: [{t, s, e, govornik}],
+negovor: [{s, e, vrsta}]}.
 Treba espeak-ng (Linux: apt install espeak-ng); na Windowsu se snimka napravi na Linuxu i prenese.
 """
 import argparse
@@ -87,19 +92,81 @@ def espeak(tekst, glas, visina, brzina, wav):
     return x
 
 
+def glazba(sekundi, rng):
+    """Sintetska glazba: akordi (osnovni ton + alikvoti) po taktu 120 BPM, bas i udarac bubnja."""
+    t = np.arange(int(sekundi * SR)) / SR
+    akordi = [(220.0, 277.2, 329.6), (196.0, 246.9, 293.7), (174.6, 220.0, 261.6), (196.0, 246.9, 293.7)]
+    x = np.zeros_like(t, dtype=np.float32)
+    takt = 2.0
+    for k, f in enumerate(akordi * int(np.ceil(sekundi / takt / len(akordi)) + 1)):
+        a, b = k * takt, min(sekundi, (k + 1) * takt)
+        if a >= sekundi:
+            break
+        m = (t >= a) & (t < b)
+        tt = t[m] - a
+        env = np.minimum(1, tt / 0.03) * np.exp(-tt * 0.6)
+        for hz in f:
+            for h, amp in ((1, 1.0), (2, 0.4), (3, 0.2)):
+                x[m] += (amp * env * np.sin(2 * np.pi * hz * h * t[m])).astype(np.float32)
+        x[m] += (0.8 * env * np.sin(2 * np.pi * f[0] / 2 * t[m])).astype(np.float32)
+    for udarac in np.arange(0, sekundi, 0.5):  # bubanj na svaki dob
+        i = int(udarac * SR)
+        n = min(len(x) - i, int(0.12 * SR))
+        tt = np.arange(n) / SR
+        x[i:i + n] += (np.sin(2 * np.pi * 60 * tt) * np.exp(-tt * 30) * 1.5
+                       + rng.normal(0, 0.3, n) * np.exp(-tt * 60)).astype(np.float32)
+    return (0.35 * x / max(1e-6, float(np.abs(x).max()))).astype(np.float32)
+
+
+def sum_voznje(sekundi, rng):
+    """Šum vožnje: tamni šum (niske frekvencije) koji polako raste i pada."""
+    n = int(sekundi * SR)
+    x = np.cumsum(rng.normal(0, 1, n)).astype(np.float32)
+    x -= np.convolve(x, np.ones(800) / 800, mode="same")  # makni pomak, ostavi tutnjavu
+    env = 0.6 + 0.4 * np.sin(np.linspace(0, np.pi, n))
+    x *= env
+    return np.clip(0.02 * x / max(1e-9, float(np.sqrt(np.mean(x ** 2)))), -0.3, 0.3).astype(np.float32)  # RMS ~−34 dB
+
+
+def mrmljanje(sekundi, rng):
+    """Govor unatrag (espeak, oba glasa): ritam i boja govora bez ijedne riječi."""
+    dijelovi, n = [], 0
+    with tempfile.TemporaryDirectory() as tmp:
+        for k, txt in enumerate(POJEDINACNE[:4]):
+            glas, visina, brzina = GLASOVI[k % 2]
+            x = espeak(txt, glas, visina, brzina, Path(tmp) / f"m{k}.wav")[::-1]
+            dijelovi += [0.5 * x / max(1e-6, float(np.abs(x).max())), np.zeros(int(0.3 * SR), np.float32)]
+            n += len(x) + int(0.3 * SR)
+            if n >= sekundi * SR:
+                break
+    return np.concatenate(dijelovi)[:int(sekundi * SR)].astype(np.float32)
+
+
+NEGOVOR = [("glazba", 10.0, glazba), ("šum vožnje", 8.0, sum_voznje), ("mrmljanje", 6.0, mrmljanje)]
+
+
 def napravi(izlaz, minuta=10.0, sjeme=7):
     izlaz = Path(izlaz)
     izlaz.mkdir(parents=True, exist_ok=True)
     rnd = random.Random(sjeme)
     cilj = minuta * 60
-    dijelovi, rec = [], []
+    dijelovi, rec, negovor = [], [], []
+    rng = np.random.default_rng(sjeme + 1)
     t = 0.5
+    umetnuto = 0.0
     dijelovi.append(np.zeros(int(0.5 * SR), np.float32))
     govornik = 0
     with tempfile.TemporaryDirectory() as tmp:
         for i, txt in enumerate(recenice(int(cilj / 2) + 20, rnd)):
-            if t >= cilj:
+            if t - umetnuto >= cilj:   # cilj = minute GOVORA; dijelovi bez riječi idu povrh
                 break
+            if len(negovor) < len(NEGOVOR) and t - umetnuto >= cilj * (len(negovor) + 1) / (len(NEGOVOR) + 1):
+                vrsta, trajanje, fn = NEGOVOR[len(negovor)]
+                x = fn(trajanje, rng)
+                negovor.append({"s": round(t, 3), "e": round(t + len(x) / SR, 3), "vrsta": vrsta})
+                dijelovi += [x, np.zeros(int(0.8 * SR), np.float32)]
+                t += len(x) / SR + 0.8
+                umetnuto += len(x) / SR + 0.8
             if rnd.random() < 0.35:  # govornik se mijenja otprilike svake tri rečenice
                 govornik = 1 - govornik
             glas, visina, brzina = GLASOVI[govornik]
@@ -119,7 +186,7 @@ def napravi(izlaz, minuta=10.0, sjeme=7):
         w.setsampwidth(2)
         w.setframerate(SR)
         w.writeframes(pcm.tobytes())
-    ref = {"trajanje": round(len(zvuk) / SR, 2), "sjeme": sjeme, "recenice": rec}
+    ref = {"trajanje": round(len(zvuk) / SR, 2), "sjeme": sjeme, "recenice": rec, "negovor": negovor}
     (izlaz / "referenca.json").write_text(json.dumps(ref, ensure_ascii=False, indent=1), encoding="utf-8")
     return ref
 

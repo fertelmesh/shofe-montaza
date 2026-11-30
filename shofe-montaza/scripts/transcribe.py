@@ -7,11 +7,16 @@ Prvo pokretanje skida model (~1,6 GB za large-v3-turbo), poslije radi bez intern
   python transcribe.py shofe_projekt --nacin serijski    (bez skupne obrade, najmanje RAM-a)
 
 Duga snimka (≥ 5 min, epizoda) na procesoru ide **skupno** (BatchedInferencePipeline): govorni dijelovi
-(VAD) obrađuju se po nekoliko odjednom, ~2× brže od jednog po jednog (M7.1a). Koliko odjednom ovisi o
-slobodnom RAM-u; ako memorije ipak ponestane, transkripcija sama krene ispočetka serijski.
+(VAD) obrađuju se po nekoliko odjednom (M7.1a). Koliko odjednom ovisi o slobodnom RAM-u; ako memorije ipak
+ponestane, transkripcija sama krene ispočetka serijski.
 Za dugu snimku ispisuje se tijek (postotak, preostalo vrijeme) umjesto svake rečenice.
+
+Serijski način ne preskače prozore od 30 s koje whisper proglasi tišinom (M7.1d): VAD je tišinu već
+izbacio, a ta provjera je na mjerenju (M7.1c) bacala cijele rečenice (9–12 %). `--preskakanje da` = staro.
+Dijagnoza (koliko je prozora preskočeno, ponovnih dekodiranja): okolina SHOFE_DIJAGNOZA=1.
 """
 import argparse
+import logging
 import os
 import subprocess
 import sys
@@ -25,6 +30,7 @@ NACINI = ("auto", "serijski", "skupno")
 SKUPNO_OD = 300.0      # auto: skupna obrada za snimke od 5 min naviše (reel ostaje kao prije)
 DUGA_OD = 300.0        # od te duljine ispisuje se tijek umjesto teksta svake rečenice
 TIJEK_SVAKIH = 120.0   # ispis tijeka: svakih 10 % ili 2 min (sat od 60 min = ~10–30 redaka)
+SKUPINA_CPU_NAJVISE = 4  # M7.1c/d: na procesoru skupina nije brža od serijskog, samo troši RAM (+0,2 GB/dio)
 
 
 def load_audio(path, sr=SAMPLE_RATE):
@@ -93,23 +99,23 @@ def broj_niti(logickih=None):
 
 
 def odaberi_nacin(nacin, trajanje, uredaj, ram_gb):
-    """(način, koliko odjednom). Skupno: 8 uz ≥ 7 GB slobodnog RAM-a, 4 uz ≥ 4,5 GB, 2 uz ≥ 3 GB.
-    Procjena za large-v3-turbo int8: model ~1 GB + ~0,45 GB po dijelu u skupini (README faster-whispera:
-    model small int8 1,5 GB serijski → 3,6 GB skupno po 8)."""
+    """(način, koliko odjednom). Skupno na procesoru: 4 uz ≥ 4,5 GB slobodnog RAM-a, 2 uz ≥ 3 GB; NVIDIA 8.
+    Na procesoru (M7.1c, 4 vCPU) skupina 8 nije brža od serijskog (0,87–1,04×), a troši +1,2–1,7 GB RAM-a
+    (turbo int8: ~2 GB serijski, ~3,8 GB po 8) → najviše 4."""
     if nacin == "serijski":
         return "serijski", 1
     if uredaj == "cuda":
         skupina = 8
     elif ram_gb is None:
         skupina = 4
-    elif ram_gb >= 7:
-        skupina = 8
     elif ram_gb >= 4.5:
         skupina = 4
     elif ram_gb >= 3:
         skupina = 2
     else:
         skupina = 1
+    if uredaj != "cuda":
+        skupina = min(skupina, SKUPINA_CPU_NAJVISE)
     if nacin == "skupno":
         return "skupno", max(2, skupina)
     if trajanje < SKUPNO_OD or skupina < 2:
@@ -170,8 +176,48 @@ class Tijek:
                    flush=True)
 
 
-def transkribiraj(model, audio, nacin, skupina, opcije, trajanje, duga):
+def opcije_za(nacin, opcije, preskakanje=False):
+    """Serijski: bez preskakanja „tihih" prozora (no_speech_threshold=None), osim uz --preskakanje da.
+    faster-whisper serijski prozor od 30 s s no_speech_prob > 0,6 i avg_logprob < −1 preskoči CIJELI
+    (seek += 30 s) — na mjerenju M7.1c tako su nestajale 3–4 rečenice zaredom. Govor je već prošao VAD,
+    pa je ta provjera suvišna. Skupno ionako ne preskače (svaki VAD dio dekodira se zasebno)."""
+    if nacin == "serijski" and not preskakanje:
+        return {**opcije, "no_speech_threshold": None}
+    return opcije
+
+
+class Dijagnoza(logging.Handler):
+    """Broji poruke faster-whispera (SHOFE_DIJAGNOZA=1): preskočeni prozori, ponovna dekodiranja."""
+
+    VRSTE = {"No speech threshold is met": "preskoceni_prozori",
+             "Log probability threshold is not met": "ponovno_logprob",
+             "Compression ratio threshold is not met": "ponovno_ponavljanje"}
+
+    def __init__(self):
+        super().__init__(logging.DEBUG)
+        self.broj = {v: 0 for v in self.VRSTE.values()}
+
+    def emit(self, record):
+        poruka = record.getMessage()
+        for k, v in self.VRSTE.items():
+            if poruka.startswith(k):
+                self.broj[v] += 1
+
+
+def ukljuci_dijagnozu():
+    if os.environ.get("SHOFE_DIJAGNOZA") != "1":
+        return None
+    d = Dijagnoza()
+    log = logging.getLogger("faster_whisper")
+    log.addHandler(d)
+    log.setLevel(logging.DEBUG)
+    log.propagate = False
+    return d
+
+
+def transkribiraj(model, audio, nacin, skupina, opcije, trajanje, duga, preskakanje=False):
     """Riječi [{w, s, e, p}] + info. Segmenti stižu redom; kratka snimka ispisuje tekst, duga tijek."""
+    opcije = opcije_za(nacin, opcije, preskakanje)
     if nacin == "skupno":
         from faster_whisper import BatchedInferencePipeline
         segs, info = BatchedInferencePipeline(model=model).transcribe(audio, batch_size=skupina, **opcije)
@@ -205,6 +251,9 @@ def main():
                     help="auto (skupno za snimke ≥ 5 min) | serijski (najmanje RAM-a) | skupno")
     ap.add_argument("--skupina", type=int, default=None, help="koliko dijelova odjednom u skupnom načinu (zadano po RAM-u)")
     ap.add_argument("--niti", type=int, default=None, help="niti procesora (zadano: fizičke jezgre, barem 4)")
+    ap.add_argument("--preskakanje", default="ne", choices=["ne", "da"],
+                    help="serijski: smije li whisper preskočiti prozor od 30 s koji mu zvuči kao tišina "
+                         "(staro ponašanje, zna baciti cijele rečenice)")
     a = ap.parse_args()
 
     proj = Path(a.projekt)
@@ -241,9 +290,11 @@ def main():
         initial_prompt=a.prompt or vocabulary_prompt(model),
         beam_size=5,
     )
+    preskakanje = a.preskakanje == "da"
+    dijagnoza = ukljuci_dijagnozu()
     t1 = time.perf_counter()   # na Windowsu time.time() ima korak ~16 ms
     try:
-        words, info = transkribiraj(model, audio, nacin, skupina, opcije, trajanje, duga)
+        words, info = transkribiraj(model, audio, nacin, skupina, opcije, trajanje, duga, preskakanje)
     except Exception as e:  # noqa: BLE001
         if nacin != "skupno" or not je_nestasica_memorije(e):
             raise
@@ -251,12 +302,15 @@ def main():
               f"(sporije, ali s manje RAM-a; sljedeći put: --nacin serijski).", flush=True)
         nacin, skupina = "serijski", 1
         t1 = time.perf_counter()   # na Windowsu time.time() ima korak ~16 ms
-        words, info = transkribiraj(model, audio, nacin, skupina, opcije, trajanje, duga)
+        words, info = transkribiraj(model, audio, nacin, skupina, opcije, trajanje, duga, preskakanje)
     sekundi = time.perf_counter() - t1
     brzina = trajanje / sekundi if sekundi > 0 else None
     obrada = {"nacin": nacin, "skupina": skupina, "uredaj": dev, "niti": niti if dev == "cpu" else None,
               "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
-              "brzina": round(brzina, 2) if brzina else None}
+              "brzina": round(brzina, 2) if brzina else None,
+              "preskakanje": preskakanje if nacin == "serijski" else None}
+    if dijagnoza:
+        obrada["dijagnoza"] = dijagnoza.broj
     save_json(proj / "transcript.json", {"language": info.language, "model": a.model, "words": words,
                                          "obrada": obrada})
     brz = f", {brzina:.1f}× brže od stvarnog vremena" if brzina else ""

@@ -90,6 +90,18 @@ def test_presuda():
     assert not p["ok"] and "skupno: ispušteno" in p["razlozi"][0] and "skupno ispušta" in p["preporuka"]
     p = mj.presuda(_rez(0.5, 0.5, isp_b=0.07))             # 5–10 %: samo upozorenje
     assert p["ok"] and "skupno: ispušteno 7.0%" in p["upozorenja"][0] and "skupno ispušta" in p["preporuka"]
+    # M7.1d: serijski je zadan za reel → i on crveno iznad 10 %; usporedbe (staro ponašanje) samo upozorenje
+    p = mj.presuda(_rez(0.5, 0.5, isp_s=0.12))
+    assert not p["ok"] and "serijski: ispušteno 12.0%" in p["razlozi"][0]
+    r = _rez(0.5, 0.5)
+    r["nacini"]["serijski-preskok"] = dict(r["nacini"]["serijski"], ispustene=0.12)
+    p = mj.presuda(r)
+    assert p["ok"] and "serijski-preskok: ispušteno 12.0%" in p["upozorenja"][0]
+    r = _rez(0.5, 0.5)
+    r["nacini"]["skupno"]["izmisljene"] = {"glazba": 0, "mrmljanje": 7}
+    r["nacini"]["skupno-8"] = dict(r["nacini"]["skupno"])
+    p = mj.presuda(r)
+    assert not p["ok"] and p["razlozi"] == ["skupno: 7 izmišljenih riječi u dijelovima bez govora (> 6)"]
     p = mj.presuda(_rez(0.90, 0.90))
     assert not p["ok"] and len(p["razlozi"]) == 2
     p = mj.presuda(_rez(0.1, 0.1, vr=0.5))
@@ -100,7 +112,11 @@ def test_tablica():
     r = _rez(0.1234, 0.13, isp_s=0.0612)
     r["presuda"] = mj.presuda(r)
     t = mj.tablica(r)
-    assert "| serijski | 1 | 4 | 600 s | 1,00× | 60 min | 12,3 % | 12,3 % | 6,1 % | 98,0 % | 2,1 GB |" in t
+    assert "| serijski | 1 | 4 | 600 s | 1,00× | 60 min | 12,3 % | 12,3 % | 6,1 % | – | – | – | 98,0 % | 2,1 GB |" in t
+    r["nacini"]["serijski"].update(izmisljene={"glazba": 0, "mrmljanje": 2}, izmisljene_rijeci={"mrmljanje": "hvala vam"},
+                                   dijagnoza={"preskoceni_prozori": 3, "ponovno_logprob": 4, "ponovno_ponavljanje": 1})
+    t = mj.tablica(r)
+    assert "| 6,1 % | 2 | 3 | 5 | 98,0 % |" in t and "Izmišljeno (serijski, mrmljanje): _hvala vam_" in t
     assert "| skupno |" in t and "razlikuje u 2,0 %" in t and "**U redu.** Upozorenje: serijski: ispušteno" in t
 
 
@@ -118,25 +134,43 @@ def test_dugi_govor_espeak(tmp_path):
     with wave.open(str(tmp_path / "govor.wav")) as w:
         assert w.getframerate() == 16000 and w.getnchannels() == 1
         x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768
-    assert abs(len(x) / 16000 - ref["trajanje"]) < 0.05 and 30 <= ref["trajanje"] < 45
-    rec = ref["recenice"]
+    assert abs(len(x) / 16000 - ref["trajanje"]) < 0.05 and 50 <= ref["trajanje"] < 75   # 30 s govora + 24 s bez riječi
+    rec, neg = ref["recenice"], ref["negovor"]
     assert len(rec) >= 4 and {r["govornik"] for r in rec} <= {1, 2}
+    assert [n["vrsta"] for n in neg] == ["glazba", "šum vožnje", "mrmljanje"]
+    assert [round(n["e"] - n["s"]) for n in neg] == [10, 8, 6]
     for a, b in zip(rec, rec[1:]):
         assert a["s"] < a["e"] <= b["s"] - 0.19
-    # govor je glasan unutar rečenica, tišina (samo šum) između njih
+    for n in neg:   # dio bez riječi nikad ne preklapa rečenicu
+        assert all(r["e"] <= n["s"] or r["s"] >= n["e"] for r in rec)
+    # govor je glasan unutar rečenica, tišina (samo šum) između njih, osim gdje je umetnut dio bez riječi
     rms = lambda s, e: float(np.sqrt(np.mean(x[int(s * 16000):int(e * 16000)] ** 2)))  # noqa: E731
     assert all(rms(r["s"], r["e"]) > 0.03 for r in rec)
-    assert all(rms(a["e"] + 0.02, b["s"] - 0.02) < 0.005 for a, b in zip(rec, rec[1:]))
+    assert all(rms(n["s"] + 0.5, n["e"] - 0.5) > 0.01 for n in neg)
+    for a, b in zip(rec, rec[1:]):
+        if not any(a["e"] <= n["s"] < b["s"] for n in neg):
+            assert rms(a["e"] + 0.02, b["s"] - 0.02) < 0.005
+
+
+def test_izmisljene():
+    neg = [{"s": 10.0, "e": 20.0, "vrsta": "glazba"}, {"s": 30.0, "e": 36.0, "vrsta": "mrmljanje"}]
+    w = [{"w": "a", "s": 9.5, "e": 10.2}, {"w": "hvala", "s": 12.0, "e": 12.5}, {"w": "b", "s": 19.8, "e": 20.4},
+         {"w": "vam", "s": 33.0, "e": 33.4}, {"w": "c", "s": 40.0, "e": 40.5}]
+    assert mj.izmisljene(neg, w) == {"glazba": ["hvala"], "mrmljanje": ["vam"]}   # rubovi ±0,3 s se ne broje
+    assert mj.izmisljene([], w) == {}
 
 
 LAZNI = '''
-import json, os
+import json, logging, os
 from types import SimpleNamespace as NS
 
-def _segs(kvari):
+def _segs(kvari, preskoci=False):
     ref = json.load(open(os.environ["LAZNI_REF"], encoding="utf-8"))
     i = 0
-    for r in ref["recenice"]:
+    for n, r in enumerate(ref["recenice"]):
+        if preskoci and n == 1:   # kao faster-whisper: „tihi" prozor preskočen cijeli
+            logging.getLogger("faster_whisper").debug("No speech threshold is met (%f > %f)", 0.7, 0.6)
+            continue
         toks = r["t"].split()
         d = (r["e"] - r["s"]) / len(toks)
         ws = []
@@ -151,7 +185,8 @@ class WhisperModel:
     def __init__(self, *a, **kw):
         pass
     def transcribe(self, audio, **kw):
-        return _segs(False), NS(language="hr", duration=len(audio) / 16000)
+        logging.getLogger("faster_whisper").debug("Log probability threshold is not met with temperature 0.0")
+        return _segs(False, kw.get("no_speech_threshold", 0.6) is not None), NS(language="hr", duration=len(audio) / 16000)
 
 class BatchedInferencePipeline:
     def __init__(self, model):
@@ -195,12 +230,19 @@ def test_cijeli_tijek_lazni_whisper(tmp_path, monkeypatch, kvari):
     assert b["nacin_stvarno"] == "skupno" and b["skupina"] >= 2
     assert s["brzina"] and s["sat_min"] is not None and "ram_gb" in s   # vrh RAM-a: lažni proces živi prekratko
     assert (tmp_path / "rad" / "transcript_skupno.json").exists()
+    # M7.1d: staro ponašanje (preskakanje) baci rečenicu i dijagnoza to izbroji; novo zadano ne
+    p = rez["nacini"]["serijski-preskok"]
+    assert p["dijagnoza"] == {"preskoceni_prozori": 1, "ponovno_logprob": 1, "ponovno_ponavljanje": 0}
+    assert abs(p["ispustene"] - 1 / 3) < 1e-3 and s["dijagnoza"]["preskoceni_prozori"] == 0
+    assert rez["nacini"]["skupno-8"]["skupina"] == 8 and b["skupina"] <= 4
+    assert "Ispuštene rečenice (serijski-preskok): 1" in sazetak.read_text(encoding="utf-8")
     assert "| serijski |" in sazetak.read_text(encoding="utf-8")
     if kvari:   # svaka 5. riječ kriva u skupnom → 4/20 = 20 % > +3 boda
         assert kod == 1 and not rez["presuda"]["ok"] and abs(b["wer"] - 4 / 20) < 1e-3
         assert abs(rez["skupno_prema_serijskom"] - 0.2) < 1e-3 and "zadano serijski" in rez["presuda"]["preporuka"]
     else:
         assert kod == 0 and rez["presuda"]["ok"] and b["wer"] == 0 and rez["skupno_prema_serijskom"] == 0
+        assert "serijski-preskok: ispušteno 33.3%" in rez["presuda"]["upozorenja"][0]
         assert s["ispustene"] == b["ispustene"] == 0
 
 

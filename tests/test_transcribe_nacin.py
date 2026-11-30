@@ -44,14 +44,16 @@ class WhisperModel:
     def __init__(self, name, device="cpu", compute_type="int8", cpu_threads=0, **kw):
         _log(sto="model", name=name, device=device, cpu_threads=cpu_threads)
     def transcribe(self, audio, **kw):
-        _log(sto="serijski", beam_size=kw.get("beam_size"), word_timestamps=kw.get("word_timestamps"))
+        _log(sto="serijski", beam_size=kw.get("beam_size"), word_timestamps=kw.get("word_timestamps"),
+             no_speech=kw.get("no_speech_threshold", "zadano"))
         return _segs(audio), NS(language="hr", duration=len(audio) / 16000)
 
 class BatchedInferencePipeline:
     def __init__(self, model):
         self.model = model
     def transcribe(self, audio, batch_size=8, **kw):
-        _log(sto="skupno", batch_size=batch_size, word_timestamps=kw.get("word_timestamps"))
+        _log(sto="skupno", batch_size=batch_size, word_timestamps=kw.get("word_timestamps"),
+             no_speech=kw.get("no_speech_threshold", "zadano"))
         return _segs(audio, oom=os.environ.get("LAZNI_OOM") == "1"), NS(language="hr", duration=len(audio) / 16000)
 '''
 
@@ -87,7 +89,7 @@ def _pokreni(lazni, proj, *args, oom=False):
 def test_odaberi_nacin():
     o = transcribe.odaberi_nacin
     assert o("auto", 60, "cpu", 16) == ("serijski", 1)          # reel: kao prije
-    assert o("auto", 3600, "cpu", 16) == ("skupno", 8)
+    assert o("auto", 3600, "cpu", 16) == ("skupno", 4)           # M7.1d: na procesoru najviše 4
     assert o("auto", 3600, "cpu", 5) == ("skupno", 4)
     assert o("auto", 3600, "cpu", 3.2) == ("skupno", 2)
     assert o("auto", 3600, "cpu", 2) == ("serijski", 1)          # premalo RAM-a
@@ -135,12 +137,43 @@ def test_kratki_reel_serijski_s_tekstom(lazni, tmp_path):
     assert "riječ druga" in out and "[" not in out.split("Transkribiram...")[1].split("\n\n")[0]
     assert tr["obrada"]["nacin"] == "serijski" and tr["obrada"]["skupina"] == 1
     assert tr["language"] == "hr" and len(tr["words"]) == 6
+    # M7.1d: serijski ne preskače „tihe" prozore (VAD je tišinu već izbacio)
+    assert log[1]["no_speech"] is None and tr["obrada"]["preskakanje"] is False
+    assert "dijagnoza" not in tr["obrada"]
+
+
+def test_preskakanje_i_dijagnoza(lazni, tmp_path, monkeypatch):
+    monkeypatch.setenv("SHOFE_DIJAGNOZA", "1")
+    _, log, tr = _pokreni(lazni, _projekt(tmp_path, 45), "--preskakanje", "da")
+    assert log[1]["no_speech"] == "zadano" and tr["obrada"]["preskakanje"] is True
+    assert tr["obrada"]["dijagnoza"] == {"preskoceni_prozori": 0, "ponovno_logprob": 0, "ponovno_ponavljanje": 0}
+
+
+def test_opcije_za():
+    o = {"beam_size": 5}
+    assert transcribe.opcije_za("serijski", o) == {"beam_size": 5, "no_speech_threshold": None}
+    assert transcribe.opcije_za("serijski", o, preskakanje=True) == o
+    assert transcribe.opcije_za("skupno", o) == o
+    assert o == {"beam_size": 5}
+
+
+def test_dijagnoza_broji():
+    import logging
+    d = transcribe.Dijagnoza()
+    log = logging.getLogger("faster_whisper_test_dijagnoza")
+    log.addHandler(d)
+    log.setLevel(logging.DEBUG)
+    log.debug("No speech threshold is met (%f > %f)", 0.7, 0.6)
+    log.debug("Log probability threshold is not met with temperature %.1f (%f < %f)", 0.0, -1.2, -1.0)
+    log.debug("Compression ratio threshold is not met with temperature %.1f (%f > %f)", 0.2, 2.6, 2.4)
+    log.debug("Processing segment at 00:30.000")
+    assert d.broj == {"preskoceni_prozori": 1, "ponovno_logprob": 1, "ponovno_ponavljanje": 1}
 
 
 def test_duga_snimka_skupno_s_tijekom(lazni, tmp_path, monkeypatch):
     out, log, tr = _pokreni(lazni, _projekt(tmp_path, 330), "--skupina", "3", "--niti", "6")
     assert log[0]["cpu_threads"] == 6
-    assert log[1] == {"sto": "skupno", "batch_size": 3, "word_timestamps": True}
+    assert log[1] == {"sto": "skupno", "batch_size": 3, "word_timestamps": True, "no_speech": "zadano"}
     assert "skupno po 3" in out and "procesor, 6 niti" in out
     assert "[100 %] 05:30 od 05:30" in out and "riječ druga" not in out   # tijek, ne tekst
     assert "Procjena za epizodu od 60 min" in out
