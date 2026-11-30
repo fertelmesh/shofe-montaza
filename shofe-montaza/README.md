@@ -29,6 +29,8 @@ Duga snimka (epizoda, snimka od 5 minuta naviše) transkribira se **skupno**: Sh
 
 Whisper ponekad tiho preskoči nekoliko rečenica zaredom. Zato Shofe nakon transkripcije provjeri ima li govora za koji nema teksta i te dijelove prepiše još jednom — u ispisu to izgleda kao `Popravak: 2 dio(va) govora bez teksta (11 s)` pa `+31 riječi`. Traje nekoliko sekundi i ne moraš ništa raditi. Umjesto svake rečenice vidiš tijek, npr. `[ 40 %] 24:00 od 60:00 · još ~18 min`, a na kraju koliko je trajalo i procjenu za epizodu od sat vremena na tvom laptopu. Ako laptopu ponestane memorije, Shofe sam nastavi sporijim načinom. Kad radiš još nešto teško uz transkripciju (npr. DaVinci), reci „transkribiraj serijski“ — sporije, ali troši najmanje memorije.
 
+Ako se transkripcija duge snimke prekine (laptop zaspi, zatvoriš poklopac, nestane struje, Claude prekine naredbu), **ništa ne gubiš**: Shofe epizodu prepisuje u dijelovima od oko 5 minuta (rezanima u stanci, ne usred riječi) i svaki gotov dio odmah spremi. Reci Claudeu „nastavi transkripciju“ (ili pokreni istu naredbu) i ispiše npr. `Nastavljam prekinutu transkripciju: gotovo 7 od 12 dijelova (35:00 od 60:00)` pa nastavi odande. Ako želiš ipak sve ispočetka: „transkribiraj ispočetka“ (`--ispocetka`).
+
 Ispravci se traže običnim riječima, novi render traje oko minutu:
 "povećaj titlove", "titlovi gore", "bez zumova", "toplije boje", "malo brže", "makni dio o cijeni", "promijeni naslov u ...", "plava boja", "glazba tiša", "probaj stil udarno".
 
