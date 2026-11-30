@@ -4,9 +4,10 @@
   python tests/mjerenje_lanca.py RAD [--model large-v3-turbo | --model referenca] [--do render]
 
 Koraci su isti kao kod Marka (SKILL.md, podcast): sinkro.py → rezija.py (široki kadar) → transcribe.py →
-govornici.py → rezija.py (kamera prati govornika) → nastupi.py → rezija.py (pjesma) → analyze.py → plan.py →
-render.py (16:9, SRT, poglavlja, DaVinci) → epizoda.py mp3. Svaki korak je pravi alat u svom procesu; mjeri se
-ukupno vrijeme i najveća radna memorija procesa s djecom (ffmpeg). „--model referenca" preskoči whisper i upiše
+govornici.py → nastupi.py → rezija.py (kamera prati govornika, pjesma) → analyze.py → plan.py →
+render.py (16:9, SRT, poglavlja, DaVinci) → epizoda.py mp3. Dodatno (ne broji se u lanac, M7.3b): izmjena
+režije (`--pjesma-kadar 12`) — koliko traje kad se kodiraju samo promijenjeni kadrovi. Svaki korak je pravi alat
+u svom procesu; mjeri se ukupno vrijeme i najveća radna memorija procesa s djecom (ffmpeg). „--model referenca" preskoči whisper i upiše
 transkript iz referenca.json (za sandbox bez HuggingFacea; vrijeme transkripcije tada nije izmjereno).
 
 Uz vrijeme provjeri i je li lanac na dugoj snimci i dalje točan: pomaci kamera (sinkro), govornik po rečenici
@@ -32,6 +33,7 @@ from mjerenje_transkripcije import VrhRAM  # noqa: E402
 
 CILJ_KARTA = 20 * 60       # SPEC modul 2: karta epizode od 60 min za najviše 20 min
 KARTA = ("transkripcija", "govornici", "nastupi", "analiza")
+DODATNO = ("rezija_izmjena",)   # nije dio lanca: ponovna režija sa spremljenim kadrovima (Marko mijenja režiju)
 GOVORNIK_CILJ = 0.9        # SPEC: govornik točan u 9 od 10 rečenica
 SINKRO_TOL = 0.1           # s
 PJESMA_PREKLOP = 0.9
@@ -45,9 +47,9 @@ def koraci(snim, proj, model):
         ("rezija_1", ["rezija.py", p], "source.mp4 iz širokog kadra"),
         ("transkripcija", t, f"whisper {model}"),
         ("govornici", ["govornici.py", p, "--broj", "2"], "tko govori"),
-        ("rezija_2", ["rezija.py", p], "kamera prati govornika"),
         ("nastupi", ["nastupi.py", p], "pjesme benda"),
-        ("rezija_3", ["rezija.py", p], "režija pjesme"),
+        ("rezija_2", ["rezija.py", p], "kamera prati govornika, pjesma"),
+        ("rezija_izmjena", ["rezija.py", p, "--pjesma-kadar", "12"], "sporiji rezovi u pjesmi (samo promijenjeni kadrovi)"),
         ("analiza", ["analyze.py", p], "tišine, kadrovi, zvuk"),
         ("plan", ["plan.py", p, "--stil", "podcast"], "edit.json"),
         ("render", ["render.py", p], "16:9 + SRT + DaVinci"),
@@ -200,13 +202,14 @@ def tablica(rez):
             redci.append(f"| {k['korak']} | {k['opis']} | (nije mjereno) | | | |")
             continue
         x = ep / k["sekundi"] if k["sekundi"] else 0
-        redci.append(f"| {k['korak']}{'' if k['ok'] else ' ❌'} | {k['opis']} | {fmt_min(k['sekundi'])} | "
+        dod = " (dodatno)" if k["korak"] in DODATNO else ""
+        redci.append(f"| {k['korak']}{'' if k['ok'] else ' ❌'} | {k['opis']}{dod} | {fmt_min(k['sekundi'])} | "
                      f"{x:.1f}× | {fmt_min(k['sekundi'] * 3600 / ep)} | "
                      f"{'–' if k['ram_gb'] is None else str(k['ram_gb']).replace('.', ',') + ' GB'} |")
     s = rez["sazetak"]
     redci += ["", f"**Karta** ({' + '.join(KARTA)}) za 60 min: **{fmt_min(s['karta_60'])}** "
                   f"(cilj {fmt_min(CILJ_KARTA)}{'' if s['karta_potpuna'] else ', bez transkripcije'}). "
-                  f"**Cijeli lanac** za 60 min: {fmt_min(s['ukupno_60'])}. Najveći RAM: {s['ram_vrh']} GB "
+                  f"**Cijeli lanac** za 60 min (bez dodatnih): {fmt_min(s['ukupno_60'])}. Najveći RAM: {s['ram_vrh']} GB "
                   f"({s['ram_korak']}).", "",
               "| provjera točnosti | | |", "|---|---|---|"]
     redci += [f"| {p['provjera']} | {'✅' if p['ok'] else '❌'} | {p['opis']} |" for p in rez["provjere"]]
@@ -254,7 +257,7 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print):
     vrh = max(mj, key=lambda k: k["ram_gb"] or 0, default={"ram_gb": None, "korak": "–"})
     rez["sazetak"] = {"karta_60": round(sum(k["sekundi"] for k in karta) * 3600 / ep, 1),
                       "karta_potpuna": len(karta) == len(KARTA),
-                      "ukupno_60": round(sum(k["sekundi"] for k in mj) * 3600 / ep, 1),
+                      "ukupno_60": round(sum(k["sekundi"] for k in mj if k["korak"] not in DODATNO) * 3600 / ep, 1),
                       "ram_vrh": vrh["ram_gb"], "ram_korak": vrh["korak"]}
     rez["ok"] = all(k["ok"] for k in rez["koraci"]) and all(p["ok"] for p in rez["provjere"])
     (rad / "lanac.json").write_text(json.dumps(rez, ensure_ascii=False, indent=1), encoding="utf-8")

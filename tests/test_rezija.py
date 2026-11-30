@@ -1,6 +1,8 @@
 """M4.2: režija podcasta (rezija.py) — tko govori → koja kamera, pravila (najkraći kadar, široki kadar kad
 pričaju svi, umetci u monologu, kamera koja ne snima) i cijeli put s tri probne kamere."""
 import json
+import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -226,6 +228,85 @@ def test_kamere_prate_govornika(podcast):
         got = pixel(src, t)
         others = [np.abs(np.array(c[::-1]) - got).sum() for k, c in MR.BOJE.items() if k != cam]
         assert np.abs(want - got).sum() < min(others), (t, cam, got)
+
+
+def kadrovi_u_tmp(proj):
+    return sorted(p.name for p in (proj / "_tmp" / "rezija").glob("k_*.mp4"))
+
+
+def test_ponovna_rezija_kodira_samo_promijenjene_kadrove(podcast, tmp_path):
+    """M7.3b: ista režija ne dira source.mp4; promijenjena kodira samo nove kadrove, a program je isti kao da je
+    sve kodirano iznova."""
+    MR, proj, _ = podcast
+    src = proj / "source.mp4"
+    before = src.stat().st_mtime_ns
+    n_before = len(kadrovi_u_tmp(proj))
+    out = run("rezija.py", proj)
+    assert "Program je isti kao zadnji put" in out and src.stat().st_mtime_ns == before
+    assert "Kadrova" in out and "kodiram 0" in out
+    rez = json.loads((proj / "rezija.json").read_text(encoding="utf-8"))
+    assert len(kadrovi_u_tmp(proj)) == n_before == len(rez["kadrovi"])
+
+    # dulji najkraći kadar: dio kadrova se mijenja, ostali se uzmu spremljeni
+    out = run("rezija.py", proj, "--min-kadar", "4")
+    rez2 = json.loads((proj / "rezija.json").read_text(encoding="utf-8"))
+    m = re.search(r"Kadrova (\d+): (\d+) već kodiranih \(nepromijenjeni\), kodiram (\d+)", out)
+    assert m, out
+    ukupno, spremljeni, novi = map(int, m.groups())
+    assert ukupno == len(rez2["kadrovi"]) and spremljeni >= 3 and 1 <= novi < ukupno
+    stari = {(s["od"], s["do"], s["kamera"]) for s in rez["kadrovi"]}
+    assert spremljeni == sum((s["od"], s["do"], s["kamera"]) in stari for s in rez2["kadrovi"])
+    assert len(kadrovi_u_tmp(proj)) == len(rez2["kadrovi"])          # nekorišteni kadrovi obrisani
+    assert src.stat().st_mtime_ns != before
+    assert not list((proj / "_tmp" / "rezija").glob("_k_*")) and not (proj / "_tmp" / "rezija" / "slika.mp4").exists()
+
+    # isti program kao iz prazne mape (sve kodirano iznova): iste sličice
+    svjez = tmp_path / "svjez"
+    shutil.copytree(proj, svjez, ignore=shutil.ignore_patterns("_tmp", "isjecci"))
+    out = run("rezija.py", svjez)
+    assert "već kodiranih" not in out
+
+    def sl(p):
+        return subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-map", "0:v:0", "-f", "framemd5", "-"],
+                              capture_output=True, text=True, check=True).stdout.splitlines()[-1700:]
+    a, b = sl(src), sl(svjez / "source.mp4")
+    assert len(a) == len(b) and a == b
+    for t, cam in ((7.4, "kamB.mp4"), (11.6, "kamA.mp4"), (48.4, "kamA.mp4")):
+        want = np.array(MR.BOJE[cam][::-1])
+        got = pixel(src, t)
+        others = [np.abs(np.array(c[::-1]) - got).sum() for k, c in MR.BOJE.items() if k != cam]
+        assert np.abs(want - got).sum() < min(others), (t, cam, got)
+    run("rezija.py", proj, "--min-kadar", str(R.MIN_KADAR))          # vrati zadano za sljedeće testove
+
+
+def test_prekinuto_kodiranje_kadra_se_ne_koristi(podcast):
+    """Ostatak prekinutog kodiranja (_k_…) se briše, a kadar kojeg nema kodira se ponovo."""
+    MR, proj, _ = podcast
+    tmp = proj / "_tmp" / "rezija"
+    imena = kadrovi_u_tmp(proj)
+    (tmp / imena[0]).replace(tmp / ("_" + imena[0]))                 # kao da je laptop zaspao usred kodiranja
+    out = run("rezija.py", proj)
+    assert "kodiram 1 " in out, out
+    assert kadrovi_u_tmp(proj) == imena and not list(tmp.glob("_k_*"))
+
+
+def test_otisak_kadra():
+    """Ime spremljenog kadra ovisi o svemu što mijenja sliku, i samo o tome."""
+    cams = [{"ime": "a.mp4", "datoteka": __file__, "od": 0.0, "do": 100.0, "pomak": 0.0}]
+    roles = [{"ime": "a.mp4", "crop_x": 0.5, "crop_y": 0.4}]
+    shots = [{"od": 0.0, "do": 4.0, "kamera": "a.mp4"}, {"od": 4.0, "do": 6.0, "kamera": None},
+             {"od": 6.0, "do": 9.0, "kamera": "a.mp4"}]
+    j = R.shot_jobs(shots, cams, roles, 0.0, 1920, 1080, 30)
+    assert [x["nfr"] for x in j] == [120, 60, 90] and len({x["ime"] for x in j}) == 3
+    # isti kadar na drugom mjestu u popisu (npr. ispred njega umetnut novi kadar) = isto ime
+    j2 = R.shot_jobs([{"od": 0.0, "do": 2.0, "kamera": None}] + shots[2:], cams, roles, 0.0, 1920, 1080, 30)
+    assert j2[1]["ime"] == j[2]["ime"]
+    assert R.shot_jobs(shots, cams, [{**roles[0], "crop_x": 0.3}], 0.0, 1920, 1080, 30)[0]["ime"] != j[0]["ime"]
+    assert R.shot_jobs(shots, cams, roles, 0.0, 1280, 720, 30)[0]["ime"] != j[0]["ime"]
+    assert R.shot_jobs(shots, cams, roles, 0.5, 1920, 1080, 30)[0]["ime"] != j[0]["ime"]    # drugi trenutak
+    assert R.shot_jobs(shots, cams, roles, 0.5, 1920, 1080, 30)[1]["ime"] == j[1]["ime"]    # crno je crno
+    drugi = [{**cams[0], "datoteka": str(Path(__file__).with_name("conftest.py"))}]
+    assert R.shot_jobs(shots, drugi, roles, 0.0, 1920, 1080, 30)[0]["ime"] != j[0]["ime"]
 
 
 def test_rucno_i_samo_analiza(podcast):
