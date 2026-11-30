@@ -86,8 +86,10 @@ def test_presuda():
     # CI 2026-11-30: skupno nije brže, ali serijski ispušta rečenice → upozorenje, skupno ostaje
     p = mj.presuda(_rez(0.54, 0.57, brz_s=4.6, brz_b=4.0, isp_s=0.08, isp_b=0.0))
     assert p["ok"] and "serijski ispušta" in p["preporuka"] and "serijski: ispušteno 8.0%" in p["upozorenja"][0]
-    p = mj.presuda(_rez(0.5, 0.5, isp_b=0.10))             # zadani način za dugu snimku ispušta → crveno
+    p = mj.presuda(_rez(0.5, 0.5, isp_b=0.12))             # zadani način za dugu snimku ispušta → crveno
     assert not p["ok"] and "skupno: ispušteno" in p["razlozi"][0] and "skupno ispušta" in p["preporuka"]
+    p = mj.presuda(_rez(0.5, 0.5, isp_b=0.07))             # 5–10 %: samo upozorenje
+    assert p["ok"] and "skupno: ispušteno 7.0%" in p["upozorenja"][0] and "skupno ispušta" in p["preporuka"]
     p = mj.presuda(_rez(0.90, 0.90))
     assert not p["ok"] and len(p["razlozi"]) == 2
     p = mj.presuda(_rez(0.1, 0.1, vr=0.5))

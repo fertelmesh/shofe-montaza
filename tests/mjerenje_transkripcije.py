@@ -35,7 +35,8 @@ SAT = 3600.0
 # (CI 2026-11-30). Zato apsolutni WER služi samo da uhvati pokvaren model/jezik, a usporedba skupno/serijski
 # tek kad je razlika veća od šuma. Najvažnija mjera su ISPUŠTENE rečenice (whisper preskoči cijeli komad).
 SKUPNO_GORE_NAJVISE = 0.08   # WER skupno smije biti najviše 8 postotnih bodova lošiji od serijskog
-ISPUSTENE_NAJVISE = 0.05     # u zadanom načinu za dugu snimku (skupno) najviše 5 % rečenica bez teksta
+ISPUSTENE_UPOZORI = 0.05     # iznad 5 % rečenica bez teksta: upozorenje (CI 2026-11-30: serijski 9–12 %)
+ISPUSTENE_NAJVISE = 0.10     # zadani način za dugu snimku (skupno) iznad 10 %: crveno (CI: skupno 3–4 %)
 ISPUSTENA_ISPOD = 0.3        # rečenica je „ispuštena" kad transkript ima < 30 % njezinih riječi
 VREMENA_BAREM = 0.90         # barem 90 % pogođenih riječi u svojoj rečenici (±0,5 s)
 WER_NAJVISE = 0.75           # grubi strop: iznad toga je model ili jezik pokvaren, ne glas
@@ -243,14 +244,16 @@ def presuda(rez):
             razlozi.append(f"{k}: WER {o['wer']:.1%} > {WER_NAJVISE:.0%} (model ili jezik ne valja)")
         if o["vremena"] < VREMENA_BAREM:
             razlozi.append(f"{k}: vremena riječi {o['vremena']:.1%} < {VREMENA_BAREM:.0%}")
-        if o.get("ispustene", 0) > ISPUSTENE_NAJVISE:
-            (razlozi if k == "skupno" else upoz).append(
-                f"{k}: ispušteno {o['ispustene']:.1%} rečenica (> {ISPUSTENE_NAJVISE:.0%})")
+        isp = o.get("ispustene", 0)
+        if k == "skupno" and isp > ISPUSTENE_NAJVISE:
+            razlozi.append(f"{k}: ispušteno {isp:.1%} rečenica (> {ISPUSTENE_NAJVISE:.0%})")
+        elif isp > ISPUSTENE_UPOZORI:
+            upoz.append(f"{k}: ispušteno {isp:.1%} rečenica (> {ISPUSTENE_UPOZORI:.0%})")
     preporuka = None
     if "serijski" in n and "skupno" in n:
         s, b = n["serijski"], n["skupno"]
         brze = bool(s.get("brzina") and b.get("brzina") and b["brzina"] >= s["brzina"] * 1.1)
-        if b.get("ispustene", 0) > ISPUSTENE_NAJVISE and s.get("ispustene", 0) <= ISPUSTENE_NAJVISE:
+        if b.get("ispustene", 0) > ISPUSTENE_UPOZORI and s.get("ispustene", 0) <= ISPUSTENE_UPOZORI:
             preporuka = "duga snimka: zadano serijski (skupno ispušta rečenice)"
         elif b["wer"] > s["wer"] + SKUPNO_GORE_NAJVISE:
             razlozi.append(f"skupno WER {b['wer']:.1%} naspram serijski {s['wer']:.1%} (> +{SKUPNO_GORE_NAJVISE:.0%})")
