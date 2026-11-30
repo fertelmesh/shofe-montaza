@@ -754,3 +754,16 @@ Jedan unos po krugu, najnoviji na dnu.
 - Verzija 0.57.0. SKILL.md (Buttons that run without you), README (Napravi bez Claudea), ODLUKE.md.
 - Za Marka: ništa obavezno. Otvori Shofe, na projektu klikni **Brzi pregled** i probaj **■ Zaustavi** — javi je li traka točna na tvom laptopu.
 - Sljedeće: M6.1d epizoda Sunčani4M na stranici (kamere i zvuk iz `sinkro.json`, govornici i pjesme na valnom obliku).
+
+## 2026-11-30 02:40 — M6.1d epizoda Sunčani4M na stranici: kamere u istom trenutku i trake ispod valnog oblika
+- Živa specifikacija (rev 13) i plan efekata (rev 9) pročitani: bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67 bez Markova odgovora.
+- Novo: na projektu epizode lijevo **Kamere i zvuk** iz `sinkro.json`: uloga iz `rezija.json` (široki kadar / krupni kadar · Marko / zasebni zvuk ★ glavni), „kreće 2,5 s nakon glavnog", koji dio epizode snima, upozorenja (nesigurna sinkronizacija, nije sinkroniziran, nema datoteke). **Klik na kameru pusti originalnu snimku u istoj sekundi** (`(t + pocetak − pomak) × brzina`), a klik natrag na verziju vrati na isti trenutak gotove epizode (kroz rezove verzije i uvodnu špicu). Originalne snimke stranica poslužuje samo kroz `/izvor/<projekt>/<n>` (samo upisane u `sinkro.json`, samo video/zvuk).
+- Novo: **trake ispod valnog oblika** (cijela snimka + uvećani dio): tko govori (boja po govorniku, kao karta videa), koja je kamera u programu (krupni kadar u boji svog govornika), pjesme, teme — na gotovoj verziji poglavlja za YouTube sa špicama. Uvijek u vremenu datoteke koju gledaš (izvorna snimka, verzija, kamera); oblačić: „Marko govori · kamera MVI_2203 (krupni) · P1 … · poglavlje". Snimka koju preglednik ne zna pustiti (HEVC s GoPra) dobije poruku.
+- Istraženo: HEVC u Chromeu (samo uz hardverski dekoder), kako podcast alati prikazuju govornike/kamere. Odluka i izvori u ODLUKE.md.
+- Provjera očima na demo epizodi 12 (tri kamere + diktafon, pjesma, špica; Chromium, svijetlo i tamno, 1400 px i 420 px): na 1:48 gotove epizode traka kaže MVI_2203, a klik na tu kameru pokaže isti kadar s oznakom kamere „00:01:56.120" (= 118,63 s epizode − 2,5 s), natrag na izvornu 118,63 s. Usput popravljeno: pjesma bez boje (`--song` nije postojao na stranici), tekst komada ispod naziva reda, oblačić širi od mobitela (sad unutar širine valnog oblika, lomi se u više redaka), prekinute veze preglednika ispisivale su traceback u konzolu.
+- Testovi: novi `tests/test_stranica_epizoda.py` (7: kamere i uloge, sigurni izvori, trake izvorne snimke, trake u vremenu kamere s driftom, trake gotove verzije točno po `render.to_out` + uvodna špica, pokvareni podaci, API i posluživanje kamera s rasponom i 404/403, preglednik: kamere, trake, oblačić, isti trenutak kamera ↔ verzija). Lokalno stranica, naredbe, poslovi, verzije, epizoda, špica.
+- PR #PR.
+- Verzija 0.58.0. SKILL.md (Episodes on the page), README (Epizoda Sunčani4M na stranici), ODLUKE.md.
+- M6.1 (lokalna stranica) je gotov; M6.2 objava čeka Marka. U ROADMAP dodan M6.3 Pregled M6 (demo + issue).
+- Za Marka: ništa obavezno. Otvori Shofe na epizodi, klikni kameru dok gledaš epizodu i javi pušta li se tvoja kamera (GoPro H.265?) i stoji li ista sekunda.
+- Sljedeće: M6.3 pregled M6 — demo stranice + issue.
