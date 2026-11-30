@@ -208,6 +208,8 @@ Za gotov reel ili isječke reci `napiši tekstove za objavu` (ili `opis za Insta
 - **TikTok**: kraće, s riječima koje ljudi traže, često pitanje za komentare
 - **YouTube**: naslov do ~60 znakova (tema na početku) i kratki opis; za uspravni video do 3 min to je Short
 
+Koje mreže dobiju tekst ovisi o samom videu: uspravni (9:16) ili kvadratni do 3 minute → Instagram, TikTok i YouTube Shorts; vodoravni → samo YouTube. Uspravni isječak iz vodoravne epizode Sunčani4M zato dobije sve tri mreže.
+
 Shofe provjeri pravila mreža (Instagram i TikTok dopuštaju najviše 5 hashtagova, YouTube naslov do 100 znakova…) i upozori na broj ili cijenu koja se ne čuje u videu, da ništa ne bude izmišljeno. Gotovo je u `reel_v3.objava.txt` (ili `isjecci/K1_….objava.txt`) uz video: tekst za svaku mrežu između crta, samo kopiraš. Sve zajedno je u `shofe_projekt/objava.txt`. Shofe ništa ne objavljuje sam.
 
 **Serije**: reci jednom `za SF klimu uvijek dodaj #sfklima i #kutina, a na kraju napiši „SF klima Kutina — montaža i servis"` i Claude to zapamti kao seriju (vrijedi u svim budućim projektima, i nakon ponovne instalacije). Isto za Sunčani put, Sunčano AJMO! i Sunčani4M, s napomenom o tonu („opuštenije", „uvijek pozovi na poruku za ponudu").

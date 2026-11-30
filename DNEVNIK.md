@@ -782,3 +782,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: novi `tests/test_demo_m6.py` (3: scenarij i tekstovi, ASS natpisi (isticanje, vremena, položaj), ubrzani dijelovi i traka natpisa na pravom ffmpegu). Lokalno demo testovi M2–M6: 19 prošlo; ostalo CI.
 - Za Marka: issue #76 „Pregled M6" — demo, instalacija 0.58.0, stranica na pravom materijalu (naredba uz trenutak, Brzi pregled i Zaustavi, kamera s GoPra, kartice) i tri pitanja (raspored, mobitel u Wi-Fi mreži, objava).
 - Sljedeće: M6.4a tekstovi za uspravni isječak iz epizode, M6.4b render samo novih isječaka. Nakon toga je ROADMAP prazan osim zadataka koji čekaju Marka (#38, M6.2) — sljedeći krug predlaže nove zadatke iz SPEC-a (pouzdanost i brzina na laptopu bez NVIDIA, duge epizode).
+
+## 2026-11-30 05:10 — M6.4a tekstovi za objavu uspravnog isječka iz vodoravne epizode
+- Živa specifikacija (rev 13) i plan efekata (rev 9) pročitani: bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76 bez Markova odgovora.
+- Popravak: `objava.py` sada uzima format **svakog videa posebno** — iz same datoteke (ffprobe širina × visina), inače iz zapisa rendera u `isjecci.json` (`oblik`), tek onda iz `project.json`. Uspravni isječak (1080×1920) iz epizode Sunčani4M (16:9) dobije **Instagram, TikTok i YouTube Shorts**; vodoravni isječak i dalje samo YouTube; epizoda ostaje YouTube + podcast. Trajanje kao prije (zapis rendera / ffprobe).
+- Stari `objava.json` s krivim `16:9`: kad se format promijeni, mreže se izračunaju ponovno, napisani YouTube tekst ostaje (Claude dopiše Instagram i TikTok); ako je Marko sam birao mreže (`--mreze`), izbor ostaje.
+- Stranica: na kartici isječka kartica mreže piše „YouTube Shorts" za uspravni video do 3 min.
+- Provjera: demo epizoda iz M6 ponovno napravljena (`make_demo_m6.napravi_projekte`): K1, K4, K5 → `9:16`, Instagram/TikTok/YouTube, a `objava.py` prolazi s demo tekstovima za sve tri mreže (prije su IG/TikTok tekstovi iz dema tiho ignorirani); reel_v1 epizode ostaje `16:9` YouTube + podcast. Snimke kartice K1 na stranici (Chromium): tabovi Instagram · TikTok · YouTube Shorts, tekst i hashtagovi ispravni.
+- Testovi: novi `tests/test_objava_format.py` (5: oblik → format, redoslijed datoteka → zapis → projekt, uspravni/vodoravni/bez probe isječak iz 16:9 epizode s gotovim .objava.txt, popravak starog objava.json uz čuvanje Markova izbora, kartica na stranici). Lokalno objava, objava_epizoda, naslovna, stranica, isjecci, refren, demo M6, verzija: prošlo.
+- Verzija 0.58.1. SKILL.md (mreže po formatu samog videa), README (Tekstovi za objavu), ODLUKE.md.
+- Za Marka: ništa obavezno. Ako si već napisao tekstove za isječke epizode, reci „napiši tekstove za isječke" — Claude dopiše Instagram i TikTok, YouTube ostaje.
+- Sljedeće: M6.4b render samo novih/promijenjenih isječaka (otisak u `isjecci.json`, `--ponovo`).
