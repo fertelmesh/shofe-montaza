@@ -1,0 +1,275 @@
+"""M7.1c: mjerenje prave transkripcije na dugoj snimci (CI tjedno, .github/workflows/mjerenje.yml).
+
+Na 10 min sintetskog govora (tests/make_dugi_govor.py) pokrene pravi transcribe.py s large-v3-turbo
+serijski i skupno, pa izmjeri:
+  - brzinu (× stvarno vrijeme, samo transkripcija, bez učitavanja modela) i procjenu za epizodu od 60 min,
+  - točnost prema poznatom tekstu (WER; i bez kvačica, da se vidi koliko je samo pravopis č/ć/š/ž/đ),
+  - koliko se skupno razlikuje od serijskog (WER skupno prema serijskom),
+  - vremena riječi (udio pogođenih riječi koje padaju u svoju rečenicu ±0,5 s),
+  - vrh RAM-a procesa.
+Rezultat: mjerenje.json + tablica (i u $GITHUB_STEP_SUMMARY). Izlazni kod 1 kad skupno bitno lošije od
+serijskog ili vremena ne valjaju — tada transcribe.py treba drukčije zadano za dugu snimku.
+
+  python tests/mjerenje_transkripcije.py RADNA_MAPA [--govor MAPA_S_GOVOROM] [--minuta 10] [--model large-v3-turbo]
+"""
+import argparse
+import datetime as _dt
+import difflib
+import json
+import os
+import platform
+import re
+import subprocess
+import sys
+import threading
+import time
+import unicodedata
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "shofe-montaza" / "scripts"
+NACINI = ("serijski", "skupno")
+SAT = 3600.0
+# Pragovi (izlazni kod 1 kad nisu ispunjeni)
+SKUPNO_GORE_NAJVISE = 0.03   # WER skupno smije biti najviše 3 postotna boda lošiji od serijskog
+VREMENA_BAREM = 0.90         # barem 90 % pogođenih riječi u svojoj rečenici (±0,5 s)
+WER_NAJVISE = 0.35           # grubi strop za turbo na čistom sintetskom govoru (pokvaren model / jezik)
+TOLERANCIJA_S = 0.5
+
+_KVACICE = str.maketrans({"č": "c", "ć": "c", "š": "s", "ž": "z", "đ": "d"})
+
+
+def normaliziraj(tekst, bez_kvacica=False):
+    """Riječi za usporedbu: mala slova, bez interpunkcije; „četiri-M" → „četiri m"."""
+    t = unicodedata.normalize("NFC", tekst.lower())
+    if bez_kvacica:
+        t = t.translate(_KVACICE)
+    return re.findall(r"[^\W_]+", t)
+
+
+def udaljenost(ref, hyp):
+    """Levenshtein na razini riječi (zamjene + umetanja + brisanja)."""
+    if not ref:
+        return len(hyp)
+    pret = list(range(len(hyp) + 1))
+    for i, r in enumerate(ref, 1):
+        cur = [i] + [0] * len(hyp)
+        for j, h in enumerate(hyp, 1):
+            cur[j] = min(pret[j] + 1, cur[j - 1] + 1, pret[j - 1] + (r != h))
+        pret = cur
+    return pret[-1]
+
+
+def wer(ref, hyp):
+    return udaljenost(ref, hyp) / max(1, len(ref))
+
+
+def ref_rijeci(recenice, bez_kvacica=False):
+    """[(riječ, indeks rečenice)] iz referenca.json."""
+    return [(w, i) for i, r in enumerate(recenice) for w in normaliziraj(r["t"], bez_kvacica)]
+
+
+def hyp_rijeci(words, bez_kvacica=False):
+    """[(riječ, početak)] iz transcript.json; „Kutina," i „četiri-M" kao i u referenci."""
+    return [(w, x["s"]) for x in words for w in normaliziraj(x["w"], bez_kvacica)]
+
+
+def udio_vremena(recenice, words, tol=TOLERANCIJA_S):
+    """Od riječi koje se poklapaju s referencom (difflib), udio kojima početak pada u njihovu rečenicu ±tol."""
+    ref = ref_rijeci(recenice)
+    hyp = hyp_rijeci(words)
+    sm = difflib.SequenceMatcher(None, [w for w, _ in ref], [w for w, _ in hyp], autojunk=False)
+    dobro = ukupno = 0
+    for m in sm.get_matching_blocks():
+        for k in range(m.size):
+            r = recenice[ref[m.a + k][1]]
+            s = hyp[m.b + k][1]
+            ukupno += 1
+            dobro += r["s"] - tol <= s <= r["e"] + tol
+    return (dobro / ukupno if ukupno else 0.0), ukupno
+
+
+def ocijeni(recenice, words):
+    ref = [w for w, _ in ref_rijeci(recenice)]
+    ref_bk = [w for w, _ in ref_rijeci(recenice, True)]
+    hyp = [w for w, _ in hyp_rijeci(words)]
+    hyp_bk = [w for w, _ in hyp_rijeci(words, True)]
+    vr, pogodjeno = udio_vremena(recenice, words)
+    return {"rijeci_ref": len(ref), "rijeci": len(hyp), "wer": round(wer(ref, hyp), 4),
+            "wer_bez_kvacica": round(wer(ref_bk, hyp_bk), 4), "vremena": round(vr, 4), "pogodjeno": pogodjeno}
+
+
+def napravi_projekt(govor_dir, proj):
+    """source.mp4 (sitna mirna slika + govor) iz govor.wav — transcribe.py čita samo zvuk."""
+    proj.mkdir(parents=True, exist_ok=True)
+    src = proj / "source.mp4"
+    if not src.exists():
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=160x90:r=1",
+                        "-i", str(Path(govor_dir) / "govor.wav"), "-shortest", "-c:v", "libx264",
+                        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", str(src)], check=True)
+    return proj
+
+
+class VrhRAM:
+    """Najveća radna memorija procesa (i njegove djece) dok radi; psutil ako postoji, inače /proc."""
+
+    def __init__(self, pid):
+        self.pid, self.vrh, self._stop = pid, 0, threading.Event()
+        self._t = threading.Thread(target=self._petlja, daemon=True)
+        self._t.start()
+
+    def _rss(self):
+        try:
+            import psutil
+            p = psutil.Process(self.pid)
+            return p.memory_info().rss + sum(c.memory_info().rss for c in p.children(recursive=True))
+        except ImportError:
+            st = Path(f"/proc/{self.pid}/status")
+            if st.exists():
+                for line in st.read_text().splitlines():
+                    if line.startswith("VmRSS:"):
+                        return int(line.split()[1]) * 1024
+        except Exception:  # noqa: BLE001  (proces je upravo završio)
+            pass
+        return 0
+
+    def _petlja(self):
+        while not self._stop.is_set():
+            self.vrh = max(self.vrh, self._rss())
+            self._stop.wait(0.25)
+
+    def zaustavi(self):
+        self._stop.set()
+        self._t.join()
+        return round(self.vrh / 1024 ** 3, 2) if self.vrh else None
+
+
+def transkribiraj(proj, model, nacin, ispis=print):
+    """Pravi transcribe.py u zasebnom procesu. → (transcript dict, ukupno sekundi, vrh RAM-a GB)."""
+    t0 = time.perf_counter()
+    p = subprocess.Popen([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--model", model,
+                          "--nacin", nacin, "--device", "cpu"],
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                         errors="replace")
+    ram = VrhRAM(p.pid)
+    zadnji = []
+    for line in p.stdout:
+        ispis("   " + line.rstrip(), flush=True)
+        zadnji = (zadnji + [line])[-20:]
+    p.wait()
+    vrh = ram.zaustavi()
+    if p.returncode:
+        raise RuntimeError(f"transcribe.py --nacin {nacin} pao (kod {p.returncode}):\n" + "".join(zadnji))
+    t = json.loads((Path(proj) / "transcript.json").read_text(encoding="utf-8"))
+    return t, time.perf_counter() - t0, vrh
+
+
+def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj=transkribiraj, ispis=print):
+    ref = json.loads((Path(govor_dir) / "referenca.json").read_text(encoding="utf-8"))
+    proj = napravi_projekt(govor_dir, Path(rad) / "projekt")
+    rez = {"datum": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"), "model": model,
+           "sustav": f"{platform.system()} {platform.release()}", "procesor": platform.processor() or platform.machine(),
+           "jezgri": os.cpu_count(), "python": platform.python_version(), "snimka_s": ref["trajanje"],
+           "rijeci_ref": sum(len(normaliziraj(r["t"])) for r in ref["recenice"]), "nacini": {}}
+    try:
+        import faster_whisper
+        import ctranslate2
+        rez["faster_whisper"], rez["ctranslate2"] = faster_whisper.__version__, ctranslate2.__version__
+    except Exception:  # noqa: BLE001
+        pass
+    rijeci = {}
+    for nacin in nacini:
+        ispis(f"\n== {model} {nacin} ==", flush=True)
+        t, ukupno, ram = transkribiraj(proj, model, nacin)
+        ob = t.get("obrada", {})
+        o = ocijeni(ref["recenice"], t["words"])
+        brz = ob.get("brzina")
+        o.update({"skupina": ob.get("skupina"), "niti": ob.get("niti"), "sekundi": ob.get("sekundi"),
+                  "ukupno_s": round(ukupno, 1), "brzina": brz, "sat_min": round(SAT / brz / 60, 1) if brz else None,
+                  "ram_gb": ram, "nacin_stvarno": ob.get("nacin")})
+        rez["nacini"][nacin] = o
+        rijeci[nacin] = t["words"]
+        (Path(rad) / f"transcript_{nacin}.json").write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")
+    if {"serijski", "skupno"} <= set(rijeci):
+        a = [w for w, _ in hyp_rijeci(rijeci["serijski"])]
+        b = [w for w, _ in hyp_rijeci(rijeci["skupno"])]
+        rez["skupno_prema_serijskom"] = round(wer(a, b), 4)
+    rez["presuda"] = presuda(rez)
+    return rez
+
+
+def presuda(rez):
+    """{ok, razlozi[], preporuka} prema pragovima."""
+    n = rez["nacini"]
+    razlozi = []
+    for k, o in n.items():
+        if o["wer"] > WER_NAJVISE:
+            razlozi.append(f"{k}: WER {o['wer']:.1%} > {WER_NAJVISE:.0%} (model ili jezik ne valja)")
+        if o["vremena"] < VREMENA_BAREM:
+            razlozi.append(f"{k}: vremena riječi {o['vremena']:.1%} < {VREMENA_BAREM:.0%}")
+    preporuka = None
+    if "serijski" in n and "skupno" in n:
+        s, b = n["serijski"], n["skupno"]
+        if b["wer"] > s["wer"] + SKUPNO_GORE_NAJVISE:
+            razlozi.append(f"skupno WER {b['wer']:.1%} naspram serijski {s['wer']:.1%} (> +{SKUPNO_GORE_NAJVISE:.0%})")
+            preporuka = "duga snimka: zadano serijski (skupno je netočnije)"
+        elif s.get("brzina") and b.get("brzina") and b["brzina"] < s["brzina"] * 1.1:
+            preporuka = "duga snimka: skupno ne donosi brzinu na ovom računalu — razmotri serijski"
+        else:
+            preporuka = "duga snimka: skupno ostaje zadano (brže, jednako točno)"
+    return {"ok": not razlozi, "razlozi": razlozi, "preporuka": preporuka}
+
+
+def _pc(x):
+    return "–" if x is None else f"{x * 100:.1f} %".replace(".", ",")
+
+
+def _br(x, dec=1):
+    return "–" if x is None else f"{x:.{dec}f}".replace(".", ",")
+
+
+def tablica(rez):
+    red = [f"### Transkripcija {rez['model']} · {rez['snimka_s'] / 60:.1f} min govora · {rez['sustav']}, "
+           f"{rez['jezgri']} jezgri".replace(".", ",", 1),
+           "",
+           "| način | skupina | niti | transkripcija | × stvarno | 60 min ≈ | WER | WER bez kvačica | vremena | RAM vrh |",
+           "|---|---|---|---|---|---|---|---|---|---|"]
+    for k, o in rez["nacini"].items():
+        red.append(f"| {k} | {o['skupina'] or '–'} | {o['niti'] or '–'} | {_br(o['sekundi'], 0)} s | "
+                   f"{_br(o['brzina'], 2)}× | {_br(o['sat_min'], 0)} min | {_pc(o['wer'])} | "
+                   f"{_pc(o['wer_bez_kvacica'])} | {_pc(o['vremena'])} | {_br(o['ram_gb'])} GB |")
+    if "skupno_prema_serijskom" in rez:
+        red += ["", f"Skupno se od serijskog razlikuje u {_pc(rez['skupno_prema_serijskom'])} riječi."]
+    p = rez["presuda"]
+    red += ["", ("**U redu.** " if p["ok"] else "**NE VALJA:** " + "; ".join(p["razlozi"]) + ". ")
+            + (p["preporuka"] or "")]
+    return "\n".join(red)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("rad", help="radna mapa (projekt, transkripti, mjerenje.json)")
+    ap.add_argument("--govor", help="mapa s govor.wav + referenca.json (inače se napravi, treba espeak-ng)")
+    ap.add_argument("--minuta", type=float, default=10.0)
+    ap.add_argument("--model", default="large-v3-turbo")
+    ap.add_argument("--nacini", default=",".join(NACINI))
+    a = ap.parse_args(argv)
+    rad = Path(a.rad)
+    rad.mkdir(parents=True, exist_ok=True)
+    govor = Path(a.govor) if a.govor else rad / "govor"
+    if not (govor / "referenca.json").exists():
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import make_dugi_govor
+        make_dugi_govor.napravi(govor, a.minuta)
+    rez = izmjeri(govor, rad, a.model, [n for n in a.nacini.split(",") if n])
+    (rad / "mjerenje.json").write_text(json.dumps(rez, ensure_ascii=False, indent=1), encoding="utf-8")
+    tab = tablica(rez)
+    print("\n" + tab)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write(tab + "\n")
+    return 0 if rez["presuda"]["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

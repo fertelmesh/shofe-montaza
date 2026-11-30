@@ -1,0 +1,193 @@
+"""M7.1c: mjerenje transkripcije na dugoj snimci (tests/mjerenje_transkripcije.py) i dugi sintetski govor.
+
+Pravi large-v3-turbo radi samo u CI-ju (.github/workflows/mjerenje.yml, tjedno). Ovdje: WER, vremena,
+presuda, tablica i cijeli tijek s pravim transcribe.py i lažnim faster_whisperom koji „čuje" referencu.
+"""
+import json
+import os
+import shutil
+import sys
+import wave
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tests"))
+
+import make_dugi_govor as mdg  # noqa: E402
+import mjerenje_transkripcije as mj  # noqa: E402
+
+REC = [{"t": "Dobrodošli u novu epizodu podcasta Sunčani četiri M.", "s": 0.5, "e": 4.0, "govornik": 1},
+       {"t": "Filter operite mlakom vodom.", "s": 5.0, "e": 7.0, "govornik": 2},
+       {"t": "Marko redovito čisti filter od prašine u Kutini.", "s": 8.0, "e": 11.5, "govornik": 1}]
+
+
+def _rijeci(recenice, kvari=None):
+    """transcript words iz referenci: ravnomjerno po rečenici; kvari(i, riječ) → druga riječ ili None (ispusti)."""
+    out = []
+    i = 0
+    for r in recenice:
+        toks = r["t"].split()
+        d = (r["e"] - r["s"]) / len(toks)
+        for k, w in enumerate(toks):
+            if kvari:
+                w = kvari(i, w)
+            i += 1
+            if w:
+                out.append({"w": w, "s": round(r["s"] + k * d, 3), "e": round(r["s"] + (k + 0.8) * d, 3), "p": 0.9})
+    return out
+
+
+def test_normaliziraj_i_wer():
+    assert mj.normaliziraj("Sunčani četiri-M, Kutina!") == ["sunčani", "četiri", "m", "kutina"]
+    assert mj.normaliziraj("Šđčćž", bez_kvacica=True) == ["sdccz"]
+    assert mj.wer(["a", "b", "c", "d"], ["a", "b", "c", "d"]) == 0
+    assert mj.wer(["a", "b", "c", "d"], ["a", "x", "c"]) == 0.5        # 1 zamjena + 1 brisanje
+    assert mj.wer(["a", "b"], ["a", "b", "c", "d"]) == 1.0              # 2 umetanja na 2 riječi
+    assert mj.wer([], []) == 0
+
+
+def test_ocijeni_savrseno_i_pravopis():
+    o = mj.ocijeni(REC, _rijeci(REC))
+    assert o["wer"] == 0 and o["wer_bez_kvacica"] == 0 and o["vremena"] == 1.0
+    assert o["rijeci_ref"] == o["rijeci"] == 20
+    # č → c: pravopisna greška kvari WER, ali ne i WER bez kvačica
+    o = mj.ocijeni(REC, _rijeci(REC, lambda i, w: w.replace("č", "c")))
+    assert o["wer"] > 0.05 and o["wer_bez_kvacica"] == 0
+
+
+def test_vremena_pomaknuta():
+    w = _rijeci(REC)
+    for x in w[-8:]:                     # zadnja rečenica 5 s prerano → izvan ±0,5 s
+        x["s"] -= 5.0
+    vr, n = mj.udio_vremena(REC, w)
+    assert n == 20 and abs(vr - 12 / 20) < 1e-9
+
+
+def _rez(wer_s, wer_b, brz_s=1.0, brz_b=2.0, vr=0.98):
+    o = lambda wer, brz: {"wer": wer, "wer_bez_kvacica": wer, "vremena": vr, "brzina": brz, "skupina": 1,  # noqa: E731
+                          "niti": 4, "sekundi": 600 / brz, "sat_min": 60 / brz, "ram_gb": 2.1}
+    return {"model": "large-v3-turbo", "snimka_s": 600, "sustav": "Linux", "jezgri": 4,
+            "nacini": {"serijski": o(wer_s, brz_s), "skupno": o(wer_b, brz_b)}, "skupno_prema_serijskom": 0.02}
+
+
+def test_presuda():
+    p = mj.presuda(_rez(0.10, 0.11))
+    assert p["ok"] and "ostaje zadano" in p["preporuka"]
+    p = mj.presuda(_rez(0.10, 0.15))
+    assert not p["ok"] and "zadano serijski" in p["preporuka"] and "skupno WER 15.0%" in p["razlozi"][0]
+    p = mj.presuda(_rez(0.10, 0.10, brz_s=1.0, brz_b=1.05))
+    assert p["ok"] and "ne donosi brzinu" in p["preporuka"]
+    p = mj.presuda(_rez(0.50, 0.50))
+    assert not p["ok"] and len(p["razlozi"]) == 2
+    p = mj.presuda(_rez(0.1, 0.1, vr=0.5))
+    assert not p["ok"] and "vremena" in p["razlozi"][0]
+
+
+def test_tablica():
+    r = _rez(0.1234, 0.13)
+    r["presuda"] = mj.presuda(r)
+    t = mj.tablica(r)
+    assert "| serijski | 1 | 4 | 600 s | 1,00× | 60 min | 12,3 % |" in t
+    assert "| skupno |" in t and "2,1 GB" in t and "razlikuje u 2,0 %" in t and "**U redu.**" in t
+
+
+def test_recenice_razlicite_bez_brojki():
+    import random
+    a = mdg.recenice(200, random.Random(7))
+    assert a == mdg.recenice(200, random.Random(7)) and len(set(a)) == 200
+    assert not any(ch.isdigit() for r in a for ch in r)
+    assert all(r[0].isupper() and r.endswith(".") for r in a)
+
+
+@pytest.mark.skipif(not (shutil.which("espeak-ng") or shutil.which("espeak")), reason="nema espeak-ng")
+def test_dugi_govor_espeak(tmp_path):
+    ref = mdg.napravi(tmp_path, minuta=0.5, sjeme=3)
+    with wave.open(str(tmp_path / "govor.wav")) as w:
+        assert w.getframerate() == 16000 and w.getnchannels() == 1
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768
+    assert abs(len(x) / 16000 - ref["trajanje"]) < 0.05 and 30 <= ref["trajanje"] < 45
+    rec = ref["recenice"]
+    assert len(rec) >= 4 and {r["govornik"] for r in rec} <= {1, 2}
+    for a, b in zip(rec, rec[1:]):
+        assert a["s"] < a["e"] <= b["s"] - 0.19
+    # govor je glasan unutar rečenica, tišina (samo šum) između njih
+    rms = lambda s, e: float(np.sqrt(np.mean(x[int(s * 16000):int(e * 16000)] ** 2)))  # noqa: E731
+    assert all(rms(r["s"], r["e"]) > 0.03 for r in rec)
+    assert all(rms(a["e"] + 0.02, b["s"] - 0.02) < 0.005 for a, b in zip(rec, rec[1:]))
+
+
+LAZNI = '''
+import json, os
+from types import SimpleNamespace as NS
+
+def _segs(kvari):
+    ref = json.load(open(os.environ["LAZNI_REF"], encoding="utf-8"))
+    i = 0
+    for r in ref["recenice"]:
+        toks = r["t"].split()
+        d = (r["e"] - r["s"]) / len(toks)
+        ws = []
+        for k, w in enumerate(toks):
+            if kvari and i % 5 == 0:
+                w = "krivo"
+            i += 1
+            ws.append(NS(word=" " + w, start=r["s"] + k * d, end=r["s"] + (k + 0.8) * d, probability=0.9))
+        yield NS(start=r["s"], end=r["e"], text=r["t"], words=ws)
+
+class WhisperModel:
+    def __init__(self, *a, **kw):
+        pass
+    def transcribe(self, audio, **kw):
+        return _segs(False), NS(language="hr", duration=len(audio) / 16000)
+
+class BatchedInferencePipeline:
+    def __init__(self, model):
+        pass
+    def transcribe(self, audio, batch_size=8, **kw):
+        return _segs(os.environ.get("LAZNI_KVARI") == "1"), NS(language="hr", duration=len(audio) / 16000)
+'''
+
+
+def _govor(d):
+    d.mkdir()
+    sr, n = 16000, 13 * 16000
+    t = np.arange(n) / sr
+    x = (0.3 * np.sin(2 * np.pi * 220 * t) * 32767).astype(np.int16)
+    with wave.open(str(d / "govor.wav"), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(x.tobytes())
+    (d / "referenca.json").write_text(json.dumps({"trajanje": 13.0, "recenice": REC}, ensure_ascii=False),
+                                      encoding="utf-8")
+    return d
+
+
+@pytest.mark.parametrize("kvari", [False, True])
+def test_cijeli_tijek_lazni_whisper(tmp_path, monkeypatch, kvari):
+    lazni = tmp_path / "lazni"
+    (lazni / "faster_whisper").mkdir(parents=True)
+    (lazni / "faster_whisper" / "__init__.py").write_text(LAZNI, encoding="utf-8")
+    govor = _govor(tmp_path / "govor")
+    sazetak = tmp_path / "summary.md"
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join([str(lazni), os.environ.get("PYTHONPATH", "")]))
+    monkeypatch.setenv("LAZNI_REF", str(govor / "referenca.json"))
+    monkeypatch.setenv("LAZNI_KVARI", "1" if kvari else "0")
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(sazetak))
+    monkeypatch.setenv("PYTHONUTF8", "1")
+    kod = mj.main([str(tmp_path / "rad"), "--govor", str(govor), "--model", "tiny"])
+    rez = json.loads((tmp_path / "rad" / "mjerenje.json").read_text(encoding="utf-8"))
+    s, b = rez["nacini"]["serijski"], rez["nacini"]["skupno"]
+    assert s["wer"] == 0 and s["vremena"] == 1.0 and s["nacin_stvarno"] == "serijski"
+    assert b["nacin_stvarno"] == "skupno" and b["skupina"] >= 2
+    assert s["brzina"] and s["sat_min"] is not None and "ram_gb" in s   # vrh RAM-a: lažni proces živi prekratko
+    assert (tmp_path / "rad" / "transcript_skupno.json").exists()
+    assert "| serijski |" in sazetak.read_text(encoding="utf-8")
+    if kvari:   # svaka 5. riječ kriva u skupnom → 4/20 = 20 % > +3 boda
+        assert kod == 1 and not rez["presuda"]["ok"] and abs(b["wer"] - 4 / 20) < 1e-3
+        assert abs(rez["skupno_prema_serijskom"] - 0.2) < 1e-3 and "zadano serijski" in rez["presuda"]["preporuka"]
+    else:
+        assert kod == 0 and rez["presuda"]["ok"] and b["wer"] == 0 and rez["skupno_prema_serijskom"] == 0
