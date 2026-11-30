@@ -146,7 +146,7 @@ def test_izmjeri_s_laznim_koracima(tmp_path, monkeypatch):
     monkeypatch.setattr(ML, "pokreni", lazni)
     monkeypatch.setattr(ML, "provjera_sinkro", lambda proj: [{"provjera": "sinkro x", "ok": True, "opis": "ok"}])
     rez = ML.izmjeri(rad, model="referenca", ispis=lambda *a, **k: None)
-    assert [p[0] for p in pozvani] == ["sinkro", "rezija_1", "govornici", "rezija_2", "nastupi", "rezija_3",
+    assert [p[0] for p in pozvani] == ["sinkro", "rezija_1", "govornici", "nastupi", "rezija_2", "rezija_izmjena",
                                        "analiza"]
     assert (rad / "projekt" / "transcript.json").exists()
     assert not rez["ok"]                                   # analiza pala → lanac stao
@@ -155,8 +155,10 @@ def test_izmjeri_s_laznim_koracima(tmp_path, monkeypatch):
     s = rez["sazetak"]
     assert s["karta_60"] == pytest.approx(3 * 60 * 6)     # govornici + nastupi + analiza, 6× (10 min → 60)
     assert not s["karta_potpuna"] and s["ram_korak"] == "govornici"
+    assert s["ukupno_60"] == pytest.approx(6 * 60 * 6)    # 7 koraka, izmjena režije se ne broji u lanac
     t = ML.tablica(rez)
     assert "(nije mjereno)" in t and "analiza ❌" in t and "bez transkripcije" in t and "1,5 GB" in t
+    assert "promijenjeni kadrovi) (dodatno)" in t
     assert json.loads((rad / "lanac.json").read_text(encoding="utf-8"))["sazetak"] == s
 
 

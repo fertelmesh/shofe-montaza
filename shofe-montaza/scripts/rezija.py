@@ -570,49 +570,133 @@ def direct(segs, cams, roles, pocetak, dur, names, umetci="povremeno", min_kadar
 
 # ---------------------------------------------------------------- program (source.mp4)
 
-def render_program(proj, shots, cams, roles, master, pocetak, dur, W, H, fps, log=print):
-    tmp = proj / "_tmp" / "rezija"
-    tmp.mkdir(parents=True, exist_ok=True)
-    for old in tmp.glob("k_*.mp4"):
-        old.unlink()
+KADAR_SHEMA = 1        # povećaj kad se promijeni način kodiranja kadra (stari spremljeni kadrovi tada ne vrijede)
+
+
+def file_id(path):
+    """Otisak izvorne datoteke za spremljene kadrove: putanja, veličina i vrijeme izmjene."""
+    p = Path(path).resolve()
+    try:
+        st = p.stat()
+        return f"{p}|{st.st_size}|{st.st_mtime_ns}"
+    except OSError:
+        return f"{p}|?"
+
+
+def shot_jobs(shots, cams, roles, pocetak, W, H, fps):
+    """Kadrovi programa → poslovi kodiranja [{ime, nfr, kamera, ts, cx, cy}]. Ime datoteke je otisak svega što
+    određuje sliku kadra (kamera i njezina datoteka, trenutak u njoj, broj sličica, izrez, veličina, fps, kvaliteta),
+    pa isti kadar u novoj režiji ima isto ime i ne kodira se ponovo (M7.3b)."""
+    import hashlib
     by = {e["ime"]: e for e in cams}
     rl = {r["ime"]: r for r in roles}
-    parts = []
-    for i, s in enumerate(shots):
+    ids = {}
+    jobs = []
+    for s in shots:
         f0, f1 = round(s["od"] * fps), round(s["do"] * fps)
         nfr = f1 - f0
         if nfr <= 0:
             continue
-        dst = tmp / f"k_{i:05d}.mp4"
-        common_out = ["-frames:v", str(nfr), "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", str(CRF),
-                      "-pix_fmt", "yuv420p", "-video_track_timescale", "15360", dst.name]
+        job = {"nfr": nfr, "kamera": s["kamera"], "ts": None, "cx": None, "cy": None}
         if s["kamera"] is None:
-            cmd = [ffmpeg(), "-y", "-v", "error", "-f", "lavfi", "-i", f"color=c=black:s={W}x{H}:r={fps}",
-                   *common_out]
+            key = f"crno|{W}x{H}|{fps}|{nfr}"
         else:
             e = by[s["kamera"]]
-            ts = S.to_source(e, pocetak + f0 / fps)
-            cx, cy = rl[e["ime"]].get("crop_x", 0.5), rl[e["ime"]].get("crop_y", 0.4)
-            vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
-                  f"crop={W}:{H}:(iw-{W})*{cx}:(ih-{H})*{cy},fps={fps},setsar=1,"
-                  f"tpad=stop_mode=clone:stop_duration=2,format=yuv420p")
-            cmd = [ffmpeg(), "-y", "-v", "error", "-ss", f"{max(0.0, ts):.4f}", "-i", Path(e["datoteka"]).resolve(),
-                   "-vf", vf, *common_out]
-        run(cmd, cwd=tmp)
-        parts.append(dst)
-        if log and (i + 1) % 25 == 0:
-            log(f"  {i + 1}/{len(shots)} kadrova")
+            job["datoteka"] = Path(e["datoteka"]).resolve()
+            job["ts"] = round(max(0.0, S.to_source(e, pocetak + f0 / fps)), 4)
+            job["cx"], job["cy"] = rl[e["ime"]].get("crop_x", 0.5), rl[e["ime"]].get("crop_y", 0.4)
+            if e["ime"] not in ids:
+                ids[e["ime"]] = file_id(e["datoteka"])
+            key = f"{ids[e['ime']]}|{job['ts']:.4f}|{nfr}|{job['cx']}|{job['cy']}|{W}x{H}|{fps}"
+        key += f"|crf{CRF}|veryfast|v{KADAR_SHEMA}"
+        job["ime"] = "k_" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:20] + ".mp4"
+        jobs.append(job)
+    return jobs
+
+
+def encode_shot(job, tmp, W, H, fps):
+    """Kodira jedan kadar u privremenu datoteku pa je preimenuje: prekinuto kodiranje ne ostavlja pokvaren kadar
+    pod pravim imenom (sljedeća režija ga ne bi kodirala ponovo)."""
+    part = tmp / ("_" + job["ime"])
+    common_out = ["-frames:v", str(job["nfr"]), "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", str(CRF),
+                  "-pix_fmt", "yuv420p", "-video_track_timescale", "15360", "-f", "mp4", part.name]
+    if job["kamera"] is None:
+        cmd = [ffmpeg(), "-y", "-v", "error", "-f", "lavfi", "-i", f"color=c=black:s={W}x{H}:r={fps}", *common_out]
+    else:
+        cx, cy = job["cx"], job["cy"]
+        vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
+              f"crop={W}:{H}:(iw-{W})*{cx}:(ih-{H})*{cy},fps={fps},setsar=1,"
+              f"tpad=stop_mode=clone:stop_duration=2,format=yuv420p")
+        cmd = [ffmpeg(), "-y", "-v", "error", "-ss", f"{job['ts']:.4f}", "-i", job["datoteka"], "-vf", vf, *common_out]
+    run(cmd, cwd=tmp)
+    part.replace(tmp / job["ime"])
+
+
+def render_program(proj, shots, cams, roles, master, pocetak, dur, W, H, fps, log=print):
+    """source.mp4 = kadrovi redom (spojeni bez ponovnog kodiranja) + zvuk glavnog izvora. Kodiraju se samo kadrovi
+    kojih nema u _tmp/rezija/ (novi ili promijenjeni); kadrovi koje nova režija ne koristi brišu se na kraju.
+    Vrati (putanja, broj novih, broj spremljenih)."""
+    tmp = proj / "_tmp" / "rezija"
+    tmp.mkdir(parents=True, exist_ok=True)
+    for old in tmp.glob("_k_*.mp4"):          # ostaci prekinutog kodiranja
+        old.unlink()
+    jobs = shot_jobs(shots, cams, roles, pocetak, W, H, fps)
+    todo, seen = [], set()
+    for j in jobs:
+        if j["ime"] not in seen and not (tmp / j["ime"]).exists():
+            todo.append(j)
+        seen.add(j["ime"])
+    fr_new = sum(j["nfr"] for j in todo)
+    fr_all = sum(j["nfr"] for j in jobs) or 1
+    novih, spremljenih = len(todo), len(jobs) - len(todo)
+    if log:
+        if spremljenih:
+            log(f"  Kadrova {len(jobs)}: {spremljenih} već kodiranih (nepromijenjeni), kodiram {novih} "
+                f"({fmt_time(fr_new / fps)} od {fmt_time(fr_all / fps)} slike)")
+        else:
+            log(f"  Kodiram {novih} kadrova ({fmt_time(fr_new / fps)} slike)")
+    done_fr = 0
+    step = max(1, len(todo) // 10) if len(todo) > 25 else 25
+    for i, j in enumerate(todo):
+        encode_shot(j, tmp, W, H, fps)
+        done_fr += j["nfr"]
+        if log and (i + 1) % step == 0 and i + 1 < len(todo):
+            log(f"  {i + 1}/{len(todo)} novih kadrova ({round(100 * done_fr / max(fr_new, 1))} %)")
     lst = tmp / "lista.txt"
-    lst.write_text("".join(f"file '{p.name}'\n" for p in parts), encoding="utf-8")
-    run([ffmpeg(), "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst.name, "-c", "copy", "slika.mp4"],
-        cwd=tmp)
+    lista = "".join(f"file '{j['ime']}'\n" for j in jobs)
+    lst.write_text(lista, encoding="utf-8")
     ms = S.to_source(master, pocetak)
     out = (proj / "source.mp4").resolve()
-    run([ffmpeg(), "-y", "-v", "error", "-i", "slika.mp4", "-ss", f"{max(0.0, ms):.4f}", "-t", f"{dur:.3f}",
-         "-i", Path(master["datoteka"]).resolve(), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
+    # isti kadrovi i isti zvuk kao zadnji put → source.mp4 se ne dira (isto vrijeme izmjene: gotovi isječci i
+    # verzije ostaju „nepromijenjeni")
+    otisak_p = tmp / "program.otisak"
+    otisak = f"{lista}{file_id(master['datoteka'])}|{ms:.4f}|{dur:.3f}|aac256|v{KADAR_SHEMA}"
+    if out.exists() and otisak_p.exists():
+        st = out.stat()
+        if otisak_p.read_text(encoding="utf-8") == f"{otisak}|{st.st_size}|{st.st_mtime_ns}":
+            if log:
+                log("  Program je isti kao zadnji put → source.mp4 ostaje kakav je")
+            return out, novih, spremljenih
+    otisak_p.unlink(missing_ok=True)
+    novi = tmp / "source.novi.mp4"
+    run([ffmpeg(), "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst.name,
+         "-ss", f"{max(0.0, ms):.4f}", "-t", f"{dur:.3f}", "-i", Path(master["datoteka"]).resolve(),
+         "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
          "-af", "apad", "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2", "-t", f"{dur:.3f}",
-         "-movflags", "+faststart", out], cwd=tmp)
-    return out
+         "-movflags", "+faststart", "-f", "mp4", novi.name], cwd=tmp)
+    try:
+        novi.replace(out)                      # stari source.mp4 ostaje dok novi nije gotov
+    except OSError:
+        die(f"ne mogu zamijeniti {out.name} — je li otvoren u playeru ili na Shofe stranici? Zatvori ga i pokreni "
+            "rezija.py ponovno (kodirani kadrovi su spremljeni, ide brzo)")
+    st = out.stat()
+    otisak_p.write_text(f"{otisak}|{st.st_size}|{st.st_mtime_ns}", encoding="utf-8")
+    used = {j["ime"] for j in jobs}
+    for old in tmp.glob("k_*.mp4"):
+        if old.name not in used:
+            old.unlink()
+    (tmp / "slika.mp4").unlink(missing_ok=True)   # međukorak starijih verzija
+    return out, novih, spremljenih
 
 
 def crop_for_role(r, e, W, H):
@@ -911,7 +995,8 @@ def main():
     save_json(pj_path, pj)
     print(f"\nGotovo: {proj / 'source.mp4'} ({fmt_time(dur)}) — kamera prati govornika, zvuk glavnog izvora.")
     if not segs:
-        print(f"Sljedeće: python transcribe.py {proj}  →  python govornici.py {proj}  →  python rezija.py {proj}")
+        print(f"Sljedeće: python transcribe.py {proj}  →  python govornici.py {proj}  →  python nastupi.py {proj}"
+              f" (bend u epizodi)  →  python rezija.py {proj}")
     else:
         print(f"Sljedeće: pogledaj rezija.png i source.mp4; dalje kao svaki projekt (plan.py, render.py, isjecci.py).")
 
