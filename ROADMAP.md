@@ -108,6 +108,6 @@ Markovi zahtjevi iz GitHub issues idu na vrh, u odjeljak „Hitno".
   - [x] M6.1b Kartice isječaka: odobri / odbij / vrati s napomenom (isto kao `isjecci.py`), pusti isječak, tekstovi za mreže i naslovna na kartici, kopiraj tekst (#72)
   - M6.1c Naredbe sa stranice (podijeljeno):
     - [x] M6.1c1 Polje „Naredba za Claudea" (projekt + početna) uz video i trenutak koji gledaš → red čekanja `naredbe.json`; `naredbe.py` za Claudea (popis / radim / gotovo s odgovorom); stanje i odgovor na stranici, povuci, materijali se osvježe sami (#73)
-    - [x] M6.1c2 Gumbi za radnje bez Claudea (render, brzi pregled, render odobrenih isječaka) s tijekom i zaustavljanjem (#PR)
+    - [x] M6.1c2 Gumbi za radnje bez Claudea (render, brzi pregled, render odobrenih isječaka) s tijekom i zaustavljanjem (#74)
   - [ ] M6.1d Epizoda Sunčani4M na stranici: kamere i zasebni zvuk iz `sinkro.json` u materijalima, govornici i pjesme na valnom obliku; provjera na demo epizodi
 - [ ] M6.2 Objava i zakazivanje `[čeka Marka]`: samo uz Markovo izričito odobrenje za svaku uslugu
