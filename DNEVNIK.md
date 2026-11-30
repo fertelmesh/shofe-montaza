@@ -828,3 +828,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #82. Verzija 0.61.0. SKILL.md (Speed check, small umjesto medium), README (Koliko brzo radi na mom laptopu?), ODLUKE.md.
 - Za Marka: issue #81 — pokreni „koliko brzo Shofe radi na mom laptopu?" i zalijepi ispis; reci radije točnije (turbo, u pozadini) ili brže (small).
 - Sljedeće: M7.1c tjedno mjerenje turba u CI-ju, zatim M7.2 nastavak prekinute transkripcije.
+
+## 2026-11-30 14:15 — M7.1c tjedno mjerenje transkripcije u CI-ju (turbo, 10 min govora)
+- Živa specifikacija pročitana (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Novo (samo testovi i CI, proizvod nepromijenjen): `.github/workflows/mjerenje.yml` — ponedjeljkom, ručno i na PR-u koji dira `transcribe.py`: `tests/make_dugi_govor.py` napravi 10 min sintetskog govora (espeak-ng, dva glasa, stanke, poznati tekst), `tests/mjerenje_transkripcije.py` ga na Linuxu i Windowsu transkribira pravim large-v3-turbo serijski i skupno. Tablica u sažetku posla: brzina, procjena za 60 min, WER (i bez kvačica, po glasu), ispuštene rečenice, vremena riječi, vrh RAM-a, primjeri rečenica; JSON i transkripti u artefaktu.
+- Prva mjerenja (3 pokretanja, 4 vCPU): turbo 1,8–4,7× brže od stvarnog vremena → sat epizode 13–33 min ovisno o stroju. **Skupno na procesoru nije brže** (0,87–1,04×) i troši +1,2–1,7 GB RAM-a, ali **serijski ispušta 9–12 % rečenica**, skupno 3–4 %. WER ~55 % je od robotskog espeak glasa, ne od modela. Tablica i zaključci u ODLUKE.md.
+- Prvi pokušaj: strop WER 35 % i +3 boda skupno/serijski bili su prestrogi za espeak (šum ±4 boda između pokretanja) → crveno samo za pokvaren model (WER > 75 %), vremena < 90 %, skupno ispušta > 10 % ili je > 8 bodova lošije; ispuštanje 5–10 % je upozorenje. Dodane dijagnoze (rečenice, glasovi) kad se vidjelo da serijski preskače cijele rečenice (VAD ih čuje — provjereno lokalno Silerom iz faster-whispera).
+- Testovi: novi `tests/test_mjerenje.py` (10: WER, normalizacija, vremena, rečenice i glasovi, presuda, tablica, generator rečenica, espeak govor, cijeli tijek s pravim transcribe.py i lažnim whisperom — ispravno i pokvareno skupno). CI pipeline na Linuxu sad ima espeak-ng (test govora se ne preskače).
+- PR #83.
+- Za Marka: ništa obavezno. Issue #81 (ispis `doctor.py --brzina` s tvog laptopa) i dalje je najvažniji podatak za brzinu.
+- Sljedeće: M7.1d — zašto serijski ispušta rečenice (i reel ide serijski), skupina 4 umjesto 8 na procesoru; potvrda istim mjerenjem.

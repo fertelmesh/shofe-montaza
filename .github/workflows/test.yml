@@ -24,7 +24,7 @@ jobs:
           python-version: "3.12"
       - name: ffmpeg (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng
       # Gyan build, isti kao kod Marka (winget Gyan.FFmpeg), s GitHub izdanja; choco samo kao rezerva
       - name: ffmpeg (Windows)
         if: runner.os == 'Windows'

@@ -1,0 +1,104 @@
+name: mjerenje transkripcije
+
+# M7.1c: pravi large-v3-turbo na 10 min sintetskog hrvatskog govora, serijski i skupno, na Linuxu i
+# Windowsu (4 vCPU, 16 GB): brzina, procjena za epizodu od 60 min, točnost (WER), vremena riječi, RAM.
+# Tablica je u sažetku posla (Summary), brojke u artefaktu „mjerenje-<sustav>". Crveno = skupno bitno
+# netočnije od serijskog ili vremena riječi ne valjaju → transcribe.py treba drukčije zadano.
+
+on:
+  schedule:
+    - cron: "41 5 * * 1"   # ponedjeljkom, iza tjednog kruga testova
+  workflow_dispatch:
+    inputs:
+      minuta:
+        description: "koliko minuta govora"
+        default: "10"
+      model:
+        description: "model (large-v3-turbo, small, ...)"
+        default: "large-v3-turbo"
+  pull_request:
+    paths:
+      - shofe-montaza/scripts/transcribe.py
+      - shofe-montaza/requirements.txt
+      - tests/mjerenje_transkripcije.py
+      - tests/make_dugi_govor.py
+      - .github/workflows/mjerenje.yml
+
+concurrency:
+  group: mjerenje-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  govor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y espeak-ng
+      - run: python -m pip install numpy
+      - name: Sintetski govor
+        run: python tests/make_dugi_govor.py govor --minuta ${{ inputs.minuta || '10' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: govor
+          path: govor
+          retention-days: 7
+
+  mjeri:
+    needs: govor
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/huggingface
+          key: hf-whisper-${{ inputs.model || 'large-v3-turbo' }}-${{ runner.os }}
+      - name: ffmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "ffmpeg"
+          gh release download --repo GyanD/codexffmpeg --pattern "*-essentials_build.zip" --dir $dir
+          $zip = Get-ChildItem $dir -Filter "*-essentials_build.zip" | Select-Object -First 1
+          if ($zip) {
+            Expand-Archive $zip.FullName -DestinationPath $dir
+            $bin = Get-ChildItem $dir -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1
+            Add-Content $env:GITHUB_PATH $bin.DirectoryName
+          } else {
+            choco install ffmpeg -y --no-progress
+          }
+      # psutil samo za vrh RAM-a u mjerenju (BSD-3), nije dio proizvoda
+      - run: python -m pip install -r requirements-dev.txt -r requirements.txt psutil
+      - uses: actions/download-artifact@v4
+        with:
+          name: govor
+          path: govor
+      - name: Mjerenje
+        env:
+          PYTHONUTF8: "1"
+          HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+        run: python tests/mjerenje_transkripcije.py rad --govor govor --model ${{ inputs.model || 'large-v3-turbo' }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mjerenje-${{ runner.os }}
+          path: |
+            rad/mjerenje.json
+            rad/transcript_*.json
+          retention-days: 90
