@@ -63,7 +63,11 @@ def test_transcribe_tiny_skupno_isto_kao_serijski(tmp_path):
     assert len(sa & sb) >= 0.7 * max(len(sa), len(sb))
     starts = [w["s"] for w in b]
     assert starts == sorted(starts) and all(0 <= w["s"] <= w["e"] <= 10.0 for w in b)
-    # ista riječ ≈ isto vrijeme (±0,5 s)
-    pa = {w["w"].lower(): w["s"] for w in a}
-    zajednicke = [w for w in b if w["w"].lower() in pa]
-    assert zajednicke and sum(abs(w["s"] - pa[w["w"].lower()]) <= 0.5 for w in zajednicke) >= 0.8 * len(zajednicke)
+    # ista riječ na istom mjestu u nizu ≈ isto vrijeme (±0,5 s); niz poravnan difflibom (riječi se ponavljaju)
+    import difflib
+    na = [w["w"].lower().strip(".,!?") for w in a]
+    nb = [w["w"].lower().strip(".,!?") for w in b]
+    parovi = [(a[m.a + k], b[m.b + k]) for m in difflib.SequenceMatcher(None, na, nb, autojunk=False).get_matching_blocks()
+              for k in range(m.size)]
+    assert len(parovi) >= 5
+    assert sum(abs(x["s"] - y["s"]) <= 0.5 for x, y in parovi) >= 0.8 * len(parovi), parovi
