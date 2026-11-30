@@ -1,0 +1,114 @@
+name: mjerenje lanca podcasta
+
+# M7.3: cijeli lanac podcasta (sinkro → rezija → transkripcija → govornici → nastupi → analiza → render → MP3)
+# na sintetskoj epizodi od 60 min (diktafon + 3 kamere 1080p), Linux i Windows (4 vCPU): vrijeme i vrh RAM-a
+# svakog koraka, procjena karte za 60 min naspram cilja 20 min, i provjere točnosti (sinkro, govornik po
+# rečenici, uloge kamera, pjesma, gotov video i MP3). Tablica je u sažetku posla, brojke u artefaktu.
+# Traje 2–4 sata, pa se pokreće samo ručno, prvog u mjesecu i na PR-u koji mijenja samo mjerenje.
+
+on:
+  schedule:
+    - cron: "17 2 1 * *"
+  workflow_dispatch:
+    inputs:
+      minuta:
+        description: "minute govora (pjesma i dijelovi bez riječi povrh)"
+        default: "60"
+      model:
+        description: "whisper model (large-v3-turbo, small) ili 'referenca' (bez whispera)"
+        default: "large-v3-turbo"
+  pull_request:
+    paths:
+      - tests/mjerenje_lanca.py
+      - tests/make_epizoda_dugo.py
+      - .github/workflows/lanac.yml
+
+concurrency:
+  group: lanac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  zvuk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y espeak-ng ffmpeg
+      - run: python -m pip install numpy
+      - name: Diktafon i referenca
+        run: python tests/make_epizoda_dugo.py zvuk ep --minuta ${{ inputs.minuta || '60' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: epizoda-zvuk
+          path: |
+            ep/referenca.json
+            ep/snimke/ZOOM0001.WAV
+          retention-days: 3
+
+  lanac:
+    needs: zvuk
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/huggingface
+          key: hf-whisper-${{ inputs.model || 'large-v3-turbo' }}-${{ runner.os }}
+      - name: ffmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "ffmpeg"
+          gh release download --repo GyanD/codexffmpeg --pattern "*-essentials_build.zip" --dir $dir
+          $zip = Get-ChildItem $dir -Filter "*-essentials_build.zip" | Select-Object -First 1
+          if ($zip) {
+            Expand-Archive $zip.FullName -DestinationPath $dir
+            $bin = Get-ChildItem $dir -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1
+            Add-Content $env:GITHUB_PATH $bin.DirectoryName
+          } else {
+            choco install ffmpeg -y --no-progress
+          }
+      # psutil samo za vrh RAM-a u mjerenju (BSD-3), nije dio proizvoda
+      - run: python -m pip install -r requirements-dev.txt -r requirements.txt psutil
+      - uses: actions/download-artifact@v4
+        with:
+          name: epizoda-zvuk
+          path: ep
+      - name: Tri kamere (1080p, 25 fps)
+        env:
+          PYTHONUTF8: "1"
+        run: python tests/make_epizoda_dugo.py kamere ep
+      - name: Mjerenje lanca
+        env:
+          PYTHONUTF8: "1"
+          HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+        run: python tests/mjerenje_lanca.py ep --model ${{ inputs.model || 'large-v3-turbo' }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lanac-${{ runner.os }}
+          path: |
+            ep/lanac.json
+            ep/logovi
+            ep/projekt/rezija.txt
+            ep/projekt/rezija.png
+            ep/projekt/nastupi.png
+            ep/projekt/sinkro.txt
+            ep/projekt/transcript.txt
+          retention-days: 90
