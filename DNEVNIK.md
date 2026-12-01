@@ -904,6 +904,6 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #89 zelen (zadnje pokretanje: Windows testovi 31 min, Linux 23 min) i spojen. U šest CI pokretanja s usporednim testovima vidjela su se dva nova nestabilna testa (svaki jednom):
   - `test_brzina.py::test_napravi_uzorak_tri_vrste` (Windows): uzorak iz samog zvuka 44,7 s umjesto 40 — `-shortest` s beskonačnom crnom slikom prebaci kad je procesor zauzet. To je i kod Marka (laptop zauzet) → popravljeno u ovom PR-u: crna slika ima točnu duljinu. Verzija 0.65.2.
   - `test_efekti.py::test_cijeli_put` (Linux): referentni video bez pomaka tijela između 5,45 i 6,5 s. Uzrok još nije nađen → ROADMAP M7.3b3b (prvi sljedeći zadatak).
-- PR #90 ostavljen otvoren s CI-jem u tijeku (sljedeći krug ga spaja ako je zelen).
+- PR #91 ostavljen otvoren s CI-jem u tijeku (sljedeći krug ga spaja ako je zelen).
 - Za Marka: ništa obavezno.
 - Sljedeće: M7.3b3b, zatim M7.3b4 / M7.3c.
