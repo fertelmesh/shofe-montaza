@@ -39,9 +39,10 @@ def test_tablica_i_main(tmp_path, capsys):
 
 def test_spore_datoteke_prve_stabilno():
     imena = ["test_a.py", "test_a.py", "test_uzorak.py", "test_b.py", "test_rezija.py", "test_uzorak.py"]
-    k = conftest.spore_prve(imena)
+    k = conftest.spore_prve(imena, spore=["test_uzorak.py", "test_rezija.py"])
     poredano = [i for _, i in sorted(zip(k, imena), key=lambda p: p[0])]
     assert poredano == ["test_uzorak.py", "test_uzorak.py", "test_rezija.py", "test_a.py", "test_a.py", "test_b.py"]
+    assert conftest.spore_prve(["test_x.py", "test_rezija.py"])[1] < conftest.spore_prve(["test_x.py"])[0]
 
 
 def test_popis_spore_postoji():

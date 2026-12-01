@@ -21,10 +21,10 @@ os.environ["SHOFE_PODACI"] = tempfile.mkdtemp(prefix="shofe_podaci_")
 # Kad se testovi vrte usporedno (pytest-xdist, `-n auto --dist loadfile`), ove idu prve, da na kraju
 # ne ostane jedan radnik s dugom datotekom dok ostali čekaju. Bez xdista redoslijed je uobičajen.
 SPORE_DATOTEKE = [
-    "test_uzorak.py", "test_rezija.py", "test_predlosci_grafika.py", "test_titlovi_grafika.py",
-    "test_davinci_podcast.py", "test_verzije.py", "test_prijevod.py", "test_galerija.py",
-    "test_grafika.py", "test_klon.py", "test_pozadina.py", "test_uspravna_pjesma.py", "test_rjecnik.py",
-    "test_uredi.py", "test_sadrzaj.py", "test_skrati.py",
+    "test_rezija.py", "test_uzorak.py", "test_predlosci_grafika.py", "test_pozadina.py", "test_galerija.py",
+    "test_titlovi_grafika.py", "test_klon.py", "test_uspravna_pjesma.py", "test_verzije.py",
+    "test_davinci_podcast.py", "test_grafika.py", "test_rjecnik.py", "test_glasnoca_pjesme.py",
+    "test_rezija_pjesme.py", "test_nastupi.py", "test_prijevod.py", "test_refren.py", "test_epizoda.py",
 ]
 
 
