@@ -65,6 +65,27 @@ def test_render_ceka_red_umjesto_pada(tmp_path):
     assert "--no-wait" not in b and b[b.index("--format") + 1] == "mp4" and "30000/1001" in b
 
 
+def test_obrisi_mapu_ponovo_pokusa(tmp_path, monkeypatch):
+    """Chrome na Windowsu zna još trenutak držati datoteke radne mape: brisanje se ponavlja (M7.3b3)."""
+    m = tmp_path / "_rad_kartica"
+    (m / "fonts").mkdir(parents=True)
+    (m / "index.html").write_text("x", encoding="utf-8")
+    pravi, pokusaji = grafika.shutil.rmtree, []
+
+    def zakljucano(p, ignore_errors=False):
+        pokusaji.append(1)
+        if len(pokusaji) >= 3:          # treći put Chrome je pustio datoteke
+            pravi(p, ignore_errors=ignore_errors)
+
+    monkeypatch.setattr(grafika.shutil, "rmtree", zakljucano)
+    assert grafika.obrisi_mapu(m, pauza=0.01) and not m.exists() and len(pokusaji) == 3
+    m.mkdir()
+    pokusaji.clear()
+    monkeypatch.setattr(grafika.shutil, "rmtree", lambda p, ignore_errors=False: pokusaji.append(1))
+    assert grafika.obrisi_mapu(m, pokusaja=4, pauza=0.01) is False and len(pokusaji) == 4
+    assert grafika.obrisi_mapu(tmp_path / "nema", pauza=0.01)
+
+
 def test_html_iz_datoteke_ili_teksta(tmp_path):
     (tmp_path / "g").mkdir()
     (tmp_path / "g" / "k.html").write_text("<div>k</div>", encoding="utf-8")

@@ -37,6 +37,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from fractions import Fraction
 from pathlib import Path
 
@@ -411,6 +412,18 @@ def broj_slicica(p):
         return 0
 
 
+def obrisi_mapu(mapa, pokusaja=20, pauza=0.25):
+    """Obriši mapu. Na Windowsu Chrome iz HyperFramesa zna još trenutak držati datoteke nakon što render
+    završi (pogotovo kad je laptop zaposlen), pa se pokušava ponovo ~5 s. Vrati True ako je mapa nestala;
+    ostatak ne smeta (index.html i fontovi se ionako pišu iznova)."""
+    for i in range(pokusaja):
+        shutil.rmtree(mapa, ignore_errors=True)
+        if not Path(mapa).exists():
+            return True
+        time.sleep(pauza)
+    return False
+
+
 def render_args(tmp, fps, pozadina):
     """Argumenti za `hyperframes render`. Bez `--no-wait`: HyperFrames dopušta jedan render po korisniku
     odjednom, pa drugi render (drugi Shofe posao, HyperFrames Studio, usporedni testovi) pričeka svoj red
@@ -441,9 +454,8 @@ def pripremi(proj, g, W, H, fps, video=None, ispis=False):
     extra = _datoteke_uz(mapa)
     bg_hash = None
     work = d / f"_rad_{g['id']}"
-    if work.exists():
-        shutil.rmtree(work, ignore_errors=True)
-    work.mkdir(parents=True)
+    obrisi_mapu(work)
+    work.mkdir(parents=True, exist_ok=True)
     if pozadina:
         if not video:
             shutil.rmtree(work, ignore_errors=True)
