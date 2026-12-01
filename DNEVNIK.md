@@ -905,7 +905,7 @@ Jedan unos po krugu, najnoviji na dnu.
 - M7.3b4 podijeljen na a–c. Novo (CI): HyperFrames renderi iz 4 radnika idu **istodobno** (`HYPERFRAMES_RENDER_LOCK=off`, novi `SHOFE_HF_RADNICI=1` → `-w 1`) umjesto u jednom redu; novi commit prekida stari CI posao. Proizvod radi kao prije (red čekanja, HyperFrames bira broj Chromeova); `SHOFE_HF_RADNICI` je napredna postavka.
 - Mjerenje (`tests/mjerenje_grafike.py`, novi posao `grafika_brzina.yml`): 4 grafike odjednom Windows **40 → 13,8 s**, Linux 22 → 10 s; jedna grafika na Windowsu s `-w 1` brža od `auto` (8,2 vs 11,9 s; reel 22,4 vs 26,6 s) — jedno pokretanje, odluka za proizvod u M7.3b4c. Tablica u ODLUKE.md.
 - Popravak: `doctor.py --brzina` na snimci samo sa zvukom napravio bi uzorak dulji od traženog (`-shortest` s beskonačnom crnom slikom, pad `test_brzina` u CI-ju) → slika i izlaz ograničeni na duljinu. Verzija 0.65.2.
-- `test_efekti::test_cijeli_put` (Linux, jednom): `ref.mp4` u 5,45 i 6,5 s kao da je zamrznut (osoba se ne miče), lokalno prolazi (6,9 > 3). Uzrok nisam našao → pratiti (M7.3b4b).
+- `test_efekti::test_cijeli_put` (Linux, jednom): `ref.mp4` u 5,45 i 6,5 s kao da je zamrznut (osoba se ne miče), lokalno prolazi (6,9 > 3). Ponovio se na Windowsu u CI-ju za #90 (isti broj 0,82 — nije slučajno). Uzrok nisam našao (nije špica, nije xdist sam po sebi); test sad kod pada ispiše dijagnozu (je li se ref.mp4 mijenjao, s kojim edit.json je nastao) → M7.3b4b.
 - Testovi: `test_grafika.py` +8 (`SHOFE_HF_RADNICI`), `test_ci_brzina.py` +2 (postavke CI-ja, tablica mjerenja). Lokalno s `-n 2` i bez reda zelene 4 datoteke s grafikom (40 testova, 5 min); CI Linux i Windows.
 - PR #90. SKILL.md (jedna rečenica).
 - Za Marka: ništa obavezno.
