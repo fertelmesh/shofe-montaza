@@ -140,3 +140,25 @@ def test_mjerenje_grafike_tablica():
                    "Windows")
     assert t.startswith("### HyperFrames render grafike Windows")
     assert "| 4 odjednom | bez reda, -w 1 | 13.1 |" in t
+
+
+def test_generatori_vracaju_zajednicke_postavke(tmp_path):
+    """Pod xdistom jedan radnik vrti više datoteka u istom procesu: generator probnih snimki ne smije trajno
+    promijeniti postavke zajedničkog modula (make_predlozi je ostavljao MK.POMAK = 0 → test_efekti pao)."""
+    import make_efekti_klip as EK
+    import make_kadar_klip as KK
+    import make_predlozi
+    import make_rezija
+    prije = (EK.POMAK, EK.H, KK.H)
+    try:
+        make_predlozi.make_projekt(tmp_path / "p", ROOT / "shofe-montaza" / "scripts")
+    except Exception:
+        pass        # ovdje je važno samo stanje modula, ne cijeli projekt
+    assert (EK.POMAK, EK.H) == prije[:2]
+    kopija = make_rezija._make
+    make_rezija._make = lambda out: (setattr(KK, "H", 123), out)[1]
+    try:
+        make_rezija.make(tmp_path / "r")
+    finally:
+        make_rezija._make = kopija
+    assert KK.H == prije[2]

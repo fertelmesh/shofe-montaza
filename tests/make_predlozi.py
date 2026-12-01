@@ -42,8 +42,13 @@ def make_projekt(base, scripts, stil="suncani", ime="projekt predlozi"):
     clips = base / "klipovi"
     clips.mkdir(parents=True, exist_ok=True)
     words, dur = rijeci()
-    MK.POMAK = 0          # lice miruje (snimka je dulja od 8 s probnog klipa)
-    MK.make(clips / "savjet.mp4", dur=round(dur + 0.5, 1))
+    # lice miruje (snimka je dulja od 8 s probnog klipa); POMAK se vraća, jer testovi u istom procesu dijele
+    # modul: bez toga je probni klip test_efekti (isti radnik pod xdistom) imao nepomično lice (M7.3b4)
+    stari, MK.POMAK = MK.POMAK, 0
+    try:
+        MK.make(clips / "savjet.mp4", dur=round(dur + 0.5, 1))
+    finally:
+        MK.POMAK = stari
     proj = base / ime
     py = sys.executable
     subprocess.run([py, str(Path(scripts) / "prepare.py"), str(clips), "--out", str(proj)], check=True,
