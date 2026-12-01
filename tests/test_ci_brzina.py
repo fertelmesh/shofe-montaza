@@ -123,3 +123,42 @@ def test_podcast_usporedno_kopija(tmp_path, monkeypatch):
     assert (a.parent / "Sunčani4M snimke" / "k.mp4").exists() and (b / "edit.json").exists()
     (a / "edit.json").write_text("promijenjeno", encoding="utf-8")
     assert (pozivi[0] / "epizoda" / "edit.json").read_text(encoding="utf-8") == "{}"
+
+
+def test_ci_grafika_bez_reda():
+    """M7.3b4: u CI-ju HyperFrames renderi iz 4 radnika idu istodobno, svaki s jednim Chromeom."""
+    yml = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
+    assert 'HYPERFRAMES_RENDER_LOCK: "off"' in yml and 'SHOFE_HF_RADNICI: "1"' in yml
+    assert "cancel-in-progress" in yml
+    mj = (ROOT / ".github" / "workflows" / "grafika_brzina.yml").read_text(encoding="utf-8")
+    assert "mjerenje_grafike.py" in mj and "windows-latest" in mj
+
+
+def test_mjerenje_grafike_tablica():
+    import mjerenje_grafike as MG
+    t = MG.tablica([{"pitanje": "4 odjednom", "postavka": "bez reda, -w 1", "sekunde": 13.14, "renderi": 4}],
+                   "Windows")
+    assert t.startswith("### HyperFrames render grafike Windows")
+    assert "| 4 odjednom | bez reda, -w 1 | 13.1 |" in t
+
+
+def test_generatori_vracaju_zajednicke_postavke(tmp_path):
+    """Pod xdistom jedan radnik vrti više datoteka u istom procesu: generator probnih snimki ne smije trajno
+    promijeniti postavke zajedničkog modula (make_predlozi je ostavljao MK.POMAK = 0 → test_efekti pao)."""
+    import make_efekti_klip as EK
+    import make_kadar_klip as KK
+    import make_predlozi
+    import make_rezija
+    prije = (EK.POMAK, EK.H, KK.H)
+    try:
+        make_predlozi.make_projekt(tmp_path / "p", ROOT / "shofe-montaza" / "scripts")
+    except Exception:
+        pass        # ovdje je važno samo stanje modula, ne cijeli projekt
+    assert (EK.POMAK, EK.H) == prije[:2]
+    kopija = make_rezija._make
+    make_rezija._make = lambda out: (setattr(KK, "H", 123), out)[1]
+    try:
+        make_rezija.make(tmp_path / "r")
+    finally:
+        make_rezija._make = kopija
+    assert KK.H == prije[2]

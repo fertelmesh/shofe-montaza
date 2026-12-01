@@ -899,3 +899,16 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #89.
 - Za Marka: ništa obavezno.
 - Sljedeće: M7.3b4 (manje posla u najvećim testnim datotekama) ili M7.3c brži prvi source.mp4, zatim M7.3d (prvo popraviti `lanac.yml`).
+
+## 2026-12-01 04:25 — M7.3b4a grafika u CI-ju istodobno, mjerenje rendera grafike
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #89 (M7.3b3) bio je otvoren: zadnji commit zelen (Linux 24 min, Windows 33 min) → spojen. Raniji commit #89 pao je na `test_brzina` (Windows) i `test_efekti::test_cijeli_put` (Linux). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora; #36 je Markov PR.
+- M7.3b4 podijeljen na a–c. Novo (CI): HyperFrames renderi iz 4 radnika idu **istodobno** (`HYPERFRAMES_RENDER_LOCK=off`, novi `SHOFE_HF_RADNICI=1` → `-w 1`) umjesto u jednom redu; novi commit prekida stari CI posao. Proizvod radi kao prije (red čekanja, HyperFrames bira broj Chromeova); `SHOFE_HF_RADNICI` je napredna postavka.
+- Mjerenje (`tests/mjerenje_grafike.py`, novi posao `grafika_brzina.yml`): 4 grafike odjednom Windows **40 → 13,8 s**, Linux 22 → 10 s; jedna grafika na Windowsu s `-w 1` brža od `auto` (8,2 vs 11,9 s; reel 22,4 vs 26,6 s) — jedno pokretanje, odluka za proizvod u M7.3b4c. Tablica u ODLUKE.md.
+- CI s promjenom (dva pokretanja #90): testovi Windows **31 → 20–31 min** (`test_predlosci_grafika` 685 → 373–550 s rada), Linux 21–28 min — razlika između pokretanja je uglavnom runner (i datoteke bez grafike variraju ±30 %). Granica 45 min daleko.
+- Popravak: `doctor.py --brzina` na snimci samo sa zvukom napravio bi uzorak dulji od traženog (`-shortest` s beskonačnom crnom slikom, pad `test_brzina` u CI-ju) → slika i izlaz ograničeni na duljinu. Verzija 0.65.2.
+- Nađen uzrok pada `test_efekti::test_cijeli_put` (Linux za #89, Windows za #90, uvijek 0,82): `tests/make_predlozi.py` je postavljao `make_efekti_klip.POMAK = 0` i nije ga vraćao. Pod xdistom jedan radnik vrti više datoteka u istom procesu, pa je probni klip `test_efekti` dobio nepomično lice. Dijagnoza u testu to je pokazala (ref.mp4 nepromijenjen, bez efekata); lokalno `test_predlozi.py` + `test_efekti.py` u jednom procesu pada bez popravka, prolazi s njim. Sad se POMAK vraća; isto za `make_rezija` (`make_kadar_klip.H`). Test u `test_ci_brzina.py`.
+- Testovi: `test_grafika.py` +8 (`SHOFE_HF_RADNICI`), `test_ci_brzina.py` +3 (postavke CI-ja, tablica mjerenja, generatori vraćaju zajedničke postavke). Lokalno s `-n 2` i bez reda zelene 4 datoteke s grafikom (40 testova, 5 min); CI Linux i Windows.
+- Pad `test_poslovi::test_posao_gotovo_greska_zaustavi` na Windowsu (`rezultat == []`): **utrka u proizvodu** — `poslovi._cekaj` je postavljao stanje „gotovo” prije nego što je pregledao projekt za nove videe, a `stanje()` (stranica) čita bez brave. Na zaposlenom Windowsu pregled traje, pa je stranica mogla vidjeti „gotovo” bez gotovog videa. Sad se rezultat računa prije stanja. Novi test `test_gotovo_tek_s_rezultatom` (spori pregled) pada bez popravka, prolazi s njim. Ovo je treći popravak u krugu, ali uzrok je nađen i potvrđen, nije nagađanje.
+- PR #90. SKILL.md (jedna rečenica).
+- Za Marka: ništa obavezno.
+- Sljedeće: M7.3b4b ako je Windows i dalje > 30 min, inače M7.3b4c (više grafika u videu istodobno, `-w 1` na Windowsu) ili M7.3c.

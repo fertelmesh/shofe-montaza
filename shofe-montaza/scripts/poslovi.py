@@ -281,19 +281,23 @@ class Poslovi:
         with self.lock:
             if self.posao is not posao:
                 return
-            posao["kraj"] = time.time()
+            kraj = time.time()
             proj = Path(posao["projekt"])
             if posao.get("_zaustavi"):
-                posao["stanje"] = "zaustavljeno"
+                stanje = "zaustavljeno"
             else:
-                posao["stanje"] = "gotovo" if kod == 0 else "greska"
-            if posao["stanje"] != "gotovo":
+                stanje = "gotovo" if kod == 0 else "greska"
+            if stanje != "gotovo":
                 maknuto = self._makni_nedovrseno(posao)
                 if maknuto:
                     posao["poruka"] = "maknuto nedovršeno: " + ", ".join(maknuto)
-                if posao["stanje"] == "greska":
+                if stanje == "greska":
                     posao["greska"] = _greska_iz_ispisa(_rep(Path(posao["mapa"]) / "ispis.txt", 12), kod)
+            # rezultat prije stanja: stanje() čita bez brave, pa stranica ne smije vidjeti „gotovo" s praznim
+            # popisom videa dok se projekt još pregledava (na zaposlenom Windowsu to traje)
             posao["rezultat"] = self._novi_videi(proj, posao.get("_snimka") or {})
+            posao["kraj"] = kraj
+            posao["stanje"] = stanje
             self._spremi()
 
     def _makni_nedovrseno(self, posao):

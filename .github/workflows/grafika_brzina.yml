@@ -1,0 +1,68 @@
+name: mjerenje grafike
+
+# M7.3b4: koliko traje HyperFrames render grafike na Linuxu i Windowsu (4 vCPU) — broj Chromeova po
+# renderu (-w) i četiri rendera odjednom (red čekanja ili bez reda). Tablica je u sažetku posla.
+# Po njoj se biraju postavke za usporedne testove (test.yml) i za proizvod (grafika.py).
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - shofe-montaza/scripts/grafika.py
+      - tests/mjerenje_grafike.py
+      - .github/workflows/grafika_brzina.yml
+
+concurrency:
+  group: grafika-brzina-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: ffmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "ffmpeg"
+          gh release download --repo GyanD/codexffmpeg --pattern "*-essentials_build.zip" --dir $dir
+          $zip = Get-ChildItem $dir -Filter "*-essentials_build.zip" | Select-Object -First 1
+          if ($zip) {
+            Expand-Archive $zip.FullName -DestinationPath $dir
+            $bin = Get-ChildItem $dir -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1
+            Add-Content $env:GITHUB_PATH $bin.DirectoryName
+          } else {
+            choco install ffmpeg -y --no-progress
+          }
+      - run: python -m pip install numpy
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: HyperFrames
+        env:
+          PYTHONUTF8: "1"
+          SHOFE_HYPERFRAMES: ${{ runner.temp }}/hyperframes
+        run: python shofe-montaza/scripts/grafika.py instaliraj
+      - name: Mjerenje
+        shell: bash
+        env:
+          PYTHONUTF8: "1"
+          SHOFE_HYPERFRAMES: ${{ runner.temp }}/hyperframes
+        run: |
+          python tests/mjerenje_grafike.py --mapa "${{ runner.temp }}/mg" --sustav "${{ runner.os }}" \
+            --json "${{ runner.temp }}/mjerenje-grafike.json" | tee "${{ runner.temp }}/ispis.txt"
+          sed -n '/^### /,$p' "${{ runner.temp }}/ispis.txt" >> "$GITHUB_STEP_SUMMARY"

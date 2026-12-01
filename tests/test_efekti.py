@@ -103,8 +103,25 @@ def projekt(tmp_path_factory):
     pytest.importorskip("cv2")
     import make_efekti_klip as MK
     proj = MK.make_projekt(tmp_path_factory.mktemp("efekti čž"), SCRIPTS)
-    run("render.py", proj, "--izlaz", "ref.mp4")
+    out = run("render.py", proj, "--izlaz", "ref.mp4").stdout
+    # dijagnostika (M7.3b4b): u usporednom CI-ju ref.mp4 je dvaput izgledao kao da ima zamrznut kadar
+    ref = proj / "ref.mp4"
+    (proj / "_ref_dijagnoza.json").write_text(json.dumps({
+        "ispis": out[-1500:], "edit": (proj / "edit.json").read_text(encoding="utf-8"),
+        "velicina": ref.stat().st_size, "mtime": ref.stat().st_mtime_ns}, ensure_ascii=False), encoding="utf-8")
     return proj
+
+
+def _dijagnoza_ref(projekt):
+    """Tekst za poruku kad provjera ref.mp4 padne: je li se ref.mp4 mijenjao i s kojim je edit.json nastao."""
+    try:
+        d = json.loads((projekt / "_ref_dijagnoza.json").read_text(encoding="utf-8"))
+        st = (projekt / "ref.mp4").stat()
+        return (f"ref.mp4 promijenjen nakon pomagala: {st.st_size != d['velicina'] or st.st_mtime_ns != d['mtime']}; "
+                f"efekti u edit.json kod ref rendera: {json.loads(d['edit']).get('efekti')}; "
+                f"ispis rendera: {d['ispis']}; datoteke: {sorted(p.name for p in projekt.iterdir())}")
+    except (OSError, ValueError, KeyError) as ex:
+        return f"dijagnoza nije dostupna: {ex}"
 
 
 def frames(path, w=270, h=480):
@@ -168,7 +185,8 @@ def test_cijeli_put(projekt):
     low = (slice(400, 480), slice(0, 270))
     a, b = fx[at(5.45)][low].astype(int), fx[at(6.5)][low].astype(int)
     assert np.abs(a - b).mean() < 2.5
-    assert np.abs(ref[at(5.45)][low].astype(int) - ref[at(6.5)][low].astype(int)).mean() > 3
+    assert np.abs(ref[at(5.45)][low].astype(int) - ref[at(6.5)][low].astype(int)).mean() > 3, \
+        _dijagnoza_ref(projekt)
     assert fx[at(5.21)].mean() > fx[at(5.6)].mean() + 8          # bljesak na početku
 
     # film: manje zasićeno od originala; retro: jače boje

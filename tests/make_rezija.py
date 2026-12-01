@@ -67,6 +67,16 @@ def truth():
 
 
 def make(out):
+    """Kamere epizode u mapu `out`. MK.H (visina za draw_face) se vraća na kraju: testovi u istom procesu
+    dijele modul make_kadar_klip (M7.3b4)."""
+    stari_h = MK.H
+    try:
+        return _make(out)
+    finally:
+        MK.H = stari_h
+
+
+def _make(out):
     import cv2
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)

@@ -65,6 +65,21 @@ def test_render_ceka_red_umjesto_pada(tmp_path):
     assert "--no-wait" not in b and b[b.index("--format") + 1] == "mp4" and "30000/1001" in b
 
 
+@pytest.mark.parametrize("vrijednost,ocekivano", [(None, None), ("", None), ("1", "1"), ("auto", "auto"),
+                                                    ("AUTO", "auto"), ("0", None), ("x", None), ("99", "16")])
+def test_radnici_iz_okruzenja(monkeypatch, tmp_path, vrijednost, ocekivano):
+    """SHOFE_HF_RADNICI → `-w` (M7.3b4); bez nje HyperFrames sam bira."""
+    if vrijednost is None:
+        monkeypatch.delenv("SHOFE_HF_RADNICI", raising=False)
+    else:
+        monkeypatch.setenv("SHOFE_HF_RADNICI", vrijednost)
+    a = grafika.render_args(tmp_path / "_g.mov", 30, False)
+    if ocekivano is None:
+        assert "-w" not in a
+    else:
+        assert a[a.index("-w") + 1] == ocekivano
+
+
 def test_obrisi_mapu_ponovo_pokusa(tmp_path, monkeypatch):
     """Chrome na Windowsu zna još trenutak držati datoteke radne mape: brisanje se ponavlja (M7.3b3)."""
     m = tmp_path / "_rad_kartica"

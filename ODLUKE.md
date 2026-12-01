@@ -2,6 +2,26 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-01 — CI: HyperFrames renderi iz usporednih testova istodobno, ne u redu (M7.3b4a)
+- Problem (nakon M7.3b3): testovi idu na 4 radnika, ali HyperFrames dopušta jedan render po korisničkom računu, a Shofe ga od #89 zove bez `--no-wait` → svi renderi grafike iz sva četiri radnika čekali su u **jednom redu**. Najveća datoteka s grafikom (`test_predlosci_grafika`, 10 predložaka) trajala je 11 min rada na Windowsu, `test_svi_predlosci_renderiraju` sam 6 min.
+- Mjerenje (`tests/mjerenje_grafike.py`, posao `grafika_brzina.yml`, 4 vCPU, jedno pokretanje):
+
+| | Linux | Windows |
+|---|---:|---:|
+| 1 grafika 270×480, 75 sl. (`-w auto` / `1` / `2`) | 5,9 / 6,2 / 5,2 s | 11,9 / **8,2** / 9,2 s |
+| 1 grafika 1080×1920, 150 sl. (`-w auto` / `1` / `2`) | 23,8 / 22,7 / 22,7 s | 26,6 / **22,4** / 25,4 s |
+| 4 grafike odjednom: red čekanja, `-w auto` | 22,2 s | 40,0 s |
+| 4 grafike odjednom: bez reda, `-w 1` | **10,0 s** | **13,8 s** |
+| 4 grafike odjednom: bez reda, `-w 2` | 9,9 s | 17,0 s |
+
+  Lokalno (2 vCPU): red 27,0 s → bez reda `-w 1` 13,1 s. Render male grafike je uglavnom stalni trošak (pokretanje Chromea, kalibracija, ~3 s), a snimanje sličica je jednonitno, pa četiri istodobna rendera s po jednim Chromeom bolje iskoriste jezgre nego red.
+- Odluka: (1) u `test.yml` `HYPERFRAMES_RENDER_LOCK=off` (HyperFramesova varijabla) i `SHOFE_HF_RADNICI=1` (nova Shofe varijabla → `hyperframes render -w 1`) — renderi iz radnika idu istodobno. (2) `concurrency` u `test.yml`: novi commit na PR-u prekida stari posao (prije su stari i novi trčali usporedno do kraja, npr. #89 dvaput po 33 min). (3) **Proizvod se ne mijenja**: kod Marka renderi i dalje čekaju red (dva Shofe posla ne smiju jedan drugome krasti Chrome), a bez `SHOFE_HF_RADNICI` HyperFrames sam bira broj Chromeova. To da testovi više ne prolaze kroz red nije gubitak: ponašanje reda provjerava `test_render_bez_no_wait` (argumenti), a testovi grafike provjeravaju izgled, ne red.
+- Preokret odluke iz M7.3b3 (alternativa 4 tada odbijena „četiri Chromea na 4 vCPU"): mjerenje pokazuje da četiri Chromea s `-w 1` na 4 vCPU ne guše jedan drugoga (Windows 40 → 13,8 s), za razliku od četiri rendera s `-w auto`, gdje bi svaki pokrenuo više Chromeova.
+- Za proizvod (M7.3b4c): na Windowsu je i **jedna** grafika s `-w 1` bila brža od `auto` (8,2 vs 11,9 s; 22,4 vs 26,6 s), a više grafika u istom videu Shofe sad renderira jednu za drugom. Jedno pokretanje nije dovoljno za promjenu zadanog → ponoviti mjerenje (više pokretanja) pa odlučiti o `-w 1` i istodobnom renderu grafika jednog videa.
+- Alternative: (1) manje predložaka u testu — test bi provjeravao manje od onoga što Marko koristi; (2) jedan zajednički HyperFrames render svih predložaka (`--batch`) — drukčiji put nego u proizvodu; (3) `chrome-headless-shell` umjesto sustavnog Chromea (brži BeginFrame) — prozirna grafika (MOV s alfom) ionako ide preko snimki zaslona (`forceScreenshot`), lokalno samo ~15 % brže, a skida se s Googleova poslužitelja koji je u sandboxu blokiran.
+- Usput: `brzina.napravi_uzorak` za snimku samo sa zvukom koristio je `-shortest` s beskonačnim `color` izvorom; pod opterećenjem ffmpeg kodira sliku unaprijed i uzorak je bio 44,7 s umjesto 40 (pad `test_brzina` u CI-ju). Sad su crna slika (`:d=`) i izlaz (`-t`) ograničeni na duljinu uzorka.
+- Izvori: ispis `hyperframes render --help` 0.9.104 (`--wait`: „renders side by side starve each other… HYPERFRAMES_RENDER_LOCK=off lets renders run side by side"; `-w, --workers`: „Each worker launches a separate Chrome process"), https://hyperframes.heygen.com/guides/rendering , https://ffmpeg.org/ffmpeg.html#Advanced-options (`-shortest` i `-shortest_buf_duration`: kraj se određuje uz međuspremnik, pa izlaz može biti dulji od najkraćeg ulaza).
+
 ## 2026-12-01 — CI: testovi usporedno (pytest-xdist), spore datoteke prve, probna epizoda jednom; HyperFrames čeka red (M7.3b3)
 - Problem: posao `pipeline` u `test.yml` na Windowsu trajao je ~46 min (testovi serijski; granica 45 min prekidala je #84, #87, #88), na Linuxu ~33 min. Nema jednog krivca: 20 najsporijih testova = ~40 % vremena, ostalo je dugi rep renderâ od 10–70 s.
 - Odluka: (1) `pytest -n auto --dist loadfile --no-loadscope-reorder` (pytest-xdist, MIT, samo razvoj/CI): 4 radnika na 4 vCPU runnera; cijela datoteka na jednom radniku, jer 43 datoteke imaju skupa modulska pomagala (fixture) koja se ne smiju ponavljati. (2) `conftest.py` stavlja 18 najsporijih datoteka na početak kad radi pod xdistom (`SPORE_DATOTEKE`), da na kraju ne čeka jedan radnik s dugom datotekom; xdist bi ih inače poredao po broju testova, ne po vremenu — zato `--no-loadscope-reorder`. (3) Probnu epizodu podcasta (`podcast`, treba je šest datoteka) radi samo prvi radnik (brava `O_CREAT|O_EXCL` kao kod `naredbe.lock`), ostali čekaju oznaku i kopiraju mapu (~16 MB) — inače bi je svaki radnik radio sam, pod opterećenjem 2–4 min. (4) Tablica trajanja po datoteci (`tests/trajanje_testova.py` iz `--junitxml`) u ispisu i sažetku posla — podatak za sljedeće dotjerivanje popisa. Bez xdista `python -m pytest tests -q` radi kao prije.
