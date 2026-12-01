@@ -878,3 +878,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #87. Verzija 0.64.0. SKILL.md (redoslijed, spremljeni kadrovi), README (Promjene režije su brze), ODLUKE.md.
 - Za Marka: ništa obavezno. Kad mijenjaš režiju epizode („kamera 2 je Ivan", „sporiji rezovi u pjesmi"), sad ide u minutama umjesto pola sata.
 - Sljedeće: M7.3b2 (ponovna rezija bez ponovnog traženja lica) ili M7.3c (brži prvi source.mp4).
+
+## 2026-12-01 00:20 — M7.3b2 režija pamti tko je na kojoj kameri
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Novo: `rezija.py` sprema rezultat traženja lica po kameri u `_tmp/rezija/lica.json` pod otiskom (datoteka kamere, zapis iz sinkro.json, dio epizode, odsječci govornika bez imena, postavke traženja). Ponovna režija s istim kamerama i govornicima ispiše `zapamćeno → krupni G1` i ne traži lica; promijenjena snimka kamere traži samo nju, nova diarizacija/sinkronizacija sve. `--lica-iznova` za novo traženje. Pokvarena datoteka ne ruši režiju.
+- Mjerenje (lokalno, 2 vCPU, sintetska epizoda 10,7 min, 3 kamere): `rezija.py --analiza` **56 s → 1 s**. Lanac (`mjerenje_lanca.py --model referenca`): sve provjere točnosti prošle; „sporiji rezovi u pjesmi" 47 s. ODLUKE.md.
+- Testovi: `test_rezija.py` +2 (otisak lica; cijeli put: preimenovanje + `--umetci` bez traženja i iste uloge, promijenjena kamera, nova diarizacija, pokvarena datoteka). Lokalno zeleni: rezija, rezija_pjesme, mjerenje_lanca, davinci_podcast; cijeli paket u CI-ju (Linux i Windows).
+- PR #88. Verzija 0.65.0. SKILL.md, README (Promjene režije su brze).
+- Za Marka: ništa obavezno.
+- Sljedeće: M7.3c brži prvi source.mp4.
