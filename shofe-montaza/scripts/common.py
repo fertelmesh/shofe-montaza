@@ -14,6 +14,33 @@ STYLES_DIR = SKILL_DIR / "styles"
 REQUIREMENTS = SKILL_DIR / "requirements.txt"
 
 
+def slobodni_ram_gb():
+    """Slobodna (raspoloživa) radna memorija u GB, ili None kad se ne da izmjeriti."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            class MEMORYSTATUSEX(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+            st = MEMORYSTATUSEX()
+            st.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+                return st.ullAvailPhys / 1024 ** 3
+            return None
+        meminfo = Path("/proc/meminfo")
+        if meminfo.exists():
+            for line in meminfo.read_text(encoding="utf-8", errors="replace").splitlines():
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) / 1024 ** 2
+        return os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 1024 ** 3
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 def data_dir():
     """Korisnikovi podaci koji moraju preživjeti ponovnu instalaciju skilla (npr. naučeni rječnik).
     %LOCALAPPDATA%\\Shofe na Windowsu, ~/.local/share/shofe drugdje; SHOFE_PODACI za testove."""

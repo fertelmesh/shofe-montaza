@@ -129,6 +129,7 @@ def test_ci_grafika_bez_reda():
     """M7.3b4: u CI-ju HyperFrames renderi iz 4 radnika idu istodobno, svaki s jednim Chromeom."""
     yml = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
     assert 'HYPERFRAMES_RENDER_LOCK: "off"' in yml and 'SHOFE_HF_RADNICI: "1"' in yml
+    assert 'SHOFE_HF_ISTODOBNO: "2"' in yml          # M7.3b4c: grafike jednog videa, ne 4 × 4 Chromea
     assert "cancel-in-progress" in yml
     mj = (ROOT / ".github" / "workflows" / "grafika_brzina.yml").read_text(encoding="utf-8")
     assert "mjerenje_grafike.py" in mj and "windows-latest" in mj
@@ -140,6 +141,9 @@ def test_mjerenje_grafike_tablica():
                    "Windows")
     assert t.startswith("### HyperFrames render grafike Windows")
     assert "| 4 odjednom | bez reda, -w 1 | 13.1 |" in t
+    t2 = MG.tablica([{"pitanje": "4 grafike reela", "postavka": "zadano (4 odjednom)", "sekunde": 40.0,
+                      "renderi": 4, "ram_gb": 1.234}])
+    assert "| 4 grafike reela | zadano (4 odjednom) | 40.0 | 1.23 GB |" in t2 and "| memorija |" in t2
 
 
 def test_generatori_vracaju_zajednicke_postavke(tmp_path):

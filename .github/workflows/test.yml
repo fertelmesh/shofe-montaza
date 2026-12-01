@@ -88,6 +88,9 @@ jobs:
           # jedan za drugim (M7.3b4; mjerenje u grafika_brzina.yml)
           HYPERFRAMES_RENDER_LOCK: "off"
           SHOFE_HF_RADNICI: "1"
+          # grafike jednog videa u testu: najviše 2 odjednom (4 radnika × 4 Chromea bilo bi previše za 4 vCPU);
+          # test_grafika provjerava i zadani broj
+          SHOFE_HF_ISTODOBNO: "2"
         # usporedno na sve jezgre (4 vCPU), cijela datoteka na jednom radniku (modulska pomagala se ne ponavljaju);
         # redoslijed datoteka iz conftest.py (spore prve), ne po broju testova
         run: python -m pytest tests -q -rs -n auto --dist loadfile --no-loadscope-reorder --durations=15 --junitxml=${{ runner.temp }}/junit.xml

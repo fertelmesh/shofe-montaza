@@ -65,19 +65,97 @@ def test_render_ceka_red_umjesto_pada(tmp_path):
     assert "--no-wait" not in b and b[b.index("--format") + 1] == "mp4" and "30000/1001" in b
 
 
-@pytest.mark.parametrize("vrijednost,ocekivano", [(None, None), ("", None), ("1", "1"), ("auto", "auto"),
-                                                    ("AUTO", "auto"), ("0", None), ("x", None), ("99", "16")])
+@pytest.mark.parametrize("vrijednost,ocekivano", [(None, "1"), ("", "1"), ("1", "1"), ("auto", "auto"),
+                                                    ("AUTO", "auto"), ("0", "1"), ("x", "1"), ("99", "16")])
 def test_radnici_iz_okruzenja(monkeypatch, tmp_path, vrijednost, ocekivano):
-    """SHOFE_HF_RADNICI → `-w` (M7.3b4); bez nje HyperFrames sam bira."""
+    """SHOFE_HF_RADNICI → `-w` (M7.3b4); zadano jedan Chrome po renderu (M7.3b4c), „auto" = HyperFrames bira."""
     if vrijednost is None:
         monkeypatch.delenv("SHOFE_HF_RADNICI", raising=False)
     else:
         monkeypatch.setenv("SHOFE_HF_RADNICI", vrijednost)
     a = grafika.render_args(tmp_path / "_g.mov", 30, False)
-    if ocekivano is None:
-        assert "-w" not in a
-    else:
-        assert a[a.index("-w") + 1] == ocekivano
+    assert a.count("-w") == 1 and a[a.index("-w") + 1] == ocekivano
+
+
+def test_istodobno_po_jezgrama_i_memoriji(monkeypatch):
+    """Koliko grafika jednog videa ide odjednom (M7.3b4c): najviše 4, dvije po jezgri, koliko stane u memoriju."""
+    monkeypatch.delenv("SHOFE_HF_ISTODOBNO", raising=False)
+    assert grafika.istodobno(0) == 0 and grafika.istodobno(1, jezgre=8, ram_gb=16) == 1
+    assert grafika.istodobno(3, jezgre=8, ram_gb=16) == 3
+    assert grafika.istodobno(10, jezgre=8, ram_gb=16) == grafika.ISTODOBNO_MAX == 4
+    assert grafika.istodobno(10, jezgre=1, ram_gb=16) == 2           # Chrome većinom čeka: 2 po jezgri
+    assert grafika.istodobno(10, jezgre=8, ram_gb=1.6) == 2          # 0,75 GB po renderu
+    assert grafika.istodobno(10, jezgre=8, ram_gb=0.3) == 1          # malo memorije: jedan po jedan
+    assert grafika.istodobno(10, jezgre=8, ram_gb=None) == 4         # memorija se ne da izmjeriti
+    monkeypatch.setenv("SHOFE_HF_ISTODOBNO", "1")
+    assert grafika.istodobno(10, jezgre=8, ram_gb=16) == 1
+    monkeypatch.setenv("SHOFE_HF_ISTODOBNO", "6")
+    assert grafika.istodobno(10, jezgre=1, ram_gb=0.1) == 6 and grafika.istodobno(3) == 3
+    monkeypatch.setenv("SHOFE_HF_ISTODOBNO", "x")
+    assert 1 <= grafika.istodobno(10) <= 4
+
+
+def test_mjesto_u_redu(monkeypatch, tmp_path):
+    """Mjesto 0 = HyperFramesov zadani red (kao prije); ostala mjesta svoja mapa brave, pa dva Shofe posla na
+    istom mjestu i dalje čekaju jedan drugoga. Kad je red isključen (CI), nema ni mjesta."""
+    monkeypatch.setenv("SHOFE_HYPERFRAMES", str(tmp_path / "hf"))
+    monkeypatch.delenv("HYPERFRAMES_RENDER_LOCK", raising=False)
+    monkeypatch.delenv("HYPERFRAMES_RENDER_LOCK_DIR", raising=False)
+    assert "HYPERFRAMES_RENDER_LOCK_DIR" not in grafika.okruzenje()
+    assert "HYPERFRAMES_RENDER_LOCK_DIR" not in grafika.okruzenje(0)
+    m2, m3 = grafika.okruzenje(2)["HYPERFRAMES_RENDER_LOCK_DIR"], grafika.okruzenje(3)["HYPERFRAMES_RENDER_LOCK_DIR"]
+    assert Path(m2) == tmp_path / "hf" / "red" / "2" and m2 != m3
+    for v in ("off", "OFF", "0", "false"):
+        monkeypatch.setenv("HYPERFRAMES_RENDER_LOCK", v)
+        assert grafika.red_iskljucen() and "HYPERFRAMES_RENDER_LOCK_DIR" not in grafika.okruzenje(2)
+    monkeypatch.setenv("HYPERFRAMES_RENDER_LOCK", "on")
+    assert not grafika.red_iskljucen()
+
+
+def test_pripremi_sve_istodobno(monkeypatch, tmp_path):
+    """Bez HyperFramesa: pripremi_sve pokrene do istodobno() grafika odjednom, svaku na svom mjestu u redu
+    (nikad dvije na istom), greška jedne ne zaustavi ostale, a osoba-efekti se ne renderiraju ovdje."""
+    import threading
+    import time
+    brava, sad, najvise, mjesta = threading.Lock(), [0], [0], []
+
+    def lazni(proj, g, W, H, fps, video=None, ispis=False, mjesto=0):
+        with brava:
+            assert mjesto not in [m for m, aktivno in mjesta if aktivno]
+            mjesta.append([mjesto, True])
+            zapis = mjesta[-1]
+            sad[0] += 1
+            najvise[0] = max(najvise[0], sad[0])
+        time.sleep(0.15)
+        with brava:
+            sad[0] -= 1
+            zapis[1] = False
+        if g["id"] == "E3":
+            raise grafika.Greska("HyperFrames nije renderirao grafiku E3")
+        return tmp_path / f"{g['id']}.mov", g["id"] != "E5"
+
+    monkeypatch.setattr(grafika, "pripremi", lazni)
+    gs = [{"id": f"E{i}", "s": float(i), "n": 30, "p": {}} for i in range(1, 7)]
+    gs.append({"id": "E9", "tip": "iza", "s": 9.0, "n": 30, "p": {}})
+    monkeypatch.setenv("SHOFE_HF_ISTODOBNO", "3")
+    t = time.perf_counter()
+    rez = grafika.pripremi_sve(tmp_path, gs, 270, 480, 30, ispis=True)
+    s = time.perf_counter() - t
+    assert set(rez) == {f"E{i}" for i in range(1, 7)}                   # E9 (tekst iza osobe) ide kroz osoba.py
+    assert najvise[0] == 3 and s < 0.15 * 6 * 0.75                       # 6 × 0,15 s jedna po jedna
+    assert {m for m, _ in mjesta} == {0, 1, 2}
+    assert isinstance(rez["E3"], grafika.Greska) and rez["E1"] == (tmp_path / "E1.mov", True)
+    assert rez["E5"][1] is False
+    with pytest.raises(grafika.Greska):
+        grafika._gotova(rez, gs[2])
+    assert grafika._gotova(rez, gs[-1]) is None and grafika._gotova(None, gs[0]) is None
+    # jedna po jedna: uvijek mjesto 0 (HyperFramesov zadani red), kao prije
+    mjesta.clear()
+    najvise[0] = 0
+    monkeypatch.setenv("SHOFE_HF_ISTODOBNO", "1")
+    grafika.pripremi_sve(tmp_path, gs, 270, 480, 30)
+    assert najvise[0] == 1 and {m for m, _ in mjesta} == {0}
+    assert grafika.pripremi_sve(tmp_path, gs[-1:], 270, 480, 30) == {}
 
 
 def test_obrisi_mapu_ponovo_pokusa(tmp_path, monkeypatch):
@@ -214,7 +292,7 @@ def test_umetanje_na_tocne_slicice(projekt, monkeypatch, tmp_path):
     vid = tmp_path / "v.mp4"
     shutil.copy2(projekt / "ref.mp4", vid)
 
-    def lazni(proj, g, W, H, fps, video=None, ispis=False):
+    def lazni(proj, g, W, H, fps, video=None, ispis=False, mjesto=0):
         f = tmp_path / f"{g['id']}.mov"
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
                         f"color=c=black@0.0:s={W}x{H}:r={fps},format=rgba",
@@ -276,3 +354,36 @@ def test_pravi_render_grafike(projekt):
     from PIL import Image
     png = np.asarray(Image.open(projekt / "kadar_1_2s.png").convert("RGB").resize((135, 240))).astype(np.int16)
     assert np.abs(png - g[60]).mean() < 6, r.stdout
+
+
+def test_pravi_render_istodobno_isti_komadi(tmp_path, monkeypatch):
+    """M7.3b4c: tri grafike jednog videa odjednom (svaka na svom mjestu u redu, jedan Chrome) daju iste komade
+    kao jedna po jedna. Red je ovdje uključen (u CI-ju je inače isključen), da se provjere i prave mape brave."""
+    hf_spreman()
+    monkeypatch.delenv("HYPERFRAMES_RENDER_LOCK", raising=False)
+    monkeypatch.delenv("SHOFE_HF_RADNICI", raising=False)
+    gs = []
+    for i, ime in enumerate(("kartica", "brojac", "citat"), start=1):
+        gs.append({"id": f"E{i}", "s": float(i), "n": 24,
+                   "p": {"predlozak": ime, "varijable": grafika.predlosci()[ime]["primjer"]},
+                   "stil": grafika.boje_stila(None)})
+
+    def rgba(f):
+        r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(f), "-f", "rawvideo", "-pix_fmt", "rgba", "-"],
+                           capture_output=True, check=True)
+        return np.frombuffer(r.stdout, np.uint8).reshape(-1, 480, 270, 4).astype(np.int16)
+
+    monkeypatch.setenv("SHOFE_HF_ISTODOBNO", "1")
+    a = grafika.pripremi_sve(tmp_path / "jedna", gs, 270, 480, FPS)
+    monkeypatch.setenv("SHOFE_HF_ISTODOBNO", "3")
+    b = grafika.pripremi_sve(tmp_path / "odjednom", gs, 270, 480, FPS, ispis=True)
+    for g in gs:
+        assert isinstance(a[g["id"]], tuple) and isinstance(b[g["id"]], tuple), (a[g["id"]], b[g["id"]])
+        assert a[g["id"]][1] and b[g["id"]][1] and a[g["id"]][0].name == b[g["id"]][0].name     # isti ključ
+        fa, fb = rgba(a[g["id"]][0]), rgba(b[g["id"]][0])
+        assert len(fa) == len(fb) == 24
+        assert fa[..., 3].max() > 200                                    # nešto se vidi (alfa)
+        assert np.abs(fa - fb).mean() < 1.0, g["id"]
+    # privremeni komadi nose id grafike i ne ostaju (radna mapa _rad_E3 smije ostati na Windowsu dok je Chrome
+    # drži — obrisi_mapu, M7.3b3 — pa se ne provjerava)
+    assert not list((tmp_path / "odjednom" / "_tmp" / "grafika").glob("_E*_grafika_*"))

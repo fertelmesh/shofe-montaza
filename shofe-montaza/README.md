@@ -126,7 +126,7 @@ Grafiku koju ffmpeg ne zna nacrtati (animirana kartica s cijenom, popis koraka, 
 - Claude ti prije gotovog videa pokaže sliku grafike (`pokaži efekt E3`) da provjeriš tekst, slova č ć š ž đ i da ne prekriva lice ni titlove
 - grafika koja se nije mijenjala ne renderira se ponovno (npr. nakon „povećaj titlove")
 
-Jednom treba instalirati Node.js i HyperFrames — `INSTALIRAJ.bat` to sada radi sam (prvi put skine i Chrome za render, ~150 MB). Ako nešto fali, Shofe i dalje montira, samo javi „grafika nije u videu". Provjera: `python scripts\grafika.py provjera`, probna kartica: `python scripts\grafika.py proba`. Kartica od 3 sekunde u 1080×1920 renderira se otprilike 15–20 s. Ako se dvije grafike renderiraju u isto vrijeme (npr. dva posla odjednom), druga pričeka prvu umjesto da javi grešku.
+Jednom treba instalirati Node.js i HyperFrames — `INSTALIRAJ.bat` to sada radi sam (prvi put skine i Chrome za render, ~150 MB). Ako nešto fali, Shofe i dalje montira, samo javi „grafika nije u videu". Provjera: `python scripts\grafika.py provjera`, probna kartica: `python scripts\grafika.py proba`. Kartica od 3 sekunde u 1080×1920 renderira se otprilike 15–20 s. Kad video ima više grafika, Shofe ih renderira **nekoliko odjednom** (do 4, koliko stane u memoriju laptopa) pa tri kartice ne traju triput dulje: na slabom računalu s 2 jezgre 67 → 48 s. Ako u isto vrijeme radi i drugi posao s grafikom, pričeka slobodno mjesto umjesto da javi grešku.
 
 **Gotovi predlošci** (dovoljno je reći što želiš, Claude bira predložak i upiše tekst):
 
