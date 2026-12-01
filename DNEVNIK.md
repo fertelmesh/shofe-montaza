@@ -947,3 +947,8 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: novi `tests/test_izrazi_ffmpeg.py` (15): dubina po pravilima `eval.c` (ravan zbroj 150 je predubok, `zbroj_izraza` do 3000 plitak, kratki isti tekst, isti zbroj), izrazi koje render/prijelazi grade za dugu epizodu, pravi ffmpeg sa 300 rezova/pjesama/prijelaza u jednom grafu, a na ffmpegu 8 i dokaz da ravan zbroj od 150 pada. Lokalno zeleni: izrazi_ffmpeg, prijelazi, glasnoca_pjesme, nastupi, montaza, davinci_prijelazi, uspravna_pjesma, ci_brzina, rezija (94 + 14); cijeli paket i lanac u CI-ju.
 - Za Marka: ništa obavezno.
 - Sljedeće: M7.3d2 (render 60 min: gdje ide vrijeme).
+
+## 2026-12-01 19:10 — #95 dovršen: test granice izraza tek od ffmpega 8.1
+- Otvoren PR agenta #95: pao samo `pipeline (ubuntu-latest)` na `test_ffmpeg_8_odbija_ravan_zbroj`. Uzrok u testu: Ubuntu runner sad ima ffmpeg **8.0.1**, koji ravan zbroj od 150 članova još prihvaća; granica `MAX_DEPTH` stigla je tek u 8.1 (Windows gyan.dev u CI-ju je 9.1 i odbija ga). Test se sad preskače ispod ffmpega 8.1 (čita major.minor); provjera da `zbroj_izraza` prolazi kroz pravi ffmpeg ostaje na svim sustavima. ODLUKE (M7.3d1) ispravljen: „od ffmpega 8.1".
+- `lanac.yml` za b45e9e2 zelen na oba sustava — render epizode od 17,7 min sa 150 rezova prošao (Windows 4,4 min, Linux 4,6 min). Procjena za 60 min: cijeli lanac Windows 55 min, Linux 69 min; render ~15 min.
+- Za Marka: ništa.

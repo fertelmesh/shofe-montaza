@@ -18,7 +18,7 @@ sys.path.insert(0, str(SCRIPTS))
 import common  # noqa: E402
 import prijelazi  # noqa: E402
 import render  # noqa: E402
-from common import ffmpeg, ffmpeg_major, zbroj_izraza  # noqa: E402
+from common import ffmpeg, zbroj_izraza  # noqa: E402
 
 MAX_DEPTH = 100   # libavutil/eval.c
 
@@ -162,7 +162,19 @@ def test_ffmpeg_cita_duge_izraze(tmp_path):
     assert r.returncode == 0, r.stderr[-2000:]
 
 
-@pytest.mark.skipif(ffmpeg_major() < 8, reason="ograničenje dubine izraza postoji tek u ffmpegu 8")
+def _ffmpeg_verzija():
+    """(major, minor) instaliranog ffmpega; (0, 0) ako se ne da pročitati (npr. git build bez broja)."""
+    try:
+        out = subprocess.run([ffmpeg(), "-version"], capture_output=True, text=True).stdout
+    except Exception:
+        return (0, 0)
+    m = re.search(r"ffmpeg version n?(\d+)\.(\d+)", out)
+    return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+
+
+# MAX_DEPTH u libavutil/eval.c stigao je u ffmpeg 8.1: Ubuntu 8.0.1 (CI) prihvaća ravan zbroj od 150,
+# gyan.dev 9.1 (Windows, Marko) ga odbija.
+@pytest.mark.skipif(_ffmpeg_verzija() < (8, 1), reason="ograničenje dubine izraza postoji tek od ffmpega 8.1")
 def test_ffmpeg_8_odbija_ravan_zbroj(tmp_path):
     """Dokaz da je gornji test pravi: isti ravan zbroj kakav je render slao prije pada u ffmpegu 8."""
     sel = "+".join(between(150))
