@@ -558,7 +558,7 @@ def pripremi(proj, g, W, H, fps, video=None, ispis=False, mjesto=0):
         raise Greska(f"HyperFrames nije renderirao grafiku {g['id']} (izlazni kod {r.returncode}); "
                      f"HTML je u {work}:\n{_rep(r)}")
     tmp.replace(out)
-    shutil.rmtree(work, ignore_errors=True)
+    obrisi_mapu(work)       # Windows: Chrome zna još trenutak držati datoteke (ostatak ne smeta, M7.3b3)
     return out, True
 
 

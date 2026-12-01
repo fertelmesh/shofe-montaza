@@ -384,4 +384,6 @@ def test_pravi_render_istodobno_isti_komadi(tmp_path, monkeypatch):
         assert len(fa) == len(fb) == 24
         assert fa[..., 3].max() > 200                                    # nešto se vidi (alfa)
         assert np.abs(fa - fb).mean() < 1.0, g["id"]
-    assert not list((tmp_path / "odjednom" / "_tmp" / "grafika").glob("_*"))    # bez ostataka rada
+    # privremeni komadi nose id grafike i ne ostaju (radna mapa _rad_E3 smije ostati na Windowsu dok je Chrome
+    # drži — obrisi_mapu, M7.3b3 — pa se ne provjerava)
+    assert not list((tmp_path / "odjednom" / "_tmp" / "grafika").glob("_E*_grafika_*"))
