@@ -442,3 +442,27 @@ def test_radnje_u_pregledniku(podaci, tmp_path, lazni):
         srv.poslovi.zaustavi_sve()
         srv.shutdown()
         srv.server_close()
+
+
+def test_gotovo_tek_s_rezultatom(podaci, tmp_path, lazni, monkeypatch):
+    """Stranica čita stanje bez brave: „gotovo" se ne smije vidjeti prije popisa novih videa (na zaposlenom
+    Windowsu pregled projekta traje, pa je CI vidio gotovo s praznim rezultatom)."""
+    proj = projekt_za_render(tmp_path / "Videi" / "Spor pregled")
+    stvarni = poslovi.Poslovi._novi_videi
+
+    def spor(self, proj, prije):
+        time.sleep(1.0)
+        return stvarni(self, proj, prije)
+
+    monkeypatch.setattr(poslovi.Poslovi, "_novi_videi", spor)
+    p = poslovi.Poslovi()
+    p.pokreni(proj, "render", "abc")
+    kraj = time.time() + 30
+    while time.time() < kraj:
+        st = p.stanje()
+        if st["stanje"] != "radi":
+            assert st["rezultat"] == ["reel_v9.mp4"], st
+            break
+        time.sleep(0.02)
+    else:
+        pytest.fail("posao nije završio")
