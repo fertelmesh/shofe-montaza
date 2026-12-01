@@ -884,6 +884,7 @@ Jedan unos po krugu, najnoviji na dnu.
 - Novo: `rezija.py` sprema rezultat traženja lica po kameri u `_tmp/rezija/lica.json` pod otiskom (datoteka kamere, zapis iz sinkro.json, dio epizode, odsječci govornika bez imena, postavke traženja). Ponovna režija s istim kamerama i govornicima ispiše `zapamćeno → krupni G1` i ne traži lica; promijenjena snimka kamere traži samo nju, nova diarizacija/sinkronizacija sve. `--lica-iznova` za novo traženje. Pokvarena datoteka ne ruši režiju.
 - Mjerenje (lokalno, 2 vCPU, sintetska epizoda 10,7 min, 3 kamere): `rezija.py --analiza` **56 s → 1 s**. Lanac (`mjerenje_lanca.py --model referenca`): sve provjere točnosti prošle; „sporiji rezovi u pjesmi" 47 s. ODLUKE.md.
 - Testovi: `test_rezija.py` +2 (otisak lica; cijeli put: preimenovanje + `--umetci` bez traženja i iste uloge, promijenjena kamera, nova diarizacija, pokvarena datoteka). Lokalno zeleni: rezija, rezija_pjesme, mjerenje_lanca, davinci_podcast; cijeli paket u CI-ju (Linux i Windows).
+- CI: Linux zelen, Windows prekinut na granici od 45 min (kao kod #87 i #84 — skup na Windowsu sad traje ~44 min, nije pad testa). Granica podignuta na 60 min, `--durations=20` u ispisu; novi zadatak M7.3b3 (Windows CI < 30 min).
 - PR #88. Verzija 0.65.0. SKILL.md, README (Promjene režije su brze).
 - Za Marka: ništa obavezno.
-- Sljedeće: M7.3c brži prvi source.mp4.
+- Sljedeće: M7.3b3 brži CI na Windowsu, zatim M7.3c brži prvi source.mp4.

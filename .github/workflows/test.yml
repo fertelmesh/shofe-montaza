@@ -16,7 +16,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45   # cijeli skup na Windowsu ~30 min (M5.7b)
+    timeout-minutes: 60   # cijeli skup na Windowsu ~44 min (M7.3b2; 45 je prekidao #84, #87, #88)
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -79,7 +79,7 @@ jobs:
           SHOFE_GRAFIKA_TEST: "1"
           SHOFE_OSOBA_TEST: "1"
           SHOFE_HYPERFRAMES: ${{ runner.temp }}/hyperframes
-        run: python -m pytest tests -q -rs
+        run: python -m pytest tests -q -rs --durations=20
 
   transkripcija:
     strategy:
