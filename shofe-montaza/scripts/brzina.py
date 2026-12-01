@@ -172,7 +172,9 @@ def napravi_uzorak(izvor, od, duljina, mapa, iz_projekta):
                "-c:a", "aac", "-b:a", "160k", str(out)]
     else:
         cmd = [ffmpeg(), "-nostdin", "-y", "-loglevel", "error", *pocetak, "-i", str(izvor),
-               "-f", "lavfi", "-i", "color=c=black:s=640x360:r=25", "-map", "1:v:0", "-map", "0:a:0",
+               # crna slika točno duljine uzorka: s beskonačnim izvorom -shortest zna prebaciti nekoliko
+               # sekundi kad je procesor zauzet (CI: 44,7 s umjesto 40)
+               "-f", "lavfi", "-i", f"color=c=black:s=640x360:r=25:d={duljina:.2f}", "-map", "1:v:0", "-map", "0:a:0",
                "-shortest", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-b:a", "160k", str(out)]
     r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0 or not out.is_file():
