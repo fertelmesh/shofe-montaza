@@ -1,6 +1,7 @@
 """M4.2: režija podcasta (rezija.py) — tko govori → koja kamera, pravila (najkraći kadar, široki kadar kad
 pričaju svi, umetci u monologu, kamera koja ne snima) i cijeli put s tri probne kamere."""
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -321,3 +322,81 @@ def test_rucno_i_samo_analiza(podcast):
     run("rezija.py", proj, "--analiza")
     rez = json.loads((proj / "rezija.json").read_text(encoding="utf-8"))
     assert next(r for r in rez["kamere"] if r["ime"] == "kamB.mp4")["govornik"] == "G1"
+
+
+# ---------------------------------------------------------------- M7.3b2: zapamćeno traženje lica
+
+def test_otisak_lica():
+    """Otisak traženja lica ovisi o kameri, sinkronizaciji, odsječcima govornika i dijelu epizode — ne o imenima."""
+    e = {"ime": "a.mp4", "datoteka": __file__, "od": 0.0, "do": 100.0, "pomak": 0.0, "w": 1920, "h": 1080}
+    segs = [(1.0, 4.0, "G1"), (4.5, 9.0, "G2")]
+    k = R.faces_key(e, segs, 0.0, 100.0)
+    assert k == R.faces_key(dict(e), list(segs), 0.0, 100.0)
+    assert R.faces_key({**e, "pomak": 0.5}, segs, 0.0, 100.0) != k                  # nova sinkronizacija
+    assert R.faces_key(e, segs[:1], 0.0, 100.0) != k                                 # drugi govornici
+    assert R.faces_key(e, [(1.0, 4.0, "G1"), (4.5, 9.0, "G1")], 0.0, 100.0) != k
+    assert R.faces_key(e, segs, 0.5, 99.5) != k                                      # drugi dio epizode
+    drugi = {**e, "datoteka": str(Path(__file__).with_name("conftest.py"))}
+    assert R.faces_key(drugi, segs, 0.0, 100.0) != k
+
+
+def lica_json(proj):
+    return json.loads((proj / "_tmp" / "rezija" / "lica.json").read_text(encoding="utf-8"))
+
+
+def trazeno(out):
+    """Kamere za koje je ova režija stvarno tražila lica (ispis analyse_camera: „N prozora")."""
+    return sorted(re.findall(r"^\s+(\S+\.mp4): \d+ prozora", out, re.M))
+
+
+def test_ponovna_rezija_ne_trazi_lica_ponovo(podcast):
+    """Iste kamere i isti odsječci govornika → uloge kamera iz _tmp/rezija/lica.json, bez traženja lica; promjena
+    govornika, datoteke kamere, --lica-iznova ili pokvarena datoteka → traži se ponovo."""
+    MR, proj, _ = podcast
+    MR.govornici_json(proj)
+    rp = proj / "rezija.json"
+    rez0 = json.loads(rp.read_text(encoding="utf-8"))
+    # ručna oznaka iz prethodnog testa se briše da sve tri kamere idu automatski
+    rez0["rucno"] = {}
+    rp.write_text(json.dumps(rez0, ensure_ascii=False), encoding="utf-8")
+    out = run("rezija.py", proj, "--analiza", "--lica-iznova")
+    assert trazeno(out) == ["kamA.mp4", "kamB.mp4", "siroka.mp4"]
+    uloge = {r["ime"]: (r["uloga"], r["govornik"], r["osobe"], r["lice_y"])
+             for r in json.loads(rp.read_text(encoding="utf-8"))["kamere"]}
+    assert set(lica_json(proj)) == {"kamA.mp4", "kamB.mp4", "siroka.mp4"}
+
+    # preimenovan govornik + druga postavka režije: lica se ne traže, uloge iste
+    MR.govornici_json(proj, imena=False)
+    out = run("rezija.py", proj, "--analiza", "--umetci", "cesto")
+    assert trazeno(out) == [] and out.count("zapamćeno →") == 3, out
+    assert "lica se ne traže ponovo" in out
+    rez = json.loads(rp.read_text(encoding="utf-8"))
+    assert {r["ime"]: (r["uloga"], r["govornik"], r["osobe"], r["lice_y"]) for r in rez["kamere"]} == uloge
+    assert rez["umetci"] == "cesto"
+
+    # promijenjena jedna kamera (nova datoteka / vrijeme izmjene) → samo ona se traži ponovo
+    kam = next(e for e in json.loads((proj / "sinkro.json").read_text(encoding="utf-8"))["izvori"]
+               if e["ime"] == "kamA.mp4")
+    p = Path(kam["datoteka"])
+    if not p.is_absolute():
+        p = proj / p
+    st = p.stat()
+    os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
+    out = run("rezija.py", proj, "--analiza")
+    assert trazeno(out) == ["kamA.mp4"], out
+
+    # drugi odsječci govornika (nova diarizacija) → sve kamere ponovo
+    g = json.loads((proj / "govornici.json").read_text(encoding="utf-8"))
+    g["odsjecci"] = g["odsjecci"][:-1]
+    (proj / "govornici.json").write_text(json.dumps(g, ensure_ascii=False), encoding="utf-8")
+    out = run("rezija.py", proj, "--analiza")
+    assert trazeno(out) == ["kamA.mp4", "kamB.mp4", "siroka.mp4"]
+
+    # pokvarena datoteka ne ruši režiju
+    (proj / "_tmp" / "rezija" / "lica.json").write_text("{ne valja", encoding="utf-8")
+    out = run("rezija.py", proj, "--analiza")
+    assert len(trazeno(out)) == 3 and set(lica_json(proj)) == {"kamA.mp4", "kamB.mp4", "siroka.mp4"}
+
+    # vrati stanje za ostale testove (zadani umetci, imena)
+    MR.govornici_json(proj)
+    run("rezija.py", proj, "--analiza", "--umetci", "povremeno")

@@ -12,7 +12,10 @@ nove režije, a projekt je običan Shofe projekt (plan.py, render.py, titlovi, i
 
 Koja kamera koga snima (vidi ODLUKE.md): u nekoliko prozora od 15 s svake kamere YuNet nađe lica, a usne se
 usporede s tim kada tko govori (isto kao kadar.py). Kamera s jednim licem = krupni kadar tog govornika;
-s dvoje ili više = široki kadar; bez lica = samo zamjena kad druge kamere ne snimaju.
+s dvoje ili više = široki kadar; bez lica = samo zamjena kad druge kamere ne snimaju. Rezultat se pamti u
+_tmp/rezija/lica.json pod otiskom (datoteka kamere, sinkronizacija, odsječci govornika, postavke traženja): ponovna
+režija s istim kamerama i govornicima (preimenovan govornik, --min-kadar, --umetci, --pjesma-kadar) ne traži lica
+ponovo (M7.3b2). --lica-iznova traži ih ipak.
 
 Pravila režije (kao montažer podcasta):
 - govori jedan → njegov krupni kadar (rez PREDNOST s prije prve riječi);
@@ -28,6 +31,8 @@ ostale kamere kraće) i to na udarac, svakih nekoliko taktova (ritam.py). Bez ja
   python rezija.py podcast_projekt --pjesma-kadar 12     sporije (0 = cijela pjesma u širokom kadru)
 """
 import argparse
+import hashlib
+import json
 import math
 import subprocess
 from pathlib import Path
@@ -186,6 +191,54 @@ def analyse_camera(e, segs, pocetak, dur, log=print):
     log(f"  {e['ime']}: {len(wins)} prozora, osoba {len(vis)} → {uloga}" + (f" {gov}" if gov else ""))
     return {"ime": e["ime"], "uloga": uloga, "govornik": gov, "osobe": vis,
             "lice_y": round(float(np.median(ys)), 3) if ys else None, "od": round(a, 3), "do": round(b, 3)}
+
+
+LICA_SHEMA = 1          # povećaj kad se promijeni analyse_camera (stari zapamćeni rezultati tada ne vrijede)
+
+
+def faces_key(e, segs, pocetak, dur):
+    """Otisak svega o čemu ovisi analyse_camera: datoteka kamere (putanja, veličina, vrijeme izmjene), njezina
+    sinkronizacija, dio epizode, odsječci govornika (bez imena: preimenovanje ne traži lica ponovo) i postavke."""
+    izvor = {k: v for k, v in e.items() if k != "datoteka"}
+    parts = [file_id(e["datoteka"]), json.dumps(izvor, sort_keys=True, ensure_ascii=False, default=str),
+             f"{pocetak:.3f}|{dur:.3f}", ";".join(f"{a:.3f},{b:.3f},{g}" for a, b, g in segs),
+             f"{PROZORA}|{PROZOR}|{MIN_VIDLJIV}|{K.SIRINA_ANALIZE}|{K.FPS_ANALIZE}|v{LICA_SHEMA}"]
+    return hashlib.sha1("\n".join(parts).encode("utf-8")).hexdigest()
+
+
+class FaceCache:
+    """Zapamćeni rezultati traženja lica po kameri (_tmp/rezija/lica.json). Pokvarena ili stara datoteka = prazno."""
+
+    def __init__(self, proj, iznova=False):
+        self.path = proj / "_tmp" / "rezija" / "lica.json"
+        self.data = {}
+        if not iznova and self.path.exists():
+            try:
+                d = load_json(self.path)
+                self.data = d if isinstance(d, dict) else {}
+            except (OSError, ValueError):
+                self.data = {}
+        self.used, self.hits, self.misses = {}, 0, 0
+
+    def get(self, e, segs, pocetak, dur, log=print):
+        key = faces_key(e, segs, pocetak, dur)
+        old = self.data.get(e["ime"])
+        if isinstance(old, dict) and old.get("otisak") == key and isinstance(old.get("rezultat"), dict):
+            r = dict(old["rezultat"])
+            self.hits += 1
+            if log:
+                log(f"  {e['ime']}: zapamćeno → {r['uloga']}" + (f" {r['govornik']}" if r.get("govornik") else ""))
+        else:
+            r = analyse_camera(e, segs, pocetak, dur, log=log or (lambda *_: None))
+            self.misses += 1
+        self.used[e["ime"]] = {"otisak": key, "rezultat": r}
+        return dict(r)
+
+    def save(self):
+        """Spremi samo kamere iz ove režije (kamera izbačena iz sinkronizacije se zaboravlja)."""
+        if self.used and self.used != self.data:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            save_json(self.path, self.used)
 
 
 def parse_manual(s, cams, names):
@@ -907,6 +960,8 @@ def main():
     ap.add_argument("--format", choices=list(FORMATS), default=None, help="zadano 16:9")
     ap.add_argument("--fps", type=int, default=None, help="zadano 30")
     ap.add_argument("--analiza", action="store_true", help="samo rezija.json/.txt/.png, bez videa")
+    ap.add_argument("--lica-iznova", action="store_true",
+                    help="ponovo traži tko je na kojoj kameri (inače se pamti dok se kamere i govornici ne promijene)")
     a = ap.parse_args()
 
     proj = Path(a.projekt)
@@ -938,6 +993,7 @@ def main():
     print(f"Epizoda: {fmt_time(dur)} (od {pocetak:.2f} s glavnog izvora), kamera {len(cams)}, "
           f"govornika {len({g for *_, g in segs})}" + ("" if segs else " (još nema govornici.json)"))
     print("Tražim tko je na kojoj kameri…")
+    lica = FaceCache(proj, a.lica_iznova)
     roles = []
     for e in cams:
         if e["ime"] in manual:
@@ -945,13 +1001,16 @@ def main():
             r = {"ime": e["ime"], "uloga": u, "govornik": g, "osobe": [], "rucno": True}
             r["od"], r["do"] = [round(v, 3) for v in cam_range(e, pocetak, dur)]
             if u == "krupni":
-                auto = analyse_camera(e, segs, pocetak, dur, log=lambda *_: None)
+                auto = lica.get(e, segs, pocetak, dur, log=None)
                 r["osobe"], r["lice_y"] = auto["osobe"][:1], auto["lice_y"]
             print(f"  {e['ime']}: ručno → {u}" + (f" {g}" if g else ""))
         else:
-            r = analyse_camera(e, segs, pocetak, dur)
+            r = lica.get(e, segs, pocetak, dur)
         r["crop_x"], r["crop_y"] = crop_for_role(r, e, W, H)
         roles.append(r)
+    lica.save()
+    if lica.hits and not lica.misses:
+        print("  (kamere i govornici isti kao zadnji put — lica se ne traže ponovo; --lica-iznova za novo traženje)")
 
     warn = []
     speaker_ids = sorted({g for *_, g in segs}, key=lambda g: (len(g), g))
