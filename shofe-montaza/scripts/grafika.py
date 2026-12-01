@@ -411,6 +411,18 @@ def broj_slicica(p):
         return 0
 
 
+def render_args(tmp, fps, pozadina):
+    """Argumenti za `hyperframes render`. Bez `--no-wait`: HyperFrames dopušta jedan render po korisniku
+    odjednom, pa drugi render (drugi Shofe posao, HyperFrames Studio, usporedni testovi) pričeka svoj red
+    umjesto da padne s „Another render is running" (M7.3b3)."""
+    args = ["render", ".", "-o", str(tmp), "-f", fps_arg(fps), "--quiet", "--frames-cache-dir", "off"]
+    if pozadina:
+        args += ["--format", "mp4", "-q", "delivery", "--video-frame-format", "png"]
+    else:
+        args += ["--format", "mov"]
+    return args
+
+
 def pripremi(proj, g, W, H, fps, video=None, ispis=False):
     """Jedna grafika → _tmp/grafika/<ključ>.mov (proziran) ili .mp4 (s pozadinom). Vraća putanju komada.
     video = gotov video (za način s pozadinom)."""
@@ -460,12 +472,7 @@ def pripremi(proj, g, W, H, fps, video=None, ispis=False):
                       page, count=1)
     (work / "index.html").write_text(page, encoding="utf-8")
     tmp = d / ("_" + out.name)
-    args = ["render", ".", "-o", str(tmp), "-f", fps_arg(fps), "--quiet", "--no-wait",
-            "--frames-cache-dir", "off"]
-    if pozadina:
-        args += ["--format", "mp4", "-q", "delivery", "--video-frame-format", "png"]
-    else:
-        args += ["--format", "mov"]
+    args = render_args(tmp, fps, pozadina)
     if ispis:
         print(f"  grafika {g['id']}: HyperFrames renderira {g['n']} sličica"
               f"{' (s pozadinom)' if pozadina else ''} ...")

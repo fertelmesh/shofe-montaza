@@ -56,6 +56,15 @@ def test_fps_i_omotac():
     assert 'id="pozadina"' in page2 and 'src="pozadina.mp4"' in page2 and 'data-duration="2"' in page2
 
 
+def test_render_ceka_red_umjesto_pada(tmp_path):
+    """HyperFrames dopušta jedan render po korisniku: bez --no-wait drugi render čeka (M7.3b3)."""
+    a = grafika.render_args(tmp_path / "_g.mov", 30, False)
+    assert "--no-wait" not in a and a[:3] == ["render", ".", "-o"]
+    assert a[a.index("--format") + 1] == "mov" and a[a.index("-f") + 1] == "30"
+    b = grafika.render_args(tmp_path / "_g.mp4", 30000 / 1001, True)
+    assert "--no-wait" not in b and b[b.index("--format") + 1] == "mp4" and "30000/1001" in b
+
+
 def test_html_iz_datoteke_ili_teksta(tmp_path):
     (tmp_path / "g").mkdir()
     (tmp_path / "g" / "k.html").write_text("<div>k</div>", encoding="utf-8")
