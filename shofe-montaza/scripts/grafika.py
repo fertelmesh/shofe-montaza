@@ -424,6 +424,18 @@ def obrisi_mapu(mapa, pokusaja=20, pauza=0.25):
     return False
 
 
+def radnici():
+    """Broj Chromeova po jednom HyperFrames renderu (`-w`): SHOFE_HF_RADNICI = broj ili „auto"; bez nje
+    HyperFrames sam bira (auto). Kad više rendera ide istodobno (usporedni testovi u CI-ju s
+    HYPERFRAMES_RENDER_LOCK=off), 1 Chrome po renderu bolje dijeli jezgre (M7.3b4)."""
+    v = (os.environ.get("SHOFE_HF_RADNICI") or "").strip().lower()
+    if v == "auto":
+        return "auto"
+    if v.isdigit() and int(v) > 0:
+        return str(min(int(v), 16))
+    return None
+
+
 def render_args(tmp, fps, pozadina):
     """Argumenti za `hyperframes render`. Bez `--no-wait`: HyperFrames dopušta jedan render po korisniku
     odjednom, pa drugi render (drugi Shofe posao, HyperFrames Studio, usporedni testovi) pričeka svoj red
@@ -433,6 +445,9 @@ def render_args(tmp, fps, pozadina):
         args += ["--format", "mp4", "-q", "delivery", "--video-frame-format", "png"]
     else:
         args += ["--format", "mov"]
+    w = radnici()
+    if w:
+        args += ["-w", w]
     return args
 
 

@@ -9,6 +9,11 @@ on:
     # svakog ponedjeljka: uhvati pakete koji su se u međuvremenu pokvarili (npr. nova verzija PyAV-a)
     - cron: "17 4 * * 1"
 
+# novi commit na istoj grani prekine stari posao (prije su stari i novi trčali usporedno i trošili minute)
+concurrency:
+  group: testovi-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   pipeline:
     strategy:
@@ -79,6 +84,10 @@ jobs:
           SHOFE_GRAFIKA_TEST: "1"
           SHOFE_OSOBA_TEST: "1"
           SHOFE_HYPERFRAMES: ${{ runner.temp }}/hyperframes
+          # HyperFrames renderi iz 4 radnika idu istodobno, svaki s jednim Chromeom, umjesto da čekaju u redu
+          # jedan za drugim (M7.3b4; mjerenje u grafika_brzina.yml)
+          HYPERFRAMES_RENDER_LOCK: "off"
+          SHOFE_HF_RADNICI: "1"
         # usporedno na sve jezgre (4 vCPU), cijela datoteka na jednom radniku (modulska pomagala se ne ponavljaju);
         # redoslijed datoteka iz conftest.py (spore prve), ne po broju testova
         run: python -m pytest tests -q -rs -n auto --dist loadfile --no-loadscope-reorder --durations=15 --junitxml=${{ runner.temp }}/junit.xml

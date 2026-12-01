@@ -123,3 +123,20 @@ def test_podcast_usporedno_kopija(tmp_path, monkeypatch):
     assert (a.parent / "Sunčani4M snimke" / "k.mp4").exists() and (b / "edit.json").exists()
     (a / "edit.json").write_text("promijenjeno", encoding="utf-8")
     assert (pozivi[0] / "epizoda" / "edit.json").read_text(encoding="utf-8") == "{}"
+
+
+def test_ci_grafika_bez_reda():
+    """M7.3b4: u CI-ju HyperFrames renderi iz 4 radnika idu istodobno, svaki s jednim Chromeom."""
+    yml = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
+    assert 'HYPERFRAMES_RENDER_LOCK: "off"' in yml and 'SHOFE_HF_RADNICI: "1"' in yml
+    assert "cancel-in-progress" in yml
+    mj = (ROOT / ".github" / "workflows" / "grafika_brzina.yml").read_text(encoding="utf-8")
+    assert "mjerenje_grafike.py" in mj and "windows-latest" in mj
+
+
+def test_mjerenje_grafike_tablica():
+    import mjerenje_grafike as MG
+    t = MG.tablica([{"pitanje": "4 odjednom", "postavka": "bez reda, -w 1", "sekunde": 13.14, "renderi": 4}],
+                   "Windows")
+    assert t.startswith("### HyperFrames render grafike Windows")
+    assert "| 4 odjednom | bez reda, -w 1 | 13.1 |" in t
