@@ -952,3 +952,10 @@ Jedan unos po krugu, najnoviji na dnu.
 - Otvoren PR agenta #95: pao samo `pipeline (ubuntu-latest)` na `test_ffmpeg_8_odbija_ravan_zbroj`. Uzrok u testu: Ubuntu runner sad ima ffmpeg **8.0.1**, koji ravan zbroj od 150 članova još prihvaća; granica `MAX_DEPTH` stigla je tek u 8.1 (Windows gyan.dev u CI-ju je 9.1 i odbija ga). Test se sad preskače ispod ffmpega 8.1 (čita major.minor); provjera da `zbroj_izraza` prolazi kroz pravi ffmpeg ostaje na svim sustavima. ODLUKE (M7.3d1) ispravljen: „od ffmpega 8.1".
 - `lanac.yml` za b45e9e2 zelen na oba sustava — render epizode od 17,7 min sa 150 rezova prošao (Windows 4,4 min, Linux 4,6 min). Procjena za 60 min: cijeli lanac Windows 55 min, Linux 69 min; render ~15 min.
 - Za Marka: ništa.
+
+## 2026-12-01 21:15 — #95: „Zaustavi" na Windowsu briše nedovršen video
+- Živa specifikacija: Claude Docs alati nisu učitani u ovom krugu → `SPEC.md` je izvor. Otvoren PR agenta #95 (bda1ae1): `lanac` zelen na oba sustava, `pipeline (windows-latest)` pao na jednom testu: `test_poslovi::test_pravi_render_zaustavi_pa_brzi_pregled` — nakon **■ Zaustavi** nedovršen `reel_v1.mp4` ostao je u projektu. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora; #36 je Markov PR.
+- Uzrok (proizvod, nije vezan uz #95): na Windowsu `taskkill /F` vrati prije nego što sustav pusti datoteke ubijenog ffmpega, pa je brisanje nedovršenog videa dobilo PermissionError i tiho odustalo. Sad `poslovi._obrisi` pokušava ~4 s, a `zaustavi()` čeka do 10 s da posao zapiše stanje. Verzija 0.67.3.
+- Testovi: `test_poslovi.py` +1 (zaključana datoteka briše se iz 4. pokušaja; trajno zaključana ostaje bez pada; nepostojeća = gotovo). Lokalno `test_poslovi.py` zelen (12); cijeli paket u CI-ju.
+- Za Marka: ništa.
+- Sljedeće: M7.3d2 (render 60 min: gdje ide vrijeme).
