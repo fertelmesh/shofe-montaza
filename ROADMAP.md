@@ -130,7 +130,8 @@ Cilj iz SPEC-a (modul 2): karta videa za epizodu od 60 min gotova za najviše 20
 - M7.3 Cijeli lanac na epizodi od 60 min (sintetska, 3 kamere + zvuk): vrijeme i RAM svakog koraka, popravci najsporijih (podijeljeno):
   - [x] M7.3a Mjerenje: `tests/make_epizoda_dugo.py` (diktafon + pjesma, 3 kamere 1080p iz ffmpega, usta se miču) + `tests/mjerenje_lanca.py` (pravi alati redom kao Marko: vrijeme, RAM, karta naspram 20 min, provjere točnosti) + `lanac.yml` (Linux i Windows, turbo); prvo mjerenje u ODLUKE: tri rezije = 83 od 125 min lanca za sat na 2 jezgre (#86)
   - [x] M7.3b Rezija kodira samo nove ili promijenjene kadrove (otisak kadra u `_tmp/rezija/`, spoj bez kodiranja, ista režija ne dira source.mp4, prekinuta nastavlja) i redoslijed rezija → transcribe → govornici → nastupi → rezija (jedna rezija manje): lanac za sat 125 → 93 min na 2 jezgre (#87)
-  - [ ] M7.3b2 Ponovna rezija bez ponovnog traženja lica kad se kamere i govornici nisu promijenili (~1 min po pokretanju; spremiti uloge kamera uz otisak govornici.json + datoteka kamera)
+  - [x] M7.3b2 Ponovna rezija bez ponovnog traženja lica: uloge kamera u `_tmp/rezija/lica.json` pod otiskom (datoteka kamere, sinkro, odsječci govornika bez imena, postavke); `--lica-iznova`; `rezija.py --analiza` 56 s → 1 s (#88)
+  - [ ] M7.3b3 CI na Windowsu ~44 min (blizu granice; prekidi kod #84, #87, #88): po `--durations=20` ubrzati najsporije testove ili ih pokrenuti usporedno (pytest-xdist), cilj < 30 min
   - [ ] M7.3c Prvi `source.mp4` (prije govornika služi samo za zvuk, transkript i govornike) brži: istražiti kopiranje toka / brži preset / manja slika, bez štete za analizu i render
   - [ ] M7.3d Render 60 min 16:9 (~26 min na 2 jezgre): gdje ide vrijeme (titlovi, efekti, zvuk u dva prolaza), popravci; brojke za 60 min s pravim turbom iz `lanac.yml` (Linux i Windows) u ODLUKE
 
