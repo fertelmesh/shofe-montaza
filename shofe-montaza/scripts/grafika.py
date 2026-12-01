@@ -37,16 +37,29 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 from pathlib import Path
 
-from common import FONTS_DIR, SKILL_DIR, data_dir, die, ffmpeg, ffprobe, find_tool
+from common import (
+    FONTS_DIR,
+    SKILL_DIR,
+    data_dir,
+    die,
+    ffmpeg,
+    ffprobe,
+    find_tool,
+    slobodni_ram_gb,
+)
 
 HF_VERZIJA = "0.9.104"        # zakucana verzija (isti izgled na svakom računalu); nova = provjera u CI-ju
 VERZIJA_KOMADA = 1            # povećaj kad se promijeni omotač → stari komadi u predmemoriji ne vrijede
 MAX_GRAFIKA = 20              # po renderu (svaka je jedan ulaz zadnjeg prolaza)
 NODE_MIN = 22
+ISTODOBNO_MAX = 4             # najviše HyperFrames rendera jednog videa odjednom (M7.3b4c)
+RAM_PO_RENDERU_GB = 0.75      # slobodna memorija po istodobnom renderu (Chrome + ffmpeg; reel 1080×1920 ~0,45)
 POMAK = 0.25                  # sličice: komad ide ¼ sličice ranije, overlay uzme točno pravu sličicu
 FONTOVI = [("Montserrat", 600, "Montserrat-SemiBold.ttf"), ("Montserrat", 800, "Montserrat-ExtraBold.ttf"),
            ("Montserrat", 900, "Montserrat-Black.ttf"), ("Anton", 400, "Anton-Regular.ttf")]
@@ -101,9 +114,27 @@ def instalirana_verzija():
         return None
 
 
-def okruzenje():
-    """Varijable okruženja za HyperFrames: bez telemetrije i provjera novih verzija, naš ffmpeg."""
+def red_iskljucen(env=None):
+    """HYPERFRAMES_RENDER_LOCK=off (usporedni testovi u CI-ju): HyperFrames ne čeka red ni na jednom mjestu."""
+    v = ((env if env is not None else os.environ).get("HYPERFRAMES_RENDER_LOCK") or "").strip().lower()
+    return v in ("off", "0", "false")
+
+
+def mjesto_reda(mjesto):
+    """Mapa brave za istodobni render broj `mjesto` (M7.3b4c). Mjesto 0 je HyperFramesov zadani red (isti kao
+    prije, i za HyperFrames Studio); mjesta 1…3 su vlastite mape u mapi podataka. Isto mjesto dva Shofe posla
+    (npr. render reela i render isječka sa stranice) i dalje čekaju jedan drugoga, pa odjednom nikad ne radi više
+    od ISTODOBNO_MAX Chromeova za grafiku."""
+    return None if not mjesto else hf_dir() / "red" / str(int(mjesto))
+
+
+def okruzenje(mjesto=0):
+    """Varijable okruženja za HyperFrames: bez telemetrije i provjera novih verzija, naš ffmpeg.
+    mjesto = mjesto u redu za istodobne rendere (mjesto_reda)."""
     env = dict(os.environ)
+    m = mjesto_reda(mjesto)
+    if m is not None and not red_iskljucen(env):
+        env["HYPERFRAMES_RENDER_LOCK_DIR"] = str(m)
     env.update({"HYPERFRAMES_NO_TELEMETRY": "1", "HYPERFRAMES_NO_UPDATE_CHECK": "1",
                 "HYPERFRAMES_SKIP_SKILLS": "1", "HYPERFRAMES_NO_AUTO_INSTALL": "1", "NO_COLOR": "1",
                 "HYPERFRAMES_FFMPEG_PATH": ffmpeg(), "HYPERFRAMES_FFPROBE_PATH": ffprobe()})
@@ -176,13 +207,13 @@ def _rep(r, n=15):
     return "\n".join(lines[-n:])
 
 
-def hf(args, cwd, timeout=1800):
-    """Pokreni HyperFrames CLI (node hyperframes.mjs …) u mapi `cwd`."""
+def hf(args, cwd, timeout=1800, mjesto=0):
+    """Pokreni HyperFrames CLI (node hyperframes.mjs …) u mapi `cwd` (mjesto = mjesto u redu, okruzenje)."""
     nodep, _ = node()
     c = cli()
     if not nodep or not c:
         raise Greska(stanje()[1])
-    return subprocess.run([nodep, str(c), *map(str, args)], cwd=cwd, env=okruzenje(), capture_output=True,
+    return subprocess.run([nodep, str(c), *map(str, args)], cwd=cwd, env=okruzenje(mjesto), capture_output=True,
                           text=True, encoding="utf-8", errors="replace", timeout=timeout)
 
 
@@ -425,15 +456,34 @@ def obrisi_mapu(mapa, pokusaja=20, pauza=0.25):
 
 
 def radnici():
-    """Broj Chromeova po jednom HyperFrames renderu (`-w`): SHOFE_HF_RADNICI = broj ili „auto"; bez nje
-    HyperFrames sam bira (auto). Kad više rendera ide istodobno (usporedni testovi u CI-ju s
-    HYPERFRAMES_RENDER_LOCK=off), 1 Chrome po renderu bolje dijeli jezgre (M7.3b4)."""
+    """Broj Chromeova po jednom HyperFrames renderu (`-w`): zadano 1, SHOFE_HF_RADNICI = broj ili „auto"
+    (HyperFrames sam bira). Mjerenje u CI-ju (M7.3b4, 4 pokretanja): na Windowsu je jedna grafika s `-w 1`
+    uvijek brža od „auto" (test 8–10 naspram 11–12 s, reel 22–30 naspram 27–34 s), na Linuxu jednaka; a kad
+    više rendera ide istodobno, jedan Chrome po renderu bolje dijeli jezgre (M7.3b4c)."""
     v = (os.environ.get("SHOFE_HF_RADNICI") or "").strip().lower()
     if v == "auto":
         return "auto"
     if v.isdigit() and int(v) > 0:
         return str(min(int(v), 16))
-    return None
+    return "1"
+
+
+def istodobno(k, jezgre=None, ram_gb=-1.0):
+    """Koliko od k HyperFrames rendera jednog videa ide odjednom (M7.3b4c): najviše ISTODOBNO_MAX, najviše dva
+    po logičkoj jezgri (Chrome pri snimanju sličica većinom čeka: na 2 vCPU tri reel grafike odjednom 67 → 48 s,
+    dvije 55 s) i ne više nego što stane u slobodnu memoriju (RAM_PO_RENDERU_GB po renderu; izmjereno ~0,45).
+    SHOFE_HF_ISTODOBNO = broj (1 = jedan po jedan, kao prije)."""
+    if k <= 1:
+        return max(0, k)
+    v = (os.environ.get("SHOFE_HF_ISTODOBNO") or "").strip()
+    if v.isdigit() and int(v) > 0:
+        return min(k, int(v), 16)
+    j = jezgre if jezgre is not None else (os.cpu_count() or 1)
+    n = min(k, ISTODOBNO_MAX, max(1, 2 * j))
+    ram = slobodni_ram_gb() if ram_gb == -1.0 else ram_gb
+    if ram is not None:
+        n = min(n, max(1, int(ram // RAM_PO_RENDERU_GB)))
+    return max(1, n)
 
 
 def render_args(tmp, fps, pozadina):
@@ -451,9 +501,9 @@ def render_args(tmp, fps, pozadina):
     return args
 
 
-def pripremi(proj, g, W, H, fps, video=None, ispis=False):
-    """Jedna grafika → _tmp/grafika/<ključ>.mov (proziran) ili .mp4 (s pozadinom). Vraća putanju komada.
-    video = gotov video (za način s pozadinom)."""
+def pripremi(proj, g, W, H, fps, video=None, ispis=False, mjesto=0):
+    """Jedna grafika → _tmp/grafika/<ključ>.mov (proziran) ili .mp4 (s pozadinom). Vraća (putanja komada, nov).
+    video = gotov video (za način s pozadinom); mjesto = mjesto u redu kad ih ide više odjednom (pripremi_sve)."""
     proj = Path(proj)
     d = proj / "_tmp" / "grafika"
     d.mkdir(parents=True, exist_ok=True)
@@ -498,18 +548,65 @@ def pripremi(proj, g, W, H, fps, video=None, ispis=False):
         page = re.sub(r"(<head[^>]*>)", lambda m: m.group(1) + f"<script>window.SHOFE = {_js_json(shofe)};</script>",
                       page, count=1)
     (work / "index.html").write_text(page, encoding="utf-8")
-    tmp = d / ("_" + out.name)
+    tmp = d / f"_{g['id']}_{out.name}"      # dvije iste grafike (isti ključ) odjednom ne pišu u istu datoteku
     args = render_args(tmp, fps, pozadina)
     if ispis:
         print(f"  grafika {g['id']}: HyperFrames renderira {g['n']} sličica"
               f"{' (s pozadinom)' if pozadina else ''} ...")
-    r = hf(args, cwd=work)
+    r = hf(args, cwd=work, mjesto=mjesto)
     if r.returncode != 0 or not tmp.exists():
         raise Greska(f"HyperFrames nije renderirao grafiku {g['id']} (izlazni kod {r.returncode}); "
                      f"HTML je u {work}:\n{_rep(r)}")
     tmp.replace(out)
     shutil.rmtree(work, ignore_errors=True)
     return out, True
+
+
+def pripremi_sve(proj, gs, W, H, fps, video=None, ispis=False):
+    """Sve HTML grafike (HyperFrames) jednog videa → {id: (komad, nov) ili iznimka} (M7.3b4c). Do istodobno()
+    rendera odjednom, svaki s jednim Chromeom i svojim mjestom u redu; prije je išla jedna za drugom (render
+    male grafike je uglavnom stalni trošak pokretanja Chromea, a snimanje sličica je jednonitno). Iznimka jedne
+    grafike ne zaustavlja ostale; pozivatelj odluči (render pada, okviri za titlove samo napomena)."""
+    gs = [g for g in gs if treba_hyperframes(g)]
+    n = istodobno(len(gs))
+    rez = {}
+    if not gs:
+        return rez
+    slobodna = list(range(n))
+    brava = threading.Lock()
+
+    def jedna(g):
+        with brava:
+            m = slobodna.pop(0)
+        try:
+            return pripremi(proj, g, W, H, fps, video=video, ispis=ispis, mjesto=m)
+        except (Greska, subprocess.TimeoutExpired, OSError) as ex:
+            return ex
+        finally:
+            with brava:
+                slobodna.append(m)
+
+    t0 = time.perf_counter()
+    if n <= 1:
+        for g in gs:
+            rez[g["id"]] = jedna(g)
+    else:
+        with ThreadPoolExecutor(n) as ex:
+            for g, r in zip(gs, ex.map(jedna, gs)):
+                rez[g["id"]] = r
+    novih = sum(1 for r in rez.values() if isinstance(r, tuple) and r[1])
+    if ispis and novih > 1:
+        print(f"  grafika: {novih} renderirano za {time.perf_counter() - t0:.0f} s "
+              f"({min(n, novih)} odjednom)")
+    return rez
+
+
+def _gotova(gotovo, g):
+    """Rezultat iz pripremi_sve za grafiku g (iznimka se baci), ili None ako je nema."""
+    r = (gotovo or {}).get(g["id"])
+    if isinstance(r, BaseException):
+        raise r
+    return r
 
 
 def graf(gp, fps, Wo, Ho, W, H):
@@ -549,7 +646,7 @@ def treba_cisto(fx):
                                             and not (x.get("p") or {}).get("pozadina")) for x in fx or [])
 
 
-def _komad(proj, g, out, W, H, fps, ispis, napomene, cisto=None):
+def _komad(proj, g, out, W, H, fps, ispis, napomene, cisto=None, gotovo=None):
     """Jedna grafika → (komad, nov) ili None (napomena). iza/pozadina iz osoba.py; grafika --iza: HyperFrames
     komad pa osoba ispred grafike."""
     import osoba
@@ -564,7 +661,7 @@ def _komad(proj, g, out, W, H, fps, ispis, napomene, cisto=None):
         ime = {"iza": "tekst iza osobe", "pozadina": "pozadina", "klon": "klon"}[g["tip"]]
         napomene.append(f"! {ime} {g['id']} nije u videu: {ex}")
         return None
-    f, nov = pripremi(proj, g, W, H, fps, video=out, ispis=ispis)
+    f, nov = _gotova(gotovo, g) or pripremi(proj, g, W, H, fps, video=out, ispis=ispis)
     if g["p"].get("iza") and not g["p"].get("pozadina"):
         try:
             f2, nov2 = osoba.komad_grafike_iza(proj, g, out, f, W, H, fps, ispis=ispis, cisto=cisto)
@@ -587,8 +684,9 @@ def umetni(proj, gx, out, W, H, fps, preset="veryfast", crf=18, ispis=True, cist
         if not faza:
             continue
         gp = []
+        gotovo = pripremi_sve(proj, faza, W, H, fps, video=out, ispis=ispis)    # HyperFrames: više odjednom
         for g in faza:
-            r = _komad(proj, g, out, W, H, fps, ispis, napomene, cisto=cisto)
+            r = _komad(proj, g, out, W, H, fps, ispis, napomene, cisto=cisto, gotovo=gotovo)
             if r is None:
                 continue
             f, nov = r
@@ -709,10 +807,11 @@ def okviri(proj, gx, W, H, fps, ispis=False):
     except (OSError, ValueError):
         mem = {}
     novo = {}
+    gotovo = pripremi_sve(proj, hg, W, H, fps, ispis=ispis)       # više odjednom (M7.3b4c)
     for g in hg:
         try:
-            f, nov = pripremi(proj, g, W, H, fps, ispis=ispis)
-        except (Greska, subprocess.TimeoutExpired) as ex:
+            f, nov = _gotova(gotovo, g)
+        except (Greska, subprocess.TimeoutExpired, OSError) as ex:
             notes.append(f"titlovi ne zaobilaze grafiku {g['id']}: {str(ex).splitlines()[0]}")
             continue
         kl = f"{f.name}|{VERZIJA_OKVIRA}"

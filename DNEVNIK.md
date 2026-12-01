@@ -920,3 +920,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #93. Verzija 0.66.0. SKILL.md (podcast korak 1 i 3), README („Prvi korak je samo skica").
 - Za Marka: ništa obavezno. Epizoda od sat vremena do „tko govori" stiže ~15 min brže.
 - Sljedeće: M7.3b4b/c prema mjerenju iz #90, zatim M7.3d (render 60 min, prvo popraviti `lanac.yml`). Ideja: prva rezija traži lica samo da nađe široku kameru — brojanje lica moglo bi se pamtiti i za drugu (~1 min).
+
+## 2026-12-01 08:15 — M7.3b4c više grafika jednog videa odjednom
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#93 spojen, CI na mainu u tijeku; #36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora; #92 (bilješka agenta) riješen u #90 → zatvoren.
+- M7.3b4b preskočen: Windows testovi za #93 27 min (posao 29 min), ispod granice od 30 — ostaje uvjetan u ROADMAPU.
+- Novo (proizvod): `grafika.pripremi_sve` renderira sve HTML grafike jednog prolaza **istodobno** (koristi je `okviri` za titlove i `umetni`): do 4, najviše 2 po jezgri, ~0,75 GB slobodne memorije po renderu; svaka grafika na svom mjestu u redu HyperFramesa (mjesto 0 = zadani red, 1–3 = `<podaci>/hyperframes/red/<n>`), pa dva Shofe posla i dalje čekaju jedan drugoga i nikad nema više od 4 Chromea. Zadano `-w 1` (na Windowsu u sva 4 mjerenja brže od „auto"). `SHOFE_HF_ISTODOBNO=1` = kao prije. Greška jedne grafike ne zaustavlja ostale (render i dalje javi istu grešku). Ispis: `grafika: 4 renderirano za 47 s (4 odjednom)`. `slobodni_ram_gb` premješten u `common.py`.
+- Mjerenje (lokalno, 2 vCPU): tri grafike reela 1080×1920 67 → 48 s; cijeli render probnog reela s 4 predloška: grafike 65 → 47 s, render 78 → 59 s (dva pokretanja). Slike pogledane: sve četiri grafike na mjestu. Memorija ~0,45 GB po renderu. CI (`grafika_brzina.yml`) dobio pitanje 3: četiri grafike reela kroz `pripremi_sve`, s memorijom. ODLUKE.md.
+- Testovi: `test_grafika.py` +4 (`istodobno` po jezgrama/memoriji/varijabli; mjesto u redu i isključen red; `pripremi_sve` bez HyperFramesa: najviše N odjednom, nikad isto mjesto dvaput, greška jedne, osoba-efekti izvan; **pravi** istodobni render s uključenim redom daje iste komade kao jedan po jedan), `-w` zadano 1, `test_ci_brzina.py` (CI `SHOFE_HF_ISTODOBNO=2`, tablica s memorijom). Lokalno (-n 2) zeleni: grafika, titlovi_grafika, predlosci_grafika, galerija, transcribe_nacin, transcribe_nastavak, brzina, ci_brzina (88); cijeli paket u CI-ju.
+- Verzija 0.67.0. SKILL.md (grafika), README (Grafika).
+- Za Marka: ništa obavezno. Reel s više kartica/brojača sad se renderira brže.
+- Sljedeće: M7.3d (render 60 min; prvo popraviti `lanac.yml`).

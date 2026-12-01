@@ -32,7 +32,7 @@ import sys
 import time
 from pathlib import Path
 
-from common import die, ffmpeg, fmt_time, save_json
+from common import die, ffmpeg, fmt_time, save_json, slobodni_ram_gb
 
 SAMPLE_RATE = 16000
 NACINI = ("auto", "serijski", "skupno")
@@ -71,33 +71,6 @@ def vocabulary_prompt(model=None):
         except Exception:  # noqa: BLE001  (druga inačica tokenizera: procjena po znakovima)
             count = None
     return rjecnik.build_prompt(rjecnik.prompt_terms(), count)
-
-
-def slobodni_ram_gb():
-    """Slobodna (raspoloživa) radna memorija u GB, ili None kad se ne da izmjeriti."""
-    try:
-        if sys.platform == "win32":
-            import ctypes
-
-            class MEMORYSTATUSEX(ctypes.Structure):
-                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
-                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
-                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
-                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
-                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
-            st = MEMORYSTATUSEX()
-            st.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
-            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
-                return st.ullAvailPhys / 1024 ** 3
-            return None
-        meminfo = Path("/proc/meminfo")
-        if meminfo.exists():
-            for line in meminfo.read_text(encoding="utf-8", errors="replace").splitlines():
-                if line.startswith("MemAvailable:"):
-                    return int(line.split()[1]) / 1024 ** 2
-        return os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 1024 ** 3
-    except (OSError, ValueError, AttributeError):
-        return None
 
 
 def broj_niti(logickih=None):
