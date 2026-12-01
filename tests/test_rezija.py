@@ -159,6 +159,13 @@ def run(script, *args):
     return r.stdout
 
 
+def streams(video):
+    d = json.loads(subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", str(video)],
+                                  capture_output=True, text=True, check=True).stdout)
+    return (next(s for s in d["streams"] if s["codec_type"] == "video"),
+            next(s for s in d["streams"] if s["codec_type"] == "audio"))
+
+
 def pixel(video, t):
     r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.2f}", "-i", str(video), "-frames:v", "1",
                         "-vf", "crop=40:40:10:10,scale=1:1:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
@@ -191,6 +198,23 @@ def test_prvo_pokretanje_bez_govornika(podcast):
     assert pj["duration"] == pytest.approx(55.6, abs=0.05)
     rez = json.loads((proj / "rezija.json").read_text(encoding="utf-8"))
     assert [s["kamera"] for s in rez["kadrovi"]] == ["siroka.mp4"]
+    # M7.3c: bez govornika samo radna skica (mala slika), zvuk cijel; project.json ima punu veličinu programa
+    assert "RADNA SKICA" in first and rez["skica"] is True and pj["podcast"]["skica"] is True
+    assert (pj["width"], pj["height"]) == (1920, 1080)
+    v, a = streams(proj / "source.mp4")
+    assert (int(v["width"]), int(v["height"])) == (640, 360)
+    assert float(v["duration"]) == pytest.approx(55.6, abs=0.05)
+    assert float(a["duration"]) == pytest.approx(55.6, abs=0.06) and int(a["sample_rate"]) == 48000
+    # render.py ne radi iz skice (Marko bi dobio mutnu epizodu); kopija da ostali testovi nemaju edit/transkript
+    kop = proj.parent / "skica_render"
+    kop.mkdir(exist_ok=True)
+    for n in ("project.json", "source.mp4"):
+        shutil.copy2(proj / n, kop / n)
+    (kop / "transcript.json").write_text('{"words": []}', encoding="utf-8")
+    (kop / "edit.json").write_text("{}", encoding="utf-8")
+    r = subprocess.run([sys.executable, str(SCRIPTS / "render.py"), str(kop)], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    assert r.returncode != 0 and "radna skica" in (r.stdout + r.stderr)
 
 
 def test_kamere_prate_govornika(podcast):
@@ -222,6 +246,8 @@ def test_kamere_prate_govornika(podcast):
     a = next(s for s in d["streams"] if s["codec_type"] == "audio")
     assert (int(v["width"]), int(v["height"])) == (1920, 1080)
     assert float(v["duration"]) == pytest.approx(55.6, abs=0.05)
+    pj = json.loads((proj / "project.json").read_text(encoding="utf-8"))
+    assert "skica" not in pj["podcast"] and "skica" not in rez                  # s govornicima puni program
     assert float(a["duration"]) == pytest.approx(55.6, abs=0.06)
     for t, cam in ((7.4, "kamB.mp4"), (11.6, "kamA.mp4"), (21.0, "siroka.mp4"), (48.4, "kamA.mp4"),
                    (52.6, "siroka.mp4")):
@@ -308,6 +334,41 @@ def test_otisak_kadra():
     assert R.shot_jobs(shots, cams, roles, 0.5, 1920, 1080, 30)[1]["ime"] == j[1]["ime"]    # crno je crno
     drugi = [{**cams[0], "datoteka": str(Path(__file__).with_name("conftest.py"))}]
     assert R.shot_jobs(shots, drugi, roles, 0.0, 1920, 1080, 30)[0]["ime"] != j[0]["ime"]
+    # radna skica (M7.3c) nikad ne zamijeni pravi kadar iste veličine; zadano = puni kod
+    assert R.shot_jobs(shots, cams, roles, 0.0, 1920, 1080, 30, R.KOD_PUNI) == j
+    sk = R.shot_jobs(shots, cams, roles, 0.0, 1920, 1080, 30, R.KOD_SKICA)
+    assert not {x["ime"] for x in sk} & {x["ime"] for x in j}
+
+
+def test_velicina_skice():
+    assert R.velicina_skice(1920, 1080) == (640, 360)
+    assert R.velicina_skice(1080, 1920) == (360, 640)
+    assert R.velicina_skice(1080, 1080) == (360, 360)
+    assert R.velicina_skice(1080, 1350) == (360, 450)
+
+
+def test_skica_kljucne_slicice_u_pravom_trenutku(tmp_path):
+    """Skica čita samo ključne sličice: u svakom trenutku stoji zadnja ključna do tog trenutka, nikad kasnija
+    (s točnim traženjem slika bi kasnila do jednog GOP-a), a duljina je točna i kad je kadar duži od snimke."""
+    boje = ["red", "green", "blue", "yellow", "white", "black"]
+    ins = [a for b in boje for a in ("-f", "lavfi", "-i", f"color=c={b}:s=160x90:r=25:d=1")]
+    src = tmp_path / "kam.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *ins, "-filter_complex",
+                    "".join(f"[{i}]" for i in range(6)) + "concat=n=6,format=yuv420p", "-c:v", "libx264",
+                    "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", str(src)], check=True)   # ključne 0, 2, 4 s
+    job = {"ime": "k_test.mp4", "nfr": 240, "kamera": "kam.mp4", "datoteka": src, "ts": 3.0, "cx": 0.5, "cy": 0.5}
+    R.encode_shot(job, tmp_path, 64, 36, 30, R.KOD_SKICA)
+    out = tmp_path / "k_test.mp4"
+    v, = [s for s in json.loads(subprocess.run(
+        ["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", str(out)],
+        capture_output=True, text=True, check=True).stdout)["streams"]]
+    assert int(v["nb_frames"]) == 240 and (int(v["width"]), int(v["height"])) == (64, 36)
+    rgb = {"blue": (0, 0, 255), "white": (255, 255, 255)}
+    for t, b in ((0.2, "blue"), (0.9, "blue"), (1.2, "white"), (2.5, "white"), (7.5, "white")):        # snimka traje do 3 s kadra
+        got = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(out), "-frames:v", "1", "-vf",
+                              "scale=1:1:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                             capture_output=True, check=True).stdout[:3]
+        assert np.abs(np.array(list(got)) - rgb[b]).sum() < 60, (t, b, list(got))
 
 
 def test_rucno_i_samo_analiza(podcast):

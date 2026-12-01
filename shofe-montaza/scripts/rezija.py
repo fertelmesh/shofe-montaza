@@ -2,12 +2,15 @@
 
   python rezija.py podcast_projekt                       → rezija.json (+ .txt, .png) i source.mp4 (gotov 16:9 program)
   python rezija.py podcast_projekt --analiza             samo rezija.json/.txt/.png, bez videa
+  python rezija.py podcast_projekt --puna                bez govornici.json ipak puni program (ne radna skica)
   python rezija.py podcast_projekt --kamere "kamera1.mp4=Marko,kamera3.mp4=siroki"   ručno: koja kamera koga snima
   python rezija.py podcast_projekt --umetci cesto        široki kadar usred dugog monologa: nikad|rijetko|povremeno|cesto
 
-Ide nakon sinkro.py (isti projekt). Prvo pokretanje (još nema govornici.json) složi source.mp4 iz širokog kadra sa
-zvukom glavnog izvora; zatim transcribe.py i govornici.py na tom projektu, pa ponovno rezija.py → kadar prati
-govornika. Vrijeme u source.mp4 je vrijeme glavnog izvora minus `pocetak`, pa transkript i govornici vrijede i nakon
+Ide nakon sinkro.py (isti projekt). Prvo pokretanje (još nema govornici.json) složi source.mp4 kao brzu RADNU
+SKICU (M7.3c): široki kadar u maloj slici (640×360), samo ključne sličice kamere, a zvuk glavnog izvora isti kao u
+gotovom programu — ~10× brže od punog kodiranja, a transcribe/govornici/nastupi ionako trebaju samo zvuk. Zatim
+transcribe.py, govornici.py i nastupi.py na tom projektu, pa ponovno rezija.py → kadar prati govornika, puna
+kvaliteta. render.py odbija radnu skicu. --puna = puni široki kadar i bez govornika (npr. epizoda bez diarizacije). Vrijeme u source.mp4 je vrijeme glavnog izvora minus `pocetak`, pa transkript i govornici vrijede i nakon
 nove režije, a projekt je običan Shofe projekt (plan.py, render.py, titlovi, isječci…).
 
 Koja kamera koga snima (vidi ODLUKE.md): u nekoliko prozora od 15 s svake kamere YuNet nađe lica, a usne se
@@ -56,6 +59,12 @@ PROZORA = 8             # prozora po kameri za traženje lica
 PROZOR = 15.0           # s
 MIN_VIDLJIV = 0.15      # osoba se broji ako je vidljiva u barem toliko sličica
 CRF = 18
+# Prvo pokretanje (još nema govornici.json) složi samo radnu skicu (M7.3c): transcribe/govornici/nastupi trebaju
+# samo zvuk, a druga režija ionako kodira cijeli program iznova. Mala slika i samo ključne sličice kamere (dekoder
+# preskače ostale) → ~10× brže od punog kodiranja. --puna = široki kadar u punoj kvaliteti i bez govornika.
+SKICA_STRANA = 360      # px; kraća strana skice (16:9 → 640×360)
+KOD_PUNI = {"preset": "veryfast", "crf": CRF, "skaliranje": "lanczos", "kljucne": False}
+KOD_SKICA = {"preset": "ultrafast", "crf": 30, "skaliranje": "fast_bilinear", "kljucne": True}
 PJESMA_KADAR = 8.0      # s; prosječni kadar za vrijeme pjesme
 PJESMA_MIN = 4.0        # s; najkraći kadar u pjesmi
 PJESMA_UVOD = 1.5       # × PJESMA_KADAR: prvi (široki) kadar pjesme
@@ -636,7 +645,13 @@ def file_id(path):
         return f"{p}|?"
 
 
-def shot_jobs(shots, cams, roles, pocetak, W, H, fps):
+def velicina_skice(W, H):
+    """Veličina radne skice istog omjera: kraća strana SKICA_STRANA, parne dimenzije."""
+    k = SKICA_STRANA / min(W, H)
+    return max(2, round(W * k / 2) * 2), max(2, round(H * k / 2) * 2)
+
+
+def shot_jobs(shots, cams, roles, pocetak, W, H, fps, kod=KOD_PUNI):
     """Kadrovi programa → poslovi kodiranja [{ime, nfr, kamera, ts, cx, cy}]. Ime datoteke je otisak svega što
     određuje sliku kadra (kamera i njezina datoteka, trenutak u njoj, broj sličica, izrez, veličina, fps, kvaliteta),
     pa isti kadar u novoj režiji ima isto ime i ne kodira se ponovo (M7.3b)."""
@@ -661,39 +676,53 @@ def shot_jobs(shots, cams, roles, pocetak, W, H, fps):
             if e["ime"] not in ids:
                 ids[e["ime"]] = file_id(e["datoteka"])
             key = f"{ids[e['ime']]}|{job['ts']:.4f}|{nfr}|{job['cx']}|{job['cy']}|{W}x{H}|{fps}"
-        key += f"|crf{CRF}|veryfast|v{KADAR_SHEMA}"
+        key += f"|crf{kod['crf']}|{kod['preset']}|v{KADAR_SHEMA}"
+        if kod.get("kljucne") or kod.get("skaliranje") != "lanczos":
+            key += f"|{kod['skaliranje']}|kljucne{int(bool(kod.get('kljucne')))}"
         job["ime"] = "k_" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:20] + ".mp4"
         jobs.append(job)
     return jobs
 
 
-def encode_shot(job, tmp, W, H, fps):
+def encode_shot(job, tmp, W, H, fps, kod=KOD_PUNI):
     """Kodira jedan kadar u privremenu datoteku pa je preimenuje: prekinuto kodiranje ne ostavlja pokvaren kadar
-    pod pravim imenom (sljedeća režija ga ne bi kodirala ponovo)."""
+    pod pravim imenom (sljedeća režija ga ne bi kodirala ponovo). Skica (kod["kljucne"]): dekoder čita samo ključne
+    sličice kamere, fps filtar ih ponavlja (slika se mijenja na svakoj ključnoj, obično svake 1–2 s)."""
     part = tmp / ("_" + job["ime"])
-    common_out = ["-frames:v", str(job["nfr"]), "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", str(CRF),
+    common_out = ["-frames:v", str(job["nfr"]), "-an", "-c:v", "libx264", "-preset", kod["preset"],
+                  "-crf", str(kod["crf"]),
                   "-pix_fmt", "yuv420p", "-video_track_timescale", "15360", "-f", "mp4", part.name]
     if job["kamera"] is None:
         cmd = [ffmpeg(), "-y", "-v", "error", "-f", "lavfi", "-i", f"color=c=black:s={W}x{H}:r={fps}", *common_out]
     else:
         cx, cy = job["cx"], job["cy"]
-        vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
+        vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase:flags={kod['skaliranje']},"
               f"crop={W}:{H}:(iw-{W})*{cx}:(ih-{H})*{cy},fps={fps},setsar=1,"
-              f"tpad=stop_mode=clone:stop_duration=2,format=yuv420p")
-        cmd = [ffmpeg(), "-y", "-v", "error", "-ss", f"{job['ts']:.4f}", "-i", job["datoteka"], "-vf", vf, *common_out]
+              f"tpad=stop_mode=clone:{'stop=-1' if kod.get('kljucne') else 'stop_duration=2'},format=yuv420p")
+        # skica: posljednja ključna sličica može biti i 10 s prije kraja snimke → ponavlja se do kraja kadra
+        # (kadar mora imati točno nfr sličica, inače bi se slika u spoju pomaknula prema zvuku)
+        # samo ključne sličice; -noaccurate_seek zadrži zadnju ključnu prije `ts`, pa u svakom trenutku skice stoji
+        # zadnja ključna sličica do tog trenutka (s točnim traženjem slika bi kasnila do jednog GOP-a)
+        skip = ["-skip_frame", "nokey", "-noaccurate_seek"] if kod.get("kljucne") else []
+        cmd = [ffmpeg(), "-y", "-v", "error", *skip, "-ss", f"{job['ts']:.4f}", "-i", job["datoteka"], "-vf", vf,
+               *common_out]
     run(cmd, cwd=tmp)
     part.replace(tmp / job["ime"])
 
 
-def render_program(proj, shots, cams, roles, master, pocetak, dur, W, H, fps, log=print):
+def render_program(proj, shots, cams, roles, master, pocetak, dur, W, H, fps, log=print, skica=False):
     """source.mp4 = kadrovi redom (spojeni bez ponovnog kodiranja) + zvuk glavnog izvora. Kodiraju se samo kadrovi
     kojih nema u _tmp/rezija/ (novi ili promijenjeni); kadrovi koje nova režija ne koristi brišu se na kraju.
+    skica = radna skica (mala slika, samo ključne sličice; zvuk isti kao u punom programu).
     Vrati (putanja, broj novih, broj spremljenih)."""
+    kod = KOD_SKICA if skica else KOD_PUNI
+    if skica:
+        W, H = velicina_skice(W, H)
     tmp = proj / "_tmp" / "rezija"
     tmp.mkdir(parents=True, exist_ok=True)
     for old in tmp.glob("_k_*.mp4"):          # ostaci prekinutog kodiranja
         old.unlink()
-    jobs = shot_jobs(shots, cams, roles, pocetak, W, H, fps)
+    jobs = shot_jobs(shots, cams, roles, pocetak, W, H, fps, kod)
     todo, seen = [], set()
     for j in jobs:
         if j["ime"] not in seen and not (tmp / j["ime"]).exists():
@@ -711,7 +740,7 @@ def render_program(proj, shots, cams, roles, master, pocetak, dur, W, H, fps, lo
     done_fr = 0
     step = max(1, len(todo) // 10) if len(todo) > 25 else 25
     for i, j in enumerate(todo):
-        encode_shot(j, tmp, W, H, fps)
+        encode_shot(j, tmp, W, H, fps, kod)
         done_fr += j["nfr"]
         if log and (i + 1) % step == 0 and i + 1 < len(todo):
             log(f"  {i + 1}/{len(todo)} novih kadrova ({round(100 * done_fr / max(fr_new, 1))} %)")
@@ -960,6 +989,9 @@ def main():
     ap.add_argument("--format", choices=list(FORMATS), default=None, help="zadano 16:9")
     ap.add_argument("--fps", type=int, default=None, help="zadano 30")
     ap.add_argument("--analiza", action="store_true", help="samo rezija.json/.txt/.png, bez videa")
+    ap.add_argument("--puna", action="store_true",
+                    help="i bez govornici.json složi program u punoj kvaliteti (inače prvo pokretanje složi brzu "
+                         "radnu skicu: mala slika, samo za zvuk, transkript i govornike)")
     ap.add_argument("--lica-iznova", action="store_true",
                     help="ponovo traži tko je na kojoj kameri (inače se pamti dok se kamere i govornici ne promijene)")
     a = ap.parse_args()
@@ -1022,6 +1054,7 @@ def main():
             warn.append(f"{label(g, names)} nema svoju kameru → dok govori, široki kadar")
     if not any(r["uloga"] == "siroki" for r in roles):
         warn.append("nema širokog kadra: kad pričaju svi, ostaje kadar onoga tko je počeo; umetci su reakcije drugoga")
+    skica = not segs and not a.puna
     if not segs:
         warn.append("još nema govornici.json: cijela epizoda je u širokom kadru. Sljedeće: transcribe.py i "
                     "govornici.py na ovom projektu, pa ponovno rezija.py")
@@ -1031,6 +1064,8 @@ def main():
     rez = {"shofe": version(), "pocetak": pocetak, "trajanje": dur, "format": fmt, "fps": fps,
            "umetci": umetci, "min_kadar": min_kadar, "pjesma_kadar": pjesma_kadar, "rucno": manual,
            "kamere": roles, "kadrovi": shots, "upozorenja": warn}
+    if (skica and not a.analiza) or (a.analiza and (pj.get("podcast") or {}).get("skica")):
+        rez["skica"] = True             # source.mp4 je radna skica (project.json → podcast.skica)
     if songs:
         rez["pjesme"] = song_summary(songs, shots)
         if not any(r["uloga"] == "siroki" for r in roles):
@@ -1047,12 +1082,24 @@ def main():
     if a.analiza:
         print(f"\nGotovo (samo analiza): {rp}")
         return
-    print(f"\nSlažem program ({len(shots)} kadrova, {W}x{H}, {fps} fps)…")
-    render_program(proj, shots, cams, roles, master, pocetak, dur, W, H, fps)
+    if skica:
+        sw, sh = velicina_skice(W, H)
+        print(f"\nSlažem radnu skicu (široki kadar {sw}x{sh}, samo ključne sličice kamere; zvuk glavnog izvora "
+              f"kao u gotovom programu) — služi za transkript, govornike i pjesme; puni program ({W}x{H}) složi "
+              "sljedeća rezija.py s govornicima (ili --puna odmah)…")
+    else:
+        print(f"\nSlažem program ({len(shots)} kadrova, {W}x{H}, {fps} fps)…")
+    render_program(proj, shots, cams, roles, master, pocetak, dur, W, H, fps, skica=skica)
+    pod = {"rezija": "rezija.json", "pocetak": pocetak, "glavni": master["ime"]}
+    if skica:
+        pod["skica"] = True
     pj.update({"format": fmt, "width": W, "height": H, "fps": fps, "duration": round(dur, 3), "clips": [],
-               "podcast": {"rezija": "rezija.json", "pocetak": pocetak, "glavni": master["ime"]}})
+               "podcast": pod})
     save_json(pj_path, pj)
-    print(f"\nGotovo: {proj / 'source.mp4'} ({fmt_time(dur)}) — kamera prati govornika, zvuk glavnog izvora.")
+    if skica:
+        print(f"\nGotovo: {proj / 'source.mp4'} ({fmt_time(dur)}) — RADNA SKICA (mala slika), zvuk glavnog izvora.")
+    else:
+        print(f"\nGotovo: {proj / 'source.mp4'} ({fmt_time(dur)}) — kamera prati govornika, zvuk glavnog izvora.")
     if not segs:
         print(f"Sljedeće: python transcribe.py {proj}  →  python govornici.py {proj}  →  python nastupi.py {proj}"
               f" (bend u epizodi)  →  python rezija.py {proj}")

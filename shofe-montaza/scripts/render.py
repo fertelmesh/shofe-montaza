@@ -892,6 +892,9 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
     if verzija is None:
         verzija = not izlaz
     pj = load_json(proj / "project.json")
+    if (pj.get("podcast") or {}).get("skica") and not izvor:
+        die("source.mp4 je još radna skica iz prvog rezija.py (mala slika, samo za transkript i govornike). Prvo "
+            "govornici.py (i nastupi.py), pa rezija.py ponovo — složi puni program. Bez govornika: rezija.py --puna")
     words = load_json(proj / "transcript.json")["words"]
     edit = copy.deepcopy(edit_raw)
     edit_raw = copy.deepcopy(edit_raw)  # neizmijenjena kopija za verzije/edit_vN.json
