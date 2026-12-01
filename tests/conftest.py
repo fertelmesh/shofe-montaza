@@ -15,6 +15,31 @@ SCRIPTS = ROOT / "shofe-montaza" / "scripts"
 os.environ["SHOFE_PODACI"] = tempfile.mkdtemp(prefix="shofe_podaci_")
 
 
+# Najsporije datoteke (CI, Windows, M7.3b3 — vidi sažetak posla „Trajanje testova po datoteci").
+# Kad se testovi vrte usporedno (pytest-xdist, `-n auto --dist loadfile`), ove idu prve, da na kraju
+# ne ostane jedan radnik s dugom datotekom dok ostali čekaju. Bez xdista redoslijed je uobičajen.
+SPORE_DATOTEKE = [
+    "test_uzorak.py", "test_rezija.py", "test_predlosci_grafika.py", "test_titlovi_grafika.py",
+    "test_davinci_podcast.py", "test_verzije.py", "test_prijevod.py", "test_galerija.py",
+    "test_grafika.py", "test_klon.py", "test_pozadina.py", "test_uspravna_pjesma.py", "test_rjecnik.py",
+    "test_uredi.py", "test_sadrzaj.py", "test_skrati.py",
+]
+
+
+def spore_prve(imena, spore=SPORE_DATOTEKE):
+    """Ključ za stabilno sortiranje: spore datoteke prve (redom iz popisa), ostale iza u svom redu."""
+    rang = {ime: i for i, ime in enumerate(spore)}
+    return [rang.get(ime, len(spore)) for ime in imena]
+
+
+def pytest_collection_modifyitems(config, items):
+    if not os.environ.get("PYTEST_XDIST_WORKER"):
+        return
+    kljucevi = spore_prve([Path(str(it.fspath)).name for it in items])
+    poredano = [it for _, it in sorted(zip(kljucevi, items), key=lambda p: p[0])]   # stabilno
+    items[:] = poredano
+
+
 def run_script(script, *args):
     r = subprocess.run([sys.executable, str(SCRIPTS / script), *map(str, args)],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")

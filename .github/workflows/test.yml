@@ -16,7 +16,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60   # cijeli skup na Windowsu ~44 min (M7.3b2; 45 je prekidao #84, #87, #88)
+    timeout-minutes: 45   # serijski je skup na Windowsu trajao ~46 min; usporedno (M7.3b3) bitno kraće
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -79,7 +79,15 @@ jobs:
           SHOFE_GRAFIKA_TEST: "1"
           SHOFE_OSOBA_TEST: "1"
           SHOFE_HYPERFRAMES: ${{ runner.temp }}/hyperframes
-        run: python -m pytest tests -q -rs --durations=20
+        # usporedno na sve jezgre (4 vCPU), cijela datoteka na jednom radniku (modulska pomagala se ne ponavljaju);
+        # redoslijed datoteka iz conftest.py (spore prve), ne po broju testova
+        run: python -m pytest tests -q -rs -n auto --dist loadfile --no-loadscope-reorder --durations=15 --junitxml=${{ runner.temp }}/junit.xml
+      - name: Trajanje po datoteci (sažetak posla)
+        if: always()
+        shell: bash
+        env:
+          PYTHONUTF8: "1"
+        run: python tests/trajanje_testova.py "${{ runner.temp }}/junit.xml" >> "$GITHUB_STEP_SUMMARY"
 
   transkripcija:
     strategy:

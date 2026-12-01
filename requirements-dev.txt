@@ -1,4 +1,6 @@
 pytest>=8
+# CI: testovi usporedno na sve jezgre (-n auto), MIT; bez njega `pytest tests` radi kao prije
+pytest-xdist>=3.6
 numpy
 sherpa-onnx>=1.12,<3
 lxml
