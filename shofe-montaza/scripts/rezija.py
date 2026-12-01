@@ -910,6 +910,13 @@ def thumb(e, t, w, h):
     return np.frombuffer(b[:w * h * 3], np.uint8).reshape(h, w, 3)
 
 
+def _traka(lx, od, do, sc):
+    """x0, x1 trake na vremenskoj crti: barem 1 px široka i nikad x1 < x0 (u epizodi od sat vremena je
+    ~0,4 px po sekundi, pa bi kratki kadar u pjesmi s `do * sc - 1` dao x1 < x0 i PIL bi pao)."""
+    x0 = lx + od * sc
+    return x0, max(x0, lx + do * sc - 1)
+
+
 def draw_png(proj, rez, cams, segs, names, path, width=1600):
     try:
         from PIL import Image, ImageDraw, ImageFont
@@ -952,25 +959,33 @@ def draw_png(proj, rez, cams, segs, names, path, width=1600):
         d.text((pad, y + 4), label(g, names)[:14], font=f, fill=gcol[i % len(gcol)])
         for a, b, gg in segs:
             if gg == g:
-                d.rectangle([lx + a * sc, y + 6, lx + max(b * sc, a * sc + 1), y + rows_h - 6], fill=gcol[i % len(gcol)])
+                x0, x1 = _traka(lx, a, b, sc)
+                d.rectangle([x0, y + 6, x1, y + rows_h - 6], fill=gcol[i % len(gcol)])
     y = y0 + len(speaker_ids) * rows_h
     if rez.get("pjesme"):                # red s pjesmama (nastupi.json) iznad programa
         d.text((pad, y + 4), "pjesme", font=f, fill=(245, 183, 0))
         for p in rez["pjesme"]:
-            d.rectangle([lx + p["od"] * sc, y + 6, lx + p["do"] * sc - 1, y + rows_h - 6], fill=(245, 183, 0))
+            x0, x1 = _traka(lx, p["od"], p["do"], sc)
+            d.rectangle([x0, y + 6, x1, y + rows_h - 6], fill=(245, 183, 0))
             d.text((lx + p["od"] * sc + 6, y + 7), p["id"], font=fb, fill=(24, 24, 28))
         y += rows_h
     d.text((pad, y + 4), "program", font=fb, fill=(255, 255, 255))
     for s in rez["kadrovi"]:
         c = col.get(s["kamera"], (0, 0, 0))
-        d.rectangle([lx + s["od"] * sc, y + 2, lx + s["do"] * sc - 1, y + rows_h - 2], fill=c)
+        x0, x1 = _traka(lx, s["od"], s["do"], sc)
+        d.rectangle([x0, y + 2, x1, y + rows_h - 2], fill=c)
         if s["zasto"] == RAZLOZI[R_UMETAK]:
-            d.rectangle([lx + s["od"] * sc, y + rows_h - 6, lx + s["do"] * sc - 1, y + rows_h - 2], fill=(255, 255, 255))
+            d.rectangle([x0, y + rows_h - 6, x1, y + rows_h - 2], fill=(255, 255, 255))
     step = 10 if dur <= 120 else 60 if dur <= 900 else 300
+    kraj_oznake = -1e9
     for t in np.arange(0, dur + 1e-6, step):
         xx = lx + t * sc
         d.line([xx, y + rows_h + 2, xx, y + rows_h + 10], fill=(160, 160, 160))
-        d.text((xx - 14, y + rows_h + 12), fmt_time(t), font=f, fill=(160, 160, 160))
+        ts = fmt_time(t)
+        tx = min(xx - 14, width - 4 - d.textlength(ts, font=f))   # zadnja oznaka ne izlazi iz slike
+        if tx >= kraj_oznake + 8:                                   # ni preko prethodne
+            d.text((tx, y + rows_h + 12), ts, font=f, fill=(160, 160, 160))
+            kraj_oznake = tx + d.textlength(ts, font=f)
     img.save(path)
     return path
 
@@ -1073,7 +1088,10 @@ def main():
     rez["statistika"] = stats(shots, outside_songs(segs, songs) if songs else segs, roles, names)
     save_json(rp, rez)
     (proj / "rezija.txt").write_text(summary(rez, names), encoding="utf-8")
-    draw_png(proj, rez, cams, segs, names, proj / "rezija.png")
+    try:
+        draw_png(proj, rez, cams, segs, names, proj / "rezija.png")
+    except Exception as e:  # noqa: BLE001 — slika je samo pregled; nikad ne smije zaustaviti montažu
+        print(f"Upozorenje: rezija.png nije nacrtana ({type(e).__name__}: {e}); montaža ide dalje.")
     print()
     txt = summary(rez, names)
     print(txt.split("\nKadrovi:")[0])

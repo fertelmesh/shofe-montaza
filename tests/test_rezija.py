@@ -461,3 +461,30 @@ def test_ponovna_rezija_ne_trazi_lica_ponovo(podcast):
     # vrati stanje za ostale testove (zadani umetci, imena)
     MR.govornici_json(proj)
     run("rezija.py", proj, "--analiza", "--umetci", "povremeno")
+
+
+def test_slika_rezije_sat_s_kratkim_kadrovima(tmp_path, monkeypatch):
+    """M7.3d1: u epizodi od sat vremena kadar od 1 s u pjesmi (rez na udarac) širok je ~0,4 px; rezija.png
+    je padala s „x1 must be greater than or equal to x0" (lanac.yml, Windows). Sad svaka traka ima ≥ 1 px."""
+    pytest.importorskip("PIL")
+    monkeypatch.setattr(R, "thumb", lambda *a, **k: None)
+    dur = 3600.0
+    cams = [{"ime": "siroka.mp4", "datoteka": "x", "pomak": 0.0}, {"ime": "kamA.mp4", "datoteka": "x", "pomak": 0.0}]
+    kadrovi, t, i = [], 0.0, 0
+    while t < dur:
+        d = 1.0 if 1800 <= t < 1920 else 30.0          # dvije minute pjesme s rezom svake sekunde
+        kadrovi.append({"od": t, "do": min(dur, t + d), "kamera": cams[i % 2]["ime"],
+                        "zasto": R.RAZLOZI[R.R_UMETAK if i % 7 == 0 else R.R_PJESMA]})
+        t, i = t + d, i + 1
+    kadrovi.append({"od": 100.0, "do": 100.0, "kamera": "kamA.mp4", "zasto": R.RAZLOZI[R.R_GOVORI]})  # prazan
+    rez = {"trajanje": dur, "pocetak": 0.0, "kadrovi": kadrovi,
+           "kamere": [{"ime": "siroka.mp4", "uloga": "siroki", "od": 0, "do": dur},
+                      {"ime": "kamA.mp4", "uloga": "krupni", "govornik": "G1", "od": 0, "do": dur}],
+           "pjesme": [{"id": "P1", "od": 1800.0, "do": 1920.0}, {"id": "P2", "od": 2000.0, "do": 2000.5}]}
+    segs = [(10.0, 10.2, "G1"), (20.0, 50.0, "G2")]
+    out = tmp_path / "rezija.png"
+    R.draw_png(tmp_path, rez, cams, segs, {}, out)
+    assert out.exists() and out.stat().st_size > 1000
+    assert R._traka(150, 5.0, 5.0, 0.4) == (152.0, 152.0)
+    x0, x1 = R._traka(150, 1800, 1801, 0.396)
+    assert x1 >= x0

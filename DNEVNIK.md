@@ -931,3 +931,11 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #94. Verzija 0.67.0. SKILL.md (grafika), README (Grafika).
 - Za Marka: ništa obavezno. Reel s više kartica/brojača sad se renderira brže.
 - Sljedeće: M7.3d (render 60 min; prvo popraviti `lanac.yml`).
+
+## 2026-12-01 10:10 — M7.3d1 `lanac.yml` pouzdan, režija sata s pjesmom više ne pada
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#94 spojen; #36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- M7.3d podijeljen na d1–d3. Oba pokretanja `lanac.yml` (#86, #87) pala su prije rendera, iz dva razloga:
+  - Linux: model govornika skidao se tek ~45 min nakon početka posla → „HTTP 618 jwt:expired". Sad `mjerenje_lanca.py --samo-modeli` skine govornike, glazbu i whisper odmah nakon instalacije (predmemorija modela ista kao u `test.yml`), a `izmjeri()` ih pripremi prije prvog koraka, izvan mjerenja vremena.
+  - Windows: **kvar u proizvodu** — druga `rezija.py` (kamera prati govornika) na epizodi od sat vremena s pjesmom padala je u crtanju `rezija.png` („x1 must be greater than or equal to x0": kadar od 1 s u pjesmi je ~0,4 px), i to *prije* kodiranja programa. Marko bi na pravoj epizodi s bendom ostao bez videa. Sad svaka traka ima ≥ 1 px, oznake vremena ne idu jedna preko druge ni izvan slike (pogledano: sat s pjesmom rezanom svake sekunde), a greška crtanja slike samo se ispiše i montaža ide dalje.
+- PR koji dira mjerenje vrti 15 min govora (~17 min epizode) umjesto 60 (2–4 h); brojke za 60 min daju ručno i mjesečno pokretanje. ODLUKE.md.
+- Testovi: `test_rezija.py` +1 (slika režije za sat s rezovima od 1 s — pada bez popravka), `test_mjerenje_lanca.py` +2 (`pripremi_modele`: redoslijed, greška jednog ne zaustavlja ostale, `--samo-modeli`; `lanac.yml`: modeli prije kamera i mjerenja, ista predmemorija, kraća epizoda na PR-u) i provjera da `izmjeri()` pripremi modele.

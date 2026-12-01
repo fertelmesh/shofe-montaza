@@ -2,6 +2,12 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-01 — Mjerenje lanca (`lanac.yml`): modeli na početku posla, PR na kraćoj epizodi; slika režije ne smije zaustaviti montažu (M7.3d1)
+- Problem: oba pokretanja `lanac.yml` (#86, #87) pala su, a da ni jednom nije stiglo do rendera. (1) Linux: model govornika skidao se tek kad je korak `govornici` krenuo, ~45 min nakon početka posla, i GitHub je vratio „HTTP Error 618: jwt:expired". (2) Windows: `rezija.py` (druga režija, s govornicima i pjesmom) pao je u `draw_png` s „x1 must be greater than or equal to x0" — **pravi kvar proizvoda**: u epizodi od sat vremena vremenska crta ima ~0,4 px po sekundi, pa kadar od ~1 s u pjesmi (rez na udarac) s `do * sc - 1` daje x1 < x0. Pad je bio *prije* kodiranja programa, pa bi Marko na pravoj epizodi s bendom ostao bez videa.
+- Odluka: (a) `mjerenje_lanca.py --samo-modeli` je korak posla odmah nakon instalacije (govornici, glazba, whisper), s istom predmemorijom modela kao `test.yml` (`shofe-modeli-v3-<OS>`); `izmjeri()` isto pripremi modele prije prvog koraka, izvan mjerenja vremena. (b) PR koji dira mjerenje vrti 15 min govora (~17 min epizode, ~45 min posla) — dovoljno da cijeli lanac prođe i da se uhvate kvarovi duge epizode; brojke za 60 min daju ručno i mjesečno pokretanje (60 min, 2–4 h). (c) Svaka traka na slici režije ima barem 1 px, oznake vremena ne idu jedna preko druge ni izvan slike, a greška crtanja slike samo se ispiše — slika je pregled, montaža ide dalje.
+- Zašto ne ponoviti skidanje u `govornici.py`: kvar nije bio na mreži nego u roku valjanosti potpisanog URL-a usred dugog posla; Marko model skida jednom, na početku, i nastavlja. Kraća epizoda na PR-u: 2–4 h čekanja na svaki PR troši CI minute (issue #36) i ne stane u krug agenta.
+- Alternative: zadržati 60 min i na PR-u (predugo); preskočiti sliku režije u CI-ju (sakrilo bi kvar koji pogađa Marka).
+
 ## 2026-12-01 — Više grafika jednog videa renderira se istodobno, svaka s jednim Chromeom i svojim mjestom u redu (M7.3b4c)
 - Problem: render videa s više HTML grafika (kartica, brojač, popis…) slao ih je HyperFramesu jednu za drugom, a render male grafike je uglavnom stalni trošak (pokretanje Chromea, kalibracija ~3 s) i jednonitno snimanje sličica — jezgre ostaju napola prazne. Uz to je HyperFrames sam birao broj Chromeova po renderu (`-w auto`).
 - Mjerenje (`grafika_brzina.yml`, 4 vCPU, četiri pokretanja za #90; sekunde):
