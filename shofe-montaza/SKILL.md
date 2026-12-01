@@ -313,6 +313,7 @@ Cards, numbers, lists, a phone, anything animated that ffmpeg cannot draw: **you
 - `pokazi E3` / `--kadar` show the graphic exactly as in the video (a transparent one is rendered on the spot; a `--pozadina` one only after a render). **Read the image** before telling the user it is done: text readable on a phone, č ć š ž đ correct, face and subtitles free.
 - DaVinci timeline: the graphic is a marker (`Efekt E3: grafika`) over its length; the rendered piece is in `_tmp/grafika/` (a `.mov` with alpha can be dragged onto V2 over the marker).
 - Errors: `HyperFrames nije renderirao grafiku E3 … HTML je u _tmp/grafika/_rad_E3` → open that `index.html`, fix your HTML (usually a JS error or a missing file), render again.
+- HyperFrames renders one graphic at a time per Windows user: if another render is running (a second Shofe job, HyperFrames Studio), Shofe's render waits for it instead of failing.
 
 ## Text behind the person (`efekti.py dodaj iza`, `osoba.py`)
 

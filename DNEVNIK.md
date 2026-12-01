@@ -888,3 +888,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #88. Verzija 0.65.0. SKILL.md, README (Promjene režije su brze).
 - Za Marka: ništa obavezno.
 - Sljedeće: M7.3b3 brži CI na Windowsu, zatim M7.3c brži prvi source.mp4.
+
+## 2026-12-01 02:15 — M7.3b3 testovi u CI-ju usporedno
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #88 (M7.3b2) bio je otvoren s Windows pipelineom u tijeku → zelen (47 min), spojen. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora; #36 je Markov PR.
+- Novo (CI i testovi): `pytest -n auto --dist loadfile --no-loadscope-reorder` (pytest-xdist, MIT, samo razvoj) — 4 radnika, cijela datoteka na jednom radniku; `conftest.py` stavlja 16 najsporijih datoteka prve; probnu epizodu podcasta (šest datoteka je treba) radi samo prvi radnik, ostali kopiraju; `tests/trajanje_testova.py` ispisuje trajanje po datoteci u log i sažetak posla. Granica posla opet 45 min.
+- Greška u proizvodu nađena usput: `grafika.py` je zvao HyperFrames s `--no-wait`, pa je drugi istodobni render grafike padao („Another render is running") i video je izlazio bez grafike. Sad čeka red. Druga: na Windowsu Chrome zna još trenutak držati datoteke radne mape grafike, pa je sljedeći render iste grafike padao (`FileExistsError` na `_rad_…`) — sad se brisanje ponavlja ~5 s, a ostatak mape ne smeta. Verzija 0.65.1, SKILL.md i README (jedna rečenica).
+- Mjerenje (CI, četiri pokretanja): testovi na Windowsu **46 → 22–31 min**, Linux 32 → 17–24 min (ovisi o runneru). Sva 4 radnika puna do kraja; dalje samo manje posla u najvećim datotekama → novi zadatak M7.3b4. ODLUKE.md.
+- Testovi: novi `tests/test_ci_brzina.py` (8: tablica iz JUnita, redoslijed spore-prve, popis postoji, CI postavke, „jednom za sve" s 4 dretve i s padom, kopija podcasta po radniku), `test_grafika.py` +2 (render bez `--no-wait`, ponovljeno brisanje radne mape). Lokalno cijeli skup s `-n 2` zelen (639 prošlo); CI Linux i Windows zeleni.
+- Primijećeno za M7.3d: `lanac.yml` za #86 i #87 pao (rezija_2; model govornika se skida tek nakon 45 min → „HTTP 618 jwt:expired"). Upisano u ROADMAP.
+- PR #89.
+- Za Marka: ništa obavezno.
+- Sljedeće: M7.3b4 (manje posla u najvećim testnim datotekama) ili M7.3c brži prvi source.mp4, zatim M7.3d (prvo popraviti `lanac.yml`).
