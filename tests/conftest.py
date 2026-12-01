@@ -2,9 +2,11 @@
 nikad u pravi %LOCALAPPDATA%\\Shofe ili ~/.local/share/shofe."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -47,15 +49,10 @@ def run_script(script, *args):
     return r.stdout
 
 
-@pytest.fixture(scope="session")
-def podcast(tmp_path_factory):
-    """Probna epizoda podcasta iz make_rezija (zasebni zvuk + široka, kamA, uspravni kamB do 45 s), mapa s
-    kvačicama, režija s govornicima iz scenarija, transkript iz razgovor.json, plan stila Podcast.
-    Dijele je test_davinci_podcast i test_uspravno (~1 min za napraviti)."""
-    pytest.importorskip("cv2")
+def napravi_podcast(base):
+    """Probna epizoda podcasta u `base` (vidi `podcast`); vrati mapu projekta."""
     sys.path.insert(0, str(ROOT / "tests"))
     import make_rezija as MR
-    base = tmp_path_factory.mktemp("podcast čž")
     MR.make(base / "Sunčani4M snimke")
     proj = base / "epizoda"
     run_script("sinkro.py", base / "Sunčani4M snimke", "--out", proj, "--bez-provjere")
@@ -67,3 +64,46 @@ def podcast(tmp_path_factory):
     run_script("rezija.py", proj)
     run_script("plan.py", proj, "--stil", "podcast")
     return proj
+
+
+def jednom_za_sve(zajednicko, napravi, cekaj=1800.0, korak=0.5):
+    """Usporedni radnici (pytest-xdist): prvi koji zauzme bravu napravi `napravi(zajednicko)`, ostali čekaju
+    oznaku gotovo. Vrati mapu koju je napravio bilo tko. Ako prvi padne, ostali rade sami (None)."""
+    zajednicko.mkdir(parents=True, exist_ok=True)
+    brava, gotovo, greska = (zajednicko / n for n in ("_brava", "_gotovo", "_greska"))
+    try:
+        os.close(os.open(brava, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+    except FileExistsError:
+        kraj = time.monotonic() + cekaj
+        while time.monotonic() < kraj:
+            if gotovo.exists():
+                return Path(gotovo.read_text(encoding="utf-8"))
+            if greska.exists():
+                return None
+            time.sleep(korak)
+        return None
+    try:
+        rez = napravi(zajednicko)
+    except BaseException:
+        greska.write_text("x", encoding="utf-8")
+        raise
+    gotovo.write_text(str(rez), encoding="utf-8")
+    return rez
+
+
+@pytest.fixture(scope="session")
+def podcast(tmp_path_factory):
+    """Probna epizoda podcasta iz make_rezija (zasebni zvuk + široka, kamA, uspravni kamB do 45 s), mapa s
+    kvačicama, režija s govornicima iz scenarija, transkript iz razgovor.json, plan stila Podcast.
+    Treba je šest testnih datoteka (~1 min za napraviti). Kad testovi idu usporedno (xdist), radi se
+    jednom za sve radnike, a svaki radnik dobije svoju kopiju projekta (snimke kamera su zajedničke)."""
+    pytest.importorskip("cv2")
+    if os.environ.get("PYTEST_XDIST_WORKER"):
+        zajednicko = tmp_path_factory.getbasetemp().parent / "podcast čž zajednicko"
+        gotov = jednom_za_sve(zajednicko, napravi_podcast)
+        if gotov is not None:       # kopija cijele mape (snimke ~8 MB + projekt ~8 MB): test_rezija_pjesme
+            base = tmp_path_factory.mktemp("podcast čž")          # treba i podcast.parent / "Sunčani4M snimke"
+            for d in (gotov.parent / "Sunčani4M snimke", gotov):
+                shutil.copytree(d, base / d.name)
+            return base / gotov.name
+    return napravi_podcast(tmp_path_factory.mktemp("podcast čž"))

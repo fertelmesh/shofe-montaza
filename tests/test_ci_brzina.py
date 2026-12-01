@@ -56,3 +56,69 @@ def test_ci_usporedno():
     assert "trajanje_testova.py" in yml
     req = (ROOT / "requirements-dev.txt").read_text(encoding="utf-8")
     assert "pytest-xdist" in req
+
+
+def test_jednom_za_sve_radi_samo_prvi(tmp_path):
+    import threading
+    import time
+    pozivi = []
+
+    def napravi(d):
+        pozivi.append(1)
+        time.sleep(0.3)
+        (d / "ep").mkdir()
+        return d / "ep"
+
+    rez = []
+    t = [threading.Thread(target=lambda: rez.append(conftest.jednom_za_sve(tmp_path / "z", napravi, korak=0.02)))
+         for _ in range(4)]
+    for x in t:
+        x.start()
+    for x in t:
+        x.join()
+    assert len(pozivi) == 1 and rez == [tmp_path / "z" / "ep"] * 4
+
+
+def test_jednom_za_sve_pad_prvoga(tmp_path):
+    import pytest
+
+    def pada(d):
+        raise RuntimeError("ffmpeg")
+
+    with pytest.raises(RuntimeError):
+        conftest.jednom_za_sve(tmp_path / "z", pada)
+    assert conftest.jednom_za_sve(tmp_path / "z", pada) is None        # ostali rade sami
+
+
+def test_podcast_usporedno_kopija(tmp_path, monkeypatch):
+    """S xdistom svaki radnik dobije svoju kopiju (snimke + epizoda), zajednička ostaje netaknuta."""
+    pozivi = []
+
+    def lazni(base):
+        pozivi.append(base)
+        (base / "Sunčani4M snimke").mkdir()
+        (base / "Sunčani4M snimke" / "k.mp4").write_bytes(b"x")
+        (base / "epizoda").mkdir()
+        (base / "epizoda" / "edit.json").write_text("{}", encoding="utf-8")
+        return base / "epizoda"
+
+    class TPF:
+        n = 0
+
+        def getbasetemp(self):
+            return tmp_path / "popen-gw0"
+
+        def mktemp(self, ime):
+            TPF.n += 1
+            d = tmp_path / "popen-gw0" / f"{ime}{TPF.n}"
+            d.mkdir(parents=True)
+            return d
+
+    monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw0")
+    monkeypatch.setattr(conftest, "napravi_podcast", lazni)
+    a = conftest.podcast.__wrapped__(TPF())
+    b = conftest.podcast.__wrapped__(TPF())
+    assert len(pozivi) == 1 and a != b and a.name == "epizoda"
+    assert (a.parent / "Sunčani4M snimke" / "k.mp4").exists() and (b / "edit.json").exists()
+    (a / "edit.json").write_text("promijenjeno", encoding="utf-8")
+    assert (pozivi[0] / "epizoda" / "edit.json").read_text(encoding="utf-8") == "{}"
