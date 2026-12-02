@@ -216,6 +216,25 @@ def tablica(rez):
     return "\n".join(redci)
 
 
+def pripremi_modele(model="large-v3-turbo", ispis=print):
+    """Svi modeli lanca skinu se na početku, izvan mjerenja (M7.3d1): u lanac.yml se model govornika skidao
+    tek nakon ~45 min posla i GitHub je vratio „HTTP 618 jwt:expired". Vrati popis grešaka (prazan = sve tu)."""
+    greske = []
+    sys.path.insert(0, str(SCRIPTS))
+    for ime, fn in (("govornici", lambda: __import__("govornici").ensure_models()),
+                    ("glazba", lambda: __import__("nastupi").ensure_model()),
+                    ("whisper", lambda: None if model == "referenca"
+                     else __import__("faster_whisper").download_model(model))):
+        t0 = time.perf_counter()
+        try:
+            fn()
+            ispis(f"  model {ime}: spreman ({time.perf_counter() - t0:.0f} s)", flush=True)
+        except (SystemExit, Exception) as e:  # noqa: BLE001 — die() u skripti je SystemExit
+            greske.append(f"{ime}: {e}")
+            ispis(f"  model {ime}: NIJE skinut ({e})", flush=True)
+    return greske
+
+
 def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print):
     rad = Path(rad)
     ref = _load(rad / "referenca.json")
@@ -223,6 +242,8 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print):
     (rad / "logovi").mkdir(exist_ok=True)
     rez = {"sustav": f"{platform.system()} {platform.release()}", "jezgre": os.cpu_count(), "model": model,
            "trajanje_epizode": ref["trajanje"], "koraci": [], "provjere": []}
+    ispis("== modeli (ne broji se u vrijeme)", flush=True)
+    pripremi_modele(model, ispis)           # greška se ovdje samo ispiše; korak koji treba model javi je sam
     for ime, args, opis in koraci(snim, proj, model):
         ispis(f"== {ime}: {opis}", flush=True)
         if args is None:
@@ -266,10 +287,16 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("rad", help="mapa iz make_epizoda_dugo.py (referenca.json + snimke/)")
+    ap.add_argument("rad", nargs="?", help="mapa iz make_epizoda_dugo.py (referenca.json + snimke/)")
     ap.add_argument("--model", default="large-v3-turbo", help="whisper model ili 'referenca' (bez whispera)")
     ap.add_argument("--do", help="stani nakon ovog koraka (npr. rezija_2)")
+    ap.add_argument("--samo-modeli", action="store_true",
+                    help="samo skini modele (prvi korak posla u CI-ju, dok je veza svježa) i izađi")
     a = ap.parse_args(argv)
+    if a.samo_modeli:
+        return 1 if pripremi_modele(a.model) else 0
+    if not a.rad:
+        ap.error("treba mapa RAD")
     rez = izmjeri(a.rad, a.model, a.do)
     t = tablica(rez)
     print("\n" + t)

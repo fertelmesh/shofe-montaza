@@ -19,7 +19,7 @@ import prijelazi
 import spica
 import titlovi
 import verzije
-from common import (FONTS_DIR, die, ffmpeg, filter_script_args, fmt_time, load_json,
+from common import (FONTS_DIR, die, zbroj_izraza, ffmpeg, filter_script_args, fmt_time, load_json,
                     load_style, norm_word, run)
 
 ZOOM = {"nema": None, "blago": (1.08, 1.6), "jako": (1.16, 0.7)}
@@ -200,7 +200,7 @@ def song_gain_expr(spans, r=SONG_RAMP, gains=None):
         t = f"clip(min((t-{s:.3f})/{r},({e:.3f}-t)/{r}),0,1)"
         g = 1.0 if gains is None else float(gains[i])
         terms.append(t if abs(g - 1.0) < 1e-4 else f"{g:.5f}*{t}")
-    return "+".join(terms)
+    return zbroj_izraza(terms)
 
 
 # ---------------------------------------------------------------- glasnoća pjesme naspram govora (M4.3b1)
@@ -999,10 +999,10 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
         return {"slike": slike}
 
     eps = 0.5 / fps
-    sel = "+".join(f"between(t,{c['a'] - eps:.4f},{c['b'] - eps:.4f})" for c in cuts)
+    sel = zbroj_izraza(f"between(t,{c['a'] - eps:.4f},{c['b'] - eps:.4f})" for c in cuts)
     g = [f"[0:v]select='{sel}',setpts=N/FRAME_RATE/TB,{grade}" + (",split=2[base][zs]" if zr else "[v1]")]
     if zr:
-        en = "+".join(f"between(t,{s:.4f},{e - eps:.4f})" for s, e in zr)
+        en = zbroj_izraza(f"between(t,{s:.4f},{e - eps:.4f})" for s, e in zr)
         g.append(f"[zs]{zoom_chain(factor, W, H)}[zz]")
         g.append(f"[base][zz]overlay=0:0:enable='{en}'[v1]")
     n = len(cuts)
@@ -1260,7 +1260,7 @@ def audio_graph(cuts, st, edit, total, parts, gains, music):
                      f"afade=t=in:d=0.008,afade=t=out:st={max(d - 0.012, 0):.4f}:d=0.012[c{i}]")
         g.append("".join(f"[c{i}]" for i in range(n)) + f"concat=n={n}:v=0:a=1[vraw]")
     else:
-        asel = "+".join(f"between(t,{c['a']:.4f},{c['b']:.4f})" for c in cuts)
+        asel = zbroj_izraza(f"between(t,{c['a']:.4f},{c['b']:.4f})" for c in cuts)
         g.append(f"[0:a]aselect='{asel}',asetpts=N/SR/TB[vraw]")
     clean = ",afftdn=nf=-25" if st.get("zvuk_ciscenje", True) else ""
     speech_chain = f"highpass=f=70{clean},acompressor=threshold=-21dB:ratio=3:attack=5:release=120:makeup=2"

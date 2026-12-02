@@ -134,6 +134,23 @@ def naredba(proj, vrsta):
 
 # ---------------------------------------------------------------- poslovi
 
+def _obrisi(f, pokusaja=40, pauza=0.1):
+    """Obriši datoteku. Na Windowsu `taskkill /F` vrati prije nego što sustav zatvori datoteke ubijenog
+    ffmpega, pa je nedovršen video još trenutak zaključan (PermissionError) — pokušava se ponovo ~4 s.
+    Vrati True ako je datoteka nestala."""
+    for i in range(pokusaja):
+        try:
+            f.unlink()
+            return True
+        except FileNotFoundError:
+            return True
+        except OSError:
+            if i == pokusaja - 1:
+                return False
+            time.sleep(pauza)
+    return False
+
+
 def _ubij_stablo(proc):
     if proc.poll() is not None:
         return
@@ -313,8 +330,8 @@ class Poslovi:
                 st = f.stat()
                 if prije.get(rel) == [st.st_mtime_ns, st.st_size]:
                     continue   # datoteka od prije posla, posao je nije dirao
-                f.unlink()
-                out.append(f.name)
+                if _obrisi(f):
+                    out.append(f.name)
             except OSError:
                 pass
         return out
@@ -335,7 +352,7 @@ class Poslovi:
                 raise Greska("taj posao više ne radi", 409)
             posao["_zaustavi"] = True
         _ubij_stablo(proc)
-        for _ in range(100):   # _cekaj zapiše stanje
+        for _ in range(200):   # _cekaj zapiše stanje (i makne nedovršeno, na Windowsu do ~4 s)
             with self.lock:
                 if posao["stanje"] != "radi":
                     break

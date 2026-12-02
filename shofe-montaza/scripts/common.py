@@ -137,6 +137,24 @@ def filter_script_args(path):
     return ["-filter_complex_script", str(path)]
 
 
+ZBROJ_RAVNO = 32   # do ovoliko članova zbroj ostaje ravan lanac a+b+c...
+
+
+def zbroj_izraza(terms):
+    """ffmpeg izraz: zbroj članova (npr. between(t,a,b) za svaki rez) koji ffmpeg 8 može pročitati.
+
+    ffmpeg 8 (libavutil/eval.c, MAX_DEPTH 100) odbija izraz dublji od 100 razina, a ravan zbroj
+    a+b+c+... je lanac — svaki '+' jedna razina. Epizoda sa 150 rezova padala je s
+    „Error while parsing expression … Cannot allocate memory". Dugi zbroj se zato slaže kao
+    uravnoteženo stablo u zagradama: dubina ~ 32 + log2(n), za bilo koji broj rezova.
+    Kratki zbroj (≤ 32) ostaje isti tekst kao prije."""
+    terms = [str(t) for t in terms]
+    if len(terms) <= ZBROJ_RAVNO:
+        return "+".join(terms)
+    pola = len(terms) // 2
+    return f"({zbroj_izraza(terms[:pola])})+({zbroj_izraza(terms[pola:])})"
+
+
 def run(cmd, cwd=None, quiet=True):
     cmd = [str(c) for c in cmd]
     if cmd and Path(cmd[0]).stem.lower() == "ffmpeg" and "-progress" not in cmd:

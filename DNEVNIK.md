@@ -931,3 +931,31 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #94. Verzija 0.67.0. SKILL.md (grafika), README (Grafika).
 - Za Marka: ništa obavezno. Reel s više kartica/brojača sad se renderira brže.
 - Sljedeće: M7.3d (render 60 min; prvo popraviti `lanac.yml`).
+
+## 2026-12-01 10:10 — M7.3d1 `lanac.yml` pouzdan, režija sata s pjesmom više ne pada
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#94 spojen; #36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- M7.3d podijeljen na d1–d3. Oba pokretanja `lanac.yml` (#86, #87) pala su prije rendera, iz dva razloga:
+  - Linux: model govornika skidao se tek ~45 min nakon početka posla → „HTTP 618 jwt:expired". Sad `mjerenje_lanca.py --samo-modeli` skine govornike, glazbu i whisper odmah nakon instalacije (predmemorija modela ista kao u `test.yml`), a `izmjeri()` ih pripremi prije prvog koraka, izvan mjerenja vremena.
+  - Windows: **kvar u proizvodu** — druga `rezija.py` (kamera prati govornika) na epizodi od sat vremena s pjesmom padala je u crtanju `rezija.png` („x1 must be greater than or equal to x0": kadar od 1 s u pjesmi je ~0,4 px), i to *prije* kodiranja programa. Marko bi na pravoj epizodi s bendom ostao bez videa. Sad svaka traka ima ≥ 1 px, oznake vremena ne idu jedna preko druge ni izvan slike (pogledano: sat s pjesmom rezanom svake sekunde), a greška crtanja slike samo se ispiše i montaža ide dalje.
+- PR koji dira mjerenje vrti 15 min govora (~17 min epizode) umjesto 60 (2–4 h); brojke za 60 min daju ručno i mjesečno pokretanje. ODLUKE.md.
+- Testovi: `test_rezija.py` +1 (slika režije za sat s rezovima od 1 s — pada bez popravka), `test_mjerenje_lanca.py` +2 (`pripremi_modele`: redoslijed, greška jednog ne zaustavlja ostale, `--samo-modeli`; `lanac.yml`: modeli prije kamera i mjerenja, ista predmemorija, kraća epizoda na PR-u) i provjera da `izmjeri()` pripremi modele.
+
+## 2026-12-01 16:15 — M7.3d1 dovršen: render epizode s puno rezova u ffmpegu 8
+- Živa specifikacija: Claude Docs alati u ovom krugu nisu bili dostupni → `SPEC.md` je izvor. Otvoren PR agenta #95 (M7.3d1): sve zeleno osim `lanac (windows-latest)`. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora; #36 je Markov PR.
+- `lanac.yml` je sad prvi put stigao do rendera — i našao **kvar u proizvodu**: na Windowsu render epizode od 17,7 min sa 150 rezova pao je („Error while parsing expression … Cannot allocate memory"). ffmpeg 8 (gyan.dev, isti koji Marko dobiva) čita izraz najviše 100 razina duboko, a `select='between(…)+between(…)+…'` je lanac s razinom po rezu. Epizoda od sat vremena ima stotine rezova → Marko ne bi dobio video. Linux (ffmpeg 6.1) granicu nema.
+- Popravak: `common.zbroj_izraza` — do 32 člana ravan zbroj kao prije, dulji kao uravnoteženo stablo u zagradama (3000 rezova → dubina ~39). Svih šest mjesta: rezovi slike i zvuka, zumovi, pjesme (glasnoća po vremenu), prijelazi (`setpts`, `enable`). Verzija 0.67.2. ODLUKE.md.
+- Testovi: novi `tests/test_izrazi_ffmpeg.py` (15): dubina po pravilima `eval.c` (ravan zbroj 150 je predubok, `zbroj_izraza` do 3000 plitak, kratki isti tekst, isti zbroj), izrazi koje render/prijelazi grade za dugu epizodu, pravi ffmpeg sa 300 rezova/pjesama/prijelaza u jednom grafu, a na ffmpegu 8 i dokaz da ravan zbroj od 150 pada. Lokalno zeleni: izrazi_ffmpeg, prijelazi, glasnoca_pjesme, nastupi, montaza, davinci_prijelazi, uspravna_pjesma, ci_brzina, rezija (94 + 14); cijeli paket i lanac u CI-ju.
+- Za Marka: ništa obavezno.
+- Sljedeće: M7.3d2 (render 60 min: gdje ide vrijeme).
+
+## 2026-12-01 19:10 — #95 dovršen: test granice izraza tek od ffmpega 8.1
+- Otvoren PR agenta #95: pao samo `pipeline (ubuntu-latest)` na `test_ffmpeg_8_odbija_ravan_zbroj`. Uzrok u testu: Ubuntu runner sad ima ffmpeg **8.0.1**, koji ravan zbroj od 150 članova još prihvaća; granica `MAX_DEPTH` stigla je tek u 8.1 (Windows gyan.dev u CI-ju je 9.1 i odbija ga). Test se sad preskače ispod ffmpega 8.1 (čita major.minor); provjera da `zbroj_izraza` prolazi kroz pravi ffmpeg ostaje na svim sustavima. ODLUKE (M7.3d1) ispravljen: „od ffmpega 8.1".
+- `lanac.yml` za b45e9e2 zelen na oba sustava — render epizode od 17,7 min sa 150 rezova prošao (Windows 4,4 min, Linux 4,6 min). Procjena za 60 min: cijeli lanac Windows 55 min, Linux 69 min; render ~15 min.
+- Za Marka: ništa.
+
+## 2026-12-01 21:15 — #95: „Zaustavi" na Windowsu briše nedovršen video
+- Živa specifikacija: Claude Docs alati nisu učitani u ovom krugu → `SPEC.md` je izvor. Otvoren PR agenta #95 (bda1ae1): `lanac` zelen na oba sustava, `pipeline (windows-latest)` pao na jednom testu: `test_poslovi::test_pravi_render_zaustavi_pa_brzi_pregled` — nakon **■ Zaustavi** nedovršen `reel_v1.mp4` ostao je u projektu. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora; #36 je Markov PR.
+- Uzrok (proizvod, nije vezan uz #95): na Windowsu `taskkill /F` vrati prije nego što sustav pusti datoteke ubijenog ffmpega, pa je brisanje nedovršenog videa dobilo PermissionError i tiho odustalo. Sad `poslovi._obrisi` pokušava ~4 s, a `zaustavi()` čeka do 10 s da posao zapiše stanje. Verzija 0.67.3.
+- Testovi: `test_poslovi.py` +1 (zaključana datoteka briše se iz 4. pokušaja; trajno zaključana ostaje bez pada; nepostojeća = gotovo). Lokalno `test_poslovi.py` zelen (12); cijeli paket u CI-ju.
+- Za Marka: ništa.
+- Sljedeće: M7.3d2 (render 60 min: gdje ide vrijeme).

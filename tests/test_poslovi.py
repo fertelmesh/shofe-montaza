@@ -253,6 +253,29 @@ def test_ne_brise_izvan_projekta_ni_staro(podaci, tmp_path):
     assert izvan.exists() and staro.exists() and not novo.exists()
 
 
+def test_nedovrseno_zakljucano_brise_se_ponovo(tmp_path, monkeypatch):
+    """Windows: taskkill /F vrati prije nego što sustav pusti datoteku ubijenog ffmpega (pad u CI-ju za #95:
+    reel_v1.mp4 ostao nakon „Zaustavi"). Brisanje se ponavlja dok je datoteka zaključana."""
+    f = tmp_path / "reel_v1.mp4"
+    f.write_bytes(b"1")
+    pravi = Path.unlink
+    pokusaji = []
+
+    def zakljucano(self, missing_ok=False):
+        if self == f and len(pokusaji) < 3:
+            pokusaji.append(1)
+            raise PermissionError(32, "The process cannot access the file because it is being used")
+        return pravi(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", zakljucano)
+    assert poslovi._obrisi(f, pauza=0.01) and not f.exists() and len(pokusaji) == 3
+    assert poslovi._obrisi(tmp_path / "nema.mp4") is True
+    g = tmp_path / "trajno.mp4"
+    g.write_bytes(b"1")
+    monkeypatch.setattr(Path, "unlink", lambda self, missing_ok=False: (_ for _ in ()).throw(PermissionError(32, "x")))
+    assert poslovi._obrisi(g, pokusaja=3, pauza=0.01) is False and g.exists()
+
+
 def test_api_posao(podaci, tmp_path, lazni):
     proj = projekt_za_render(tmp_path / "Videi" / "SF klima čćž")
     S.zapamti([tmp_path / "Videi"], "mape")

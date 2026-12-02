@@ -145,7 +145,10 @@ def test_izmjeri_s_laznim_koracima(tmp_path, monkeypatch):
 
     monkeypatch.setattr(ML, "pokreni", lazni)
     monkeypatch.setattr(ML, "provjera_sinkro", lambda proj: [{"provjera": "sinkro x", "ok": True, "opis": "ok"}])
+    modeli = []
+    monkeypatch.setattr(ML, "pripremi_modele", lambda model, ispis: modeli.append(model) or [])
     rez = ML.izmjeri(rad, model="referenca", ispis=lambda *a, **k: None)
+    assert modeli == ["referenca"]                         # modeli prije prvog koraka, izvan mjerenja
     assert [p[0] for p in pozvani] == ["sinkro", "rezija_1", "govornici", "nastupi", "rezija_2", "rezija_izmjena",
                                        "analiza"]
     assert (rad / "projekt" / "transcript.json").exists()
@@ -176,3 +179,46 @@ def test_dopusten_kod_analize(tmp_path):
     finally:
         ML.SCRIPTS = monkey_scripts
     assert sys.executable
+
+
+def test_pripremi_modele(monkeypatch):
+    """M7.3d1: modeli govornika, glazbe i whispera skinu se na početku (lanac.yml: „jwt:expired" nakon 45 min);
+    greška jednog ne zaustavlja ostale, `--samo-modeli` vrati 1 ako nešto nedostaje."""
+    import sys
+    import types
+    pozvani = []
+
+    def modul(ime, **fn):
+        m = types.ModuleType(ime)
+        for k, v in fn.items():
+            setattr(m, k, v)
+        monkeypatch.setitem(sys.modules, ime, m)
+
+    def pada():
+        pozvani.append("glazba")
+        raise SystemExit("ne mogu skinuti")
+
+    modul("govornici", ensure_models=lambda: pozvani.append("govornici"))
+    modul("nastupi", ensure_model=pada)
+    modul("faster_whisper", download_model=lambda m: pozvani.append(f"whisper {m}"))
+    tiho = lambda *a, **k: None  # noqa: E731
+    g = ML.pripremi_modele("large-v3-turbo", tiho)
+    assert pozvani == ["govornici", "glazba", "whisper large-v3-turbo"]
+    assert len(g) == 1 and g[0].startswith("glazba")
+    pozvani.clear()
+    assert ML.pripremi_modele("referenca", tiho) == [g[0]] and "whisper referenca" not in pozvani
+    assert ML.main(["--samo-modeli", "--model", "referenca"]) == 1
+    modul("nastupi", ensure_model=lambda: None)
+    assert ML.main(["--samo-modeli", "--model", "small"]) == 0
+    with pytest.raises(SystemExit):
+        ML.main([])                                        # bez mape i bez --samo-modeli
+
+
+def test_lanac_yml_modeli_na_pocetku():
+    """lanac.yml: modeli se skinu prije kamera i mjerenja, s istom predmemorijom kao test.yml; PR vrti kraću epizodu."""
+    from pathlib import Path
+    yml = (Path(ML.__file__).resolve().parent.parent / ".github" / "workflows" / "lanac.yml").read_text(encoding="utf-8")
+    i_mod, i_kam, i_mj = (yml.index(x) for x in ("--samo-modeli", "make_epizoda_dugo.py kamere", "mjerenje_lanca.py ep"))
+    assert i_mod < i_kam < i_mj
+    assert "key: shofe-modeli-v3-${{ runner.os }}" in yml and yml.count("SHOFE_MODELI:") >= 2
+    assert "github.event_name == 'pull_request' && '15'" in yml

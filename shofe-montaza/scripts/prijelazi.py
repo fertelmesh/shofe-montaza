@@ -14,7 +14,7 @@ nakon drugih izmjena (ako jedno od dva vremena još vrijedi).
 import subprocess
 from pathlib import Path
 
-from common import die, ffmpeg
+from common import die, ffmpeg, zbroj_izraza
 
 VERZIJA_KOMADA = 1           # povećaj kad se promijeni izgled prijelaza → stari pripremljeni komadi ne vrijede
 
@@ -290,14 +290,14 @@ def vremena_expr(px, fps):
     for x in px:
         parts.append(f"between(N,{c},{c + x['n'] - 1})*({_f(x['s'] - POMAK / fps)}+(N-{c})/{fps})")
         c += x["n"]
-    return "+".join(parts)
+    return zbroj_izraza(parts)
 
 
 def graf(px, ulaz, vin, vout, fps):
     """Filteri: pripremljeni prijelazi (jedan ulaz `ulaz`, sve sličice prijelaza redom) preko glavne trake
     `vin` → `vout`, svaki na svom mjestu u vremenu."""
     d = POMAK / fps    # prozor = točno n sličica glavne trake, od prve sličice komada
-    en = "+".join(f"between(t,{_f(x['s'] - d)},{_f(x['e'] - d - 1e-4)})" for x in px)
+    en = zbroj_izraza(f"between(t,{_f(x['s'] - d)},{_f(x['e'] - d - 1e-4)})" for x in px)
     return [f"[{ulaz}:v]setpts='({vremena_expr(px, fps)})/TB'[pxall]",
             f"{vin}[pxall]overlay=0:0:eof_action=pass:repeatlast=0:enable='{en}'{vout}"]
 
