@@ -23,6 +23,7 @@ from common import ffmpeg, ffprobe  # noqa: E402
 
 SR = 48000
 FPS = 30
+TIMEOUT = 300   # s: zapeli ffmpeg = jasna greška testa, a ne prekinut cijeli posao u CI-ju
 
 
 def rezovi_epizode(trajanje, sjeme=3):
@@ -90,8 +91,8 @@ def _izvor_s_bipovima(path, trajanje, bipovi):
         w.setsampwidth(2)
         w.setframerate(SR)
         w.writeframes((x * 32767).astype(np.int16).tobytes())
-    subprocess.run([ffmpeg(), "-y", "-v", "error", "-i", str(wav), "-c:a", "aac", "-b:a", "192k", str(path)],
-                   check=True)
+    subprocess.run([ffmpeg(), "-y", "-v", "error", "-nostdin", "-i", str(wav), "-c:a", "aac", "-b:a", "192k",
+                    str(path)], check=True, stdin=subprocess.DEVNULL, timeout=TIMEOUT)
     wav.unlink()
 
 
@@ -124,7 +125,7 @@ def test_zvuk_prati_rezove_na_uzorak(tmp_path):
     (tmp_path / "graf.txt").write_text(";\n".join(g), encoding="utf-8")
     subprocess.run([ffmpeg(), "-y", "-v", "error", "-nostdin", "-i", src.name,
                     *common.filter_script_args("graf.txt"), "-map", "[vraw]", "-ac", "1", "-c:a", "pcm_s16le",
-                    "izlaz.wav"], check=True, cwd=tmp_path)
+                    "izlaz.wav"], check=True, cwd=tmp_path, stdin=subprocess.DEVNULL, timeout=TIMEOUT)
     y = _citaj_wav(tmp_path / "izlaz.wav")
     ukupno = sum(c["b"] - c["a"] for c in cuts)
     assert abs(len(y) / SR - ukupno) < 0.005, (len(y) / SR, ukupno)
@@ -138,9 +139,9 @@ def test_zvuk_prati_rezove_na_uzorak(tmp_path):
 
 # ---------------------------------------------------------------- provjera trajanja gotovog videa
 def _video(path, slika, zvuk):
-    subprocess.run([ffmpeg(), "-y", "-v", "error", "-f", "lavfi", "-i", f"color=s=64x36:r=30:d={slika}",
+    subprocess.run([ffmpeg(), "-y", "-v", "error", "-nostdin", "-f", "lavfi", "-i", f"color=s=64x36:r=30:d={slika}",
                     "-f", "lavfi", "-i", f"sine=d={zvuk}:sample_rate=48000", "-c:v", "libx264", "-preset",
-                    "ultrafast", "-c:a", "aac", str(path)], check=True)
+                    "ultrafast", "-c:a", "aac", str(path)], check=True, stdin=subprocess.DEVNULL, timeout=TIMEOUT)
 
 
 def test_provjera_trajanja_prolazi_za_isti_zvuk_i_sliku(tmp_path):
@@ -169,6 +170,6 @@ def test_trajanja_toka_cita_ffprobe(tmp_path):
     f = tmp_path / "v.mp4"
     _video(f, 2.0, 2.0)
     r = subprocess.run([ffprobe(), "-v", "error", "-show_entries", "format=duration", "-of", "json", str(f)],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=TIMEOUT)
     assert abs(float(json.loads(r.stdout)["format"]["duration"]) - 2.0) < 0.1
     assert set(render.trajanja_toka(f)) == {"slika", "zvuk"}

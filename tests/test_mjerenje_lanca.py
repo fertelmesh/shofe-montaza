@@ -256,9 +256,10 @@ def _reel(proj, slika, zvuk, plan):
     sys.path.insert(0, str(ML.SCRIPTS))
     import verzije
     proj.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"color=s=64x36:r=30:d={slika}",
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-nostdin", "-f", "lavfi", "-i", f"color=s=64x36:r=30:d={slika}",
                     "-f", "lavfi", "-i", f"sine=d={zvuk}:sample_rate=48000", "-c:v", "libx264", "-preset",
-                    "ultrafast", "-c:a", "aac", str(proj / "reel_v1.mp4")], check=True)
+                    "ultrafast", "-c:a", "aac", str(proj / "reel_v1.mp4")], check=True, stdin=subprocess.DEVNULL,
+                   timeout=300)
     verzije.record_render(proj, 1, {"odsjecci": []}, "reel_v1.mp4", plan)
 
 
