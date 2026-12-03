@@ -16,7 +16,7 @@ SCRIPTS = ROOT / "shofe-montaza" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 import render  # noqa: E402
-from common import ffmpeg  # noqa: E402
+from common import ffmpeg, filter_script_args  # noqa: E402
 
 FPS = 30
 
@@ -56,7 +56,7 @@ def test_rasponi():
 def _md5(cwd, graf, src):
     gf = Path(cwd) / "_tmp" / "graf_test.txt"
     gf.write_text(graf, encoding="utf-8")
-    r = subprocess.run([ffmpeg(), "-v", "error", "-i", src.name, "-filter_complex_script", "_tmp/graf_test.txt",
+    r = subprocess.run([ffmpeg(), "-v", "error", "-i", src.name, *filter_script_args("_tmp/graf_test.txt"),
                         "-map", "[v]", "-f", "framemd5", "-"], cwd=cwd, capture_output=True, text=True,
                        encoding="utf-8", errors="replace")
     assert r.returncode == 0, r.stderr[-800:]

@@ -33,9 +33,7 @@ from mjerenje_transkripcije import VrhRAM  # noqa: E402
 
 CILJ_KARTA = 20 * 60       # SPEC modul 2: karta epizode od 60 min za najviše 20 min
 KARTA = ("transkripcija", "govornici", "nastupi", "analiza")
-DODATNO = ("rezija_izmjena", "render_ponovo", "render_zum_overlay")   # nisu dio lanca: Marko mijenja režiju /
-# renderira ponovo; render_zum_overlay = isti ponovni render sa starim zumom (split + overlay) za usporedbu (M7.3d2b)
-ENV = {"render_zum_overlay": {"SHOFE_ZUM": "overlay"}}
+DODATNO = ("rezija_izmjena", "render_ponovo")   # nisu dio lanca: Marko mijenja režiju / renderira ponovo
 GOVORNIK_CILJ = 0.9        # SPEC: govornik točan u 9 od 10 rečenica
 SINKRO_TOL = 0.1           # s
 PJESMA_PREKLOP = 0.9
@@ -57,7 +55,6 @@ def koraci(snim, proj, model):
         ("render", ["render.py", p], "16:9 + SRT + DaVinci"),
         ("mp3", ["epizoda.py", p, "mp3"], "MP3 −16 LUFS + poglavlja"),
         ("render_ponovo", ["render.py", p], "ponovni render (glasnoća i lica već izmjereni)"),
-        ("render_zum_overlay", ["render.py", p], "ponovni render, stari zum (split + overlay) za usporedbu"),
     ]
 
 
@@ -67,7 +64,7 @@ DOPUSTEN_KOD = {"analiza": {0, 1}}
 
 def pokreni(ime, args, log, ispis=print):
     t0 = time.perf_counter()
-    env = dict(os.environ, PYTHONUTF8="1", **ENV.get(ime, {}))
+    env = dict(os.environ, PYTHONUTF8="1")
     with open(log, "w", encoding="utf-8") as f:
         p = subprocess.Popen([sys.executable, str(SCRIPTS / args[0]), *args[1:]], stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env)
