@@ -222,3 +222,29 @@ def test_lanac_yml_modeli_na_pocetku():
     assert i_mod < i_kam < i_mj
     assert "key: shofe-modeli-v3-${{ runner.os }}" in yml and yml.count("SHOFE_MODELI:") >= 2
     assert "github.event_name == 'pull_request' && '15'" in yml
+
+
+def test_faze_rendera_u_tablici(tmp_path):
+    """M7.3d2: render.py ispiše „Vrijeme rendera: …" → faze u lanac.json i redak u tablici; ponovni render je dodatni."""
+    f = ML.faze_iz_ispisa("Vrijeme rendera: lica 56.7 s, titlovi 0.1 s, glasnoća 4.1 s, kodiranje 4:47 min, "
+                          "davinci 0.3 s\n")
+    assert f == {"lica": 56.7, "titlovi": 0.1, "glasnoća": 4.1, "kodiranje": 287, "davinci": 0.3}
+    assert ML.faze_iz_ispisa("Vrijeme rendera: ") == {}
+    assert [k[0] for k in ML.koraci(tmp_path, tmp_path, "referenca")][-2:] == ["mp3", "render_ponovo"]
+    assert "render_ponovo" in ML.DODATNO
+    # pravi proces: ispis se čita redak po redak, faze idu u rezultat koraka
+    skripta = tmp_path / "lazni_render.py"
+    skripta.write_text("print('Renderiram ...')\nprint('Vrijeme rendera: lica 10.0 s, kodiranje 1:30 min')\n",
+                       encoding="utf-8")
+    old = ML.SCRIPTS
+    try:
+        ML.SCRIPTS = tmp_path
+        k = ML.pokreni("render", ["lazni_render.py"], tmp_path / "log.txt", ispis=lambda *a, **kw: None)
+    finally:
+        ML.SCRIPTS = old
+    assert k["ok"] and k["faze"] == {"lica": 10.0, "kodiranje": 90}
+    rez = {"sustav": "Test", "jezgre": 2, "model": "referenca", "trajanje_epizode": 600.0,
+           "koraci": [dict(k, opis="16:9")], "provjere": [],
+           "sazetak": {"karta_60": 0, "karta_potpuna": False, "ukupno_60": 600, "ram_vrh": 0.1, "ram_korak": "render"}}
+    t = ML.tablica(rez)
+    assert "**render** po fazama (za 60 min): kodiranje 9.0 min (90 %), lica 60 s (10 %)" in t

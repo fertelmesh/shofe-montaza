@@ -107,7 +107,8 @@ def karta(proj, video, rasponi, pomak=0.0, korak=KORAK, info=None):
             n = len(g)
             if det is None:
                 det = kadar.detector(aw, ah)
-            cmd = [ffmpeg(), "-v", "error", "-ss", f"{max(0.0, t0):.3f}", "-i", str(video), "-an",
+            # bez deblokiranja (dekoder ~10 % brži, M7.3d2): za lica na 640 px nevažno
+            cmd = [ffmpeg(), "-v", "error", "-skip_loop_filter", "all", "-ss", f"{max(0.0, t0):.3f}", "-i", str(video), "-an",
                    "-vf", f"fps={1 / korak:g},scale={aw}:{ah}:flags=area",
                    "-frames:v", str(n), "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
             raw = subprocess.run(cmd, capture_output=True).stdout

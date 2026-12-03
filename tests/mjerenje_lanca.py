@@ -33,7 +33,7 @@ from mjerenje_transkripcije import VrhRAM  # noqa: E402
 
 CILJ_KARTA = 20 * 60       # SPEC modul 2: karta epizode od 60 min za najviše 20 min
 KARTA = ("transkripcija", "govornici", "nastupi", "analiza")
-DODATNO = ("rezija_izmjena",)   # nije dio lanca: ponovna režija sa spremljenim kadrovima (Marko mijenja režiju)
+DODATNO = ("rezija_izmjena", "render_ponovo")   # nisu dio lanca: Marko mijenja režiju / renderira ponovo
 GOVORNIK_CILJ = 0.9        # SPEC: govornik točan u 9 od 10 rečenica
 SINKRO_TOL = 0.1           # s
 PJESMA_PREKLOP = 0.9
@@ -54,6 +54,7 @@ def koraci(snim, proj, model):
         ("plan", ["plan.py", p, "--stil", "podcast"], "edit.json"),
         ("render", ["render.py", p], "16:9 + SRT + DaVinci"),
         ("mp3", ["epizoda.py", p, "mp3"], "MP3 −16 LUFS + poglavlja"),
+        ("render_ponovo", ["render.py", p], "ponovni render (glasnoća i lica već izmjereni)"),
     ]
 
 
@@ -68,10 +69,12 @@ def pokreni(ime, args, log, ispis=print):
         p = subprocess.Popen([sys.executable, str(SCRIPTS / args[0]), *args[1:]], stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env)
         ram = VrhRAM(p.pid)
-        zadnji = []
+        zadnji, faze = [], None
         for line in p.stdout:
             f.write(line)
             zadnji = (zadnji + [line.rstrip()])[-12:]
+            if line.startswith("Vrijeme rendera:"):
+                faze = faze_iz_ispisa(line)
         p.wait()
     sek = time.perf_counter() - t0
     vrh = ram.zaustavi()
@@ -79,8 +82,26 @@ def pokreni(ime, args, log, ispis=print):
     ispis(f"   {ime}: {sek:.1f} s, RAM {vrh} GB, kod {p.returncode}", flush=True)
     if not ok:
         ispis("   " + "\n   ".join(zadnji), flush=True)
-    return {"korak": ime, "sekundi": round(sek, 1), "ram_gb": vrh, "kod": p.returncode, "ok": ok,
-            "kraj_ispisa": zadnji[-6:]}
+    k = {"korak": ime, "sekundi": round(sek, 1), "ram_gb": vrh, "kod": p.returncode, "ok": ok,
+         "kraj_ispisa": zadnji[-6:]}
+    if faze:
+        k["faze"] = faze
+    return k
+
+
+def faze_iz_ispisa(line):
+    """„Vrijeme rendera: lica 56.7 s, kodiranje 4:47 min" (render.py, M7.3d2) → {"lica": 56.7, "kodiranje": 287}."""
+    out = {}
+    for dio in line.split(":", 1)[1].split(","):
+        x = dio.split()
+        if len(x) < 3:
+            continue
+        ime, v, jed = " ".join(x[:-2]), x[-2], x[-1]
+        try:
+            out[ime] = float(v) if jed == "s" else int(v.split(":")[0]) * 60 + int(v.split(":")[1])
+        except (ValueError, IndexError):
+            continue
+    return out
 
 
 def _load(p):
@@ -206,6 +227,12 @@ def tablica(rez):
         redci.append(f"| {k['korak']}{'' if k['ok'] else ' ❌'} | {k['opis']}{dod} | {fmt_min(k['sekundi'])} | "
                      f"{x:.1f}× | {fmt_min(k['sekundi'] * 3600 / ep)} | "
                      f"{'–' if k['ram_gb'] is None else str(k['ram_gb']).replace('.', ',') + ' GB'} |")
+    for k in rez["koraci"]:
+        if k.get("faze"):   # gdje ide vrijeme rendera (M7.3d2)
+            uk = sum(k["faze"].values()) or 1
+            redci += ["", f"**{k['korak']}** po fazama (za 60 min): " + ", ".join(
+                f"{ime} {fmt_min(v * 3600 / ep)} ({100 * v / uk:.0f} %)"
+                for ime, v in sorted(k["faze"].items(), key=lambda x: -x[1]) if v * 3600 / ep >= 1)]
     s = rez["sazetak"]
     redci += ["", f"**Karta** ({' + '.join(KARTA)}) za 60 min: **{fmt_min(s['karta_60'])}** "
                   f"(cilj {fmt_min(CILJ_KARTA)}{'' if s['karta_potpuna'] else ', bez transkripcije'}). "

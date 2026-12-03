@@ -216,3 +216,58 @@ def test_bez_pjesme_kao_prije(epizode, tmp_path):
     r = run("render.py", p)
     assert "Glasnoća" not in r.stdout
     assert "loudnorm=I=-14" in (p / "_tmp" / "graf.txt").read_text(encoding="utf-8")
+
+
+def test_ponovni_render_bez_mjerenja(epizode, tmp_path):
+    """M7.3d2: glasnoća se mjeri u pozadini dok se traže lica, a ponovni render s istim zvukom ne mjeri iznova
+    (isti zvučni graf, isti ispis); promjena razine pjesme ili druga snimka → mjeri se ponovo."""
+    p = tmp_path / "p"
+    shutil.copytree(epizode["glasna"], p)
+    r1 = run("render.py", p)
+    assert "Mjerim glasnoću" in r1.stdout and "ista kao u prošlom" not in r1.stdout
+    v1 = [x for x in r1.stdout.splitlines() if x.startswith("Vrijeme rendera:")]
+    assert len(v1) == 1 and "kodiranje" in v1[0]   # „glasnoća" = samo čekanje mjerenja (često 0: gotovo uz lica)
+    graf1 = (p / "_tmp" / "graf.txt").read_text(encoding="utf-8")
+    linija = [x for x in r1.stdout.splitlines() if x.startswith("Glasnoća P1")]
+    # drugi titlovi (ne diraju zvuk) → bez mjerenja, isti zvučni graf i isto pojačanje
+    e = load(p / "edit.json")
+    e["velicina_titlova"] = 60
+    save(p / "edit.json", e)
+    r2 = run("render.py", p)
+    assert "ista kao u prošlom renderu" in r2.stdout and "Mjerim glasnoću" not in r2.stdout
+    assert [x for x in r2.stdout.splitlines() if x.startswith("Glasnoća P1")] == linija
+    zvuk = lambda g: [x for x in g.split(";\n") if "[0:a]" in x or x.startswith(("[s", "[c", "[v", "[voice]"))]  # noqa: E731
+    assert zvuk((p / "_tmp" / "graf.txt").read_text(encoding="utf-8")) == zvuk(graf1)
+    # Marko traži glasniju pjesmu → drugi cilj, mjeri se iznova
+    run("nastupi.py", p, "glasnoca", "P1", "+3")
+    r3 = run("render.py", p)
+    assert "Mjerim glasnoću" in r3.stdout and "cilj: +3 LU" in r3.stdout
+    # ista snimka, ali promijenjena datoteka (nova rezija) → ne vjeruje se staroj glasnoći
+    import os
+    st = (p / "source.mp4").stat()
+    os.utime(p / "source.mp4", ns=(st.st_atime_ns, st.st_mtime_ns + 10_000_000_000))
+    r4 = run("render.py", p)
+    assert "Mjerim glasnoću" in r4.stdout
+
+
+def test_plan_glasnoce_bez_pjesme(tmp_path):
+    assert render.plan_glasnoce(tmp_path, [], [], {}, {}, 10.0, [], None, ispis=False) is None
+    assert not (tmp_path / "_tmp").exists()
+
+
+def test_stoperica():
+    import common
+    t = [0.0]
+    s = common.Stoperica()
+    s._now = lambda: t[0]
+    s._t = 0.0
+    t[0] = 2.5
+    s("lica")
+    t[0] = 3.0
+    s("graf")
+    t[0] = 200.0
+    s("kodiranje")
+    t[0] = 201.0
+    s("lica")
+    assert s.rjecnik() == {"lica": 3.5, "graf": 0.5, "kodiranje": 197.0}
+    assert s.redak("Vrijeme rendera") == "Vrijeme rendera: lica 3.5 s, graf 0.5 s, kodiranje 3:17 min"
