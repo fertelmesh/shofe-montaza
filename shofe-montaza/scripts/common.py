@@ -270,3 +270,27 @@ def fmt_time(t):
 
 def norm_word(w):
     return re.sub(r"[^\wčćšžđ]", "", w.lower())
+
+
+class Stoperica:
+    """Vrijeme po fazama posla (M7.3d2: gdje ide vrijeme rendera). `s("faza")` zaključi fazu koja je upravo
+    trajala; ista faza više puta se zbraja. `redak()` → „Vremena: priprema 3 s, kodiranje 4:12, …"."""
+
+    def __init__(self):
+        import time
+        self._now = time.perf_counter
+        self._t = self._now()
+        self.faze = {}
+
+    def __call__(self, faza):
+        t = self._now()
+        self.faze[faza] = self.faze.get(faza, 0.0) + (t - self._t)
+        self._t = t
+
+    def rjecnik(self):
+        return {k: round(v, 2) for k, v in self.faze.items()}
+
+    def redak(self, naslov="Vremena"):
+        def f(s):
+            return f"{s:.1f} s" if s < 60 else f"{int(s // 60)}:{int(s % 60):02d} min"
+        return f"{naslov}: " + ", ".join(f"{k} {f(v)}" for k, v in self.faze.items() if v >= 0.05)

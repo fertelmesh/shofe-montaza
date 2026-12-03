@@ -19,7 +19,7 @@ import prijelazi
 import spica
 import titlovi
 import verzije
-from common import (FONTS_DIR, die, zbroj_izraza, ffmpeg, filter_script_args, fmt_time, load_json,
+from common import (FONTS_DIR, Stoperica, die, zbroj_izraza, ffmpeg, filter_script_args, fmt_time, load_json,
                     load_style, norm_word, run)
 
 ZOOM = {"nema": None, "blago": (1.08, 1.6), "jako": (1.16, 0.7)}
@@ -871,6 +871,104 @@ def main():
     render(proj, load_json(proj / "edit.json"), izlaz=a.izlaz, brzo=a.brzo, kvaliteta=a.kvaliteta, kadar=a.kadar)
 
 
+GLASNOCA_PREDMEMORIJA = "glasnoca.json"   # _tmp/: izmjerena glasnoća po otisku zvučnog grafa (M7.3d2)
+GLASNOCA_VERZIJA = 1                       # promijeni kad se promijeni način mjerenja/ispravka glasnoće
+
+
+def glazba_ulaz(proj, music):
+    """Put do pozadinske glazbe iz edit.json (relativno na projekt ili trenutnu mapu)."""
+    mp = Path(music)
+    if not mp.is_absolute():
+        mp = (proj / mp) if (proj / mp).exists() else Path.cwd() / mp
+    if not mp.exists():
+        die(f"glazba ne postoji: {music}")
+    return mp
+
+
+def _otisak_ulaza(inputs):
+    """Ulazi ffmpega za otisak: datoteke kao (ime, veličina, vrijeme izmjene), ostalo kao tekst."""
+    out = []
+    for x in inputs:
+        pth = Path(str(x))
+        if str(x).startswith("-") or not pth.is_file():
+            out.append(str(x))
+            continue
+        st_ = pth.stat()
+        out.append([str(pth.resolve()), st_.st_size, st_.st_mtime_ns])
+    return out
+
+
+def plan_glasnoce(proj, inputs, cuts, st, edit, total, parts, music, ispis=True):
+    """Pjesma u videu: izmjeri govor i pjesme (EBU R128), izračunaj pojačanja i provjeri ih kroz limiter
+    (najviše dvaput) → glasnoca (rječnik za render) ili None bez pjesama.
+
+    Mjerenje je 2–4 prolaza kroz cijeli zvuk (za sat ~4 min na 2 jezgre), a rezultat ovisi samo o zvučnom grafu i
+    ulaznim datotekama → spremi se pod otiskom u _tmp/glasnoca.json; ponovni render (drugi titlovi, efekti,
+    naslov) ga uzme bez mjerenja (M7.3d2). Smije se zvati iz pozadinske niti (samo ffmpeg i datoteka u _tmp/)."""
+    import copy
+    import hashlib
+    import json
+    if not parts:
+        return None
+    proj = Path(proj)
+    levels = song_levels(edit, len(song_spans(edit)[0]))
+    ga0, last0 = audio_graph(cuts, st, edit, total, parts, None, bool(music))
+    kljuc = hashlib.sha1(json.dumps([GLASNOCA_VERZIJA, TARGET_I, ga0, last0, levels, _otisak_ulaza(inputs)],
+                                    ensure_ascii=False).encode("utf-8")).hexdigest()
+    pf = proj / "_tmp" / GLASNOCA_PREDMEMORIJA
+    try:
+        mem = json.loads(pf.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        mem = {}
+    if isinstance(mem.get(kljuc), dict):
+        if ispis:
+            print("Glasnoća govora i pjesama: ista kao u prošlom renderu (bez ponovnog mjerenja)")
+        return copy.deepcopy(mem[kljuc])
+
+    def measure(lines, label, name):
+        """Zvučni graf bez slike → momentarne glasnoće (EBU R128) u vremenu gotovog videa (prije brzine)."""
+        fm = proj / "_tmp" / f"graf_{name}.txt"
+        fm.parent.mkdir(exist_ok=True)
+        fm.write_text(";\n".join(lines + [f"{label}ebur128=metadata=1,"
+                                          "ametadata=mode=print:key=lavfi.r128.M:file=-[am]"]), encoding="utf-8")
+        r = run([ffmpeg(), "-v", "error", "-nostdin", *inputs, *filter_script_args(fm), "-map", "[am]",
+                 "-f", "null", "-"], cwd=proj)
+        return parse_momentary(r.stdout)
+
+    if ispis:
+        print("Mjerim glasnoću govora i pjesama ...")
+    glasnoca = loudness_plan(measure(ga0, last0, "glasnoca"), parts, levels)
+    if not glasnoca:
+        return None
+    for _ in range(2):
+        # limiter vrhova stisne glasne dijelove (bubanj!) pa su pjesma i video tiši od cilja: izmjeri što je
+        # izašlo iz limitera i ispravi pojačanja (najviše dvaput)
+        gk = {x["k"]: 10 ** (x["pojacanje"] / 20) for x in glasnoca["pjesme"]}
+        gains = [gk.get(k, 1.0) for _, _, k in parts]
+        ga, last = audio_graph(cuts, st, edit, total, parts, gains, bool(music))
+        chk = loudness_plan(measure(ga + [f"{last}{final_gain(glasnoca['pojacanje'])}[lim]"], "[lim]",
+                                    "provjera"), parts, levels)
+        if not chk:
+            break
+        glasnoca["provjera"] = {"govor": chk["govor"], "ukupno": chk["ukupno"],
+                                "pjesme": [x["izmjereno"] for x in chk["pjesme"]]}
+        fix = {x["k"]: x["pojacanje"] for x in chk["pjesme"] if x["izmjereno"] is not None}
+        if max([abs(v) for v in fix.values()] + [abs(chk["pojacanje"])]) < 0.4:
+            break
+        for x in glasnoca["pjesme"]:
+            x["pojacanje"] = round(max(SONG_GAIN_MAX[0], min(SONG_GAIN_MAX[1],
+                                                             x["pojacanje"] + 1.2 * fix.get(x["k"], 0.0))), 2)
+        glasnoca["pojacanje"] = round(glasnoca["pojacanje"] + max(-6.0, min(6.0, 1.15 * chk["pojacanje"])), 2)
+    mem = {k: v for k, v in list(mem.items())[-7:] if isinstance(v, dict)}   # zadnjih 8 mjerenja
+    mem[kljuc] = glasnoca
+    try:
+        pf.parent.mkdir(exist_ok=True)
+        pf.write_text(json.dumps(mem, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass   # predmemorija je samo ubrzanje
+    return copy.deepcopy(glasnoca)
+
+
 def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None, verzija=None,
            prevedi=True, ispis=True, izvor=None):
     """Montaža po `edit_raw` (rječnik u formatu edit.json) → video + SRT (+ FCPXML).
@@ -884,6 +982,7 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
     import copy
     import napredak  # tijek za Shofe stranicu (bez SHOFE_NAPREDAK ne radi ništa)
     proj = Path(proj).resolve()
+    sw = Stoperica()   # vrijeme po fazama (M7.3d2) → res["vremena"] i redak u ispisu
     if not kadar:
         napredak.faza("Pripremam montažu (rezovi, titlovi, efekti)", raspon=(0, 0))
     for f in ("project.json", "transcript.json", "source.mp4"):
@@ -914,6 +1013,18 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
         die("nema ničega za zadržati (svi odsječci su isključeni?)")
     highlights = {norm_word(x) for p in edit.get("naglasi", []) for x in p.split()}
     ws = out_words(words, kept, cuts, highlights)
+    parts = song_out_parts(edit, cuts)
+    music = edit.get("glazba")
+    music_in = ["-stream_loop", "-1", "-i", glazba_ulaz(proj, music)] if music and not kadar else []
+    mjerenje = None
+    if parts and not kadar:
+        # glasnoća pjesama (2–4 prolaza kroz zvuk) mjeri se u pozadini dok se traže lica i slažu titlovi (M7.3d2)
+        from concurrent.futures import ThreadPoolExecutor
+        _pool = ThreadPoolExecutor(max_workers=1)
+        mjerenje = _pool.submit(plan_glasnoce, proj, list(src_in) + music_in, cuts, st, edit, total, parts,
+                                music, ispis)
+        _pool.shutdown(wait=False)
+    sw("rezovi")
 
     # fontovi i titlovi u mapi projekta (izbjegava Windows probleme s putanjama u ffmpeg filterima)
     fdir = proj / "fonts"
@@ -935,6 +1046,7 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
     import boja
     grade, boja_napomena = boja.grade(st, proj, cuts, izvor)   # ime boje ili izmjereno prema uzorku (stil iz uzorka)
     factor, zr = zoom_ranges(cuts, st, ws, fps)
+    sw("efekti")
     import montaza
     import titlovi_lice
     karta_lica, mx = None, []
@@ -951,12 +1063,14 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
     if edit.get("titlovi", True) and edit.get("titlovi_lice", True) and ws:   # titlovi ne prekrivaju lice
         lica, lica_napomena = titlovi_lice.iz_rendera(proj, cuts, total, W, H, zr, factor, fxv, izvor,
                                                       karta_=karta_lica)
+    sw("lica")
     sp_r, sp_files = None, {}
     if spica.aktivna(edit) and not izlaz and izvor is None:  # špica samo u glavnom videu, ne u isječcima
         sp_r = spica.raspored(edit, cuts, speed, fps, total / speed, ws)
         sp_files = spica.pripremi(proj, edit, W, H, fps, st.get("boja_isticanja", "#FF7A00"), ispis=ispis)
         for note in sp_files["napomene"]:
             print(f"  ! špica: {note}")
+        sw("špica")
     final = sp_r["ukupno"] if sp_r else total / speed
     # HTML grafika (HyperFrames): plan u vremenu gotovog videa; prozirni komadi se renderiraju već sad (predmemorija),
     # da titlovi znaju gdje stoji kartica i zaobiđu je (M5.10a); u video idu nakon glavnog prolaza
@@ -967,10 +1081,12 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
         mjesto_za_titl(ws, st, W, H, total, gx, fx)
         prepreke, p_notes, g_nove = prepreke_grafike(proj, gx, fx, W, H, fps, ispis=ispis)
         fx_notes += p_notes
+        sw("grafika")
     pomaknuto, uz_grafiku = write_ass(proj / "captions.ass", ws, st, edit, W, H, total, spoj=split_spans(izvor, cuts), fx=fx,
                           lica=lica, prepreke=prepreke)
     if lica_napomena:
         fx_notes.append(f"titlovi ne zaobilaze lice: {lica_napomena}")
+    sw("titlovi")
 
 
     if kadar:
@@ -1006,25 +1122,18 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
         g.append(f"[zs]{zoom_chain(factor, W, H)}[zz]")
         g.append(f"[base][zz]overlay=0:0:enable='{en}'[v1]")
     n = len(cuts)
-    inputs = list(src_in)
-    parts = song_out_parts(edit, cuts)
-    music = edit.get("glazba")
-    if music:
-        mp = Path(music)
-        if not mp.is_absolute():
-            mp = (proj / mp) if (proj / mp).exists() else Path.cwd() / mp
-        if not mp.exists():
-            die(f"glazba ne postoji: {music}")
-        inputs += ["-stream_loop", "-1", "-i", mp]
+    inputs = list(src_in) + music_in
 
     vmain = "[v1]"
     if px:  # prijelazi na rezovima: svaki pripremljen zasebno (dva komada snimke + xfade), jedan ulaz, preko glavne trake
         src, off = _src_of(proj, izvor)
         prvi = sum(1 for x in inputs if str(x) == "-i")
         za, zb = _side_zoom(zr, factor, W, H, fps)
+        sw("graf")
         inputs += prijelazi.pripremi(px, src, off, W, H, fps, grade, za, zb, proj, ispis=ispis)
         g += prijelazi.graf(px, prvi, "[v1]", "[v1p]", fps)
         vmain = "[v1p]"
+        sw("prijelazi")
     pre_subs = efekti.freeze_chain(fx, fps) + efekti.video_chain(fxv, W, H, fps, cmd_dir=proj)
     # efekti s maskom osobe (tekst iza osobe, nova pozadina, grafika --iza): ista slika bez titlova u zasebnu
     # datoteku — maska osobe se računa iz nje (titlovi i natpisi u slici zbune model)
@@ -1054,33 +1163,9 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
                  "-f", "null", "-"], cwd=proj)
         return parse_momentary(r.stdout)
 
-    glasnoca, gains = None, None
-    if parts:  # pjesma u videu: prvi prolaz izmjeri govor i pjesme, drugi ih izjednači (bez dinamičkog loudnorma)
-        if ispis:
-            print("Mjerim glasnoću govora i pjesama ...")
-        ga, last = audio_graph(cuts, st, edit, total, parts, None, bool(music))
-        glasnoca = loudness_plan(measure(ga, last, "glasnoca"), parts, song_levels(edit, len(song_spans(edit)[0])))
+    sw("graf")
+    glasnoca, gains = (mjerenje.result() if mjerenje else None), None   # čeka pozadinsko mjerenje (ako još traje)
     if glasnoca:
-        levels = song_levels(edit, len(song_spans(edit)[0]))
-        for _ in range(2):
-            # limiter vrhova stisne glasne dijelove (bubanj!) pa su pjesma i video tiši od cilja: izmjeri što je
-            # izašlo iz limitera i ispravi pojačanja (najviše dvaput)
-            gk = {x["k"]: 10 ** (x["pojacanje"] / 20) for x in glasnoca["pjesme"]}
-            gains = [gk.get(k, 1.0) for _, _, k in parts]
-            ga, last = audio_graph(cuts, st, edit, total, parts, gains, bool(music))
-            chk = loudness_plan(measure(ga + [f"{last}{final_gain(glasnoca['pojacanje'])}[lim]"], "[lim]",
-                                        "provjera"), parts, levels)
-            if not chk:
-                break
-            glasnoca["provjera"] = {"govor": chk["govor"], "ukupno": chk["ukupno"],
-                                    "pjesme": [x["izmjereno"] for x in chk["pjesme"]]}
-            fix = {x["k"]: x["pojacanje"] for x in chk["pjesme"] if x["izmjereno"] is not None}
-            if max([abs(v) for v in fix.values()] + [abs(chk["pojacanje"])]) < 0.4:
-                break
-            for x in glasnoca["pjesme"]:
-                x["pojacanje"] = round(max(SONG_GAIN_MAX[0], min(SONG_GAIN_MAX[1],
-                                                                 x["pojacanje"] + 1.2 * fix.get(x["k"], 0.0))), 2)
-            glasnoca["pojacanje"] = round(glasnoca["pojacanje"] + max(-6.0, min(6.0, 1.15 * chk["pojacanje"])), 2)
         gk = {x["k"]: 10 ** (x["pojacanje"] / 20) for x in glasnoca["pjesme"]}
         gains = [gk.get(k, 1.0) for _, _, k in parts]
         ga, last = audio_graph(cuts, st, edit, total, parts, gains, bool(music))
@@ -1090,6 +1175,7 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
     else:
         ga, last = audio_graph(cuts, st, edit, total, parts, None, bool(music))
     g += ga
+    sw("glasnoća")
     # zvučni efekti (M5.2b): uz prijelaze, trzaj, zamrzni … ispod glasa; razina naspram izmjerenog govora
     songs = [(s, e) for s, e, _ in parts]
     zv, zv_notes = zvukovi.plan(fx, edit, st, songs, total) if fx else ([], [])
@@ -1103,6 +1189,7 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
         g += zvukovi.graf(zv, sum(1 for x in inputs if str(x) == "-i"), last, "[zmix]")
         inputs += zvukovi.ulazi(zv)
         last = "[zmix]"
+        sw("zvukovi")
     atail = f"{last}"
     atail += f"atempo={speed}," if speed != 1.0 else ""
     fades = audio_fades(edit, total / speed)
@@ -1145,7 +1232,9 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
         print(f"Renderiram {rel} ({st.get('naziv', edit.get('stil'))}, {n} rezova)...")
     kraj_glavnog = 0.85 if gx else 0.97   # HTML grafika je još jedan prolaz kroz cijeli video
     napredak.faza(f"Renderiram {out.name}", final, izlaz=out, raspon=(0, kraj_glavnog))
+    sw("graf")
     run(cmd, cwd=proj)
+    sw("kodiranje")
     napredak.faza("Dovršavam (titlovi, DaVinci timeline)", raspon=(kraj_glavnog, kraj_glavnog))
 
     # HTML grafika (HyperFrames): komadi preko gotovog videa u jednom dodatnom prolazu (zvuk se kopira)
@@ -1162,6 +1251,7 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
                                          cisto=cisto if cisto and cisto.exists() else None, vec_nove=g_nove)
             except (grafika.Greska, subprocess.TimeoutExpired) as ex:
                 fx_notes.append(f"grafika nije u videu: {ex}")
+        sw("grafika")
     if cisto and cisto.exists():
         cisto.unlink()
     napredak.faza("Dovršavam (titlovi, DaVinci timeline)", raspon=(0.97, 0.97))
@@ -1174,15 +1264,19 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
     if prevedi:
         import prijevod  # engleski (ili drugi) titlovi, ako ih projekt već prevodi
         translated = prijevod.for_render(proj, cues, out)
+    sw("srt")
     import davinci  # timeline za DaVinci Resolve s istim rezovima (originalne snimke)
     resolve_lines = davinci.for_render(proj, edit_raw, out, izvor=izvor, glavni=not izlaz and izvor is None,
                                        spica={"r": sp_r, "files": sp_files} if sp_r else None)
+    sw("davinci")
     if not izlaz and not brzo:  # epizoda / dulji YouTube video s temama: poglavlja uz video
         import epizoda
         resolve_lines += epizoda.for_render(proj, edit_raw, out, W, H, final)
+        sw("poglavlja")
     if verzija and v is not None:  # nova verzija: točno ovaj edit.json, datum, trajanje; korisnik sada gleda nju
         verzije.record_render(proj, v, edit_raw, out.name, final, brzo, kvaliteta)
         learn_vocabulary(proj, edit_raw, words)
+    sw("verzije")
     napredak.gotov_izlaz(out)
     fx_lines = g_lines + [f"  ! {x}" for x in fx_notes + zv_notes]
     if fx:
@@ -1208,7 +1302,8 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
            "titlovi_s_lica": pomaknuto - uz_grafiku, "titlovi_uz_grafiku": uz_grafiku,
            "grafika_okviri": [[round(a_, 3), round(b_, 3), *o] for a_, b_, o in prepreke],
            "efekti": [x["id"] for x in fx],
-           "zvukovi": [{k: (str(v) if k == "datoteka" else v) for k, v in z.items()} for z in zv], "ispis": translated + resolve_lines + fx_lines}
+           "zvukovi": [{k: (str(v) if k == "datoteka" else v) for k, v in z.items()} for z in zv],
+           "vremena": sw.rjecnik(), "ispis": translated + resolve_lines + fx_lines}
     if not ispis:
         return res
     removed = [s["id"] for s in edit["odsjecci"] if not s.get("zadrzi", True)]
@@ -1228,6 +1323,7 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
         print(f"Izbačeni odsječci: {', '.join('#' + str(i) for i in removed)}")
     if edit.get("izrezi"):
         print(f"Izrezano naredbama (dijelova: {len(edit['izrezi'])}), popis: python uredi.py {proj.name} popis")
+    print(sw.redak("Vrijeme rendera"))
     return res
 
 
