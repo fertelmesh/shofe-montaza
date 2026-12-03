@@ -6,6 +6,7 @@
 """
 import argparse
 import bisect
+import json
 import math
 import re
 import shutil
@@ -19,8 +20,8 @@ import prijelazi
 import spica
 import titlovi
 import verzije
-from common import (FONTS_DIR, Stoperica, die, zbroj_izraza, ffmpeg, filter_script_args, fmt_time, load_json,
-                    load_style, norm_word, run)
+from common import (FONTS_DIR, Stoperica, die, zbroj_izraza, ffmpeg, ffprobe, filter_script_args, fmt_time,
+                    load_json, load_style, norm_word, run)
 
 ZOOM = {"nema": None, "blago": (1.08, 1.6), "jako": (1.16, 0.7)}
 MAX_PRIJELAZA = 100         # prijelazi se pripremaju zasebno i idu kao jedan ulaz: RAM ne raste s brojem
@@ -1311,6 +1312,9 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
         sw("grafika")
     if cisto and cisto.exists():
         cisto.unlink()
+    trajanja, napomena = provjera_trajanja(out, final)
+    if napomena:
+        fx_notes.append(napomena)
     napredak.faza("Dovršavam (titlovi, DaVinci timeline)", raspon=(0.97, 0.97))
     # titlovi kao datoteka uz video (isto ime → YouTube, VLC i DaVinci ih nađu)
     srt = out.with_suffix(".srt")
@@ -1360,7 +1364,7 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
            "grafika_okviri": [[round(a_, 3), round(b_, 3), *o] for a_, b_, o in prepreke],
            "efekti": [x["id"] for x in fx],
            "zvukovi": [{k: (str(v) if k == "datoteka" else v) for k, v in z.items()} for z in zv],
-           "vremena": sw.rjecnik(), "ispis": translated + resolve_lines + fx_lines}
+           "vremena": sw.rjecnik(), "trajanja": trajanja, "ispis": translated + resolve_lines + fx_lines}
     if not ispis:
         return res
     removed = [s["id"] for s in edit["odsjecci"] if not s.get("zadrzi", True)]
@@ -1400,21 +1404,87 @@ def audio_fades(edit, dur):
     return out
 
 
+SINKRO_TOL = 0.15     # s: zvuk i slika gotovog videa smiju se razlikovati najviše ovoliko (AAC okvir + sličica)
+TRAJANJE_TOL = 0.5    # s: gotov video naspram plana (rezovi, brzina, špica)
+
+
+def trajanja_toka(path):
+    """Trajanje slike i zvuka u gotovom videu (s) iz ffprobea; None za tok koji ne postoji ili se ne da pročitati."""
+    try:
+        r = subprocess.run([ffprobe(), "-v", "error", "-show_entries", "stream=codec_type,duration",
+                            "-of", "json", str(path)], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=60)
+        streams = json.loads(r.stdout or "{}").get("streams", [])
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return {}
+    out = {}
+    for s in streams:
+        k = {"video": "slika", "audio": "zvuk"}.get(s.get("codec_type"))
+        try:
+            if k and k not in out:
+                out[k] = round(float(s["duration"]), 3)
+        except (KeyError, ValueError, TypeError):
+            pass
+    return out
+
+
+def provjera_trajanja(path, plan):
+    """Gotov video: traju li slika i zvuk isto i koliko plan kaže (M7.3e: na epizodi od sat vremena zvuk je
+    kasnio ~0,5 s, a nijedna provjera to nije vidjela). → (trajanja, napomena za Marka ili None)."""
+    t = trajanja_toka(path)
+    t["plan"] = round(float(plan), 3)
+    v, a = t.get("slika"), t.get("zvuk")
+    problemi = []
+    if v is not None and a is not None and abs(a - v) > SINKRO_TOL:
+        problemi.append(f"zvuk traje {fmt_time(a)}, slika {fmt_time(v)} (razlika {a - v:+.2f} s)")
+    if v is not None and abs(v - plan) > TRAJANJE_TOL:
+        problemi.append(f"slika traje {fmt_time(v)}, a plan {fmt_time(plan)}")
+    t["ok"] = not problemi
+    if not problemi:
+        return t, None
+    return t, ("PROVJERA TRAJANJA: " + "; ".join(problemi)
+               + " — moguće je da zvuk ne prati usne; javi agentu (GitHub issue) s ispisom rendera")
+
+
+REZOVI_GRUPA = 32    # rezova u grupi: zvuk se reže grubo po grupi, pa točno unutar grupe
+
+
+def _cut_piece(i, c, src):
+    d = c["b"] - c["a"]
+    return (f"{src}atrim={c['a']:.4f}:{c['b']:.4f},asetpts=PTS-STARTPTS,"
+            f"afade=t=in:d=0.008,afade=t=out:st={max(d - 0.012, 0):.4f}:d=0.012[c{i}]")
+
+
+def audio_cut_lines(cuts):
+    """Zvuk izrezan na rezove, točno na uzorak, s mikro-pretapanjem (bez pucketanja) → [vraw].
+
+    Svaki rez je `atrim` + `concat`. Iznad 250 rezova (epizoda) zvuk je prije išao kroz
+    `aselect='between(t,…)+…'`, a aselect bira cijele zvučne okvire (AAC 1024 uzorka = 21 ms): na svakom rezu
+    okvir viška ili manjka, pa je zvuk na kraju sata kasnio za slikom ~0,5 s (M7.3e). Jedan asplit sa svim
+    rezovima je točan, ali svaki okvir prolazi kroz sve atrime (sat: 818 rezova 5 min, 17 min: 228 rezova 18 s).
+    Zato dvije razine: grubi atrim po grupi od REZOVI_GRUPA rezova (vremena ostaju izvorna), pa točni atrim
+    reza unutar grupe — po okviru ~n/32 + 32 filtera (sat 52 s, 17 min 6 s; aselect 16 s / 5 s)."""
+    n = len(cuts)
+    g = []
+    if n <= REZOVI_GRUPA:   # isti graf kao prije M7.3e
+        g.append(f"[0:a]asplit={n}" + "".join(f"[s{i}]" for i in range(n)))
+        g += [_cut_piece(i, c, f"[s{i}]") for i, c in enumerate(cuts)]
+    else:
+        grupe = [list(range(k, min(n, k + REZOVI_GRUPA))) for k in range(0, n, REZOVI_GRUPA)]
+        g.append(f"[0:a]asplit={len(grupe)}" + "".join(f"[g{k}]" for k in range(len(grupe))))
+        for k, idx in enumerate(grupe):
+            a, b = min(cuts[i]["a"] for i in idx), max(cuts[i]["b"] for i in idx)
+            g.append(f"[g{k}]atrim={max(0.0, a - 0.05):.4f}:{b + 0.05:.4f},asplit={len(idx)}"
+                     + "".join(f"[s{i}]" for i in idx))
+            g += [_cut_piece(i, cuts[i], f"[s{i}]") for i in idx]
+    g.append("".join(f"[c{i}]" for i in range(n)) + f"concat=n={n}:v=0:a=1[vraw]")
+    return g
+
+
 def audio_graph(cuts, st, edit, total, parts, gains, music):
     """Zvučni dio filtergrafa do miksa (bez završne glasnoće) → (filteri, oznaka izlaza).
     parts = pjesme u videu [(od, do, k)], gains = faktor po dijelu pjesme (None = 1), music = ulaz 1:a."""
-    g = []
-    n = len(cuts)
-    if n <= 250:  # svaki rez s mikro-pretapanjem da nema pucketanja
-        g.append(f"[0:a]asplit={n}" + "".join(f"[s{i}]" for i in range(n)))
-        for i, c in enumerate(cuts):
-            d = c["b"] - c["a"]
-            g.append(f"[s{i}]atrim={c['a']:.4f}:{c['b']:.4f},asetpts=PTS-STARTPTS,"
-                     f"afade=t=in:d=0.008,afade=t=out:st={max(d - 0.012, 0):.4f}:d=0.012[c{i}]")
-        g.append("".join(f"[c{i}]" for i in range(n)) + f"concat=n={n}:v=0:a=1[vraw]")
-    else:
-        asel = zbroj_izraza(f"between(t,{c['a']:.4f},{c['b']:.4f})" for c in cuts)
-        g.append(f"[0:a]aselect='{asel}',asetpts=N/SR/TB[vraw]")
+    g = audio_cut_lines(cuts)
     clean = ",afftdn=nf=-25" if st.get("zvuk_ciscenje", True) else ""
     speech_chain = f"highpass=f=70{clean},acompressor=threshold=-21dB:ratio=3:attack=5:release=120:makeup=2"
     spans = [(s, e) for s, e, _ in parts]

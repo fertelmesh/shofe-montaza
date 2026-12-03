@@ -226,6 +226,7 @@ def test_ponovni_render_bez_mjerenja(epizode, tmp_path):
     r1 = run("render.py", p)
     assert "Mjerim glasnoću" in r1.stdout and "ista kao u prošlom" not in r1.stdout
     v1 = [x for x in r1.stdout.splitlines() if x.startswith("Vrijeme rendera:")]
+    assert "PROVJERA TRAJANJA" not in r1.stdout   # M7.3e: zvuk s pjesmom traje koliko slika
     assert len(v1) == 1 and "kodiranje" in v1[0]   # „glasnoća" = samo čekanje mjerenja (često 0: gotovo uz lica)
     graf1 = (p / "_tmp" / "graf.txt").read_text(encoding="utf-8")
     linija = [x for x in r1.stdout.splitlines() if x.startswith("Glasnoća P1")]

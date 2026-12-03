@@ -122,8 +122,7 @@ def test_izrazi_proizvoda_plitki_za_dugu_epizodu():
     assert dubina(render.song_gain_expr(spans)) < MAX_DEPTH
     assert dubina(render.song_gain_expr(spans, gains=[1.5] * 200)) < MAX_DEPTH
     g, _ = render.audio_graph(rezovi(400), {"zvuk_ciscenje": False}, {}, 200.0, [], None, None)
-    asel = re.search(r"aselect='([^']*)'", ";".join(g)).group(1)
-    assert dubina(asel) < MAX_DEPTH
+    assert "aselect" not in ";".join(g)   # M7.3e: zvuk se reže atrimom po grupama, bez dugog izraza
     px = [{"s": k * 0.5, "e": k * 0.5 + 0.2, "n": 2} for k in range(300)]
     assert dubina(prijelazi.vremena_expr(px, 10)) < MAX_DEPTH
     en = re.search(r"enable='([^']*)'", prijelazi.graf(px, 1, "[a]", "[b]", 10)[1]).group(1)
