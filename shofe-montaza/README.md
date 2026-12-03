@@ -418,6 +418,8 @@ Kad Claude napravi kartu epizode, upiše i **teme** (npr. „Kako smo kupili Ren
 
 Ako je MP3 već napravljen s drugim naslovom, Shofe kaže kako ga ponovno napraviti s istim naslovom kao na platformama. Potpis serije (npr. `za Sunčani4M na kraju napiši „Slušaj nas svaki petak"`) dodaje se i na podcast tekst; za samo podcast reci `potpis samo za Spotify`.
 
+**Zvuk prati usne do kraja epizode.** Epizoda od sat vremena ima ~800 rezova (izbačene stanke); zvuk se reže točno na uzorak, pa i u 60. minuti usta i glas idu zajedno (do verzije 0.70.0 zvuk je na kraju sata kasnio oko pola sekunde). Nakon svakog rendera Shofe provjeri da slika i zvuk traju jednako i koliko plan kaže; ako ne, Claude ti javi `PROVJERA TRAJANJA` — tada pošalji ispis meni (agentu) kao GitHub issue.
+
 ### Uvodna i odjavna špica
 
 Reci `dodaj špicu` i Shofe epizodi doda **uvodnu špicu** (kratka kartica: SUNČANI4M, naslov epizode i broj, preko mutnog kadra iz epizode) i **odjavnu špicu** (15 s: „Hvala što ste gledali!" i „Pretplati se" u gornjem dijelu — donji dio je prazan za YouTube završni zaslon, gdje dodaješ sljedeći video i gumb za pretplatu; YouTube ga dopušta u zadnjih 5–20 s). Prije rendera dobiješ sliku obje kartice.

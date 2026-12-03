@@ -93,7 +93,7 @@ jobs:
           SHOFE_HF_ISTODOBNO: "2"
         # usporedno na sve jezgre (4 vCPU), cijela datoteka na jednom radniku (modulska pomagala se ne ponavljaju);
         # redoslijed datoteka iz conftest.py (spore prve), ne po broju testova
-        run: python -m pytest tests -q -rs -n auto --dist loadfile --no-loadscope-reorder --durations=15 --junitxml=${{ runner.temp }}/junit.xml
+        run: python -m pytest tests -q -rs -n auto --dist loadfile --no-loadscope-reorder --durations=15 -o faulthandler_timeout=600 --junitxml=${{ runner.temp }}/junit.xml
       - name: Trajanje po datoteci (sažetak posla)
         if: always()
         shell: bash

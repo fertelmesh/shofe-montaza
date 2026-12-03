@@ -248,3 +248,39 @@ def test_faze_rendera_u_tablici(tmp_path):
            "sazetak": {"karta_60": 0, "karta_potpuna": False, "ukupno_60": 600, "ram_vrh": 0.1, "ram_korak": "render"}}
     t = ML.tablica(rez)
     assert "**render** po fazama (za 60 min): kodiranje 9.0 min (90 %), lica 60 s (10 %)" in t
+
+
+def _reel(proj, slika, zvuk, plan):
+    """reel_v1.mp4 zadanog trajanja slike i zvuka + verzije.json s planom rendera."""
+    import sys
+    sys.path.insert(0, str(ML.SCRIPTS))
+    import verzije
+    proj.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-nostdin", "-f", "lavfi", "-i", f"color=s=64x36:r=30:d={slika}",
+                    "-f", "lavfi", "-i", f"sine=d={zvuk}:sample_rate=48000", "-c:v", "libx264", "-preset",
+                    "ultrafast", "-c:a", "aac", str(proj / "reel_v1.mp4")], check=True, stdin=subprocess.DEVNULL,
+                   timeout=300)
+    verzije.record_render(proj, 1, {"odsjecci": []}, "reel_v1.mp4", plan)
+
+
+@pytest.mark.parametrize("slika,zvuk,plan,ok,poruka", [
+    (6.3, 6.3, 6.3, True, ""),                       # govor 3,9 + pjesma 1,9 + 3 × 0,2 = 6,4 s
+    (6.3, 8.0, 6.3, False, "naspram slike"),         # Linux 62,6 min: zvuk nije izrezan
+    (8.0, 8.0, 8.0, False, "govora iz reference"),   # rezovi nisu izbacili stanke
+    (6.3, 6.3, 7.5, False, "naspram plana"),
+])
+def test_provjera_videa_naspram_reference(tmp_path, slika, zvuk, plan, ok, poruka):
+    """M7.3e: „postoji" nije dovoljno — slika = zvuk = plan rendera ≈ govor u referenci."""
+    proj = tmp_path / "projekt"
+    _reel(proj, slika, zvuk, plan)
+    assert ML.ocekivano_iz_reference(_ref()) == pytest.approx(6.4)
+    p = ML.provjera_videa(proj, _ref())
+    assert p["ok"] is ok, p["opis"]
+    assert poruka in p["opis"] and "očekivano ~0.1 min" in p["opis"]
+    out = ML.provjera_izlaz(proj, 8.0, _ref())
+    assert [x["provjera"] for x in out] == ["reel_v1.mp4", "reel_v1.mp3", "reel_v1.srt", "reel_v1.fcpxml"]
+    assert out[0] == p and not out[1]["ok"]          # MP3 ne postoji
+
+
+def test_provjera_videa_bez_videa(tmp_path):
+    assert ML.provjera_videa(tmp_path, _ref()) == {"provjera": "reel_v1.mp4", "ok": False, "opis": "nema"}

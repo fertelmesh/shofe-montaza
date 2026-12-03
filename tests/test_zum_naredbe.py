@@ -107,6 +107,7 @@ def test_render_isti_kao_overlay(projekt, monkeypatch):
     stari = render.render(projekt, edit, izlaz="zum_stari.mp4", verzija=False, prevedi=False, ispis=False)
     assert "overlay=0:0:enable" in (projekt / "_tmp" / "graf.txt").read_text(encoding="utf-8")
     assert abs(novi["trajanje"] - stari["trajanje"]) < 1e-6
+    assert novi["trajanja"]["ok"], novi["trajanja"]   # M7.3e: slika = zvuk = plan
     a, b = _slike(projekt / "zum_novi.mp4"), _slike(projekt / "zum_stari.mp4")
     assert a.shape == b.shape
     razlika = np.abs(a - b).mean(axis=(1, 2))
