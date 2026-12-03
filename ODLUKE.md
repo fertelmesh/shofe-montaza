@@ -2,6 +2,47 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-03 — Analiza duge snimke: zvuk u jednom prolazu i u pozadini, slika bez B-sličica (M7.4b)
+- Problem: karta za 60 min (M7.3d3, 4 vCPU) ima analizu 1,5 min (Linux) / 2,6 min (Windows). Lokalno (2 vCPU) na sintetskoj epizodi od 8,7 min (program iz `rezija.py`, 1080p30, x264 veryfast): analiza 41 s = slika 33 s (80 %) + zvuk 8 s (dva prolaza: `decode_audio` 2,4 s + `ebur128` s pravim vrhom 5,4 s). Slika je gotovo sve dekodiranje H.264 1080p (sam ffmpeg 27 s); Python po sličici i smanjivanje na 256 px su ~10 %.
+- Odluka:
+  1. **Zvuk jednom**: `audio_pass` — jedan ffmpeg `ebur128=peak=true:framelog=verbose,aresample=16000,aformat=s16 mono` → isti uzorci kao prije (najviše ±1 u 16 bita) i iste LUFS/LRA/vrh (ebur128 mjeri izvorni 48 kHz zvuk). Ako ne uspije, stari put (dva prolaza).
+  2. **Zvuk u pozadini**: mjeri se u drugoj niti (ffmpeg u svom procesu) dok se čita slika.
+  3. **Slika bez B-sličica na snimci ≥ 5 min** (isti prag kao govornici i skupna transkripcija): `-skip_frame bidir` — dekoder B-sličice ni ne dekodira. U programu iz režije 72 % sličica su B (x264 veryfast, statični kadrovi). ffmpeg ih ne nadomješta (`-fps_mode passthrough`), a `showinfo` da vrijeme svake dekodirane sličice → sličica ide na mjesto round(t·fps); na mjestima preskočenih vrijede mjere zadnje prave sličice (ono što se tada vidi). Rez: detektor uspoređuje promjenu s pokretom susjeda **po sličici** (promjena / razmak, medijan) i od kandidata oduzme pokret preskočenih sličica (najviše 3) — bez toga su slabi rezovi u pokretu propali (testni rez s mutnom slikom: omjer 2,8 < 3), a rez nakon mirne stanke ne smije se uspoređivati s prethodnim rezom. Bez B-sličica (kratka snimka, `--sve-slicice`) račun je točno stari.
+- Mutno: relativni prag (35 % najoštrijih u kadru) radi isto. **Cijeli mutan kadar** (rezovi oko njega, relativni prag tu ništa ne vidi) hvatao je samo apsolutni prag po sličici (oštrina < 3), a oštrina jako mutne slike je uglavnom šum kodiranja: P sličice x264 su manje kvantizirane od B pa ga imaju više. Na CI-ju (Windows, ffmpeg 9.1) testni mutni kadar 7–8 s: sve sličice 2,17 / 2,38 / 2,80 / 2,78 / 2,82, bez B-sličica 2,17 / 2,36 / **4,01 / 4,38 / 4,60** (do 1,6× više, a ne ~8 % kako je izmjereno lokalno na ffmpegu 6.1) → ispod praga ostanu 2 uzorka = 0,4 s < 0,5 s i „mutno” nestane. Prvi pokušaj (prag 3,3 bez B-sličica) zato nije pomogao.
+  - Odluka (2026-12-03): uz prag po sličici gleda se i **kadar**: kad je i 90. percentil oštrine kadra (njegovi najoštriji trenuci) ispod **8** (`MUTNO_KADAR`), mutan je cijeli kadar. Isto pravilo u oba čitanja, `MUTNO_ABS_BRZO` maknut. Zašto 8: najviši šum na mutnom kadru bez B-sličica 4,6 (1,7× rezerve), normalna slika ~100–1000+ (testsrc2 ~1000, izoštreni kadrovi lica i pozadine u desetcima i više); jednolik kadar koji nije mutan (90. percentil ≥ 8) i dalje se gleda po sličici.
+  - Alternative: (a) viši prag po sličici bez B-sličica (npr. 5) — isti broj, ali jedan mutni trenutak usred oštrog kadra tada se računa drukčije u dva čitanja, a pravilo kadra je neovisno o koderu; (b) oštrina na još manjoj slici (manje šuma kodiranja) — mijenja sve mjere i pragove u oba čitanja, prevelik zahvat; (c) dekodirati B-sličice samo za uzorke oštrine — gubi se dobitak brzine.
+- Zašto ne stalni broj sličica (rawvideo zadano): prvi pokušaj je ostavio ffmpegu da ponovi sličice — ffmpeg 6.1 tada **sljedeću** sličicu stavlja jedno mjesto ranije, pa je rez nađen 1 sličicu prije stvarnog (nađeno testom s rezovima na B-sličicama). S vremenima iz `showinfo` rez nikad nije ranije, najviše 0,1 s kasnije (3 B-sličice), a na izvoru iz x264 sa scenecutom (prepare.py, rezija.py — rez je I-sličica) točan.
+- Mjerenje (lokalno, 2 vCPU, ffmpeg 6.1):
+  | snimka | prije | sada | rezovi | ostalo |
+  |---|---|---|---|---|
+  | epizoda 8,7 min (program režije) | 41 s (slika 33 + zvuk 8) | **13 s** (slika 12,5, zvuk 6 u pozadini) | 46 = 46, isti do stotinke, svi na rezu režije | tišine, LUFS, odsječci, govornici isti; oštrina medijan 1911 → 1914 |
+  | 5 min testsrc2 1080p (stalni pokret, b-piramida) | slika 33 s | 21 s | 0 = 0 | — |
+  | kamera GOPR0001 7,3 min | slika 30 s | 11 s | 0 = 0 | — |
+  | 17 s s 8 rezova, x264 scenecut 40 / 0 | — | — | 8/8 točno / 8/8, kasni 0–0,1 s | — |
+  Očekivano na CI-ju za 60 min: Linux 1,5 → ~0,5 min, Windows 2,6 → ~0,9 min (potvrda iz sljedećeg ručnog `lanac.yml`).
+- Alternative: (a) `-skip_loop_filter all` — još ~18 % brže, ali mijenja piksele (blokovi bez deblokiranja povećaju „oštrinu" pa mutni kadrovi teže padaju ispod praga) → odbačeno, mjere moraju ostati iste; (b) `-skip_frame nokey`/`noref` — samo ključne sličice (svakih ~8 s) su preslabe za rezove, `noref` je samo 35 % brže; (c) dekodiranje na grafičkoj (`-hwaccel d3d11va`) — Markov laptop vjerojatno ima Intel/AMD grafiku, ali u CI-ju se ne može provjeriti, ostaje ideja; (d) PySceneDetect `frame_skip`/smanjivanje — isti kompromis (preskočene sličice dekodira i baca, pa ne štedi dekodiranje), a već imamo vlastiti detektor (ODLUKE 2026-11-25).
+- `doctor.py --brzina` na uzorku od 2 min pokreće `analyze.py --brzo` (kao na epizodi), a uzorak iz sirove snimke kodira kao prepare.py (x264 veryfast, s B-sličicama) umjesto ultrafast (bez B-sličica — mjerilo bi preskakanje bez učinka).
+- Bez nove ovisnosti.
+- Izvori: https://ffmpeg.org/ffmpeg-codecs.html#Codec-Options (`skip_frame`: none/default/noref/bidir/nokey/all, `skip_loop_filter`), https://ffmpeg.org/ffmpeg-filters.html#showinfo , https://trac.ffmpeg.org/ticket/2656 (preskakanje sličica u dekoderu ubrzava čitanje), https://www.scenedetect.com/docs/0.6.1/cli/global_options.html (`--frame-skip`: brže, ali manje točno; ne preporučuje se s rezovima), https://raw.githubusercontent.com/Breakthrough/PySceneDetect/main/benchmark/README.md
+
+## 2026-12-03 — Brojke lanca za 60 min s pravim turbom (M7.3d3)
+- Ručni `lanac.yml` na mainu bfb9477 (run 47124180367, prije M7.4a), epizoda 62,6 min, 3 kamere 1080p + diktafon, whisper large-v3-turbo, 4 vCPU. „Za 60 min":
+  | korak | Linux | Windows |
+  |---|---|---|
+  | sinkro | 9 s | 21 s |
+  | rezija_1 (skica) | 2,0 min | 2,5 min |
+  | transkripcija | **14,1 min** | **32,4 min** |
+  | govornici (prije M7.4a) | 5,3 min | 8,8 min |
+  | nastupi | 41 s | 69 s |
+  | rezija_2 | 10,6 min | 15,5 min |
+  | analiza | 1,5 min | 2,6 min |
+  | render | 10,2 min (kodiranje 8,1) | 16,5 min (kodiranje 12,0, lica 3,0, glasnoća 1,4) |
+  | mp3 | 78 s | 1,9 min |
+  | **karta** (transkripcija + govornici + nastupi + analiza) | **21,5 min** | **44,9 min** |
+  | cijeli lanac | 45,8 min | 81,6 min |
+  RAM najviše 3,67 / 2,02 GB (transkripcija). Sve provjere točnosti prošle (sinkro, govornici 100 %, uloge kamera, pjesma 99 %).
+- Zaključci: (1) Linux je sa skupnom transkripcijom blizu cilja (s M7.4a govornici ~2 min → karta ~18 min, s M7.4b ~17 min); (2) **Windows transkripcija je 2,3× sporija od Linuxa na istom broju jezgri** (32,4 naspram 14,1 min; procjena iz 15 min govora bila je 29,4 min) — to je sad glavni dio karte i novi zadatak (M7.4c, uz #81 s Markova laptopa); (3) **gotov video na Windowsu je 53,2 min, a na Linuxu 62,6 min** iz iste epizode — plan je na Windowsu izbacio ~9 min; provjera lanca to nije uhvatila (samo „postoji"). Novi zadatak M7.3e prije svega ostalog.
+
 ## 2026-12-03 — Govornici na dugoj snimci: prozor segmentacije se pomiče 2,5 s umjesto 1 s (M7.4a)
 - Problem: u `lanac.yml` za #97 (4 vCPU, 15 min govora → „za 60 min") karta epizode od sat vremena je Windows **41,2 min**, Linux 37,0 min (cilj 20). Transkripcija 29,4 / 26,0 min (čeka ispis s Markova laptopa, #81), a odmah iza nje su **govornici: 8,1 / 7,6 min**. Lokalno (2 vCPU, sat sintetskog govora s dva glasa) `sd.process` sherpa-onnxa traje 470 s, druga provjera (`refine`) ~30 s.
 - Uzrok: pyannote segmentation-3.0 gleda prozor od 10 s, a sherpa-onnx (kao i pyannote) ga zadano pomiče za 10 % = 1 s. Svaki trenutak je u 10 prozora, a za svaki prozor i svakog lokalnog govornika računa se glas (CAM++) — vrijeme raste linearno s brojem prozora, grupiranje glasova i brže.

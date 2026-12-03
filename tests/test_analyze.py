@@ -171,3 +171,147 @@ def test_detect_cuts_ignores_motion():
     # stalno kretanje (~10) bez reza; jedan skok na 60 usred mirnog dijela
     diff = [0.0] + [10.0] * 60 + [1.0] * 30 + [60.0] + [1.0] * 30
     assert detect_cuts(diff, 30) == [round(91 / 30, 2)]
+
+
+# ---- M7.4b: brža analiza duge snimke (zvuk u jednom prolazu i u pozadini, slika bez B-sličica)
+
+def test_zvuk_u_jednom_prolazu_isti_kao_prije(sint):
+    """audio_pass = decode_audio + ebur128 iz jednog dekodiranja: isti uzorci (±1) i iste brojke."""
+    import numpy as np
+    from analyze import audio_pass, decode_audio, ebur128
+    src = sint / "source.mp4"
+    samples, ebur = audio_pass(src)
+    old = decode_audio(src)
+    assert len(samples) == len(old)
+    assert int(np.abs(samples.astype(np.int32) - old.astype(np.int32)).max()) <= 1
+    assert ebur == ebur128(src) and ebur[0] is not None
+
+
+def test_zvuk_bez_zvucnog_zapisa(tmp_path):
+    from analyze import audio_pass
+    v = tmp_path / "bez zvuka.mp4"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=10:d=1",
+                    "-c:v", "libx264", str(v)], check=True)
+    assert audio_pass(v) == (None, (None, None, None))
+
+
+def test_cijeli_mutan_kadar_isto_sa_i_bez_b_slicica():
+    """M7.4b: cijeli mutan kadar (rezovi oko njega) ima samo šum kodiranja, a P sličice ga imaju više od B.
+    Brojke s CI-ja (Windows, ffmpeg 9.1) za testni mutni kadar 7–8 s: sve sličice 2,2–2,8, bez B 2,2–4,6.
+    Kadar je mutan cijeli kad su i njegovi najoštriji trenuci ispod MUTNO_KADAR — isto u oba čitanja."""
+    import numpy as np
+    from analyze import MUTNO_ABS, MUTNO_KADAR, bad_shots
+    t = np.arange(0, 4, 0.2, dtype=np.float32)
+    kadar = (t >= 1) & (t < 2)
+    scan = {"fps": 30.0, "bright": np.full(120, 120, np.float32), "sharp_t": t}
+    sve = np.where(kadar, 0, 1000.0).astype(np.float32)
+    sve[kadar] = [2.17, 2.38, 2.80, 2.78, 2.82]
+    brzo = sve.copy()
+    brzo[kadar] = [2.17, 2.36, 4.01, 4.38, 4.60]
+    assert MUTNO_ABS < 4.01 and 4.60 < MUTNO_KADAR
+    for sharp in (sve, brzo):
+        m = bad_shots(dict(scan, sharp=sharp), 4.0, bounds=[1.0, 2.0])
+        assert [(b["razlog"], b["od"], b["do"]) for b in m] == [("mutno", 1.0, 2.0)], m
+    # samo prag po sličici (bez pravila kadra) bez B-sličica izgubi kadar: 2 uzorka = 0,4 s < 0,5 s
+    assert bad_shots(dict(scan, sharp=brzo), 4.0, bounds=[1.0, 2.0], blur_shot=0) == []
+    # kadar bez detalja, ali ne mutan (90. percentil ≥ MUTNO_KADAR) ostaje; mutni trenutak unutar njega se vidi
+    jednolik = np.where(kadar, 0, 1000.0).astype(np.float32)
+    jednolik[kadar] = [9.0, 2.0, 2.5, 2.2, 11.0]
+    m = bad_shots(dict(scan, sharp=jednolik), 4.0, bounds=[1.0, 2.0])
+    assert [(b["razlog"], b["od"], b["do"]) for b in m] == [("mutno", 1.2, 1.8)], m
+    # mutni kadar bez rezova oko njega nalazi relativni prag kao prije
+    assert [b["od"] for b in bad_shots(dict(scan, sharp=brzo), 4.0)] == [1.0]
+
+
+def test_detect_cuts_s_indeksima_sličica():
+    """Bez B-sličica promjena postoji samo za nove sličice; rez je u vremenu svoje sličice."""
+    from analyze import detect_cuts
+    diff = [0.0] + [1.0] * 20 + [60.0] + [1.0] * 20
+    idx = [3 * k for k in range(len(diff))]          # svaka treća sličica je nova (I/P)
+    assert detect_cuts(diff, 30, idx=idx) == [round(63 / 30, 2)]
+    # najmanji razmak rezova (0,5 s) broji se u sličicama, ne u vrijednostima
+    diff2 = [0.0] + [1.0] * 5 + [60.0] + [1.0] * 5 + [60.0] + [1.0] * 10
+    assert detect_cuts(diff2, 30, idx=[3 * k for k in range(len(diff2))]) == [0.6, 1.2]
+    assert detect_cuts(diff2, 30, idx=[k for k in range(len(diff2))]) == [0.2]
+
+
+def test_brzo_bez_b_slicica_isti_nalazi(sint, tmp_path):
+    """Isti sintetski video čitan bez B-sličica: rezovi, kadrovi i loši dijelovi kao kad se čita sve."""
+    from analyze import analyze, scan_video, video_stream_info
+    p = tmp_path / "brzo"
+    p.mkdir()
+    for f in ("source.mp4", "project.json"):
+        shutil.copy(sint / f, p / f)
+    src = p / "source.mp4"
+    info = video_stream_info(src)
+    sve, brzo = scan_video(src, info), scan_video(src, info, brzo=True)
+    assert len(brzo["bright"]) == len(sve["bright"])            # isti broj sličica → ista vremena
+    assert len(brzo["nove"]) < 0.6 * len(sve["nove"])           # B-sličice stvarno preskočene
+    assert len(brzo["sharp"]) == len(sve["sharp"])
+
+    an, old = analyze(p, brzo=True), load(sint)
+    assert an["slika"]["citanje"] == "bez B-sličica" and old["slika"]["citanje"] == "sve sličice"
+    assert len(an["promjene_scene"]) == len(old["promjene_scene"])
+    for a, b in zip(an["promjene_scene"], old["promjene_scene"]):
+        assert 0 <= a - b <= 0.1 + 1e-9, (an["promjene_scene"], old["promjene_scene"])
+    m = (brzo["sharp_t"] > 6.5) & (brzo["sharp_t"] < 8.5)          # oštrina oko mutnog kadra, za poruku pada
+    assert [b["razlog"] for b in an["losi_kadrovi"]] == [b["razlog"] for b in old["losi_kadrovi"]], (
+        an["losi_kadrovi"], old["losi_kadrovi"], brzo["sharp"][m].round(2).tolist(), sve["sharp"][m].round(2).tolist())
+    for a, b in zip(an["losi_kadrovi"], old["losi_kadrovi"]):
+        assert near(a["od"], b["od"], 0.2) and near(a["do"], b["do"], 0.2), (an["losi_kadrovi"], old["losi_kadrovi"])
+    assert an["tisine"] == old["tisine"] and an["zvuk"] == old["zvuk"]
+    assert set(an["vremena"]) == {"slika", "zvuk"}
+
+
+def test_duga_snimka_sama_bira_brzo(tmp_path):
+    """≥ 5 min: slika bez B-sličica; --sve-slicice vraća čitanje svih sličica."""
+    p = tmp_path / "duga"
+    p.mkdir()
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=96x54:r=10:d=302",
+                    "-f", "lavfi", "-i", "sine=f=300:d=302", "-c:v", "libx264", "-preset", "ultrafast",
+                    "-bf", "2", "-c:a", "aac", "-shortest", str(p / "source.mp4")], check=True)
+    r = run("analyze.py", p)
+    an = load(p)
+    assert an["slika"]["citanje"] == "bez B-sličica" and "bez B-sličica" in r.stdout
+    assert an["kadrovi"] and an["zvuk"]["glasnoca_lufs"] is not None
+    run("analyze.py", p, "--sve-slicice")
+    assert load(p)["slika"]["citanje"] == "sve sličice"
+
+
+def test_brzo_rez_na_b_slicici(tmp_path):
+    """Bez x264 scenecuta rez padne i na B-sličicu: bez B-sličica vidi se na prvoj I/P nakon njega —
+    nikad ranije, najviše 0,1 s kasnije, ni jedan propušten ni lažan; s scenecutom (kao prepare/rezija) točno."""
+    import numpy as np
+    from analyze import detect_cuts, scan_video, video_stream_info
+    segs = [("testsrc2", 2.3), ("mandelbrot", 1.7), ("testsrc2", 2.1), ("smptebars", 1.3),
+            ("testsrc2", 2.6), ("mandelbrot", 1.4), ("cellauto=rule=110", 2.2), ("testsrc2", 2.0)]
+    args, filt = [], ""
+    for j, (k, d) in enumerate(segs):
+        args += ["-f", "lavfi", "-t", str(d), "-i", k + (":" if "=" in k else "=") + "s=320x180:r=30"]
+        filt += f"[{j}:v]scale=320:180,setsar=1,fps=30,format=yuv420p[v{j}];"
+    filt += "".join(f"[v{j}]" for j in range(len(segs))) + f"concat=n={len(segs)}:v=1:a=0[v]"
+    truth = np.cumsum([d for _, d in segs])[:-1]
+    for scenecut in ("40", "0"):
+        out = tmp_path / f"rezovi {scenecut}.mp4"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", *args, "-filter_complex", filt, "-map", "[v]",
+                        "-c:v", "libx264", "-preset", "veryfast", "-x264-params", f"scenecut={scenecut}",
+                        str(out)], check=True)
+        info = video_stream_info(out)
+        sc = scan_video(out, info, brzo=True)
+        assert len(sc["bright"]) == info["frames"] and len(sc["nove"]) < 0.6 * info["frames"]
+        cuts = np.array(detect_cuts(sc["diff"], sc["fps"], idx=sc["nove"]))
+        assert len(cuts) == len(truth), (scenecut, cuts, truth)
+        kasni = cuts - truth
+        assert (kasni >= -1e-6).all() and (kasni <= 0.1 + 1e-6).all(), (scenecut, cuts, truth)
+        if scenecut == "40":
+            assert np.allclose(cuts, truth), (cuts, truth)
+
+
+def test_slot_indices():
+    from analyze import slot_indices
+    err = ("[Parsed_showinfo_2 @ 0x1] n:   0 pts:      0 pts_time:0       duration: 512\\n"
+           "[Parsed_showinfo_2 @ 0x1] n:   1 pts:   1536 pts_time:0.1     duration: 512\\n"
+           "[Parsed_showinfo_2 @ 0x1] n:   2 pts:   1600 pts_time:0.104   duration: 512\\n"
+           "[Parsed_showinfo_2 @ 0x1] n:   3 pts:   3584 pts_time:0.2333  duration: 512\\n")
+    assert slot_indices(err, 30, 4).tolist() == [0, 3, 4, 7]     # strogo rastuće i kad se dvije zaokruže isto
+    assert slot_indices("bez ispisa", 30, 3).tolist() == [0, 1, 2]
