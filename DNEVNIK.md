@@ -987,6 +987,6 @@ Jedan unos po krugu, najnoviji na dnu.
 - Iz `lanac.yml` za #97 (4 vCPU): karta za 60 min Windows 41,2 min (transkripcija 29,4, **govornici 8,1**, analiza 2,6, nastupi 1,2), Linux 37,0. Novi dio ROADMAP-a M7.4 (karta bez transkripcije).
 - Novo: `govornici.py` na snimci ≥ 5 min pomiče prozor segmentacije (10 s) za 2,5 s umjesto 1 s (`window_shift_ratio` u sherpa-onnxu ≥ 1.13.6; stariji radi kao prije uz napomenu). `--korak S` ručno, `govornici.json` → `postavke.korak`; `doctor.py --brzina` na uzorku mjeri s `--korak 2.5` kao na epizodi. Lokalno, 2 vCPU, sat govora s dva glasa: 470 → 182 s (−61 %), rečenice 100 % → 100 %, vrijeme govora 95,6 → 95,7 %; bez `--broj` 2,5 s nađe 4 govornika umjesto 7 (bliže istini). Istraživanje i tablica u ODLUKE.md.
 - Testovi: `test_govornici.py` +4 (korak po duljini, stari sherpa bez pomaka, pravi model: duga snimka 5,5 min isti govornici i točnost kao 1 s i brže, `--korak` u postavkama), `test_brzina.py` (govornici na uzorku s `--korak 2.5`). Lokalno zeleni: govornici, brzina, verzija, mjerenje_lanca (38); cijeli paket u CI-ju.
-- Verzija 0.69.0. requirements: sherpa-onnx ≥ 1.13.6. SKILL.md, README (govornici).
+- PR #98. Verzija 0.69.0. requirements: sherpa-onnx ≥ 1.13.6. SKILL.md, README (govornici).
 - Za Marka: ništa. (Nakon ažuriranja `python doctor.py --popravi` povuče noviji sherpa-onnx; bez toga sve radi, samo sporije.)
 - Sljedeće: M7.3d3 (brojke iz pokrenutog `lanac.yml` + pokretanje nakon M7.4a), pa M7.4b (analiza).
