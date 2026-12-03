@@ -271,7 +271,8 @@ def fmt_min(s):
 
 def tablica(rez):
     ep = rez["trajanje_epizode"]
-    redci = [f"### Cijeli lanac podcasta — {rez['sustav']}, {rez['jezgre']} jezgri, epizoda {ep / 60:.1f} min, "
+    cpu = f" ({rez['procesor']})" if rez.get("procesor") else ""
+    redci = [f"### Cijeli lanac podcasta — {rez['sustav']}, {rez['jezgre']} jezgri{cpu}, epizoda {ep / 60:.1f} min, "
              f"whisper {rez['model']}", "",
              "| korak | što | vrijeme | × stvarno vrijeme | za 60 min | RAM vrh |", "|---|---|---|---|---|---|"]
     for k in rez["koraci"]:
@@ -323,7 +324,11 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print):
     ref = _load(rad / "referenca.json")
     snim, proj = rad / "snimke", rad / "projekt"
     (rad / "logovi").mkdir(exist_ok=True)
+    # M7.4c: CI strojevi su Intel ili AMD, a transkripcija na njima koristi drugu biblioteku (MKL/oneDNN) —
+    # bez procesora u naslovu brojke dvaju pokretanja nisu usporedive
+    import procesor
     rez = {"sustav": f"{platform.system()} {platform.release()}", "jezgre": os.cpu_count(), "model": model,
+           "procesor": procesor.podaci().get("naziv"),
            "trajanje_epizode": ref["trajanje"], "koraci": [], "provjere": []}
     ispis("== modeli (ne broji se u vrijeme)", flush=True)
     pripremi_modele(model, ispis)           # greška se ovdje samo ispiše; korak koji treba model javi je sam

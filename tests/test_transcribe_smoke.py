@@ -74,3 +74,42 @@ def test_transcribe_tiny_skupno_isto_kao_serijski(tmp_path):
               for k in range(m.size)]
     assert len(parovi) >= 4
     assert sum(abs(x["s"] - y["s"]) <= 0.5 for x, y in parovi) >= 0.8 * len(parovi), parovi
+
+
+@pytest.mark.skipif(os.environ.get("SHOFE_WHISPER_TEST") != "1", reason="postavi SHOFE_WHISPER_TEST=1")
+def test_transcribe_tiny_biblioteka(tmp_path):
+    """M7.4c: `--biblioteka mkl|onednn` stvarno promijeni množenje matrica u CTranslate2 (njegov ispis s
+    CT2_VERBOSE=1: „GEMM_S8 backend: MKL/DNNL"), obje daju riječi, a `obrada` pamti procesor i biblioteku."""
+    pytest.importorskip("faster_whisper")
+    sys.path.insert(0, str(SCRIPTS))
+    import procesor
+    cpu = procesor.podaci()
+    if cpu.get("proizvodjac") not in ("Intel", "AMD"):
+        pytest.skip(f"nije x86 ({cpu})")
+    clips = tmp_path / "k"
+    clips.mkdir()
+    shutil.copy(FIX / "klip2.mp4", clips / "klip2.mp4")
+    proj = tmp_path / "p"
+    r = subprocess.run([sys.executable, str(SCRIPTS / "prepare.py"), str(clips), "--out", str(proj)],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    assert r.returncode == 0, r.stderr
+    env = {k: v for k, v in os.environ.items() if k != "CT2_USE_MKL"}
+    env.update(CT2_VERBOSE="1", PYTHONUTF8="1")
+    gemm = {"mkl": "MKL", "onednn": "DNNL"}
+    for bib in ("auto", "mkl", "onednn"):
+        r = subprocess.run([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--model", "tiny",
+                            "--device", "cpu", "--biblioteka", bib], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", env=env)
+        izlaz = r.stdout + r.stderr
+        assert r.returncode == 0, izlaz[-2000:]
+        t = json.loads((proj / "transcript.json").read_text(encoding="utf-8"))
+        o = t["obrada"]
+        print(bib, cpu, {k: o.get(k) for k in ("biblioteka", "biblioteka_razlog", "procesor", "sekundi")})
+        print("\n".join(line for line in izlaz.splitlines() if "backend" in line or "CPU:" in line))
+        ocekivano = procesor.zadana_biblioteka(cpu["proizvodjac"], env) if bib == "auto" else bib
+        assert o["biblioteka"] == ocekivano
+        assert o["procesor"]["naziv"] == cpu["naziv"]
+        assert len(t["words"]) >= 5
+        # ono što CTranslate2 kaže da koristi = ono što Shofe misli da koristi
+        assert f"GEMM_S8 backend: {gemm[ocekivano]}" in izlaz, izlaz[-2000:]
+        assert procesor.NAZIV[ocekivano] in r.stdout   # ispis „procesor … (MKL), 4 niti"

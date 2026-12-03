@@ -162,6 +162,9 @@ def test_izmjeri_s_laznim_koracima(tmp_path, monkeypatch):
     t = ML.tablica(rez)
     assert "(nije mjereno)" in t and "analiza ❌" in t and "bez transkripcije" in t and "1,5 GB" in t
     assert "promijenjeni kadrovi) (dodatno)" in t
+    # M7.4c: procesor u naslovu (Intel/AMD stroj mijenja brzinu transkripcije)
+    import procesor
+    assert rez["procesor"] == procesor.podaci()["naziv"] and f"jezgri ({rez['procesor']})" in t.splitlines()[0]
     assert json.loads((rad / "lanac.json").read_text(encoding="utf-8"))["sazetak"] == s
 
 

@@ -317,6 +317,8 @@ Na kraju dobiješ preporuku:
 - puno sporije → za duge epizode `--model small` (oko 2× brži, ali više krivih riječi); provjeri ga s `python doctor.py --brzina --model small`;
 - model „medium" na procesoru **nije brži** od turba, pa ga Shofe ne preporučuje.
 
+Usput isproba i **drugu biblioteku za računanje** (red „skupno, MKL" ili „skupno, oneDNN"). Transkripcija na Intelovim procesorima zadano koristi Intelov MKL, a na AMD-ovim (npr. Ryzen) oneDNN — a na nekim procesorima je ona druga osjetno brža. Ako je druga barem 10 % brža, Shofe je zapamti za tvoj laptop i odonda je koristi sam (ispiše npr. `Na ovom procesoru MKL transkribira 1.30× brže od oneDNN … transcribe.py ga odsad koristi sam`). Ne moraš ništa namještati.
+
 Ako možeš, pošalji mi (agentu) taj ispis u issue na GitHubu — to je prvo pravo mjerenje na tvom laptopu.
 
 ## Shofe stranica (projekti u pregledniku)

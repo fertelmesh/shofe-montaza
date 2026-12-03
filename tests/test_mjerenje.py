@@ -114,7 +114,7 @@ def test_tablica():
     r = _rez(0.1234, 0.13, isp_s=0.0612)
     r["presuda"] = mj.presuda(r)
     t = mj.tablica(r)
-    assert "| serijski | 1 | 4 | 600 s | 1,00× | 60 min | 12,3 % | 12,3 % | 6,1 % | – | – | – | – | 98,0 % | 2,1 GB |" in t
+    assert "| serijski | – | 1 | 4 | 600 s | 1,00× | 60 min | 12,3 % | 12,3 % | 6,1 % | – | – | – | – | 98,0 % | 2,1 GB |" in t
     r["nacini"]["serijski"].update(izmisljene={"glazba": 0, "mrmljanje": 2}, izmisljene_rijeci={"mrmljanje": "hvala vam"},
                                    dijagnoza={"preskoceni_prozori": 3, "ponovno_logprob": 4, "ponovno_ponavljanje": 1},
                                    popravak={"rupa": 2, "sekundi": 9.6, "rijeci": 21})
@@ -272,6 +272,15 @@ def test_cijeli_tijek_lazni_whisper(tmp_path, monkeypatch, kvari):
         assert kod == 0 and rez["presuda"]["ok"] and b["wer"] == 0 and rez["skupno_prema_serijskom"] == 0
         assert "serijski-bez-popravka: ispušteno 33.3%" in rez["presuda"]["upozorenja"][0]
         assert s["ispustene"] == b["ispustene"] == 0
+    # M7.4c: skupno s drugom bibliotekom (MKL ↔ oneDNN), procesor u naslovu tablice
+    import procesor
+    cpu = procesor.podaci()
+    zad = procesor.zadana_biblioteka(cpu.get("proizvodjac"))
+    d = rez["nacini"]["skupno-druga-biblioteka"]
+    assert b["biblioteka"] == zad and d["biblioteka"] == procesor.druga(zad)
+    assert rez["procesor"] == cpu["naziv"] and rez["druga_biblioteka"]["druga"] == procesor.druga(zad)
+    tekst = sazetak.read_text(encoding="utf-8")
+    assert cpu["naziv"] in tekst.splitlines()[0] and "Druga biblioteka: " in tekst
 
 
 def test_po_recenicama_i_glasu():
@@ -286,3 +295,15 @@ def test_po_recenicama_i_glasu():
     r["presuda"] = mj.presuda(r)
     t = mj.tablica(r)
     assert "glas 1 0,0 %, glas 2 100,0 %" in t and "[1, glas 2, 100,0 %] Filter operite mlakom vodom. → _krivo" in t
+
+
+def test_gemm_iz_ispisa_i_argumenti():
+    """M7.4c: što je CTranslate2 stvarno uzeo (ispis s CT2_VERBOSE=1) i argumenti druge biblioteke."""
+    redci = ["[2026-12-03 22:00:00.000] [ctranslate2] [thread 1] [info] CPU: AuthenticAMD (SSE4.1=true, AVX=true, AVX2=true, AVX512=false)",
+             "[2026-12-03 22:00:00.000] [ctranslate2] [thread 1] [info]  - GEMM_S16 backend: none (packed: false)",
+             "[2026-12-03 22:00:00.000] [ctranslate2] [thread 1] [info]  - GEMM_S8 backend: DNNL (packed: false, u8s8 preferred: false)"]
+    assert mj.gemm_iz_ispisa(redci) == "DNNL"
+    assert mj.gemm_iz_ispisa(["nešto drugo"]) is None
+    assert mj.argumenti("skupno-druga-biblioteka", {"proizvodjac": "AMD"})[-2:] == ["--biblioteka", "mkl"]
+    assert mj.argumenti("skupno-druga-biblioteka", {"proizvodjac": "Intel"})[-2:] == ["--biblioteka", "onednn"]
+    assert mj.argumenti("serijski", {"proizvodjac": "Intel"}) == ["--nacin", "serijski"]
