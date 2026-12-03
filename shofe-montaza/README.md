@@ -340,7 +340,7 @@ Kad u snimci govori više ljudi (podcast, intervju, gost u autu), Shofe prepozna
 - `tko sve govori u ovoj epizodi i koliko?`
 - `u snimci smo nas trojica, prvi je Marko, drugi Ivan`
 
-Radi na procesoru, bez interneta (prvi put skine dva mala modela, ~36 MB), oko 7× brže od trajanja snimke. Ako znaš koliko vas govori, reci Claudeu — tada je točnije. Vrlo kratki odgovori („Da.", „Točno.") ponekad dobiju krivog govornika.
+Radi na procesoru, bez interneta (prvi put skine dva mala modela, ~36 MB), oko 7× brže od trajanja kratke snimke, a dugu snimku (epizodu) još 2–3 puta brže: za sat razgovora nekoliko minuta. Ako znaš koliko vas govori, reci Claudeu — tada je točnije. Vrlo kratki odgovori („Da.", „Točno.") ponekad dobiju krivog govornika.
 
 ## Kadar prati govornika
 

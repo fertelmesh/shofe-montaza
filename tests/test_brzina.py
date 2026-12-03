@@ -259,6 +259,8 @@ def test_main_s_laznim_koracima(tmp_path, monkeypatch):
     assert [s for s, a in pozivi if a != ["--help"]] == ["transcribe.py", "transcribe.py", "govornici.py",
                                                        "analyze.py", "nastupi.py"]
     assert ["--model", "large-v3-turbo", "--nacin", "serijski"] == pozivi[1][1][1:]
+    # govornici na uzorku s pomakom prozora kao na dugoj epizodi (M7.4a), inače procjena za sat preoštra
+    assert [a for s, a in pozivi if s == "govornici.py" and a != ["--help"]][0][1:] == ["--korak", "2.5"]
     assert not uzorci[0].exists()                         # uzorak obrisan
     pr = rez["procjena"]
     k = 3600 / pr["trajanje_uzorka"]
