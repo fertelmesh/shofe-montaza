@@ -79,8 +79,10 @@ def test_audio_graph_koristi_isti_rez():
 
 # ---------------------------------------------------------------- pravi ffmpeg: sinkronizacija
 def _izvor_s_bipovima(path, trajanje, bipovi):
-    """AAC 48 kHz (kao source.mp4) s kratkim bipom od 1 kHz na zadanim mjestima, inače tišina."""
-    x = np.zeros(int(trajanje * SR), np.float32)
+    """AAC 48 kHz (kao source.mp4) s kratkim bipom od 1 kHz na zadanim mjestima, inače tihi šum (−60 dB).
+    Windows CI (ffmpeg 9.1, #100): kodiranje 12 min gotovo čiste digitalne tišine zadanim AAC koderom
+    (twoloop) nije završilo ni za 300 s; brzi koder i šum ispod praga bipa daju iste AAC okvire (1024)."""
+    x = (np.random.default_rng(1).standard_normal(int(trajanje * SR)) * 0.001).astype(np.float32)
     tt = np.arange(int(0.02 * SR)) / SR
     for t in bipovi:
         i = int(round(t * SR))
@@ -91,8 +93,8 @@ def _izvor_s_bipovima(path, trajanje, bipovi):
         w.setsampwidth(2)
         w.setframerate(SR)
         w.writeframes((x * 32767).astype(np.int16).tobytes())
-    subprocess.run([ffmpeg(), "-y", "-v", "error", "-nostdin", "-i", str(wav), "-c:a", "aac", "-b:a", "192k",
-                    str(path)], check=True, stdin=subprocess.DEVNULL, timeout=TIMEOUT)
+    subprocess.run([ffmpeg(), "-y", "-v", "error", "-nostdin", "-i", str(wav), "-c:a", "aac", "-aac_coder", "fast",
+                    "-b:a", "192k", str(path)], check=True, stdin=subprocess.DEVNULL, timeout=TIMEOUT)
     wav.unlink()
 
 
