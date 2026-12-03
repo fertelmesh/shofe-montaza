@@ -11,7 +11,8 @@ u svom procesu; mjeri se ukupno vrijeme i najveća radna memorija procesa s djec
 transkript iz referenca.json (za sandbox bez HuggingFacea; vrijeme transkripcije tada nije izmjereno).
 
 Uz vrijeme provjeri i je li lanac na dugoj snimci i dalje točan: pomaci kamera (sinkro), govornik po rečenici
-(SPEC: 9 od 10), uloge kamera (rezija), pjesma (nastupi), gotov video i MP3. Izlaz: RAD/lanac.json, logovi
+(SPEC: 9 od 10), uloge kamera (rezija), pjesma (nastupi), gotov video (slika = zvuk = plan rendera ≈ govor
+u referenci, M7.3e) i MP3. Izlaz: RAD/lanac.json, logovi
 koraka u RAD/logovi/, tablica na ekranu i u sažetku posla na GitHubu. Izlazni kod 1 = korak pao ili provjera
 točnosti nije prošla (sporost sama nije greška, samo se ispiše).
 """
@@ -196,15 +197,70 @@ def trajanje(path):
         return 0.0
 
 
-def provjera_izlaz(proj, ep):
-    out = []
+# M7.3e: gotov video naspram govora u referenci. Render ostavi riječi + 0,06/0,14 s daha oko svakog odsječka
+# i cijelu pjesmu, a izbaci stanke među rečenicama (0,2–1,6 s) i dijelove bez riječi. Procjena
+# govor + pjesma + 0,2 s po rečenici: 17,7 min epizode → 15,6 (stvarno 15,0–15,1 na oba sustava),
+# 62,6 min → 55,4 (Windows 53,2; Linux 62,6 = krivo, zvuk nije bio izrezan).
+OMJER_REFERENCA = (0.90, 1.06)
+SINKRO_VIDEO = 0.15        # s, zvuk naspram slike u gotovom videu
+PLAN_VIDEO = 0.5           # s, slika naspram plana rendera (verzije.json)
+
+
+def ocekivano_iz_reference(ref):
+    p = ref["pjesma"]
+    return sum(r["e"] - r["s"] for r in ref["recenice"]) + (p["do"] - p["od"]) + 0.2 * len(ref["recenice"])
+
+
+def plan_rendera(proj):
+    """Trajanje koje je render planirao za reel_v1 (verzije.json), ili None."""
+    sys.path.insert(0, str(SCRIPTS))
+    try:
+        import verzije
+        return float(verzije.load_meta(proj)["verzije"]["1"]["trajanje"])
+    except (ImportError, KeyError, TypeError, ValueError, OSError):
+        return None
+
+
+def provjera_videa(proj, ref):
+    """reel_v1.mp4: slika i zvuk traju isto, koliko render planira i koliko govora ima u referenci."""
+    f = proj / "reel_v1.mp4"
+    if not f.exists():
+        return {"provjera": "reel_v1.mp4", "ok": False, "opis": "nema"}
+    sys.path.insert(0, str(SCRIPTS))
+    import render
+    t = render.trajanja_toka(f)
+    v, a, plan, ocek = t.get("slika"), t.get("zvuk"), plan_rendera(proj), ocekivano_iz_reference(ref)
+    greske = []
+    if v is None or a is None:
+        greske.append("nema slike ili zvuka")
+    else:
+        if abs(a - v) > SINKRO_VIDEO:
+            greske.append(f"zvuk {a - v:+.2f} s naspram slike")
+        if plan is not None and abs(v - plan) > PLAN_VIDEO:
+            greske.append(f"slika {v - plan:+.1f} s naspram plana")
+        if not OMJER_REFERENCA[0] <= v / ocek <= OMJER_REFERENCA[1]:
+            greske.append(f"{v / ocek:.2f}× govora iz reference (dopušteno {OMJER_REFERENCA[0]}–{OMJER_REFERENCA[1]})")
+    fm = lambda x: "–" if x is None else f"{x / 60:.1f}"   # noqa: E731
+    opis = (f"slika {fm(v)} min, zvuk {fm(a)} min, plan {fm(plan)} min, očekivano ~{fm(ocek)} min iz reference"
+            + (f" — {'; '.join(greske)}" if greske else ""))
+    return {"provjera": "reel_v1.mp4", "ok": not greske, "opis": opis, "slika": v, "zvuk": a, "plan": plan,
+            "ocekivano": round(ocek, 1)}
+
+
+def provjera_izlaz(proj, ep, ref=None):
+    out = [provjera_videa(proj, ref)] if ref else []
+    v = out[0].get("slika") if out else None
     for ime, najmanje in (("reel_v1.mp4", 0.5 * ep), ("reel_v1.mp3", 0.5 * ep), ("reel_v1.srt", None),
                           ("reel_v1.fcpxml", None)):
+        if ime == "reel_v1.mp4" and ref:
+            continue
         f = proj / ime
         d = trajanje(f) if f.exists() and najmanje else None
         ok = f.exists() and (najmanje is None or (d or 0) >= najmanje)
-        out.append({"provjera": ime, "ok": ok, "opis": ("nema" if not f.exists() else
-                                                        f"{d / 60:.1f} min" if d else "postoji")})
+        opis = "nema" if not f.exists() else f"{d / 60:.1f} min" if d else "postoji"
+        if ok and ime == "reel_v1.mp3" and v and abs(d - v) > PLAN_VIDEO:   # MP3 = zvuk gotovog videa
+            ok, opis = False, f"{opis} — {d - v:+.1f} s naspram slike videa"
+        out.append({"provjera": ime, "ok": ok, "opis": opis})
     return out
 
 
@@ -288,7 +344,7 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print):
                       ("govornici", lambda: provjera_govornici(ref, proj)),
                       ("rezija_2", lambda: provjera_rezija(proj, mapa)),
                       ("nastupi", lambda: provjera_nastupi(ref, proj)),
-                      ("mp3", lambda: provjera_izlaz(proj, ref["trajanje"]))):
+                      ("mp3", lambda: provjera_izlaz(proj, ref["trajanje"], ref))):
         if treba not in gotovi:
             continue
         try:
