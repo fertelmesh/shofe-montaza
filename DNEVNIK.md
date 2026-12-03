@@ -1002,3 +1002,9 @@ Jedan unos po krugu, najnoviji na dnu.
 - Verzija 0.70.0. SKILL.md (analiza), README (karta videa).
 - Za Marka: ništa.
 - Sljedeće: dovršiti #99 (Linux test mutnog bez B-sličica), nakon spajanja ručno pokrenuti `lanac.yml` (M7.4a + M7.4b), zatim M7.3e (9 min manje videa na Windowsu).
+
+## 2026-12-03 18:50 — #99 dovršen: cijeli mutan kadar isti sa i bez B-sličica
+- Živa specifikacija: Claude Docs alati u ovom krugu nisu učitani → `SPEC.md` je izvor. Otvoren PR agenta #99 (4d2728f): `pipeline` pao na oba sustava na `test_brzo_bez_b_slicica_isti_nalazi`. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora; #36 je Markov PR.
+- Iz `DIJAGNOZA` (Windows, ffmpeg 9.1): rezovi isti (7,0 i 8,0 → mutni kadar je sam svoj kadar, relativni prag ga ne vidi). Oštrina kadra sve sličice 2,2–2,8, bez B-sličica 2,2 / 2,4 / **4,0 / 4,4 / 4,6** — P sličice nose 1,6× više šuma kodiranja, ne ~8 %. Pod pragom 3,3 ostala su 2 uzorka (0,4 s < 0,5 s) → „mutno” izgubljen. Prijašnja pretpostavka bila je kriva (u skraćenoj poruci prvo su se vidjeli uzorci *svih* sličica).
+- Popravak u proizvodu (`analyze.bad_shots`): uz prag po sličici kadar je mutan cijeli kad je i 90. percentil njegove oštrine < 8 (`MUTNO_KADAR`); isto u oba čitanja, `MUTNO_ABS_BRZO` maknut. ODLUKE.md (M7.4b, mutno).
+- Testovi: `test_mutno_bez_b_slicica_s_pragom_za_ip` zamijenjen s `test_cijeli_mutan_kadar_isto_sa_i_bez_b_slicica` (brojke s CI-ja: oba čitanja nađu kadar 1–2 s; samo prag po sličici ga gubi; jednolik nemutan kadar ostaje, mutni trenutak u njemu se vidi; bez rezova relativni prag kao prije); ispis dijagnoze maknut. Lokalno zeleni: analyze, brzina, naslovna, pregled, uspravna_pjesma, refren, stranica, verzija (92).

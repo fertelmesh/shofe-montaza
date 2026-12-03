@@ -195,17 +195,32 @@ def test_zvuk_bez_zvucnog_zapisa(tmp_path):
     assert audio_pass(v) == (None, (None, None, None))
 
 
-def test_mutno_bez_b_slicica_s_pragom_za_ip():
-    """M7.4b: I/P sličice jako mutne slike su malo „oštrije" od B → apsolutni prag mutnog bez B-sličica je 3,3."""
+def test_cijeli_mutan_kadar_isto_sa_i_bez_b_slicica():
+    """M7.4b: cijeli mutan kadar (rezovi oko njega) ima samo šum kodiranja, a P sličice ga imaju više od B.
+    Brojke s CI-ja (Windows, ffmpeg 9.1) za testni mutni kadar 7–8 s: sve sličice 2,2–2,8, bez B 2,2–4,6.
+    Kadar je mutan cijeli kad su i njegovi najoštriji trenuci ispod MUTNO_KADAR — isto u oba čitanja."""
     import numpy as np
-    from analyze import MUTNO_ABS, MUTNO_ABS_BRZO, bad_shots
+    from analyze import MUTNO_ABS, MUTNO_KADAR, bad_shots
     t = np.arange(0, 4, 0.2, dtype=np.float32)
-    sharp = np.where((t >= 1) & (t < 3), 3.1, 1000.0).astype(np.float32)   # cijeli kadar 1–3 s jako mutan
-    scan = {"fps": 30.0, "bright": np.full(120, 120, np.float32), "sharp_t": t, "sharp": sharp}
-    assert MUTNO_ABS < 3.1 < MUTNO_ABS_BRZO
-    assert bad_shots(dict(scan, brzo=False), 4.0, bounds=[1.0, 3.0]) == []
-    m = bad_shots(dict(scan, brzo=True), 4.0, bounds=[1.0, 3.0])
-    assert [(b["razlog"], b["od"], b["do"]) for b in m] == [("mutno", 1.0, 3.0)]
+    kadar = (t >= 1) & (t < 2)
+    scan = {"fps": 30.0, "bright": np.full(120, 120, np.float32), "sharp_t": t}
+    sve = np.where(kadar, 0, 1000.0).astype(np.float32)
+    sve[kadar] = [2.17, 2.38, 2.80, 2.78, 2.82]
+    brzo = sve.copy()
+    brzo[kadar] = [2.17, 2.36, 4.01, 4.38, 4.60]
+    assert MUTNO_ABS < 4.01 and 4.60 < MUTNO_KADAR
+    for sharp in (sve, brzo):
+        m = bad_shots(dict(scan, sharp=sharp), 4.0, bounds=[1.0, 2.0])
+        assert [(b["razlog"], b["od"], b["do"]) for b in m] == [("mutno", 1.0, 2.0)], m
+    # samo prag po sličici (bez pravila kadra) bez B-sličica izgubi kadar: 2 uzorka = 0,4 s < 0,5 s
+    assert bad_shots(dict(scan, sharp=brzo), 4.0, bounds=[1.0, 2.0], blur_shot=0) == []
+    # kadar bez detalja, ali ne mutan (90. percentil ≥ MUTNO_KADAR) ostaje; mutni trenutak unutar njega se vidi
+    jednolik = np.where(kadar, 0, 1000.0).astype(np.float32)
+    jednolik[kadar] = [9.0, 2.0, 2.5, 2.2, 11.0]
+    m = bad_shots(dict(scan, sharp=jednolik), 4.0, bounds=[1.0, 2.0])
+    assert [(b["razlog"], b["od"], b["do"]) for b in m] == [("mutno", 1.2, 1.8)], m
+    # mutni kadar bez rezova oko njega nalazi relativni prag kao prije
+    assert [b["od"] for b in bad_shots(dict(scan, sharp=brzo), 4.0)] == [1.0]
 
 
 def test_detect_cuts_s_indeksima_sličica():
@@ -239,11 +254,7 @@ def test_brzo_bez_b_slicica_isti_nalazi(sint, tmp_path):
     assert len(an["promjene_scene"]) == len(old["promjene_scene"])
     for a, b in zip(an["promjene_scene"], old["promjene_scene"]):
         assert 0 <= a - b <= 0.1 + 1e-9, (an["promjene_scene"], old["promjene_scene"])
-    m = (brzo["sharp_t"] > 6.5) & (brzo["sharp_t"] < 8.5)          # za dijagnozu ako padne (ispis uz pad)
-    print("DIJAGNOZA brzo oštrina 6,6–8,4 s:", brzo["sharp"][m].round(2).tolist())
-    print("DIJAGNOZA sve  oštrina 6,6–8,4 s:", sve["sharp"][m].round(2).tolist())
-    print("DIJAGNOZA brzo nove 190–260:", [int(x) for x in brzo["nove"] if 190 <= x <= 260])
-    print("DIJAGNOZA rezovi brzo / sve:", an["promjene_scene"], old["promjene_scene"])
+    m = (brzo["sharp_t"] > 6.5) & (brzo["sharp_t"] < 8.5)          # oštrina oko mutnog kadra, za poruku pada
     assert [b["razlog"] for b in an["losi_kadrovi"]] == [b["razlog"] for b in old["losi_kadrovi"]], (
         an["losi_kadrovi"], old["losi_kadrovi"], brzo["sharp"][m].round(2).tolist(), sve["sharp"][m].round(2).tolist())
     for a, b in zip(an["losi_kadrovi"], old["losi_kadrovi"]):

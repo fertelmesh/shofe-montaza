@@ -38,10 +38,11 @@ ANALYSIS_SIDE = 256  # dulja stranica sličice za analizu slike (px)
 BLUR_PER_SEC = 5    # koliko puta u sekundi mjerimo oštrinu
 BRZO_OD = 300.0     # od ove duljine (s) slika se čita bez B-sličica (M7.4b), kao govornici.py (M7.4a)
 MUTNO_ABS = 3.0     # ispod ove oštrine sličica je mutna bez obzira na kadar
-# Bez B-sličica oštrina se mjeri samo na I/P sličicama, a one su manje zaglađene kvantizacijom od B: na jako
-# mutnoj slici (oštrina ~2–3) I/P su ~8 % „oštrije" (x264 crf 20: P 2,65, B 2,46; crf 28: 3,10 / 2,89).
-# Apsolutni prag se zato podigne 10 %, da isti mutni kadar ne ispadne samo zato što se B ne gledaju.
-MUTNO_ABS_BRZO = 3.3
+# Cijeli mutan kadar (relativni prag tu ne vidi ništa): oštrina jako mutne slike je uglavnom šum kodiranja, a P
+# sličice x264 imaju ga više od B (manje kvantizirane) — bez B-sličica isti mutni kadar ima 2,2–4,6 umjesto
+# 2,2–2,8 (CI, ffmpeg 9.1). Zato se uz prag po sličici gleda i kadar: kad su i njegovi najoštriji trenuci
+# (90. percentil) ispod MUTNO_KADAR, mutan je cijeli kadar. Normalna slika ima oštrinu ~100–1000+.
+MUTNO_KADAR = 8.0
 
 TRENUTAK_VRSTE = ("hook", "poanta", "smijeh", "emocija", "savjet", "citat", "akcija", "ostalo")
 
@@ -346,16 +347,16 @@ def detect_cuts(diff, fps, ratio=3.0, min_diff=12.0, window=2, min_scene=0.5, id
     return [round(i / fps, 2) for i in cuts]
 
 
-def bad_shots(scan, duration, bounds=(), min_len=0.5, dark=40.0, bright=230.0, blur_rel=0.35, blur_abs=None):
+def bad_shots(scan, duration, bounds=(), min_len=0.5, dark=40.0, bright=230.0, blur_rel=0.35, blur_abs=MUTNO_ABS,
+              blur_shot=MUTNO_KADAR):
     """Mutni, tamni i presvijetli dijelovi (najmanje `min_len` s).
 
     Oštrina ovisi o sadržaju (zid je "mutniji" od police s knjigama), pa se mutno mjeri
     unutar svakog kadra: sličica je mutna kad pada ispod 35 % najoštrijih trenutaka
-    istog kadra (90. percentil). `bounds` = vremena rezova i spojeva klipova.
+    istog kadra (90. percentil) ili ispod `blur_abs`; cijeli kadar je mutan kad je i taj percentil ispod
+    `blur_shot` (isto čitano sa i bez B-sličica). `bounds` = vremena rezova i spojeva klipova.
     """
     fps = scan["fps"]
-    if blur_abs is None:
-        blur_abs = MUTNO_ABS_BRZO if scan.get("brzo") else MUTNO_ABS
     out = []
     b = scan["bright"]
     for name, mask in (("tamno", b < dark), ("presvijetlo", b > bright)):
@@ -375,7 +376,7 @@ def bad_shots(scan, duration, bounds=(), min_len=0.5, dark=40.0, bright=230.0, b
             if sel.sum() < 2:
                 continue
             ref = float(np.percentile(s[sel], 90))
-            blurry |= sel & ((s < blur_rel * ref) | (s < blur_abs))
+            blurry |= sel & ((s < blur_rel * ref) | (s < blur_abs) | (ref < blur_shot))
         dt = 1.0 / BLUR_PER_SEC
         for a, e in merge_intervals(runs(blurry), 1):
             t0, t1 = float(st[a]), float(st[e - 1]) + dt
