@@ -79,23 +79,19 @@ def test_audio_graph_koristi_isti_rez():
 
 # ---------------------------------------------------------------- pravi ffmpeg: sinkronizacija
 def _izvor_s_bipovima(path, trajanje, bipovi):
-    """AAC 48 kHz (kao source.mp4) s kratkim bipom od 1 kHz na zadanim mjestima, inače tihi šum (−60 dB).
-    Windows CI (ffmpeg 9.1, #100): kodiranje 12 min gotovo čiste digitalne tišine zadanim AAC koderom
-    (twoloop) nije završilo ni za 300 s; brzi koder i šum ispod praga bipa daju iste AAC okvire (1024)."""
-    x = (np.random.default_rng(1).standard_normal(int(trajanje * SR)) * 0.001).astype(np.float32)
+    """WAV 48 kHz s kratkim bipom od 1 kHz na zadanim mjestima, inače tihi šum (−66 dB, kao prava snimka).
+    Bez kodiranja: WAV demuxer daje okvire od 1024 uzorka kao AAC u source.mp4 (to je ono što aselect
+    zaokružuje), a AAC koder ffmpega 9.1 na Windowsu zapeo je na 12 min tišine (CI za #100)."""
+    x = np.random.default_rng(5).normal(0, 0.0005, int(trajanje * SR)).astype(np.float32)
     tt = np.arange(int(0.02 * SR)) / SR
     for t in bipovi:
         i = int(round(t * SR))
         x[i:i + len(tt)] = 0.5 * np.sin(2 * np.pi * 1000 * tt)
-    wav = path.with_suffix(".wav")
-    with wave.open(str(wav), "wb") as w:
+    with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(SR)
         w.writeframes((x * 32767).astype(np.int16).tobytes())
-    subprocess.run([ffmpeg(), "-y", "-v", "error", "-nostdin", "-i", str(wav), "-c:a", "aac", "-aac_coder", "fast",
-                    "-b:a", "192k", str(path)], check=True, stdin=subprocess.DEVNULL, timeout=TIMEOUT)
-    wav.unlink()
 
 
 def _citaj_wav(path):
@@ -121,7 +117,7 @@ def test_zvuk_prati_rezove_na_uzorak(tmp_path):
     cuts = rezovi_epizode(trajanje)
     assert len(cuts) > 4 * render.REZOVI_GRUPA
     bipovi = [(c["a"] + c["b"]) / 2 for c in cuts[::7]]
-    src = tmp_path / "izvor.m4a"
+    src = tmp_path / "izvor.wav"
     _izvor_s_bipovima(src, trajanje, bipovi)
     g = render.audio_cut_lines(cuts)
     (tmp_path / "graf.txt").write_text(";\n".join(g), encoding="utf-8")

@@ -57,6 +57,7 @@ Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na
   | **karta** (transkripcija + govornici + nastupi + analiza) | **21,5 min** | **44,9 min** |
   | cijeli lanac | 45,8 min | 81,6 min |
   RAM najviše 3,67 / 2,02 GB (transkripcija). Sve provjere točnosti prošle (sinkro, govornici 100 %, uloge kamera, pjesma 99 %).
+- Drugo ručno pokretanje (b54fc02, s M7.4a + M7.4b, run 47183202076), za 60 min: karta Windows **26,2 min** (transkripcija 21,2, govornici 3,2, nastupi 0,9, analiza 0,9), Linux **35,1 min** (transkripcija 29,3, govornici 3,7, nastupi 1,0, analiza 1,0). Govornici i analiza su pali kako su M7.4a/b predvidjeli; transkripcija se između dva pokretanja promijenila 14,1 → 29,3 (Linux) i 32,4 → 21,2 (Windows) — rasipanje CI strojeva je veće od razlike sustava.
 - Zaključci: (1) Linux je sa skupnom transkripcijom blizu cilja (s M7.4a govornici ~2 min → karta ~18 min, s M7.4b ~17 min); (2) **Windows transkripcija je 2,3× sporija od Linuxa na istom broju jezgri** (32,4 naspram 14,1 min; procjena iz 15 min govora bila je 29,4 min) — to je sad glavni dio karte i novi zadatak (M7.4c, uz #81 s Markova laptopa); (3) **gotov video na Windowsu je 53,2 min, a na Linuxu 62,6 min** iz iste epizode — plan je na Windowsu izbacio ~9 min; provjera lanca to nije uhvatila (samo „postoji"). Novi zadatak M7.3e prije svega ostalog.
 
 ## 2026-12-03 — Govornici na dugoj snimci: prozor segmentacije se pomiče 2,5 s umjesto 1 s (M7.4a)
