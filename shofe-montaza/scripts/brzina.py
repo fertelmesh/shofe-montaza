@@ -35,7 +35,8 @@ KORACI = [  # (ključ, naziv za ispis, skripta, argumenti)
     ("skupno", "transkripcija skupno", "transcribe.py", ["--nacin", "skupno"]),
     # uzorak je kratak, a epizoda duga: govornici na uzorku rade s pomakom prozora kao na epizodi
     ("govornici", "govornici", "govornici.py", ["--korak", "2.5"]),
-    ("analiza", "analiza (zvuk + slika)", "analyze.py", []),
+    # i analiza: slika bez B-sličica kao na snimci ≥ 5 min (M7.4b)
+    ("analiza", "analiza (zvuk + slika)", "analyze.py", ["--brzo"]),
     ("nastupi", "nastupi (pjesme)", "nastupi.py", []),
 ]
 
@@ -154,7 +155,8 @@ def nadi_izvor(arg=None, duljina=UZORAK):
 
 def napravi_uzorak(izvor, od, duljina, mapa, iz_projekta):
     """Uzorak kao Shofe projekt (mapa/source.mp4). Iz projekta se samo izreže (snimka je već pripremljena),
-    sirova snimka s kamere se smanji na ≤ 1920 px kao u prepare.py, zvuk bez slike dobije crnu sliku."""
+    sirova snimka s kamere se smanji na ≤ 1920 px i kodira kao u prepare.py (x264 veryfast, s B-sličicama:
+    analiza ih na dugoj snimci preskače, M7.4b), zvuk bez slike dobije crnu sliku."""
     mapa.mkdir(parents=True, exist_ok=True)
     out = mapa / "source.mp4"
     _dur, ima_video, ima_zvuk = trajanje_datoteke(izvor)
@@ -169,7 +171,7 @@ def napravi_uzorak(izvor, od, duljina, mapa, iz_projekta):
                "-map", "0:v:0", "-map", "0:a:0",
                "-vf", "scale=w='min(iw,1920)':h='min(ih,1920)':force_original_aspect_ratio=decrease,"
                       "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-               "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p",
+               "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
                "-c:a", "aac", "-b:a", "160k", str(out)]
     else:
         # crna slika ograničena na duljinu uzorka: samo -shortest zna pod opterećenjem prebaciti i 5 s

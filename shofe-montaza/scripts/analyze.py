@@ -3,12 +3,20 @@
   python analyze.py shofe_projekt              → analiza.json + analiza.txt + pregled.html
   python analyze.py shofe_projekt --bez-slike  (samo zvuk i govor, brže)
   python analyze.py shofe_projekt --provjeri   (provjeri teme/trenutke koje je Claude upisao)
+  python analyze.py shofe_projekt --sve-slicice  (duga snimka: dekodiraj i B-sličice, rezovi točni na sličicu)
+  python analyze.py shofe_projekt --brzo         (i kratka snimka bez B-sličica, kao duga; doctor.py --brzina)
 
 Mjeri: tišine, glasnoću (cijelo i po odsječku), tempo govora (slogova u sekundi),
 promjene scene, mutne / tamne / presvijetle kadrove, spojeve klipova.
 Teme i najjače trenutke dopisuje Claude u analiza.json ("teme", "trenuci");
 ponovno pokretanje ih čuva.
 Sva vremena su u sekundama izvornog videa (source.mp4), ista kao u transcript.json i edit.json.
+
+Brzina (M7.4b): zvuk se dekodira jednom (ebur128 i uzorci za tišine u istom prolazu) i mjeri u pozadini dok
+se čita slika. Na snimci ≥ 5 min slika se čita bez B-sličica (`-skip_frame bidir`, dekoder ih preskače): ~3×
+brže; svaka dekodirana sličica ide na svoje vrijeme (showinfo), a rez koji padne na preskočenu B-sličicu vidi
+se na prvoj I/P sličici nakon njega (najviše ~0,1 s kasnije). x264 (prepare.py, rezija.py) na rezu ionako
+stavi I-sličicu, pa su rezovi u praksi isti.
 """
 import argparse
 import datetime as _dt
@@ -16,17 +24,19 @@ import re
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 
-from common import die, ffmpeg, fmt_time, load_json, probe, save_json, version
+from common import die, ffmpeg, ffmpeg_major, fmt_time, load_json, probe, save_json, version
 from govornici import load_words, speaker_names, speaker_stats
 
 SR = 16000          # zvuk za analizu: mono 16 kHz
 WIN = 0.05          # prozor za razinu zvuka (s)
 ANALYSIS_SIDE = 256  # dulja stranica sličice za analizu slike (px)
 BLUR_PER_SEC = 5    # koliko puta u sekundi mjerimo oštrinu
+BRZO_OD = 300.0     # od ove duljine (s) slika se čita bez B-sličica (M7.4b), kao govornici.py (M7.4a)
 
 TRENUTAK_VRSTE = ("hook", "poanta", "smijeh", "emocija", "savjet", "citat", "akcija", "ostalo")
 
@@ -100,7 +110,24 @@ def ebur128(path):
     cmd = [ffmpeg(), "-nostdin", "-hide_banner", "-nostats", "-i", str(path), "-map", "0:a:0",
            "-af", "ebur128=peak=true", "-f", "null", "-"]
     r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    txt = r.stderr
+    return parse_ebur128(r.stderr)
+
+
+def audio_pass(path, sr=SR):
+    """Jedan prolaz kroz zvuk (M7.4b): ebur128 mjeri izvorni zvuk (48 kHz, svi kanali, kao `ebur128()`), a isti
+    dekodirani zvuk ide dalje u mono `sr` Hz za tišine i odsječke (isto kao `decode_audio()`, ±1 u 16 bita).
+    Vrati (uzorci ili None, (LUFS, LRA, vrh))."""
+    af = (f"ebur128=peak=true:framelog=verbose,aresample={sr},"
+          "aformat=sample_fmts=s16:channel_layouts=mono")
+    cmd = [ffmpeg(), "-nostdin", "-hide_banner", "-nostats", "-i", str(path), "-map", "0:a:0",
+           "-af", af, "-f", "s16le", "-"]
+    r = subprocess.run(cmd, capture_output=True)
+    if r.returncode != 0:
+        return None, (None, None, None)
+    return np.frombuffer(r.stdout, np.int16), parse_ebur128(r.stderr.decode("utf-8", "replace"))
+
+
+def parse_ebur128(txt):
     summary = txt[txt.rfind("Summary:"):] if "Summary:" in txt else ""
 
     def grab(label, unit):
@@ -181,7 +208,7 @@ def video_stream_info(path):
             rot = int(float(sd["rotation"]))
     if abs(rot) % 180 == 90:
         w, h = h, w
-    return {"fps": fps, "w": w, "h": h}
+    return {"fps": fps, "w": w, "h": h, "frames": int(v.get("nb_frames") or 0)}
 
 
 def analysis_size(w, h, side=ANALYSIS_SIDE):
@@ -194,61 +221,123 @@ def laplacian_var(y):
     return float(lap.var())
 
 
-def scan_video(path, info):
-    """Jedan prolaz kroz video u maloj sivoj slici: svjetlina i promjena po sličici, oštrina 5×/s."""
+def scan_video(path, info, brzo=False):
+    """Jedan prolaz kroz video u maloj sivoj slici: svjetlina i promjena po sličici, oštrina 5×/s.
+
+    brzo (M7.4b): dekoder preskače B-sličice (`-skip_frame bidir`, ~3× brže na izvoru iz x264). ffmpeg ih ne
+    nadomješta (passthrough), a `showinfo` da vrijeme svake dekodirane sličice → sličica k ide na svoje mjesto
+    round(t · fps), a na mjestima preskočenih vrijede mjere zadnje prave sličice prije njih (ono što se tada
+    vidi). "diff" i "nove": promjena i broj sličice samo za prave sličice (bez brzo: svaka sličica)."""
     W, H = analysis_size(info["w"], info["h"])
     fps = info["fps"]
-    cmd = [ffmpeg(), "-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "0", "-i", str(path),
-           "-map", "0:v:0", "-vf", f"scale={W}:{H}:flags=fast_bilinear,format=gray",
-           "-f", "rawvideo", "-pix_fmt", "gray", "-"]
+    vf = f"scale={W}:{H}:flags=fast_bilinear,format=gray"
+    if brzo:
+        sync = ["-fps_mode", "passthrough"] if ffmpeg_major() >= 6 else ["-vsync", "passthrough"]
+        cmd = [ffmpeg(), "-nostdin", "-hide_banner", "-loglevel", "info", "-nostats", "-threads", "0",
+               "-skip_frame", "bidir", "-i", str(path), "-map", "0:v:0", "-vf", vf + ",showinfo", *sync,
+               "-f", "rawvideo", "-pix_fmt", "gray", "-"]
+    else:
+        cmd = [ffmpeg(), "-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "0", "-i", str(path),
+               "-map", "0:v:0", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "gray", "-"]
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    size = W * H
-    step = max(1, int(round(fps / BLUR_PER_SEC)))
-    bh, bw = H // 8, W // 8
-    bright, diff, sharp_t, sharp = [], [], [], []
-    prev = None
-    i = 0
-    while True:
-        buf = p.stdout.read(size)
-        if len(buf) < size:
-            break
-        y = np.frombuffer(buf, np.uint8).reshape(H, W).astype(np.float32)
-        bright.append(float(y.mean()))
-        small = y[: bh * 8, : bw * 8].reshape(bh, 8, bw, 8).mean(axis=(1, 3))
-        diff.append(float(np.abs(small - prev).mean()) if prev is not None else 0.0)
-        prev = small
-        if i % step == 0:
-            sharp_t.append(i / fps)
-            sharp.append(laplacian_var(y))
-        i += 1
-    p.stdout.close()
-    err = p.stderr.read().decode("utf-8", "replace")
+    with ThreadPoolExecutor(1) as ex:  # stderr u pozadini (showinfo: redak po sličici), da se cijev ne napuni
+        err_fut = ex.submit(p.stderr.read)
+        size = W * H
+        step = max(1, int(round(fps / BLUR_PER_SEC)))
+        bh, bw = H // 8, W // 8
+        bright, diff, laps = [], [], []
+        prev = None
+        i = 0
+        while True:
+            buf = p.stdout.read(size)
+            if len(buf) < size:
+                break
+            y = np.frombuffer(buf, np.uint8).reshape(H, W).astype(np.float32)
+            bright.append(float(y.mean()))
+            small = y[: bh * 8, : bw * 8].reshape(bh, 8, bw, 8).mean(axis=(1, 3))
+            diff.append(float(np.abs(small - prev).mean()) if prev is not None else 0.0)
+            prev = small
+            # oštrina 5×/s; bez B-sličica ne zna se unaprijed koja sličica pada na mjesto mjerenja → svaka
+            laps.append(laplacian_var(y) if brzo or i % step == 0 else None)
+            i += 1
+        p.stdout.close()
+        err = err_fut.result().decode("utf-8", "replace")
     p.wait()
     if p.returncode != 0 and i == 0:
         die(f"ffmpeg ne može pročitati sliku iz {path}: {err.strip()[-300:]}")
-    return {
-        "fps": fps,
-        "bright": np.array(bright, np.float32),
-        "diff": np.array(diff, np.float32),
-        "sharp_t": np.array(sharp_t, np.float32),
-        "sharp": np.array(sharp, np.float32),
-    }
+
+    if not brzo:
+        nove = np.arange(len(bright))
+        sharp_i = np.arange(0, len(bright), step)
+        return {"fps": fps, "brzo": False,
+                "bright": np.array(bright, np.float32), "diff": np.array(diff, np.float32), "nove": nove,
+                "sharp_t": (sharp_i / fps).astype(np.float32),
+                "sharp": np.array([laps[k] for k in sharp_i], np.float32)}
+
+    nove = slot_indices(err, fps, len(bright))
+    n = max(int(info.get("frames") or 0), int(nove[-1]) + 1 if len(nove) else 0)
+    # za svako mjesto: zadnja prava sličica na njemu ili prije njega (prije prve: prva)
+    k = np.clip(np.searchsorted(nove, np.arange(n), side="right") - 1, 0, max(len(nove) - 1, 0))
+    sharp_i = np.arange(0, n, step)
+    b, lp = np.array(bright, np.float32), np.array(laps, np.float32)
+    return {"fps": fps, "brzo": True,
+            "bright": b[k] if len(b) else b, "diff": np.array(diff, np.float32), "nove": nove,
+            "sharp_t": (sharp_i / fps).astype(np.float32),
+            "sharp": lp[k[sharp_i]] if len(lp) else lp}
 
 
-def detect_cuts(diff, fps, ratio=3.0, min_diff=12.0, window=2, min_scene=0.5):
-    """Rezovi: promjena sličice puno veća od susjednih (kao PySceneDetect AdaptiveDetector)."""
+_SHOWINFO = re.compile(r"\bn:\s*(\d+)\s+pts:\s*-?\d+\s+pts_time:\s*(-?[\d.]+)")
+
+
+def slot_indices(showinfo_err, fps, count):
+    """Iz ispisa `showinfo` (n, pts_time po sličici) → broj mjesta round(t·fps) za svaku od `count` sličica,
+    strogo rastuće. Ako vremena nema (neočekivan ispis), sličice idu redom 0, 1, 2…"""
+    t = {}
+    for m in _SHOWINFO.finditer(showinfo_err):
+        t[int(m.group(1))] = float(m.group(2))
+    if len(t) < count:
+        return np.arange(count, dtype=np.int64)
+    out = np.empty(count, np.int64)
+    last = -1
+    for j in range(count):
+        v = max(int(round(t[j] * fps)), last + 1, 0)
+        out[j] = last = v
+    return out
+
+
+def detect_cuts(diff, fps, ratio=3.0, min_diff=12.0, window=2, min_scene=0.5, idx=None, gmax=4):
+    """Rezovi: promjena sličice puno veća od susjednih (kao PySceneDetect AdaptiveDetector).
+
+    idx (M7.4b, čitanje bez B-sličica): broj sličice za svaku vrijednost u `diff`. Promjena nove sličice tada
+    obuhvaća g sličica (preskočene B između), pa se pokret preračuna po sličici: susjedi daju pokret po
+    sličici (promjena / g, medijan — susjedni rez ili duga mirna stanka ne smiju ga napuhati), a od promjene
+    kandidata oduzme se pokret preskočenih sličica (najviše gmax − 1; dulja stanka bez nove sličice je
+    mirna slika). Bez idx sve je kao prije (svaka sličica nova, prosjek susjeda)."""
     cuts = []
     n = len(diff)
+    if idx is None:
+        pos, gap = (lambda k: k), None
+    else:
+        pos = lambda k: int(idx[k])  # noqa: E731
+        ix = np.asarray(idx, np.int64)
+        gap = np.maximum(np.diff(ix, prepend=ix[0] - 1 if len(ix) else 0), 1)
+        rate = np.asarray(diff, np.float64) / gap
     min_gap = int(round(min_scene * fps))
     last = -min_gap
     for i in range(1, n):
         if diff[i] < min_diff:
             continue
-        nb = np.concatenate([diff[max(1, i - window): i], diff[i + 1: i + 1 + window]])
-        avg = float(nb.mean()) if len(nb) else 0.0
-        if diff[i] / (avg + 1.0) >= ratio and i - last >= min_gap:
-            cuts.append(i)
-            last = i
+        if gap is None:
+            nb = np.concatenate([diff[max(1, i - window): i], diff[i + 1: i + 1 + window]])
+            avg = float(nb.mean()) if len(nb) else 0.0
+            val = diff[i]
+        else:
+            nb = np.concatenate([rate[max(1, i - window): i], rate[i + 1: i + 1 + window]])
+            avg = float(np.median(nb)) if len(nb) else 0.0
+            val = diff[i] - (min(int(gap[i]), gmax) - 1) * avg
+        if val >= min_diff and val / (avg + 1.0) >= ratio and pos(i) - last >= min_gap:
+            cuts.append(pos(i))
+            last = pos(i)
     return [round(i / fps, 2) for i in cuts]
 
 
@@ -382,17 +471,54 @@ def summary_text(an):
 
 # ---------------------------------------------------------------- glavno
 
-def analyze(proj, with_video=True, min_silence=0.5, gap=0.30, zvuk_out=None):
-    """zvuk_out: rječnik u koji se upiše razina zvuka po prozorima ("db", "win") za pregled.html."""
+def _zvuk_u_pozadini(src):
+    t = time.perf_counter()
+    samples, ebur = audio_pass(src)
+    if samples is None:  # npr. ebur128 ne zna neki raspored kanala: stari put, dva prolaza
+        samples, ebur = decode_audio(src), ebur128(src)
+    return samples, ebur, time.perf_counter() - t
+
+
+def analyze(proj, with_video=True, min_silence=0.5, gap=0.30, zvuk_out=None, brzo=None):
+    """zvuk_out: rječnik u koji se upiše razina zvuka po prozorima ("db", "win") za pregled.html.
+    brzo: slika bez B-sličica (M7.4b); None = samo na snimci ≥ BRZO_OD."""
     t0 = time.time()
     src = proj / "source.mp4"
     if not src.exists():
         die(f"nema {src}. Prvo pokreni prepare.py")
     pj = load_json(proj / "project.json") if (proj / "project.json").exists() else {}
     duration = float(pj.get("duration") or float(probe(src)["format"].get("duration") or 0))
+    if brzo is None:
+        brzo = duration >= BRZO_OD
+    vremena = {}
 
-    # zvuk
-    samples = decode_audio(src)
+    # zvuk se dekodira i mjeri u pozadini dok se čita slika (ffmpeg radi u svom procesu)
+    with ThreadPoolExecutor(1) as ex:
+        zvuk_fut = ex.submit(_zvuk_u_pozadini, src)
+
+        # slika
+        slika, kadrovi, cuts, bad = None, [], [], []
+        if with_video:
+            info = video_stream_info(src)
+            if info:
+                t1 = time.perf_counter()
+                scan = scan_video(src, info, brzo=brzo)
+                cuts = detect_cuts(scan["diff"], scan["fps"], idx=scan["nove"])
+                joins_t = [c["start"] for c in pj.get("clips", [])[1:]]
+                bad = bad_shots(scan, duration, bounds=sorted(set(cuts) | set(joins_t)))
+                bounds = [0.0] + cuts + [duration]
+                kadrovi = [{"od": round(a, 2), "do": round(b, 2)} for a, b in zip(bounds, bounds[1:]) if b > a]
+                slika = {"svjetlina": round(float(scan["bright"].mean()), 1) if len(scan["bright"]) else None,
+                         "ostrina_medijan": round(float(np.median(scan["sharp"])), 1) if len(scan["sharp"]) else None,
+                         "slicica": len(scan["bright"]), "fps": round(scan["fps"], 3),
+                         "citanje": "bez B-sličica" if brzo else "sve sličice"}
+                vremena["slika"] = round(time.perf_counter() - t1, 1)
+                print(f"Slika: {len(cuts)} rezova, {len(bad)} loših dijelova ({vremena['slika']:.0f}s"
+                      f"{', bez B-sličica' if brzo else ''})")
+
+        samples, (lufs, lra, peak), vremena["zvuk"] = zvuk_fut.result()
+    vremena["zvuk"] = round(vremena["zvuk"], 1)
+
     if samples is None or len(samples) == 0:
         samples = np.zeros(int(duration * SR), np.int16)
     db = window_db(samples)
@@ -400,8 +526,8 @@ def analyze(proj, with_video=True, min_silence=0.5, gap=0.30, zvuk_out=None):
         zvuk_out.update(db=db, win=WIN)
     thr, floor, speech = silence_threshold(db) if len(db) else (-50.0, -90.0, -90.0)
     silences = find_silences(db, thr, min_silence) if len(db) else []
-    lufs, lra, peak = ebur128(src)
-    print(f"Zvuk: {lufs} LUFS, {len(silences)} tišina ({time.time() - t0:.0f}s)")
+    print(f"Zvuk: {lufs} LUFS, {len(silences)} tišina ({vremena['zvuk']:.0f}s"
+          f"{', u pozadini dok se čita slika' if slika else ''})")
 
     # odsječci
     words = []
@@ -453,26 +579,10 @@ def analyze(proj, with_video=True, min_silence=0.5, gap=0.30, zvuk_out=None):
                  "rijeci_u_minuti": round(len(words) / (speak / 60), 0) if speak > 0 else 0,
                  "slogova_u_s": sps, "tempo": tempo_label(sps)}
 
-    # slika
-    slika, kadrovi, cuts, bad = None, [], [], []
-    if with_video:
-        info = video_stream_info(src)
-        if info:
-            t1 = time.time()
-            scan = scan_video(src, info)
-            cuts = detect_cuts(scan["diff"], scan["fps"])
-            joins_t = [c["start"] for c in pj.get("clips", [])[1:]]
-            bad = bad_shots(scan, duration, bounds=sorted(set(cuts) | set(joins_t)))
-            bounds = [0.0] + cuts + [duration]
-            kadrovi = [{"od": round(a, 2), "do": round(b, 2)} for a, b in zip(bounds, bounds[1:]) if b > a]
-            slika = {"svjetlina": round(float(scan["bright"].mean()), 1) if len(scan["bright"]) else None,
-                     "ostrina_medijan": round(float(np.median(scan["sharp"])), 1) if len(scan["sharp"]) else None,
-                     "slicica": len(scan["bright"]), "fps": round(scan["fps"], 3)}
-            print(f"Slika: {len(cuts)} rezova, {len(bad)} loših dijelova ({time.time() - t1:.0f}s)")
-            for s in segs:
-                hit = [b for b in bad if b["od"] < s["do"] and b["do"] > s["od"]]
-                if hit:
-                    s["losi_kadar"] = "/".join(sorted({b["razlog"] for b in hit}))
+    for s in segs:
+        hit = [b for b in bad if b["od"] < s["do"] and b["do"] > s["od"]]
+        if hit:
+            s["losi_kadar"] = "/".join(sorted({b["razlog"] for b in hit}))
 
     joins = [round(c["start"], 2) for c in pj.get("clips", [])[1:]]
 
@@ -497,6 +607,7 @@ def analyze(proj, with_video=True, min_silence=0.5, gap=0.30, zvuk_out=None):
         "trajanje": round(duration, 2),
         "trajanje_analize_s": 0.0,
         "postavke": {"tisina_min": min_silence, "pauza_odsjecka": gap},
+        "vremena": vremena,
         "zvuk": {"glasnoca_lufs": lufs, "raspon_lu": lra, "vrh_dbtp": peak,
                  "sum_db": floor, "govor_db": speech, "prag_tisine_db": thr,
                  "napomena": loudness_note(lufs, peak)},
@@ -534,6 +645,10 @@ def main():
     ap.add_argument("--tisina", type=float, default=0.5, help="najkraća tišina koja se bilježi (s)")
     ap.add_argument("--pauza", type=float, default=0.30, help="pauza koja dijeli odsječke (kao plan.py)")
     ap.add_argument("--provjeri", action="store_true", help="samo provjeri 'teme' i 'trenuci' u analiza.json")
+    ap.add_argument("--sve-slicice", action="store_true",
+                    help="i na dugoj snimci dekodiraj sve sličice (sporije; rezovi točni na sličicu)")
+    ap.add_argument("--brzo", action="store_true",
+                    help="i na kratkoj snimci čitaj sliku bez B-sličica (kao na dugoj; doctor.py --brzina)")
     a = ap.parse_args()
 
     proj = Path(a.projekt)
@@ -552,7 +667,8 @@ def main():
         return
 
     zv = {}
-    an = analyze(proj, with_video=not a.bez_slike, min_silence=a.tisina, gap=a.pauza, zvuk_out=zv)
+    an = analyze(proj, with_video=not a.bez_slike, min_silence=a.tisina, gap=a.pauza, zvuk_out=zv,
+                 brzo=False if a.sve_slicice else (True if a.brzo else None))
     save_json(proj / "analiza.json", an)
     txt = summary_text(an)
     (proj / "analiza.txt").write_text(txt, encoding="utf-8")

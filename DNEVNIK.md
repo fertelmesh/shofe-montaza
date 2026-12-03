@@ -990,3 +990,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #98. Verzija 0.69.0. requirements: sherpa-onnx ≥ 1.13.6. SKILL.md, README (govornici).
 - Za Marka: ništa. (Nakon ažuriranja `python doctor.py --popravi` povuče noviji sherpa-onnx; bez toga sve radi, samo sporije.)
 - Sljedeće: M7.3d3 (brojke iz pokrenutog `lanac.yml` + pokretanje nakon M7.4a), pa M7.4b (analiza).
+
+## 2026-12-03 16:10 — M7.3d3 brojke za 60 min + M7.4b analiza duge snimke ~3× brža
+- Živa specifikacija: Claude Docs alati u ovom krugu nisu učitani → `SPEC.md` je izvor. Nema otvorenog PR-a agenta (#98 spojen, CI na mainu zelen; #36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- M7.3d3: ručni `lanac.yml` (bfb9477, 62,6 min, turbo, 4 vCPU) gotov na oba sustava, sve provjere točnosti prošle. Karta za 60 min **Linux 21,5 min**, **Windows 44,9 min**; transkripcija 14,1 / **32,4 min** (Windows 2,3× sporiji na istom broju jezgri), govornici 5,3 / 8,8 (prije M7.4a), analiza 1,5 / 2,6; cijeli lanac 45,8 / 81,6 min. Tablica u ODLUKE.md.
+- **Nađeno:** gotov video na Windowsu je **53,2 min**, na Linuxu 62,6 min iz iste epizode — negdje se gubi ~9 min, a provjera lanca gleda samo „postoji". Novi zadatak M7.3e (prvi sljedeći), i M7.4c (spora transkripcija na Windowsu).
+- M7.4b: na sintetskoj epizodi 8,7 min (2 vCPU) analiza 41 s = slika 33 s (gotovo sve dekodiranje 1080p) + zvuk 8 s (dva prolaza). Sad: zvuk u **jednom** ffmpegu (ebur128 + uzorci za tišine, isti rezultati) i **u pozadini** dok se čita slika; na snimci ≥ 5 min slika **bez B-sličica** (`-skip_frame bidir`; 72 % sličica programa režije su B), vrijeme svake sličice iz `showinfo`, detektor reza računa pokret po sličici. **41 → 13 s**, rezovi isti do stotinke (46/46, svi na rezu režije), tišine/glasnoća/odsječci isti. Na rezu koji padne na B-sličicu (x264 bez scenecuta) rez kasni 0–0,1 s, nikad ranije; prvi pokušaj (ffmpeg ponavlja sličice) davao je rez sličicu prerano — odbačen. `--sve-slicice` = staro čitanje, `--brzo` = brzo i na kratkoj; `doctor.py --brzina` mjeri analizu s `--brzo` na uzorku kodiranom kao prepare.py (veryfast, s B-sličicama).
+- Testovi: `test_analyze.py` +7 (zvuk u jednom prolazu = stari, bez zvuka, detektor s indeksima, brzo na sintetici = isti rezovi/loši kadrovi, rezovi na B-sličicama sa i bez scenecuta, `slot_indices`, duga snimka sama bira brzo i `--sve-slicice`), `test_brzina.py` (analiza s `--brzo`). Lokalno zeleni: analyze, brzina, pregled, refren, stranica, uzorak, verzija (98 + 37).
+- Verzija 0.70.0. SKILL.md (analiza), README (karta videa).
+- Za Marka: ništa.
+- Sljedeće: nakon spajanja ručno pokrenuti `lanac.yml` (M7.4a + M7.4b), zatim M7.3e (9 min manje videa na Windowsu).

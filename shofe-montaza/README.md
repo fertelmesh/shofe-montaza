@@ -306,6 +306,8 @@ Kartu možeš i **vidjeti**: u mapi `shofe_projekt` je `pregled.html` — dvokli
 
 Za dulje snimke i podcast karta se radi uvijek; za kratki reel po potrebi.
 
+Na snimci od 5 minuta i dulje analiza je oko 3× brža (od verzije 0.70): zvuk se mjeri istodobno sa slikom, a slika se čita bez „B-sličica" (svaka treća-četvrta sličica je dovoljna za rezove i mutne kadrove). Rez se tada može pokazati najviše desetinku sekunde kasnije; na epizodi iz Shofeove režije rezovi su točni. Ako ti zatreba svaka sličica, reci `analiziraj sve sličice` (`--sve-slicice`).
+
 ### Koliko brzo radi na mom laptopu?
 
 Reci Claudeu `koliko brzo Shofe radi na mom laptopu?` (ili sam: `python doctor.py --brzina`). Shofe uzme 2 minute govora iz tvog projekta (prednost ima epizoda s više govornika; možeš dati i snimku: `python doctor.py --brzina "C:/Videi/ep12.mp4"`), na kopiji izvrši sve korake karte — transkripciju na dva načina, govornike, analizu i pjesme — i ispiše tablicu: koliko je trajao svaki korak i **koliko bi trajala karta za epizodu od sat vremena** (cilj: najviše 20 minuta). Traje nekoliko minuta; tvoji projekti se ne mijenjaju, a kopija se na kraju obriše.
