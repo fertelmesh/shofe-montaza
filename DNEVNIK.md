@@ -976,6 +976,6 @@ Jedan unos po krugu, najnoviji na dnu.
 - Mjerenje (lokalno, 2 vCPU, ffmpeg 6.1, 1080p, zum 50 % vremena): trošak zuma 3,1 → 1,0 s na 60 s (−68 %); s kodiranjem x264 veryfast ~8 % brže. Isprobano i odbačeno: `scale` s `eval=frame` (iznova postavlja swscale na svakoj sličici u zumu, upola manji dobitak), dva dekodiranja + `interleave`. ODLUKE.md.
 - `mjerenje_lanca.py`: privremeni dodatni korak `render_zum_overlay` (isti ponovni render sa starim grafom) → `lanac.yml` na ovom PR-u daje usporedbu na Windowsu (ffmpeg 9.1) i Linuxu (8.0); ukloniti u M7.3d3.
 - Testovi: novi `tests/test_zum_naredbe.py` (10: veličina zuma = ffmpeg za 7 formata, rasponi, točno na sličicu i iste sličice kao stari graf s pravim ffmpegom, pravi render isti kao stari), `test_mjerenje_lanca.py` (+ korak i varijabla okoline). Lokalno zeleni: zum_naredbe, montaza, izrazi_ffmpeg, verzija, mjerenje_lanca; prijelazi, uspravno, pipeline, titlovi_lice, galerija, efekti; cijeli paket i lanac u CI-ju.
-- Verzija 0.68.1. SKILL.md (jedna rečenica, `SHOFE_ZUM`). README bez promjene (isti izgled, samo brže).
+- PR #97. Verzija 0.68.1. SKILL.md (jedna rečenica, `SHOFE_ZUM`). README bez promjene (isti izgled, samo brže).
 - Za Marka: ništa.
 - Sljedeće: M7.3d3 (brojke za 60 min s turbom iz ručnog `lanac.yml`), zatim najsporiji dio karte (transkripcija; čeka #81).
