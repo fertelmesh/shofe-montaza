@@ -969,3 +969,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #96. Verzija 0.68.0. SKILL.md (glasnoća), README (pjesme).
 - Za Marka: ništa.
 - Sljedeće: M7.3d2b (zum bez obrade svake sličice) prema brojkama s Windowsa, pa M7.3d3.
+
+## 2026-12-03 12:10 — M7.3d2b zum stila samo na sličicama u zumu
+- Živa specifikacija: Claude Docs alati nisu učitani u ovom krugu → `SPEC.md` je izvor. Otvoren PR agenta #96 (M7.3d2a, nacrt): sve zeleno na oba sustava → označen kao spreman i spojen. Iz njegova `lanac.yml` (15 min govora, 4 vCPU): render za 60 min Windows = kodiranje 10,8 min (72 %), lica 2,4, glasnoća 1,8; ponovni render 10,7 min (samo kodiranje); Linux 13,7 / 2,6 / 2,0. Karta za 60 min s turbom: Windows 30,4 min, Linux 36,6 min (cilj 20 — čeka ispis s Markova laptopa, #81). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora; #36 je Markov PR.
+- Novo: krupni kadar stila na rezu više nije `split` + `scale`/`crop` svake sličice + `overlay`, nego jedan ravni lanac `sendcmd` → `scale@zum` → `crop@zum`: naredbe na početku i kraju svakog zuma prebace veličinu i pomak, a izvan zuma `scale` W×H → W×H i `crop` 0,0 ne rade ništa. Slika **bit-identična** starom grafu (framemd5 1800/1800 sličica; pravi render u montaži `jako` isti kao `SHOFE_ZUM=overlay`). Granice zuma pomaknute pola sličice (kao prijelazi i `--kadar`), početak ≥ 0 (sendcmd krivo čita negativan početak — nađeno md5 usporedbom).
+- Mjerenje (lokalno, 2 vCPU, ffmpeg 6.1, 1080p, zum 50 % vremena): trošak zuma 3,1 → 1,0 s na 60 s (−68 %); s kodiranjem x264 veryfast ~8 % brže. Isprobano i odbačeno: `scale` s `eval=frame` (iznova postavlja swscale na svakoj sličici u zumu, upola manji dobitak), dva dekodiranja + `interleave`. ODLUKE.md.
+- `lanac.yml` na #97 s privremenim dodatnim korakom (isti ponovni render sa starim grafom, isti stroj): kodiranje za 60 min **Windows 12,9 → 11,7 min (−9 %)**, **Linux 13,7 → 11,9 min (−13 %)**; provjere točnosti prošle. Korak je zatim maknut (manje CI minuta).
+- CI: Windows pao samo na mom testnom pomoćniku (`-filter_complex_script` ne postoji u ffmpegu 9) → sad `filter_script_args` kao proizvod; pravi render na ffmpegu 9.1 već je bio isti kao stari graf.
+- Testovi: novi `tests/test_zum_naredbe.py` (10: veličina zuma = ffmpeg za 7 formata, rasponi, točno na sličicu i iste sličice kao stari graf s pravim ffmpegom, pravi render isti kao stari), Lokalno zeleni: zum_naredbe, montaza, izrazi_ffmpeg, verzija; prijelazi, uspravno, pipeline, titlovi_lice, galerija, efekti; cijeli paket i lanac u CI-ju.
+- PR #97. Verzija 0.68.1. SKILL.md (jedna rečenica, `SHOFE_ZUM`). README bez promjene (isti izgled, samo brže).
+- Za Marka: ništa.
+- Sljedeće: M7.3d3 (brojke za 60 min s turbom iz ručnog `lanac.yml`), zatim najsporiji dio karte (transkripcija; čeka #81).
