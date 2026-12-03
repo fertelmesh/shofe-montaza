@@ -959,3 +959,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `test_poslovi.py` +1 (zaključana datoteka briše se iz 4. pokušaja; trajno zaključana ostaje bez pada; nepostojeća = gotovo). Lokalno `test_poslovi.py` zelen (12); cijeli paket u CI-ju.
 - Za Marka: ništa.
 - Sljedeće: M7.3d2 (render 60 min: gdje ide vrijeme).
+
+## 2026-12-03 10:05 — M7.3d2a gdje ide vrijeme rendera duge epizode
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#95 spojen, CI na mainu zelen; #36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- M7.3d2 podijeljen na a/b. Mjerenje na sintetskoj epizodi 12,6 min (lokalno, 2 vCPU, `mjerenje_lanca.py --model referenca`): render 6 min = kodiranje 72 %, glasnoća pjesama 16 % (3 prolaza kroz zvuk), lica za titlove 12 %. Kodiranje rastavljeno na 120 s videa: x264 ~55 %, **zum stila** (split + scale + overlay na svakoj sličici) ~25 %, dekodiranje + rezovi + boja ~18 %, titlovi ~4 %. Tablica i isprobane alternative za zum (perspective, crop→scale, streamselect, interleave) u ODLUKE.md.
+- Novo: `render.py` ispiše `Vrijeme rendera: …` po fazama (`res["vremena"]`, `common.Stoperica`); glasnoća pjesama mjeri se **u pozadini** dok se traže lica; mjerenje se **pamti** (`_tmp/glasnoca.json`, otisak zvučnog grafa + ulaznih datoteka) pa ponovni render s istim zvukom ne mjeri; lica bez deblokiranja. Priprema prije kodiranja 98 → 61 s (za sat ~3 min manje), ponovni render ~1 s (za sat ~8 min manje). Slika i zvuk isti (ista pojačanja).
+- `mjerenje_lanca.py`: faze rendera u tablici („render po fazama, za 60 min") i novi dodatni korak `render_ponovo` → brojke za Linux/Windows na 4 vCPU stižu iz `lanac.yml` na ovom PR-u.
+- Testovi: `test_glasnoca_pjesme.py` +3, `test_mjerenje_lanca.py` +1. Lokalno zeleni: glasnoca_pjesme, zvukovi, titlovi_lice, uspravna_pjesma, mjerenje_lanca, ci_brzina (58).
+- PR #96. Verzija 0.68.0. SKILL.md (glasnoća), README (pjesme).
+- Za Marka: ništa.
+- Sljedeće: M7.3d2b (zum bez obrade svake sličice) prema brojkama s Windowsa, pa M7.3d3.
