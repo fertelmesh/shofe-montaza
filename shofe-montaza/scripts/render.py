@@ -828,6 +828,55 @@ def zoom_chain(factor, W, H):
     return f"scale=w='trunc(iw*{factor}/2)*2':h=-2:flags=bicubic,crop={W}:{H}:(iw-{W})/2:(ih-{H})*0.38"
 
 
+def zum_velicina(factor, W, H):
+    """Veličina slike nakon `scale` iz zoom_chain na ulazu W×H (isti račun kao ffmpeg: trunc za širinu,
+    h=-2 → av_rescale zaokružen na najbliže, pa ×2) i pomak crop-a (x, y)."""
+    sw = int(W * factor / 2) * 2
+    sh = (sw * H + W) // (2 * W) * 2
+    return sw, sh, (sw - W) / 2, (sh - H) * 0.38
+
+
+def zum_rasponi(zr, fps):
+    """Rasponi zuma stila (vrijeme gotovog videa) → [(od, do)) pomaknuti pola sličice unatrag, spojeni kad se
+    dodiruju, početak ≥ 0 (sendcmd krivo čita negativan početak). Sličica u trenutku t je u zumu kad je
+    od ≤ t < do — ista pravila kao `_side_zoom` i mirne slike (s ≤ t < e)."""
+    eps = 0.5 / fps
+    res = []
+    for s, e in sorted(zr):
+        a, b = max(0.0, s - eps), e - eps
+        if b <= a:
+            continue
+        if res and a <= res[-1][1] + 1e-6:
+            res[-1][1] = max(res[-1][1], b)
+        else:
+            res.append([a, b])
+    return res
+
+
+def zum_naredbe(zr, factor, W, H, fps):
+    """Zum stila u jednom lancu (M7.3d2b): `scale@zum` i `crop@zum` prebacuje `sendcmd` točno na sličicu.
+    Izvan zuma scale je W×H → W×H (ffmpeg ne radi ništa) i crop na 0,0 (samo pomak pokazivača), pa se sličice
+    bez zuma ne obrađuju; prije split + scale + crop + overlay na svakoj sličici (~25 % slike).
+    Vraća (lanac filtara, tekst sendcmd datoteke); lanac ide iza boje, datoteka u _tmp/ (ffmpeg radi u mapi
+    projekta)."""
+    sw, sh, x, y = zum_velicina(factor, W, H)
+    lines = []
+    for a, b in zum_rasponi(zr, fps):
+        lines.append(f"{a:.4f}-{b:.4f} "
+                     f"[enter] scale@zum w {sw}, [enter] scale@zum h {sh}, "
+                     f"[enter] crop@zum x {x:g}, [enter] crop@zum y {y:g}, "
+                     f"[leave] scale@zum w {W}, [leave] scale@zum h {H}, "
+                     f"[leave] crop@zum x 0, [leave] crop@zum y 0;")
+    lanac = f"sendcmd=f=_tmp/zum.txt,scale@zum=w={W}:h={H}:flags=bicubic,crop@zum=w={W}:h={H}:x=0:y=0"
+    return lanac, "\n".join(lines) + "\n"
+
+
+def zum_nacin():
+    """`SHOFE_ZUM=overlay` = stari graf (split + overlay), za usporedbu ili ako neki ffmpeg ne prihvati naredbe."""
+    import os
+    return "overlay" if os.environ.get("SHOFE_ZUM", "").strip().lower() == "overlay" else "naredbe"
+
+
 def _src_of(proj, izvor):
     """Snimka za kratke komade (prijelazi): (datoteka, pomak njene 0 s u vremenu source.mp4)."""
     if izvor:
@@ -1116,11 +1165,19 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
 
     eps = 0.5 / fps
     sel = zbroj_izraza(f"between(t,{c['a'] - eps:.4f},{c['b'] - eps:.4f})" for c in cuts)
-    g = [f"[0:v]select='{sel}',setpts=N/FRAME_RATE/TB,{grade}" + (",split=2[base][zs]" if zr else "[v1]")]
-    if zr:
-        en = zbroj_izraza(f"between(t,{s:.4f},{e - eps:.4f})" for s, e in zr)
+    zum_txt = proj / "_tmp" / "zum.txt"
+    if zr and zum_nacin() == "overlay":
+        g = [f"[0:v]select='{sel}',setpts=N/FRAME_RATE/TB,{grade},split=2[base][zs]"]
+        en = zbroj_izraza(f"between(t,{a:.4f},{b - 1e-4:.4f})" for a, b in zum_rasponi(zr, fps))
         g.append(f"[zs]{zoom_chain(factor, W, H)}[zz]")
         g.append(f"[base][zz]overlay=0:0:enable='{en}'[v1]")
+    elif zr:   # zum samo na sličicama u zumu (sendcmd prebacuje scale/crop), bez split + overlay
+        lanac, naredbe = zum_naredbe(zr, factor, W, H, fps)
+        zum_txt.parent.mkdir(exist_ok=True)
+        zum_txt.write_text(naredbe, encoding="utf-8")
+        g = [f"[0:v]select='{sel}',setpts=N/FRAME_RATE/TB,{grade},{lanac}[v1]"]
+    else:
+        g = [f"[0:v]select='{sel}',setpts=N/FRAME_RATE/TB,{grade}[v1]"]
     n = len(cuts)
     inputs = list(src_in) + music_in
 

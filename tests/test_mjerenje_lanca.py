@@ -230,8 +230,10 @@ def test_faze_rendera_u_tablici(tmp_path):
                           "davinci 0.3 s\n")
     assert f == {"lica": 56.7, "titlovi": 0.1, "glasnoća": 4.1, "kodiranje": 287, "davinci": 0.3}
     assert ML.faze_iz_ispisa("Vrijeme rendera: ") == {}
-    assert [k[0] for k in ML.koraci(tmp_path, tmp_path, "referenca")][-2:] == ["mp3", "render_ponovo"]
-    assert "render_ponovo" in ML.DODATNO
+    assert [k[0] for k in ML.koraci(tmp_path, tmp_path, "referenca")][-3:] == ["mp3", "render_ponovo",
+                                                                               "render_zum_overlay"]
+    assert "render_ponovo" in ML.DODATNO and "render_zum_overlay" in ML.DODATNO
+    assert ML.ENV["render_zum_overlay"] == {"SHOFE_ZUM": "overlay"}
     # pravi proces: ispis se čita redak po redak, faze idu u rezultat koraka
     skripta = tmp_path / "lazni_render.py"
     skripta.write_text("print('Renderiram ...')\nprint('Vrijeme rendera: lica 10.0 s, kodiranje 1:30 min')\n",
@@ -243,6 +245,14 @@ def test_faze_rendera_u_tablici(tmp_path):
     finally:
         ML.SCRIPTS = old
     assert k["ok"] and k["faze"] == {"lica": 10.0, "kodiranje": 90}
+    (tmp_path / "env.py").write_text("import os\nprint('zum=' + os.environ.get('SHOFE_ZUM', '-'))\n", encoding="utf-8")
+    try:
+        ML.SCRIPTS = tmp_path
+        for ime, ocekivano in (("render_zum_overlay", "zum=overlay"), ("render_ponovo", "zum=-")):
+            ke = ML.pokreni(ime, ["env.py"], tmp_path / "log3.txt", ispis=lambda *a, **kw: None)
+            assert ke["kraj_ispisa"][-1] == ocekivano
+    finally:
+        ML.SCRIPTS = old
     rez = {"sustav": "Test", "jezgre": 2, "model": "referenca", "trajanje_epizode": 600.0,
            "koraci": [dict(k, opis="16:9")], "provjere": [],
            "sazetak": {"karta_60": 0, "karta_potpuna": False, "ukupno_60": 600, "ram_vrh": 0.1, "ram_korak": "render"}}
