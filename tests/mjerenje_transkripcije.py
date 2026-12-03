@@ -11,6 +11,9 @@ M7.1d: uz zadane načine (serijski, skupno, oba s popravkom rupa) mjere se i sta
 (`serijski-bez-popravka`, `skupno-bez-popravka`). Iz dijagnoze faster-whispera (SHOFE_DIJAGNOZA=1) broje se
 preskočeni „tihi" prozori i ponovna dekodiranja, a u dijelovima bez riječi (glazba, šum vožnje) **izmišljene
 riječi**; „mrmljanje" (govor unatrag) se samo prikazuje — whisper ga piše kao nerazumljiv govor.
+M7.4c: `skupno-druga-biblioteka` je skupno s drugom bibliotekom za množenje matrica (MKL ↔ oneDNN; zadano
+CTranslate2 uzme MKL samo na Intelu). Uz to se iz ispisa CTranslate2 (CT2_VERBOSE=1) zapiše što je stvarno
+korišteno, a u naslovu tablice je model procesora — CI strojevi se razlikuju (Intel/AMD) i brzina s njima.
 Rezultat: mjerenje.json + tablica (i u $GITHUB_STEP_SUMMARY). Izlazni kod 1 kad zadani način ispušta
 rečenice, izmišlja riječi, skupno je bitno lošije od serijskog ili vremena ne valjaju.
 
@@ -40,6 +43,7 @@ VARIJANTE = {
     "skupno": ["--nacin", "skupno"],
     "serijski-bez-popravka": ["--nacin", "serijski", "--bez-popravka"],
     "skupno-bez-popravka": ["--nacin", "skupno", "--bez-popravka"],
+    "skupno-druga-biblioteka": ["--nacin", "skupno", "--biblioteka", "{druga}"],
 }
 NACINI = tuple(VARIJANTE)
 ZADANI = ("serijski", "skupno")
@@ -58,6 +62,9 @@ ISPUSTENA_ISPOD = 0.3        # rečenica je „ispuštena" kad transkript ima < 
 VREMENA_BAREM = 0.90         # barem 90 % pogođenih riječi u svojoj rečenici (±0,5 s)
 WER_NAJVISE = 0.75           # grubi strop: iznad toga je model ili jezik pokvaren, ne glas
 TOLERANCIJA_S = 0.5
+
+sys.path.insert(0, str(SCRIPTS))
+import procesor  # noqa: E402
 
 _KVACICE = str.maketrans({"č": "c", "ć": "c", "š": "s", "ž": "z", "đ": "d"})
 
@@ -209,32 +216,54 @@ class VrhRAM:
         return round(self.vrh / 1024 ** 3, 2) if self.vrh else None
 
 
+def argumenti(nacin, cpu=None):
+    """Argumenti varijante; {druga} = biblioteka koju CTranslate2 na ovom procesoru NE uzme sam."""
+    cpu = cpu or procesor.podaci()
+    druga = procesor.druga(procesor.zadana_biblioteka(cpu.get("proizvodjac")))
+    return [a.replace("{druga}", druga) for a in VARIJANTE.get(nacin, ["--nacin", nacin])]
+
+
+def gemm_iz_ispisa(redci):
+    """„GEMM_S8 backend: MKL (packed: …)" iz ispisa CTranslate2 (CT2_VERBOSE=1) → "MKL" / "DNNL" / None."""
+    for line in redci:
+        m = re.search(r"GEMM_S8 backend:\s*(\w+)", line)
+        if m:
+            return m.group(1)
+    return None
+
+
 def transkribiraj(proj, model, nacin, ispis=print):
-    """Pravi transcribe.py u zasebnom procesu (s dijagnozom). → (transcript dict, ukupno sekundi, vrh RAM-a GB)."""
+    """Pravi transcribe.py u zasebnom procesu (s dijagnozom). → (transcript dict, ukupno sekundi, vrh RAM-a GB).
+    U transcript dict se doda `_gemm` (biblioteka koju je CTranslate2 stvarno uzeo, iz njegova ispisa)."""
     t0 = time.perf_counter()
-    env = dict(os.environ, SHOFE_DIJAGNOZA="1", PYTHONUTF8="1")
+    env = dict(os.environ, SHOFE_DIJAGNOZA="1", PYTHONUTF8="1", CT2_VERBOSE="1")
     p = subprocess.Popen([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--model", model,
-                          *VARIJANTE.get(nacin, ["--nacin", nacin]), "--device", "cpu"],
+                          *argumenti(nacin), "--device", "cpu"],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                          errors="replace", env=env)
     ram = VrhRAM(p.pid)
-    zadnji = []
+    zadnji, sustav = [], []
     for line in p.stdout:
         ispis("   " + line.rstrip(), flush=True)
         zadnji = (zadnji + [line])[-20:]
+        if "backend:" in line or "CPU:" in line:
+            sustav.append(line)
     p.wait()
     vrh = ram.zaustavi()
     if p.returncode:
         raise RuntimeError(f"transcribe.py --nacin {nacin} pao (kod {p.returncode}):\n" + "".join(zadnji))
     t = json.loads((Path(proj) / "transcript.json").read_text(encoding="utf-8"))
+    t["_gemm"] = gemm_iz_ispisa(sustav)
     return t, time.perf_counter() - t0, vrh
 
 
 def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj=transkribiraj, ispis=print):
     ref = json.loads((Path(govor_dir) / "referenca.json").read_text(encoding="utf-8"))
     proj = napravi_projekt(govor_dir, Path(rad) / "projekt")
+    cpu = procesor.podaci()
     rez = {"datum": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"), "model": model,
-           "sustav": f"{platform.system()} {platform.release()}", "procesor": platform.processor() or platform.machine(),
+           "sustav": f"{platform.system()} {platform.release()}", "procesor": cpu.get("naziv"),
+           "proizvodjac": cpu.get("proizvodjac"), "biblioteka_zadana": procesor.zadana_biblioteka(cpu.get("proizvodjac")),
            "jezgri": os.cpu_count(), "python": platform.python_version(), "snimka_s": ref["trajanje"],
            "rijeci_ref": sum(len(normaliziraj(r["t"])) for r in ref["recenice"]), "nacini": {}}
     try:
@@ -257,7 +286,8 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
         brz = ob.get("brzina")
         o.update({"skupina": ob.get("skupina"), "niti": ob.get("niti"), "sekundi": ob.get("sekundi"),
                   "ukupno_s": round(ukupno, 1), "brzina": brz, "sat_min": round(SAT / brz / 60, 1) if brz else None,
-                  "ram_gb": ram, "nacin_stvarno": ob.get("nacin")})
+                  "ram_gb": ram, "nacin_stvarno": ob.get("nacin"), "biblioteka": ob.get("biblioteka"),
+                  "gemm": t.get("_gemm")})
         rez["nacini"][nacin] = o
         rijeci[nacin] = t["words"]
         (Path(rad) / f"transcript_{nacin}.json").write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")
@@ -265,6 +295,10 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
         a = [w for w, _ in hyp_rijeci(rijeci["serijski"])]
         b = [w for w, _ in hyp_rijeci(rijeci["skupno"])]
         rez["skupno_prema_serijskom"] = round(wer(a, b), 4)
+    zad, dr = (rez["nacini"].get(k) or {} for k in ("skupno", "skupno-druga-biblioteka"))
+    if zad.get("brzina") and dr.get("brzina"):
+        rez["druga_biblioteka"] = {"zadana": zad.get("biblioteka"), "druga": dr.get("biblioteka"),
+                                   "ubrzanje": round(dr["brzina"] / zad["brzina"], 2)}
     rez["presuda"] = presuda(rez)
     return rez
 
@@ -316,11 +350,11 @@ def _br(x, dec=1):
 
 def tablica(rez):
     red = [f"### Transkripcija {rez['model']} · {rez['snimka_s'] / 60:.1f} min govora · {rez['sustav']}, "
-           f"{rez['jezgri']} jezgri".replace(".", ",", 1),
+           f"{rez['jezgri']} jezgri".replace(".", ",", 1) + (f" · {rez['procesor']}" if rez.get("procesor") else ""),
            "",
-           "| način | skupina | niti | transkripcija | × stvarno | 60 min ≈ | WER | WER bez kvačica | ispuštene rečenice "
+           "| način | biblioteka | skupina | niti | transkripcija | × stvarno | 60 min ≈ | WER | WER bez kvačica | ispuštene rečenice "
            "| izmišljene (glazba + šum + mrmljanje) | popravak | preskočeni prozori | ponovna dekodiranja | vremena | RAM vrh |",
-           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for k, o in rez["nacini"].items():
         d = o.get("dijagnoza") or {}
         izm = o.get("izmisljene")
@@ -328,7 +362,10 @@ def tablica(rez):
         pop = o.get("popravak")
         pop_txt = f"{pop['rupa']} rupa, {_br(pop['sekundi'], 0)} s, +{pop['rijeci']}" if pop else "–"
         izm_txt = "–" if izm is None else " + ".join(str(v) for v in izm.values())
-        red.append(f"| {k} | {o['skupina'] or '–'} | {o['niti'] or '–'} | {_br(o['sekundi'], 0)} s | "
+        bib = procesor.NAZIV.get(o.get("biblioteka"), o.get("biblioteka") or "–")
+        if o.get("gemm"):
+            bib += f" ({o['gemm']})"
+        red.append(f"| {k} | {bib} | {o['skupina'] or '–'} | {o['niti'] or '–'} | {_br(o['sekundi'], 0)} s | "
                    f"{_br(o['brzina'], 2)}× | {_br(o['sat_min'], 0)} min | {_pc(o['wer'])} | "
                    f"{_pc(o['wer_bez_kvacica'])} | {_pc(o.get('ispustene'))} | {izm_txt} | {pop_txt} | "
                    f"{d.get('preskoceni_prozori', '–') if d else '–'} | {'–' if ponovno is None else ponovno} | "
@@ -341,6 +378,12 @@ def tablica(rez):
             red += ["", f"Izmišljeno ({k}, {vrsta}): _{rijeci}_"]
     if "skupno_prema_serijskom" in rez:
         red += ["", f"Skupno se od serijskog razlikuje u {_pc(rez['skupno_prema_serijskom'])} riječi."]
+    if rez.get("druga_biblioteka"):
+        d = rez["druga_biblioteka"]
+        x = d["ubrzanje"]
+        red += ["", f"Druga biblioteka: {procesor.NAZIV.get(d['druga'], d['druga'])} je "
+                    f"{_br(x, 2)}× {'brža' if x >= 1 else 'sporija'} od zadane "
+                    f"{procesor.NAZIV.get(d['zadana'], d['zadana'])} ({rez.get('proizvodjac') or '?'})."]
     for k, o in rez["nacini"].items():
         if o.get("wer_po_glasu"):
             red += ["", f"WER po glasu ({k}): " + ", ".join(f"glas {g} {_pc(x)}" for g, x in o["wer_po_glasu"].items())]

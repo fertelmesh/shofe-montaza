@@ -254,7 +254,7 @@ def test_main_s_laznim_koracima(tmp_path, monkeypatch):
         return 0, {"govornici.py": 8.5, "analyze.py": 4.5}[skripta], ""
 
     out = []
-    rez = B.main(str(proj), duljina=60, ispis=ispis_u(out), pokreni=lazni)
+    rez = B.main(str(proj), duljina=60, ispis=ispis_u(out), pokreni=lazni, biblioteke=None)
     tekst = "".join(out)
     assert [s for s, a in pozivi if a != ["--help"]] == ["transcribe.py", "transcribe.py", "govornici.py",
                                                        "analyze.py", "nastupi.py"]
@@ -272,13 +272,85 @@ def test_main_s_laznim_koracima(tmp_path, monkeypatch):
     assert "nastupi" not in pr["koraci"]
     assert rez["preporuka"] == "pozadina"     # 30 s na ~1 min uzorka = ~30 min samo za transkripciju
     assert "nastupi (pjesme)" in tekst and "greška" in tekst and "RuntimeError: nema modela" in tekst
-    assert "karta za epizodu od 60 min" in tekst and "procesor, 6 niti" in tekst
+    assert "karta za epizodu od 60 min" in tekst and ", 6 niti" in tekst
     assert "medium" in tekst
     s = json.loads((tmp_path / "podaci" / "brzina.json").read_text(encoding="utf-8"))
     assert s["zadnje"]["preporuka"] == "pozadina" and len(s["povijest"]) == 1
-    B.main(str(proj), duljina=60, ispis=ispis_u([]), pokreni=lazni)
+    B.main(str(proj), duljina=60, ispis=ispis_u([]), pokreni=lazni, biblioteke=None)
     s = json.loads((tmp_path / "podaci" / "brzina.json").read_text(encoding="utf-8"))
     assert len(s["povijest"]) == 2
+
+
+def _lazni_s_bibliotekom(pozivi, sekundi):
+    """Lažni koraci: transkripcija traje `sekundi[(način, biblioteka)]`."""
+    def lazni(skripta, args):
+        args = [str(a) for a in args]
+        pozivi.append((skripta, args))
+        if args == ["--help"]:
+            return 0, 0.5, ""
+        uz = Path(args[0])
+        if skripta == "transcribe.py":
+            nacin = args[args.index("--nacin") + 1]
+            bib = args[args.index("--biblioteka") + 1] if "--biblioteka" in args else None
+            t = sekundi[(nacin, bib)]
+            (uz / "transcript.json").write_text(json.dumps({"words": [{"w": "x", "s": 0, "e": 50}], "obrada": {
+                "nacin": nacin, "sekundi": t, "uredaj": "cpu", "niti": 4, "skupina": 4, "biblioteka": bib}}),
+                encoding="utf-8")
+            return 0, t + 6.0, ""
+        return 0, 3.0, ""
+    return lazni
+
+
+@pytest.mark.parametrize("druga_s, pamti", [(20.0, True), (29.0, False)])
+def test_main_usporedi_biblioteke(tmp_path, monkeypatch, druga_s, pamti):
+    """M7.4c: na Intel/AMD procesoru serijski i skupno idu izričito sa zadanom bibliotekom, pa još skupno s
+    drugom. Druga ≥ 10 % brža → zapamti se za ovaj procesor (transkripcija.json) i ulazi u procjenu;
+    inače se stari izbor obriše i procjena ostaje na zadanoj."""
+    import procesor
+    monkeypatch.setenv("SHOFE_PODACI", str(tmp_path / "podaci"))
+    monkeypatch.setattr(B, "pripremi_modele", lambda ispis=print: None)
+    monkeypatch.setattr(procesor, "podaci", lambda: {"naziv": "AMD EPYC 7763 64-Core Processor",
+                                                     "proizvodjac": "AMD", "logickih": 4})
+    # stari izbor (npr. s prošlog mjerenja) ne smije utjecati na mjerenje zadane biblioteke
+    procesor.zapamti("AMD EPYC 7763 64-Core Processor", "mkl", 1.5)
+    proj = tmp_path / "ep"
+    proj.mkdir()
+    _video(proj / "source.mp4", 75)
+    pozivi = []
+    lazni = _lazni_s_bibliotekom(pozivi, {("serijski", "onednn"): 45.0, ("skupno", "onednn"): 30.0,
+                                          ("skupno", "mkl"): druga_s})
+    out = []
+    rez = B.main(str(proj), duljina=60, ispis=ispis_u(out), pokreni=lazni)
+    tekst = "".join(out)
+    trans = [a for s, a in pozivi if s == "transcribe.py" and a != ["--help"]]
+    assert [a[a.index("--nacin") + 1:] for a in trans] == [["serijski", "--biblioteka", "onednn"],
+                                                           ["skupno", "--biblioteka", "onednn"],
+                                                           ["skupno", "--biblioteka", "mkl"]]
+    assert "skupno, MKL" in tekst and "AMD EPYC 7763" in tekst
+    pr = rez["procjena"]
+    assert pr["transkripcija"]["druga_ubrzanje"] == round(30.0 / druga_s, 2)
+    s = procesor.zapamceno("AMD EPYC 7763 64-Core Processor")
+    k = 3600 / pr["trajanje_uzorka"]
+    if pamti:
+        assert s == "mkl" and rez["biblioteka"] == "mkl"
+        assert pr["transkripcija"]["nacin"] == "druga" and abs(pr["transkripcija"]["sat"] - (20 * k + 6)) < 1
+        assert "MKL transkribira 1.50× brže od oneDNN" in tekst
+    else:
+        assert s is None and rez["biblioteka"] == "onednn"
+        assert pr["transkripcija"]["nacin"] == "skupno"
+        assert "zadana oneDNN je dobra" in tekst
+    # drugi procesor ne vidi tuđi izbor
+    assert procesor.zapamceno("Intel(R) Xeon(R) Platinum 8370C") is None
+
+
+def test_brzina_bez_usporedbe_na_armu(tmp_path, monkeypatch):
+    """Na ARM-u (Mac) nema MKL-a: bez usporedbe biblioteka i bez --biblioteka u pozivima."""
+    import procesor
+    monkeypatch.setattr(procesor, "podaci", lambda: {"naziv": "Apple M2", "proizvodjac": "ARM"})
+    assert B.biblioteke_za(procesor.podaci()) is None
+    assert B.biblioteke_za({"naziv": "Intel", "proizvodjac": "Intel"}) == ("mkl", "onednn")
+    monkeypatch.setenv("CT2_USE_MKL", "0")
+    assert B.biblioteke_za({"naziv": "Intel", "proizvodjac": "Intel"}) == ("onednn", "mkl")
 
 
 @pytest.fixture()

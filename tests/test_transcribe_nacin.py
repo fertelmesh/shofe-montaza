@@ -222,7 +222,7 @@ def test_duga_snimka_skupno_s_tijekom(lazni, tmp_path, monkeypatch):
     out, log, tr = _pokreni(lazni, _projekt(tmp_path, 330), "--skupina", "3", "--niti", "6")
     assert log[0]["cpu_threads"] == 6
     assert log[1] == {"sto": "skupno", "batch_size": 3, "word_timestamps": True, "no_speech": "zadano"}
-    assert "skupno po 3" in out and "procesor, 6 niti" in out
+    assert "skupno po 3" in out and "procesor " in out and ", 6 niti" in out
     assert "[100 %] 05:30 od 05:30" in out and "riječ druga" not in out   # tijek, ne tekst
     assert "Procjena za epizodu od 60 min" in out
     o = tr["obrada"]

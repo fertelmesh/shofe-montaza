@@ -20,6 +20,10 @@ Nastavak (M7.2): snimka dulja od 7,5 min transkribira se u dijelovima od ~5 min,
 Svaki gotov dio (s popravkom rupa) odmah se spremi u `_tmp/transkript/`; kad se transkripcija prekine (laptop
 zaspi, Claude prekine naredbu, Ctrl+C), ista naredba nastavlja od prvog nedovršenog dijela. Spremljeno vrijedi
 samo za istu snimku, model, jezik i rječnik; `--ispocetka` sve briše. Na kraju se mapa obriše.
+
+Biblioteka (M7.4c): na procesoru CTranslate2 množi matrice kroz MKL (Intel) ili oneDNN (AMD i ostali).
+`--biblioteka mkl|onednn` je nadjača; zadano `auto` = ono što je `doctor.py --brzina` izmjerio kao brže na
+ovom procesoru, inače izbor CTranslate2. Procesor i biblioteka su u `transcript.json` → `obrada`.
 """
 import argparse
 import hashlib
@@ -32,6 +36,7 @@ import sys
 import time
 from pathlib import Path
 
+import procesor
 from common import die, ffmpeg, fmt_time, save_json, slobodni_ram_gb
 
 SAMPLE_RATE = 16000
@@ -408,6 +413,8 @@ def main():
                     help="auto (skupno za snimke ≥ 5 min) | serijski (najmanje RAM-a) | skupno")
     ap.add_argument("--skupina", type=int, default=None, help="koliko dijelova odjednom u skupnom načinu (zadano po RAM-u)")
     ap.add_argument("--niti", type=int, default=None, help="niti procesora (zadano: fizičke jezgre, barem 4)")
+    ap.add_argument("--biblioteka", default="auto", choices=procesor.IZBORI,
+                    help="množenje matrica na procesoru: auto (izmjereno brže / zadano) | mkl | onednn")
     ap.add_argument("--bez-popravka", action="store_true",
                     help="ne transkribiraj ponovno dijelove govora koje je whisper preskočio")
     ap.add_argument("--ispocetka", action="store_true",
@@ -418,6 +425,9 @@ def main():
     src = proj / "source.mp4"
     if not src.exists():
         die(f"nema {src}. Prvo pokreni prepare.py")
+    # prije prvog uvoza ctranslate2 (CT2_USE_MKL se čita samo pri učitavanju)
+    cpu = procesor.podaci()
+    biblioteka, bib_razlog = procesor.postavi(a.biblioteka, cpu)
     try:
         import faster_whisper  # noqa: F401
     except ImportError:
@@ -435,7 +445,8 @@ def main():
     duga = trajanje >= DUGA_OD
     opis = (f"skupno po {skupina}" if nacin == "skupno" else "serijski")
     ram_txt = f", slobodno {ram:.1f} GB RAM-a" if ram is not None else ""
-    uredaj = f"procesor, {niti} niti" if dev == "cpu" else "NVIDIA (cuda)"
+    uredaj = (f"procesor {procesor.opis(cpu, biblioteka, bib_razlog)}, {niti} niti" if dev == "cpu"
+              else "NVIDIA (cuda)")
     print(f"Model {a.model} učitan ({time.time() - t0:.0f}s). Snimka {fmt_time(trajanje)[:-3]} · {uredaj} · "
           f"{opis}{ram_txt}.", flush=True)
 
@@ -534,7 +545,11 @@ def main():
               "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
               "brzina": round(brzina, 2) if brzina else None,
               "popravak": zbroji_popravke([d["popravak"] for d in redom]) if popravak else None,
-              "dijelova": n, "nastavljeno": len(gotovi)}
+              "dijelova": n, "nastavljeno": len(gotovi),
+              "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
+    if dev == "cpu":
+        obrada["biblioteka"] = biblioteka
+        obrada["biblioteka_razlog"] = bib_razlog
     if dijagnoza:
         obrada["dijagnoza"] = dijagnoza.broj
     save_json(proj / "transcript.json", {"language": redom[0]["jezik"], "model": a.model, "words": words,

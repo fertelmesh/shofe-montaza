@@ -8,6 +8,10 @@ Izreže uzorak govora (zadano 2 min), na njemu pokrene prave korake karte (trans
 skupno, govornici, analiza, nastupi), izmjeri vrijeme svakog i procijeni kartu za epizodu od 60 min.
 Cilj iz SPEC-a: ≤ 20 min. Kad cilj nije dostižan, preporuči model. Rezultat ide i u
 %LOCALAPPDATA%/Shofe/brzina.json (zadnjih 10 mjerenja). Uzorak se na kraju obriše.
+
+M7.4c: na Intel/AMD procesoru skupna transkripcija se izmjeri i s drugom bibliotekom za množenje matrica
+(MKL ↔ oneDNN, vidi procesor.py). Ako je druga barem 10 % brža, zapamti se za ovaj procesor
+(%LOCALAPPDATA%/Shofe/transkripcija.json) i transcribe.py je odonda koristi sam.
 """
 import datetime as _dt
 import os
@@ -18,6 +22,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import procesor
 from common import data_dir, ffmpeg, ffprobe, fmt_time, load_json, save_json, version
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -33,6 +38,8 @@ ODNOS = {"large-v3-turbo": 1.0, "turbo": 1.0, "large-v3": 0.4, "medium": 0.7, "s
 KORACI = [  # (ključ, naziv za ispis, skripta, argumenti)
     ("serijski", "transkripcija serijski", "transcribe.py", ["--nacin", "serijski"]),
     ("skupno", "transkripcija skupno", "transcribe.py", ["--nacin", "skupno"]),
+    # M7.4c: ista skupna transkripcija s drugom bibliotekom (MKL ↔ oneDNN); samo na Intel/AMD procesoru
+    ("druga", "skupno, druga biblioteka", "transcribe.py", ["--nacin", "skupno"]),
     # uzorak je kratak, a epizoda duga: govornici na uzorku rade s pomakom prozora kao na epizodi
     ("govornici", "govornici", "govornici.py", ["--korak", "2.5"]),
     # i analiza: slika bez B-sličica kao na snimci ≥ 5 min (M7.4b)
@@ -210,16 +217,33 @@ def pripremi_modele(ispis=print):
         ispis(f"  (modeli za govornike/glazbu nisu skinuti: {e}; ti koraci će to pokušati sami)")
 
 
-def izmjeri(uzorak, model="large-v3-turbo", pokreni=pokreni, ispis=print):
+def biblioteke_za(cpu):
+    """(zadana, druga) za usporedbu na ovom procesoru, ili None (ARM/nepoznat: nema dvije biblioteke)."""
+    if (cpu or {}).get("proizvodjac") not in ("Intel", "AMD"):
+        return None
+    zad = procesor.zadana_biblioteka(cpu["proizvodjac"])
+    return zad, procesor.druga(zad)
+
+
+def izmjeri(uzorak, model="large-v3-turbo", pokreni=pokreni, ispis=print, biblioteke=None):
     """Pokreni sve korake na uzorku. {ključ: {sekundi, start, ok, greska, …}} — `start` je vrijeme
-    pokretanja Pythona i učitavanja paketa (`skripta --help`), ne raste s duljinom snimke."""
+    pokretanja Pythona i učitavanja paketa (`skripta --help`), ne raste s duljinom snimke.
+    `biblioteke` = (zadana, druga): serijski i skupno idu izričito sa zadanom (ne sa zapamćenom), „druga"
+    skupno s drugom; None = bez usporedbe biblioteka."""
     rez = {}
     startovi = {}
     for kljuc, naziv, skripta, args in KORACI:
+        if kljuc == "druga":
+            if not biblioteke or (rez.get("skupno") or {}).get("uredaj") not in (None, "cpu") \
+                    or not (rez.get("skupno") or {}).get("ok"):
+                continue
+            naziv = f"skupno, {procesor.NAZIV[biblioteke[1]]}"
         if skripta not in startovi:
             _rc, s, _o = pokreni(skripta, ["--help"])
             startovi[skripta] = s
         args = (["--model", model] + args) if skripta == "transcribe.py" else list(args)
+        if skripta == "transcribe.py" and biblioteke:
+            args += ["--biblioteka", biblioteke[1] if kljuc == "druga" else biblioteke[0]]
         ispis(f"  {naziv} ...", end="", flush=True)
         rc, sek, out = pokreni(skripta, [uzorak, *args])
         m = {"sekundi": round(sek, 2), "start": round(startovi[skripta], 2), "ok": rc == 0}
@@ -232,6 +256,7 @@ def izmjeri(uzorak, model="large-v3-turbo", pokreni=pokreni, ispis=print):
                     t = load_json(Path(uzorak) / "transcript.json")
                     o = t.get("obrada") or {}
                     m.update(transkripcija=o.get("sekundi"), uredaj=o.get("uredaj"), niti=o.get("niti"),
+                             biblioteka=o.get("biblioteka"),
                              skupina=o.get("skupina"), nacin=o.get("nacin"), rijeci=len(t.get("words") or []),
                              govor=round(sum(max(0.0, w["e"] - w["s"]) for w in t.get("words") or []), 1))
                 except (ValueError, OSError, KeyError, TypeError):
@@ -252,7 +277,7 @@ def procjena(mjerenja, trajanje, sat=SAT):
     out = {"koraci": {}, "trajanje_uzorka": round(trajanje, 1)}
     trans = {}
     ucitavanje = None
-    for kljuc in ("serijski", "skupno"):
+    for kljuc in ("serijski", "skupno", "druga"):
         m = mjerenja.get(kljuc) or {}
         if not m.get("ok") or m.get("transkripcija") is None:
             continue
@@ -263,11 +288,16 @@ def procjena(mjerenja, trajanje, sat=SAT):
     for kljuc, t in trans.items():
         out["koraci"][kljuc] = {"sat": round(t * k + (ucitavanje or 0.0), 1), "brzina": round(trajanje / t, 2)}
     if trans:
-        bolji = min(trans, key=trans.get)
+        # druga biblioteka ulazi u procjenu samo kad bi je transcribe.py stvarno koristio (≥ 10 % brža)
+        izbor = {k: v for k, v in trans.items()
+                 if k != "druga" or trans.get("skupno", 0) / v >= procesor.BOLJE_BAREM}
+        bolji = min(izbor, key=izbor.get)
         out["transkripcija"] = {"nacin": bolji, "sat": out["koraci"][bolji]["sat"],
                                 "ucitavanje": round(ucitavanje or 0.0, 1)}
         if "serijski" in trans and "skupno" in trans:
             out["transkripcija"]["skupno_ubrzanje"] = round(trans["serijski"] / trans["skupno"], 2)
+        if "skupno" in trans and "druga" in trans:
+            out["transkripcija"]["druga_ubrzanje"] = round(trans["skupno"] / trans["druga"], 2)
     ostalo = 0.0
     for kljuc in ("govornici", "analiza", "nastupi"):
         m = mjerenja.get(kljuc) or {}
@@ -333,6 +363,9 @@ def preporuka(pr, model="large-v3-turbo", uredaj="cpu", cilj=CILJ):
 
 def tablica(mjerenja, pr):
     nazivi = {k: n for k, n, _s, _a in KORACI}
+    b = (mjerenja.get("druga") or {}).get("biblioteka")
+    if b:
+        nazivi["druga"] = f"skupno, {procesor.NAZIV.get(b, b)}"
     t = pr.get("transkripcija") or {}
     redci = [f"  {'korak':<24}{'uzorak':>11}{'brzina':>9}{'60 min':>14}"]
     for kljuc, naziv in nazivi.items():
@@ -344,7 +377,7 @@ def tablica(mjerenja, pr):
             continue
         p = pr["koraci"].get(kljuc) or {}
         uz = m.get("transkripcija") or m["sekundi"]
-        oznaka = "  ← brži" if kljuc == t.get("nacin") and "serijski" in pr["koraci"] and "skupno" in pr["koraci"] else ""
+        oznaka = "  ← brži" if kljuc == t.get("nacin") and len(set(pr["koraci"]) & {"serijski", "skupno", "druga"}) > 1 else ""
         redci.append(f"  {naziv:<24}{fmt_min(uz):>11}{fmt_x(p.get('brzina')):>9}{'~' + fmt_min(p.get('sat', 0)):>14}"
                      f"{oznaka}")
     return redci
@@ -365,8 +398,31 @@ def spremi(rez):
     return p
 
 
-def main(arg=None, model="large-v3-turbo", duljina=UZORAK, ispis=print, pokreni=pokreni, zadrzi=False):
-    """doctor.py --brzina. Vrati rezultat (dict) ili digne Greska."""
+def odluci_biblioteku(mjerenja, pr, cpu, biblioteke, bolje=procesor.BOLJE_BAREM):
+    """Zapamti drugu biblioteku za ovaj procesor kad je barem 10 % brža, inače obriši stari izbor.
+    → (zapamćena biblioteka ili None, redak za ispis ili None)."""
+    if not biblioteke:
+        return None, None
+    ubrz = (pr.get("transkripcija") or {}).get("druga_ubrzanje")
+    if not ubrz:
+        return None, None
+    zad, dr = (procesor.NAZIV[b] for b in biblioteke)
+    if ubrz >= bolje:
+        procesor.zapamti(cpu.get("naziv"), biblioteke[1], ubrz,
+                         {k: (mjerenja.get(k) or {}).get("transkripcija") for k in ("skupno", "druga")})
+        return biblioteke[1], (f"Na ovom procesoru {dr} transkribira {ubrz:.2f}× brže od {zad} "
+                               f"(zadano za {cpu.get('proizvodjac')}) — transcribe.py ga odsad koristi sam.")
+    procesor.zapamti(cpu.get("naziv"), None, ubrz)
+    return None, f"Biblioteka: zadana {zad} je dobra ({dr} {ubrz:.2f}× — nije barem {bolje:.2f}×)."
+
+
+def main(arg=None, model="large-v3-turbo", duljina=UZORAK, ispis=print, pokreni=pokreni, zadrzi=False,
+         biblioteke="auto"):
+    """doctor.py --brzina. Vrati rezultat (dict) ili digne Greska.
+    `biblioteke`: "auto" = usporedi MKL/oneDNN na Intel/AMD procesoru, None = bez usporedbe, ili (zadana, druga)."""
+    cpu = procesor.podaci()
+    if biblioteke == "auto":
+        biblioteke = biblioteke_za(cpu)
     duljina = max(MIN_UZORAK, float(duljina))
     izvor, proj, words = nadi_izvor(arg, duljina)
     ukupno, _v, _a = trajanje_datoteke(izvor)
@@ -380,7 +436,7 @@ def main(arg=None, model="large-v3-turbo", duljina=UZORAK, ispis=print, pokreni=
         uzorak = mapa / "uzorak"
         trajanje = napravi_uzorak(izvor, od, min(duljina, ukupno), uzorak, proj is not None)
         pripremi_modele(ispis)
-        mjerenja = izmjeri(uzorak, model, pokreni=pokreni, ispis=ispis)
+        mjerenja = izmjeri(uzorak, model, pokreni=pokreni, ispis=ispis, biblioteke=biblioteke)
     finally:
         if not zadrzi:
             shutil.rmtree(mapa, ignore_errors=True)
@@ -390,7 +446,8 @@ def main(arg=None, model="large-v3-turbo", duljina=UZORAK, ispis=print, pokreni=
     oznaka, redci = preporuka(pr, model, uredaj)
 
     ispis("")
-    hw = (f"procesor, {m.get('niti')} niti" if uredaj == "cpu" else "NVIDIA (cuda)") if m.get("uredaj") else "?"
+    hw = (f"procesor {procesor.opis(cpu)}, {m.get('niti')} niti" if uredaj == "cpu" else "NVIDIA (cuda)") \
+        if m.get("uredaj") else "?"
     ispis(f"Brzina na ovom računalu ({hw}; uzorak {fmt_min(trajanje)}, model {model}):")
     for r in tablica(mjerenja, pr):
         ispis(r)
@@ -402,12 +459,15 @@ def main(arg=None, model="large-v3-turbo", duljina=UZORAK, ispis=print, pokreni=
     if pr.get("udio_govora") is not None and pr["udio_govora"] < MALO_GOVORA:
         ispis(f"  Pazi: u uzorku je samo {pr['udio_govora'] * 100:.0f} % govora — prava epizoda s više "
               f"razgovora transkribira se sporije. Za točniju procjenu daj snimku razgovora.")
+    bib, bib_redak = odluci_biblioteku(mjerenja, pr, cpu, biblioteke) if uredaj == "cpu" else (None, None)
     ispis("")
-    for r in redci:
+    for r in redci + ([bib_redak] if bib_redak else []):
         ispis(r)
     rez = {"vrijeme": _dt.datetime.now().isoformat(timespec="seconds"), "verzija": version(), "model": model,
            "izvor": str(izvor), "od": od, "uredaj": uredaj, "niti": m.get("niti"), "mjerenja": mjerenja,
-           "procjena": pr, "preporuka": oznaka}
+           "procjena": pr, "preporuka": oznaka,
+           "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")},
+           "biblioteka": bib or (biblioteke[0] if biblioteke else None)}
     p = spremi(rez)
     if p:
         ispis(f"\nZapisano u {p}")
