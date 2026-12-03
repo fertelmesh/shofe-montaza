@@ -239,7 +239,11 @@ def test_brzo_bez_b_slicica_isti_nalazi(sint, tmp_path):
     assert len(an["promjene_scene"]) == len(old["promjene_scene"])
     for a, b in zip(an["promjene_scene"], old["promjene_scene"]):
         assert 0 <= a - b <= 0.1 + 1e-9, (an["promjene_scene"], old["promjene_scene"])
-    m = (brzo["sharp_t"] > 6.5) & (brzo["sharp_t"] < 8.5)          # za dijagnozu ako padne
+    m = (brzo["sharp_t"] > 6.5) & (brzo["sharp_t"] < 8.5)          # za dijagnozu ako padne (ispis uz pad)
+    print("DIJAGNOZA brzo oštrina 6,6–8,4 s:", brzo["sharp"][m].round(2).tolist())
+    print("DIJAGNOZA sve  oštrina 6,6–8,4 s:", sve["sharp"][m].round(2).tolist())
+    print("DIJAGNOZA brzo nove 190–260:", [int(x) for x in brzo["nove"] if 190 <= x <= 260])
+    print("DIJAGNOZA rezovi brzo / sve:", an["promjene_scene"], old["promjene_scene"])
     assert [b["razlog"] for b in an["losi_kadrovi"]] == [b["razlog"] for b in old["losi_kadrovi"]], (
         an["losi_kadrovi"], old["losi_kadrovi"], brzo["sharp"][m].round(2).tolist(), sve["sharp"][m].round(2).tolist())
     for a, b in zip(an["losi_kadrovi"], old["losi_kadrovi"]):
