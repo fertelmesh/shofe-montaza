@@ -142,5 +142,7 @@ Cilj iz SPEC-a (modul 2): karta videa za epizodu od 60 min gotova za najviše 20
     - M7.3d2 Render 60 min 16:9 (~26 min na 2 jezgre): gdje ide vrijeme, popravci najsporijeg dijela (podijeljeno):
       - [x] M7.3d2a Vrijeme rendera po fazama (`Vrijeme rendera: …`, `res["vremena"]`, redak u sažetku `lanac.yml` + ponovni render kao dodatni korak); kodiranje 72 % (x264 ~55 %, zum stila ~25 % slike), glasnoća 16 %, lica 12 %; glasnoća pjesama mjeri se u pozadini dok se traže lica i pamti pod otiskom zvuka (ponovni render ne mjeri), lica bez deblokiranja: priprema 98 → 61 s za 12,6 min, ponovni render ~1 s (#96)
       - [x] M7.3d2b Zum stila u jednom lancu: `sendcmd` prebacuje `scale@zum`/`crop@zum` točno na sličicu, sličice izvan zuma se ne obrađuju (bez split + overlay), slika bit-identična starom grafu; zum 1080p +3,1 → +1,0 s na 60 s (−68 %); kodiranje epizode za 60 min Windows 12,9 → 11,7 min, Linux 13,7 → 11,9 min; `SHOFE_ZUM=overlay` = stari graf (#97)
-    - [ ] M7.3d3 Brojke za 60 min s pravim turbom iz `lanac.yml` (ručno pokretanje na mainu, Linux i Windows) u ODLUKE; nakon M7.3d2 još jedno pokretanje za usporedbu
-
+    - [ ] M7.3d3 Brojke za 60 min s pravim turbom iz `lanac.yml` (ručno pokretanje na mainu, Linux i Windows) u ODLUKE; nakon M7.3d2 još jedno pokretanje za usporedbu — pokrenuto 3. 12. na mainu bfb9477 (run 47124180367, prije M7.4a), sljedeći krug: brojke u ODLUKE i još jedno pokretanje nakon M7.4a
+- M7.4 Karta za 60 min bliže cilju od 20 min (bez transkripcije; transkripcija čeka #81). Iz `lanac.yml` za #97 (4 vCPU): karta Windows 41,2 min = transkripcija 29,4 + govornici 8,1 + analiza 2,6 + nastupi 1,2:
+  - [x] M7.4a Govornici na snimci ≥ 5 min s pomakom prozora 2,5 s umjesto 1 s (`window_shift_ratio`, `--korak`, `postavke.korak`, `doctor.py --brzina` mjeri isto): sat govora 470 → 182 s na 2 jezgre, ista točnost (#PR)
+  - [ ] M7.4b Analiza za 60 min (2,6 min): gdje ide vrijeme (zvuk, slika), ubrzati bez gubitka mjera

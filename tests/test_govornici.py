@@ -202,3 +202,102 @@ def test_pravi_model_jedan_govornik(tmp_path):
     run("govornici.py", proj, env={"SHOFE_MODELI": str(md)})
     gov = json.loads((proj / "govornici.json").read_text(encoding="utf-8"))
     assert [g["id"] for g in gov["govornici"]] == ["G1"]
+
+
+# ---------------------------------------------------------------- pomak prozora (M7.4a)
+
+def test_korak_po_duljini_snimke():
+    assert G.korak_za(55) == G.KORAK_KRATKO == 1.0
+    assert G.korak_za(299.9) == 1.0
+    assert G.korak_za(300) == G.KORAK_DUGO == 2.5
+    assert G.korak_za(3600) == 2.5
+    assert G.korak_za(3600, 1) == 1.0 and G.korak_za(30, 2.5) == 2.5  # zadani korak vrijedi uvijek
+    assert G.korak_za(60, 0) == 0.1 and G.korak_za(60, 25) == G.PROZOR  # unutar (0, prozor]
+
+
+def test_stari_sherpa_bez_pomaka_radi_dalje(capsys):
+    """sherpa-onnx < 1.13.6 nema window_shift_ratio: govornici rade s pomakom 1 s umjesto pada."""
+    class Novi:
+        def __init__(self, model, window_shift_ratio=0.1):
+            self.model, self.ratio = model, window_shift_ratio
+
+    class Stari:
+        def __init__(self, model):
+            self.model, self.ratio = model, None
+
+    class SO:
+        OfflineSpeakerSegmentationPyannoteModelConfig = Novi
+
+    c = G._seg_config(SO, "seg.onnx", 2.5)
+    assert c.ratio == pytest.approx(0.25) and c.model == "seg.onnx"
+    SO.OfflineSpeakerSegmentationPyannoteModelConfig = Stari
+    c = G._seg_config(SO, "seg.onnx", 2.5)
+    assert c.ratio is None and c.model == "seg.onnx"
+    assert "doctor.py --popravi" in capsys.readouterr().out
+    G._seg_config(SO, "seg.onnx", 1.0)  # kratka snimka: ništa se ne gubi, bez napomene
+    assert capsys.readouterr().out == ""
+
+
+def _dugi_razgovor(tmp_path, puta=6):
+    """razgovor.m4a 6× zaredom (~5,5 min, preko praga duge snimke) + rečenice s pomaknutim vremenima."""
+    lst = tmp_path / "popis.txt"
+    lst.write_text("".join(f"file '{(FIX / 'razgovor.m4a').as_posix()}'\n" for _ in range(puta)), encoding="utf-8")
+    wav = tmp_path / "dugo.wav"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(lst),
+                    "-ac", "1", "-ar", "16000", str(wav)], check=True)
+    from transcribe import load_audio
+    x = load_audio(wav, G.SR)
+    d = len(x) / G.SR / puta
+    rec = [{**r, "od": r["od"] + i * d, "do": r["do"] + i * d} for i in range(puta) for r in RAZ["recenice"]]
+    return x, rec
+
+
+def _tocnost(raw, rec):
+    segs = G.relabel(raw)
+    labs = []
+    for r in rec:
+        ov = {}
+        for s in segs:
+            o = min(s["do"], r["do"]) - max(s["od"], r["od"])
+            if o > 0:
+                ov[s["govornik"]] = ov.get(s["govornik"], 0) + o
+        labs.append(max(ov, key=ov.get) if ov else None)
+    found = sorted({x for x in labs if x})
+    best = 0
+    for p in permutations("ABCDEFG"[:max(3, len(found))], len(found)):
+        m = dict(zip(found, p))
+        best = max(best, sum(m.get(x) == r["g"] for x, r in zip(labs, rec)))
+    return best / len(rec), len(found)
+
+
+@needs_model
+def test_pravi_model_duga_snimka_veci_korak_isti_govornici(tmp_path):
+    """Duga snimka (≥ 5 min) ide s pomakom 2,5 s: isti govornici i ista točnost kao s 1 s, a brže."""
+    import time
+    x, rec = _dugi_razgovor(tmp_path)
+    assert len(x) / G.SR >= G.DUGA_SNIMKA
+    models = G.ensure_models()
+    t = time.perf_counter()
+    sporo = G.diarize(x, threads=2, models=models, korak=1.0)
+    t_sporo = time.perf_counter() - t
+    t = time.perf_counter()
+    brzo = G.diarize(x, threads=2, models=models)  # zadano za dugu snimku = 2,5 s
+    t_brzo = time.perf_counter() - t
+    acc_s, n_s = _tocnost(sporo, rec)
+    acc_b, n_b = _tocnost(brzo, rec)
+    assert n_b == n_s == 3
+    assert acc_b >= 0.9 and acc_b >= acc_s - 0.03, (acc_b, acc_s)
+    # sherpa-onnx stvarno uzme pomak (bez njega bi vremena bila ista); očekivano ~2,5× brže
+    assert t_brzo < 0.8 * t_sporo, (t_brzo, t_sporo)
+
+
+@needs_model
+def test_pravi_model_korak_u_postavkama(tmp_path):
+    proj = make_project(tmp_path)
+    r = run("govornici.py", proj, "--korak", "2.5")
+    gov = json.loads((proj / "govornici.json").read_text(encoding="utf-8"))
+    assert gov["postavke"]["korak"] == 2.5
+    assert len(gov["govornici"]) == 3, r.stdout
+    assert sentence_accuracy(G.load_words(proj))[0] >= 0.9
+    run("govornici.py", proj)
+    assert json.loads((proj / "govornici.json").read_text(encoding="utf-8"))["postavke"]["korak"] == 1.0

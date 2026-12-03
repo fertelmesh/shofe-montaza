@@ -38,6 +38,19 @@ MODELS = {
 PRAG = 0.5          # prag sličnosti glasova kad broj govornika nije zadan (veći → manje govornika)
 MIN_GOVOR = 0.3     # kraći komadi govora se zanemaruju (s)
 MIN_PAUZA = 0.5     # kraće pauze istog govornika se spajaju (s)
+# Pomak prozora segmentacije (prozor je 10 s; ODLUKE.md, M7.4a). Na kratkoj snimci 1 s kao pyannote,
+# na dugoj (epizoda) 2,5 s: 2,5× manje prozora i glasova za usporediti, ista točnost na satu govora.
+KORAK_KRATKO = 1.0
+KORAK_DUGO = 2.5
+DUGA_SNIMKA = 300.0  # od 5 min (kao skupna transkripcija)
+PROZOR = 10.0
+
+
+def korak_za(trajanje, korak=None):
+    """Pomak prozora segmentacije u sekundama: zadani ili po duljini snimke, unutar (0, 10]."""
+    if korak is None:
+        korak = KORAK_DUGO if trajanje >= DUGA_SNIMKA else KORAK_KRATKO
+    return min(PROZOR, max(0.1, float(korak)))
 
 
 # ---------------------------------------------------------------- modeli
@@ -103,8 +116,20 @@ def ensure_models(d=None):
 
 # ---------------------------------------------------------------- diarizacija
 
-def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None, do_refine=True):
-    """samples: mono float32 16 kHz. Vrati [(od, do, indeks_govornika)] po vremenu."""
+def _seg_config(so, seg, korak):
+    """Postavke segmentacije s pomakom prozora; stariji sherpa-onnx (< 1.13.6) nema `window_shift_ratio`
+    pa radi sa svojih 1 s (sporije, isti rezultat)."""
+    try:
+        return so.OfflineSpeakerSegmentationPyannoteModelConfig(model=str(seg), window_shift_ratio=korak / PROZOR)
+    except TypeError:
+        if korak != KORAK_KRATKO:
+            print("Napomena: stari sherpa-onnx — govornici rade sporije. Ubrzaj: python doctor.py --popravi")
+        return so.OfflineSpeakerSegmentationPyannoteModelConfig(model=str(seg))
+
+
+def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None, do_refine=True, korak=None):
+    """samples: mono float32 16 kHz. Vrati [(od, do, indeks_govornika)] po vremenu.
+    korak: pomak prozora segmentacije u s (None = po duljini snimke, vidi korak_za)."""
     try:
         import sherpa_onnx as so
     except ImportError:
@@ -113,7 +138,7 @@ def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None,
     threads = threads or max(1, min(8, (os.cpu_count() or 2)))
     cfg = so.OfflineSpeakerDiarizationConfig(
         segmentation=so.OfflineSpeakerSegmentationModelConfig(
-            pyannote=so.OfflineSpeakerSegmentationPyannoteModelConfig(model=str(seg)), num_threads=threads),
+            pyannote=_seg_config(so, seg, korak_za(len(samples) / SR, korak)), num_threads=threads),
         embedding=so.SpeakerEmbeddingExtractorConfig(model=str(emb), num_threads=threads),
         clustering=so.FastClusteringConfig(num_clusters=n_speakers or -1, threshold=threshold),
         min_duration_on=MIN_GOVOR, min_duration_off=MIN_PAUZA)
@@ -313,6 +338,9 @@ def main():
     ap.add_argument("--broj", type=int, default=None, help="koliko ljudi govori (ako znaš)")
     ap.add_argument("--prag", type=float, default=PRAG,
                     help=f"sličnost glasova kad broj nije zadan (zadano {PRAG}; veći → manje govornika)")
+    ap.add_argument("--korak", type=float, default=None,
+                    help=f"pomak prozora u sekundama (zadano {KORAK_KRATKO:g} s, od 5 min snimke "
+                         f"{KORAK_DUGO:g} s; manji = sporije)")
     ap.add_argument("--imena", default=None, help='npr. "G1=Marko,G2=Ivan"')
     a = ap.parse_args()
 
@@ -338,7 +366,8 @@ def main():
     samples = load_audio(src, SR)
     dur = len(samples) / SR
     print(f"Tražim govornike u {fmt_time(dur)} zvuka...")
-    raw = diarize(samples, n_speakers=a.broj, threshold=a.prag, models=models)
+    korak = korak_za(dur, a.korak)
+    raw = diarize(samples, n_speakers=a.broj, threshold=a.prag, models=models, korak=korak)
     segs = relabel(raw)
     old = {}
     if gp.exists():
@@ -353,6 +382,7 @@ def main():
         "napravljeno": _dt.datetime.now().isoformat(timespec="seconds"),
         "izvor": "source.mp4",
         "postavke": {"broj": a.broj, "prag": a.prag, "min_govor": MIN_GOVOR, "min_pauza": MIN_PAUZA,
+                     "korak": korak,
                      "modeli": {k: v[2] for k, v in MODELS.items()}},
         "trajanje_s": round(took, 1),
         "govornici": speaker_stats(segs, imena),

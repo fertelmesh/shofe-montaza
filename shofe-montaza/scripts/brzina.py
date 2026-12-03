@@ -33,7 +33,8 @@ ODNOS = {"large-v3-turbo": 1.0, "turbo": 1.0, "large-v3": 0.4, "medium": 0.7, "s
 KORACI = [  # (ključ, naziv za ispis, skripta, argumenti)
     ("serijski", "transkripcija serijski", "transcribe.py", ["--nacin", "serijski"]),
     ("skupno", "transkripcija skupno", "transcribe.py", ["--nacin", "skupno"]),
-    ("govornici", "govornici", "govornici.py", []),
+    # uzorak je kratak, a epizoda duga: govornici na uzorku rade s pomakom prozora kao na epizodi
+    ("govornici", "govornici", "govornici.py", ["--korak", "2.5"]),
     ("analiza", "analiza (zvuk + slika)", "analyze.py", []),
     ("nastupi", "nastupi (pjesme)", "nastupi.py", []),
 ]
