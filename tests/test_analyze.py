@@ -195,6 +195,19 @@ def test_zvuk_bez_zvucnog_zapisa(tmp_path):
     assert audio_pass(v) == (None, (None, None, None))
 
 
+def test_mutno_bez_b_slicica_s_pragom_za_ip():
+    """M7.4b: I/P sličice jako mutne slike su malo „oštrije" od B → apsolutni prag mutnog bez B-sličica je 3,3."""
+    import numpy as np
+    from analyze import MUTNO_ABS, MUTNO_ABS_BRZO, bad_shots
+    t = np.arange(0, 4, 0.2, dtype=np.float32)
+    sharp = np.where((t >= 1) & (t < 3), 3.1, 1000.0).astype(np.float32)   # cijeli kadar 1–3 s jako mutan
+    scan = {"fps": 30.0, "bright": np.full(120, 120, np.float32), "sharp_t": t, "sharp": sharp}
+    assert MUTNO_ABS < 3.1 < MUTNO_ABS_BRZO
+    assert bad_shots(dict(scan, brzo=False), 4.0, bounds=[1.0, 3.0]) == []
+    m = bad_shots(dict(scan, brzo=True), 4.0, bounds=[1.0, 3.0])
+    assert [(b["razlog"], b["od"], b["do"]) for b in m] == [("mutno", 1.0, 3.0)]
+
+
 def test_detect_cuts_s_indeksima_sličica():
     """Bez B-sličica promjena postoji samo za nove sličice; rez je u vremenu svoje sličice."""
     from analyze import detect_cuts
@@ -226,7 +239,9 @@ def test_brzo_bez_b_slicica_isti_nalazi(sint, tmp_path):
     assert len(an["promjene_scene"]) == len(old["promjene_scene"])
     for a, b in zip(an["promjene_scene"], old["promjene_scene"]):
         assert 0 <= a - b <= 0.1 + 1e-9, (an["promjene_scene"], old["promjene_scene"])
-    assert [b["razlog"] for b in an["losi_kadrovi"]] == [b["razlog"] for b in old["losi_kadrovi"]]
+    m = (brzo["sharp_t"] > 6.5) & (brzo["sharp_t"] < 8.5)          # za dijagnozu ako padne
+    assert [b["razlog"] for b in an["losi_kadrovi"]] == [b["razlog"] for b in old["losi_kadrovi"]], (
+        an["losi_kadrovi"], old["losi_kadrovi"], brzo["sharp"][m].round(2).tolist(), sve["sharp"][m].round(2).tolist())
     for a, b in zip(an["losi_kadrovi"], old["losi_kadrovi"]):
         assert near(a["od"], b["od"], 0.2) and near(a["do"], b["do"], 0.2), (an["losi_kadrovi"], old["losi_kadrovi"])
     assert an["tisine"] == old["tisine"] and an["zvuk"] == old["zvuk"]

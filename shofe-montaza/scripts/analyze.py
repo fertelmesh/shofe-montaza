@@ -37,6 +37,11 @@ WIN = 0.05          # prozor za razinu zvuka (s)
 ANALYSIS_SIDE = 256  # dulja stranica sličice za analizu slike (px)
 BLUR_PER_SEC = 5    # koliko puta u sekundi mjerimo oštrinu
 BRZO_OD = 300.0     # od ove duljine (s) slika se čita bez B-sličica (M7.4b), kao govornici.py (M7.4a)
+MUTNO_ABS = 3.0     # ispod ove oštrine sličica je mutna bez obzira na kadar
+# Bez B-sličica oštrina se mjeri samo na I/P sličicama, a one su manje zaglađene kvantizacijom od B: na jako
+# mutnoj slici (oštrina ~2–3) I/P su ~8 % „oštrije" (x264 crf 20: P 2,65, B 2,46; crf 28: 3,10 / 2,89).
+# Apsolutni prag se zato podigne 10 %, da isti mutni kadar ne ispadne samo zato što se B ne gledaju.
+MUTNO_ABS_BRZO = 3.3
 
 TRENUTAK_VRSTE = ("hook", "poanta", "smijeh", "emocija", "savjet", "citat", "akcija", "ostalo")
 
@@ -341,7 +346,7 @@ def detect_cuts(diff, fps, ratio=3.0, min_diff=12.0, window=2, min_scene=0.5, id
     return [round(i / fps, 2) for i in cuts]
 
 
-def bad_shots(scan, duration, bounds=(), min_len=0.5, dark=40.0, bright=230.0, blur_rel=0.35, blur_abs=3.0):
+def bad_shots(scan, duration, bounds=(), min_len=0.5, dark=40.0, bright=230.0, blur_rel=0.35, blur_abs=None):
     """Mutni, tamni i presvijetli dijelovi (najmanje `min_len` s).
 
     Oštrina ovisi o sadržaju (zid je "mutniji" od police s knjigama), pa se mutno mjeri
@@ -349,6 +354,8 @@ def bad_shots(scan, duration, bounds=(), min_len=0.5, dark=40.0, bright=230.0, b
     istog kadra (90. percentil). `bounds` = vremena rezova i spojeva klipova.
     """
     fps = scan["fps"]
+    if blur_abs is None:
+        blur_abs = MUTNO_ABS_BRZO if scan.get("brzo") else MUTNO_ABS
     out = []
     b = scan["bright"]
     for name, mask in (("tamno", b < dark), ("presvijetlo", b > bright)):
