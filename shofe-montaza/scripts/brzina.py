@@ -198,11 +198,19 @@ def napravi_uzorak(izvor, od, duljina, mapa, iz_projekta):
 
 # ---------------------------------------------------------------- mjerenje
 
-def pokreni(skripta, args):
-    """Pokreni korak kao pravi alat (isti proces kao kad ga pokrene Claude). (izlazni kod, sekunde, ispis)."""
+PREKINUTO = -9          # izlazni kod koraka zaustavljenog zbog `najdulje`
+
+
+def pokreni(skripta, args, najdulje=None):
+    """Pokreni korak kao pravi alat (isti proces kao kad ga pokrene Claude). (izlazni kod, sekunde, ispis).
+    `najdulje` s: korak se zaustavi i vrati PREKINUTO (druga biblioteka koja je očito sporija)."""
     t0 = time.perf_counter()
-    r = subprocess.run([sys.executable, str(SCRIPTS / skripta), *map(str, args)], capture_output=True,
-                       text=True, encoding="utf-8", errors="replace", env=dict(os.environ, PYTHONUTF8="1"))
+    try:
+        r = subprocess.run([sys.executable, str(SCRIPTS / skripta), *map(str, args)], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", env=dict(os.environ, PYTHONUTF8="1"),
+                           timeout=najdulje)
+    except subprocess.TimeoutExpired:
+        return PREKINUTO, time.perf_counter() - t0, ""
     return r.returncode, time.perf_counter() - t0, (r.stdout or "") + (r.stderr or "")
 
 
@@ -245,9 +253,17 @@ def izmjeri(uzorak, model="large-v3-turbo", pokreni=pokreni, ispis=print, biblio
         if skripta == "transcribe.py" and biblioteke:
             args += ["--biblioteka", biblioteke[1] if kljuc == "druga" else biblioteke[0]]
         ispis(f"  {naziv} ...", end="", flush=True)
-        rc, sek, out = pokreni(skripta, [uzorak, *args])
+        if kljuc == "druga":
+            # CI (AMD EPYC, turbo): MKL 6× sporiji od oneDNN — ne čekati minute za izbor koji ionako ne prolazi
+            najdulje = max(60.0, 2.0 * float(rez["skupno"]["sekundi"]))
+            rc, sek, out = pokreni(skripta, [uzorak, *args], najdulje=najdulje)
+        else:
+            rc, sek, out = pokreni(skripta, [uzorak, *args])
         m = {"sekundi": round(sek, 2), "start": round(startovi[skripta], 2), "ok": rc == 0}
-        if rc != 0:
+        if rc == PREKINUTO:
+            m.update(prekinuto=True, greska=f"zaustavljeno nakon {fmt_min(sek)} — više od 2× sporije")
+            ispis(f" {m['greska']}")
+        elif rc != 0:
             m["greska"] = (out.strip().splitlines() or ["?"])[-1][:200]
             ispis(f" nije uspjelo ({m['greska']})")
         else:
@@ -373,7 +389,7 @@ def tablica(mjerenja, pr):
         if not m:
             continue
         if not m.get("ok"):
-            redci.append(f"  {naziv:<24}{'greška':>11}")
+            redci.append(f"  {naziv:<24}{'> 2× sporije' if m.get('prekinuto') else 'greška':>11}")
             continue
         p = pr["koraci"].get(kljuc) or {}
         uz = m.get("transkripcija") or m["sekundi"]
@@ -403,10 +419,13 @@ def odluci_biblioteku(mjerenja, pr, cpu, biblioteke, bolje=procesor.BOLJE_BAREM)
     → (zapamćena biblioteka ili None, redak za ispis ili None)."""
     if not biblioteke:
         return None, None
+    zad, dr = (procesor.NAZIV[b] for b in biblioteke)
     ubrz = (pr.get("transkripcija") or {}).get("druga_ubrzanje")
+    if not ubrz and (mjerenja.get("druga") or {}).get("prekinuto"):
+        procesor.zapamti(cpu.get("naziv"), None, 0.0)
+        return None, f"Biblioteka: zadana {zad} je dobra ({dr} je više od 2× sporiji, mjerenje zaustavljeno)."
     if not ubrz:
         return None, None
-    zad, dr = (procesor.NAZIV[b] for b in biblioteke)
     if ubrz >= bolje:
         procesor.zapamti(cpu.get("naziv"), biblioteke[1], ubrz,
                          {k: (mjerenja.get(k) or {}).get("transkripcija") for k in ("skupno", "druga")})

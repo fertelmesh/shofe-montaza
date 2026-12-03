@@ -283,7 +283,7 @@ def test_main_s_laznim_koracima(tmp_path, monkeypatch):
 
 def _lazni_s_bibliotekom(pozivi, sekundi):
     """Lažni koraci: transkripcija traje `sekundi[(način, biblioteka)]`."""
-    def lazni(skripta, args):
+    def lazni(skripta, args, najdulje=None):
         args = [str(a) for a in args]
         pozivi.append((skripta, args))
         if args == ["--help"]:
@@ -293,6 +293,8 @@ def _lazni_s_bibliotekom(pozivi, sekundi):
             nacin = args[args.index("--nacin") + 1]
             bib = args[args.index("--biblioteka") + 1] if "--biblioteka" in args else None
             t = sekundi[(nacin, bib)]
+            if najdulje is not None and t + 6.0 > najdulje:
+                return B.PREKINUTO, najdulje, ""
             (uz / "transcript.json").write_text(json.dumps({"words": [{"w": "x", "s": 0, "e": 50}], "obrada": {
                 "nacin": nacin, "sekundi": t, "uredaj": "cpu", "niti": 4, "skupina": 4, "biblioteka": bib}}),
                 encoding="utf-8")
@@ -301,7 +303,7 @@ def _lazni_s_bibliotekom(pozivi, sekundi):
     return lazni
 
 
-@pytest.mark.parametrize("druga_s, pamti", [(20.0, True), (29.0, False)])
+@pytest.mark.parametrize("druga_s, pamti", [(20.0, True), (29.0, False), (200.0, False)])
 def test_main_usporedi_biblioteke(tmp_path, monkeypatch, druga_s, pamti):
     """M7.4c: na Intel/AMD procesoru serijski i skupno idu izričito sa zadanom bibliotekom, pa još skupno s
     drugom. Druga ≥ 10 % brža → zapamti se za ovaj procesor (transkripcija.json) i ulazi u procjenu;
@@ -328,6 +330,14 @@ def test_main_usporedi_biblioteke(tmp_path, monkeypatch, druga_s, pamti):
                                                            ["skupno", "--biblioteka", "mkl"]]
     assert "skupno, MKL" in tekst and "AMD EPYC 7763" in tekst
     pr = rez["procjena"]
+    if druga_s > 2 * 36:   # 6× sporiji (kao MKL na AMD EPYC u CI-ju): zaustavljen nakon 2× vremena skupnog
+        assert rez["mjerenja"]["druga"]["prekinuto"] and not rez["mjerenja"]["druga"]["ok"]
+        assert rez["mjerenja"]["druga"]["sekundi"] == 72.0
+        assert "druga" not in pr["koraci"] and "više od 2× sporije" in tekst
+        assert "zadana oneDNN je dobra (MKL je više od 2× sporiji" in tekst
+        assert procesor.zapamceno("AMD EPYC 7763 64-Core Processor") is None
+        assert pr["transkripcija"]["nacin"] == "skupno"
+        return
     assert pr["transkripcija"]["druga_ubrzanje"] == round(30.0 / druga_s, 2)
     s = procesor.zapamceno("AMD EPYC 7763 64-Core Processor")
     k = 3600 / pr["trajanje_uzorka"]
