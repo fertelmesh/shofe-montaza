@@ -176,11 +176,11 @@ jobs:
         with:
           name: govor-fleurs
           path: govor-fleurs
-      - name: Usporedba motora (whisper skupno / Parakeet)
+      - name: Usporedba motora (whisper skupno / Parakeet / hibrid)
         env:
           PYTHONUTF8: "1"
           HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
-        run: python tests/mjerenje_transkripcije.py rad-motori --govor govor-fleurs --model ${{ inputs.model || 'large-v3-turbo' }} --nacini skupno,parakeet
+        run: python tests/mjerenje_transkripcije.py rad-motori --govor govor-fleurs --model ${{ inputs.model || 'large-v3-turbo' }} --nacini skupno,parakeet,hibrid,parakeet-10s,parakeet-bez-glasnoce
       - uses: actions/upload-artifact@v4
         if: always()
         with:

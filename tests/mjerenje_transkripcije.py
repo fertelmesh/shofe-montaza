@@ -46,8 +46,12 @@ VARIJANTE = {
     "skupno-druga-biblioteka": ["--nacin", "skupno", "--biblioteka", "{druga}"],
     # M7.5a: drugi motor (Parakeet TDT 0.6B v3, sherpa-onnx); samo kad se izričito traži (--nacini …,parakeet)
     "parakeet": ["--motor", "parakeet"],
+    # M7.5b: hibrid (Parakeet + whisper za dijelove koji ne izgledaju hrvatski) i Parakeet drukčije pripremljen
+    "hibrid": ["--motor", "hibrid"],
+    "parakeet-10s": ["--motor", "parakeet", "--pk-dio", "10"],
+    "parakeet-bez-glasnoce": ["--motor", "parakeet", "--pk-bez-glasnoce"],
 }
-POKUSI = ("parakeet",)        # nije u zadanom popisu i ne ruši mjerenje (samo upozorenja)
+POKUSI = ("parakeet", "hibrid", "parakeet-10s", "parakeet-bez-glasnoce")        # nije u zadanom popisu i ne ruši mjerenje (samo upozorenja)
 NACINI = tuple(k for k in VARIJANTE if k not in POKUSI)
 ZADANI = ("serijski", "skupno")
 SAT = 3600.0
@@ -67,6 +71,7 @@ WER_NAJVISE = 0.75           # grubi strop: iznad toga je model ili jezik pokvar
 TOLERANCIJA_S = 0.5
 
 sys.path.insert(0, str(SCRIPTS))
+import parakeet  # noqa: E402
 import procesor  # noqa: E402
 
 _KVACICE = str.maketrans({"č": "c", "ć": "c", "š": "s", "ž": "z", "đ": "d"})
@@ -276,7 +281,7 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
         rez["faster_whisper"], rez["ctranslate2"] = faster_whisper.__version__, ctranslate2.__version__
     except Exception:  # noqa: BLE001
         pass
-    rijeci = {}
+    rijeci, transkripti = {}, {}
     for nacin in nacini:
         ispis(f"\n== {model} {nacin} ==", flush=True)
         t, ukupno, ram = transkribiraj(proj, model, nacin)
@@ -292,8 +297,11 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
                   "ukupno_s": round(ukupno, 1), "brzina": brz, "sat_min": round(SAT / brz / 60, 1) if brz else None,
                   "ram_gb": ram, "nacin_stvarno": ob.get("nacin"), "biblioteka": ob.get("biblioteka"),
                   "gemm": t.get("_gemm")})
+        if ob.get("hibrid"):
+            o["hibrid"] = ob["hibrid"]
         rez["nacini"][nacin] = o
         rijeci[nacin] = t["words"]
+        transkripti[nacin] = t
         (Path(rad) / f"transcript_{nacin}.json").write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")
     if {"serijski", "skupno"} <= set(rijeci):
         a = [w for w, _ in hyp_rijeci(rijeci["serijski"])]
@@ -302,6 +310,14 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
     usp = usporedba_motora(rez["nacini"])
     if usp:
         rez["parakeet_prema_whisperu"] = usp
+    pokusi = {k: u for k in POKUSI if k != "parakeet" and (u := usporedba_motora(rez["nacini"], k))}
+    if pokusi:
+        rez["pokusi_prema_whisperu"] = pokusi
+    wh = "skupno" if "skupno" in transkripti else "serijski"
+    if "parakeet" in transkripti and wh in transkripti \
+            and transkripti["parakeet"].get("obrada", {}).get("dijelovi_modela_popis"):
+        rez["simulacija_hibrida"] = simulacija_hibrida(ref["recenice"], transkripti["parakeet"],
+                                                       transkripti[wh], whisper=wh)
     zad, dr = (rez["nacini"].get(k) or {} for k in ("skupno", "skupno-druga-biblioteka"))
     if zad.get("brzina") and dr.get("brzina"):
         rez["druga_biblioteka"] = {"zadana": zad.get("biblioteka"), "druga": dr.get("biblioteka"),
@@ -310,9 +326,10 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
     return rez
 
 
-def usporedba_motora(nacini):
-    """Parakeet prema whisperu (skupno, inače serijski): koliko je brži i koliko točniji/netočniji (WER bodovi)."""
-    pk = nacini.get("parakeet")
+def usporedba_motora(nacini, motor="parakeet"):
+    """Pokus (Parakeet, hibrid…) prema whisperu (skupno, inače serijski): koliko je brži i koliko
+    točniji/netočniji (WER bodovi)."""
+    pk = nacini.get(motor)
     wh = nacini.get("skupno") or nacini.get("serijski")
     if not pk or not wh:
         return None
@@ -320,6 +337,118 @@ def usporedba_motora(nacini):
             "ubrzanje": round(pk["brzina"] / wh["brzina"], 2) if pk.get("brzina") and wh.get("brzina") else None,
             "wer_razlika": round(pk["wer"] - wh["wer"], 4),
             "wer_bez_kvacica_razlika": round(pk["wer_bez_kvacica"] - wh["wer_bez_kvacica"], 4)}
+
+
+# --- M7.5b: koje dijelove Parakeeta dati whisperu? --------------------------------------------------------
+# Odluka je samo na tekstu Parakeeta (parakeet.ocijeni_dio), pa se pravila mogu usporediti bez ponovne
+# transkripcije: za svaki dio Parakeeta uzmu se riječi reference, Parakeeta i whispera (cijela snimka, isti
+# govor) koje padaju u njega, pa se za svako pravilo zbroji pogreška (Parakeet za dobre dijelove, whisper za
+# ostale). To je procjena (whisper na cijeloj snimci ≠ whisper na dijelu); pravi hibrid mjeri varijanta „hibrid".
+PRAVILA_HIBRIDA = {
+    # ime: argumenti za parakeet.ocijeni_dio (pragovi 0 = isključeno); dodaje se znak po znak
+    "samo prazni": dict(znakovi=False, p_prag=0, rijeci_u_s=0),
+    "slova": dict(rijeci=False, slabih=0, p_prag=0, rijeci_u_s=0),
+    "slova + riječi": dict(slabih=0, p_prag=0, rijeci_u_s=0),
+    "+ slabi znakovi": dict(p_prag=0, rijeci_u_s=0),
+    "+ premalo riječi": dict(p_prag=0),
+    "+ p < 0,5": dict(p_prag=0.5),
+    "+ p < 0,6 (zadano)": dict(),
+    "+ p < 0,7": dict(p_prag=0.7),
+    "+ p < 0,8": dict(p_prag=0.8),
+    "+ p < 0,9": dict(p_prag=0.9),
+    "samo p < 0,7": dict(znakovi=False, p_prag=0.7, rijeci_u_s=0),
+    "samo p < 0,8": dict(znakovi=False, p_prag=0.8, rijeci_u_s=0),
+}
+P_RAZREDI = (0.5, 0.6, 0.7, 0.8, 0.9)
+
+
+def _u_dijelu(od, do, s, e):
+    return od <= (s + e) / 2 < do
+
+
+def dijelovi_s_rijecima(recenice, pk, wh_words):
+    """Za svaki dio Parakeeta: {od, do, ref[], pk[], wh[], words (Parakeet), p, razlog} + riječi reference
+    izvan svih dijelova (Parakeet ih nije ni pokušao — VAD)."""
+    dijelovi = [d for d in pk["obrada"]["dijelovi_modela_popis"]]
+    out = [{"od": d[0], "do": d[1], "ref": [], "pk": [], "wh": [], "words": [], "p": d[3], "razlog": d[2]}
+           for d in dijelovi]
+    izvan = 0
+
+    def nadji(s, e):
+        return next((x for x in out if _u_dijelu(x["od"], x["do"], s, e)), None)
+
+    for r in recenice:
+        x = nadji(r["s"], r["e"])
+        n = normaliziraj(r["t"])
+        if x is None:
+            izvan += len(n)
+        else:
+            x["ref"] += n
+    for w in pk["words"]:
+        x = nadji(w["s"], w["e"])
+        if x is not None:
+            x["pk"] += normaliziraj(w["w"])
+            x["words"].append(w)
+    for w in wh_words:
+        x = nadji(w["s"], w["e"])
+        if x is not None:
+            x["wh"] += normaliziraj(w["w"])
+    for x in out:
+        x["e_pk"] = udaljenost(x["ref"], x["pk"])
+        x["e_wh"] = udaljenost(x["ref"], x["wh"])
+    return out, izvan
+
+
+def simulacija_hibrida(recenice, pk, wh, whisper="skupno", pravila=None):
+    """Procjena hibrida za svako pravilo + razlozi zadanog pravila + razredi vjerojatnosti."""
+    pravila = pravila or PRAVILA_HIBRIDA
+    dij, izvan = dijelovi_s_rijecima(recenice, pk, wh["words"])
+    nref = sum(len(x["ref"]) for x in dij) + izvan
+    govor = sum(x["do"] - x["od"] for x in dij) or 1.0
+    t_pk = (pk.get("obrada") or {}).get("sekundi")
+    t_wh = (wh.get("obrada") or {}).get("sekundi")
+
+    def red(ime, odabrani):
+        e = izvan + sum(x["e_wh"] if odabrani[k] else x["e_pk"] for k, x in enumerate(dij))
+        ud = sum(odabrani) / max(1, len(dij))
+        ug = sum(x["do"] - x["od"] for k, x in enumerate(dij) if odabrani[k]) / govor
+        procjena = round(t_pk + ug * t_wh, 1) if t_pk and t_wh else None
+        return {"pravilo": ime, "wer": round(e / max(1, nref), 4), "udio_dijelova": round(ud, 3),
+                "udio_govora": round(ug, 3), "sekundi_procjena": procjena}
+
+    redovi = [red("nijedan (samo Parakeet)", [False] * len(dij))]
+    for ime, kw in pravila.items():
+        redovi.append(red(ime, [parakeet.ocijeni_dio(x["words"], x["do"] - x["od"], **kw) is not None for x in dij]))
+    redovi.append(red(f"svi (samo {whisper})", [True] * len(dij)))
+    redovi.append(red("najbolje moguće (gdje je whisper bolji)", [x["e_wh"] < x["e_pk"] for x in dij]))
+
+    razlozi = {}
+    for x in dij:
+        r = parakeet.ocijeni_dio(x["words"], x["do"] - x["od"]) or "dobar"
+        z = razlozi.setdefault(r, {"dijelova": 0, "rijeci_ref": 0, "e_pk": 0, "e_wh": 0})
+        z["dijelova"] += 1
+        z["rijeci_ref"] += len(x["ref"])
+        z["e_pk"] += x["e_pk"]
+        z["e_wh"] += x["e_wh"]
+    for z in razlozi.values():
+        n = max(1, z.pop("rijeci_ref"))
+        z["wer_pk"], z["wer_wh"] = round(z.pop("e_pk") / n, 4), round(z.pop("e_wh") / n, 4)
+
+    razredi = []
+    granice = (0.0, *P_RAZREDI, 1.01)
+    for a, b in zip(granice, granice[1:]):
+        xs = [x for x in dij if x["p"] is not None and a <= x["p"] < b
+              and parakeet.ocijeni_dio(x["words"], x["do"] - x["od"], p_prag=0, rijeci_u_s=0) is None]
+        n = max(1, sum(len(x["ref"]) for x in xs))
+        razredi.append({"p": f"{a:.1f}–{min(b, 1.0):.1f}".replace(".", ","), "dijelova": len(xs),
+                        "wer_pk": round(sum(x["e_pk"] for x in xs) / n, 4) if xs else None,
+                        "wer_wh": round(sum(x["e_wh"] for x in xs) / n, 4) if xs else None})
+    losi = sorted((x for x in dij if x["e_pk"] > x["e_wh"] + 3),
+                  key=lambda x: (x["razlog"] is not None, x["e_wh"] - x["e_pk"]))   # prvo propušteni
+    primjeri = [{"od": x["od"], "razlog": x["razlog"], "p": x["p"], "pk": " ".join(x["pk"])[:160],
+                 "ref": " ".join(x["ref"])[:160]} for x in losi[:8]]
+    return {"whisper": whisper, "dijelova": len(dij), "rijeci_izvan": izvan, "pravila": redovi,
+            "razlozi": razlozi, "razredi_p": razredi, "promaseni": primjeri}
 
 
 def presuda(rez):
@@ -420,6 +549,36 @@ def tablica(rez):
                 + f"WER {'+' if dw >= 0 else '−'}{_br(abs(dw) * 100)} bodova "
                 + f"(bez kvačica {'+' if u['wer_bez_kvacica_razlika'] >= 0 else '−'}"
                 + f"{_br(abs(u['wer_bez_kvacica_razlika']) * 100)})."]
+    if rez.get("pokusi_prema_whisperu"):
+        for k, u in rez["pokusi_prema_whisperu"].items():
+            x, dw = u.get("ubrzanje"), u["wer_razlika"]
+            red += ["", f"{k} prema whisperu ({u['whisper']}): " + (f"{_br(x, 1)}× {'brži' if x >= 1 else 'sporiji'}, "
+                                                                   if x else "")
+                    + f"WER {'+' if dw >= 0 else '−'}{_br(abs(dw) * 100)} bodova."]
+    for k, o in rez["nacini"].items():
+        h = o.get("hibrid")
+        if h:
+            raz = ", ".join(f"{r} {n}" for r, n in sorted(h.get("razlozi", {}).items(), key=lambda x: -x[1]))
+            red += ["", f"{k}: whisperu {h['whisperu']} od {h['dijelova']} dijelova "
+                        f"({_br(h['whisperu_s'] / max(1, h['govor_s']) * 100, 0)} % govora; {raz or '–'}); "
+                        f"Parakeet {_br(h['parakeet_s'], 0)} s + whisper {_br(h['whisper_s'], 0)} s "
+                        f"(+ učitavanje {_br(h['whisper_ucitavanje_s'], 0)} s)."]
+    sim = rez.get("simulacija_hibrida")
+    if sim:
+        red += ["", f"#### Hibrid: koje dijelove dati whisperu? (procjena iz Parakeeta i whispera {sim['whisper']}, "
+                    f"{sim['dijelova']} dijelova)", "",
+                "| pravilo | WER | dijelova whisperu | govora whisperu | vrijeme (procjena) |", "|---|---|---|---|---|"]
+        red += [f"| {r['pravilo']} | {_pc(r['wer'])} | {_pc(r['udio_dijelova'])} | {_pc(r['udio_govora'])} | "
+                f"{_br(r['sekundi_procjena'], 0)} s |" for r in sim["pravila"]]
+        red += ["", "| razlog (zadano pravilo) | dijelova | WER Parakeet | WER whisper |", "|---|---|---|---|"]
+        red += [f"| {r} | {z['dijelova']} | {_pc(z['wer_pk'])} | {_pc(z['wer_wh'])} |"
+                for r, z in sorted(sim["razlozi"].items(), key=lambda x: -x[1]["dijelova"])]
+        red += ["", "| p (dijelovi bez drugih znakova) | dijelova | WER Parakeet | WER whisper |", "|---|---|---|---|"]
+        red += [f"| {r['p']} | {r['dijelova']} | {_pc(r['wer_pk'])} | {_pc(r['wer_wh'])} |" for r in sim["razredi_p"]]
+        if sim["promaseni"]:
+            red += ["", "Dijelovi gdje je Parakeet bitno lošiji od whispera (prvo oni koje zadano pravilo propušta = „dobar”):", ""]
+            red += [f"- [{_br(x['od'], 0)} s, {x['razlog'] or 'dobar'}, p {_br(x['p'], 2)}] {x['ref']} → _{x['pk']}_"
+                    for x in sim["promaseni"]]
     for k, o in rez["nacini"].items():
         if o.get("wer_po_glasu"):
             red += ["", f"WER po glasu ({k}): " + ", ".join(f"glas {g} {_pc(x)}" for g, x in o["wer_po_glasu"].items())]
