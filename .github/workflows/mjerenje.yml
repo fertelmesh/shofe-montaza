@@ -197,7 +197,7 @@ jobs:
   recenice:
     needs: fleurs
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
     steps:
@@ -213,12 +213,20 @@ jobs:
         with:
           path: modeli-shofe
           key: shofe-parakeet-v3-int8-${{ runner.os }}
+      # M7.5b3: Parakeet fp32 i int8 kroz onnx-asr (istupakov/parakeet-tdt-0.6b-v3-onnx, ~3,2 GB) — svoja
+      # predmemorija ispod HF mape (predmemorija whispera iznad se ne sprema ponovo kad je pogođena)
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/huggingface/hub/models--istupakov--parakeet-tdt-0.6b-v3-onnx
+          key: onnx-asr-parakeet-tdt-0.6b-v3-v1
       - uses: actions/cache@v5
         with:
           path: fleurs_izvor
           key: fleurs-hr_hr-test-v1
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: python -m pip install -r requirements-dev.txt -r requirements.txt
+      # samo za mjerenje (MIT), nije ovisnost proizvoda; onnxruntime je već tu (faster-whisper)
+      - run: python -m pip install "onnx-asr>=0.12,<1" huggingface_hub
       - uses: actions/download-artifact@v4
         with:
           name: govor-fleurs

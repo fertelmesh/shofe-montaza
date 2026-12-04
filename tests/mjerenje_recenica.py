@@ -12,6 +12,14 @@ iste rečenice prepoznaju na više načina, od „kao NVIDIA" do „kao Shofe", 
   pk-vad-bez-spajanja VAD komadi ≤ 20 s bez spajanja (svaki komad svoj dio, svaki izjednačen)
   wh-sirovo           whisper, svaka rečenica zasebno iz izvorne snimke (jezik hr, beam 5, bez upita i VAD-a)
   wh-granice          (na zahtjev) whisper na složenom govoru rezanom na granicama rečenica
+  oa8-sirovo          (M7.5b3) Parakeet int8 kroz onnx-asr (izvoz istupakov), svaka rečenica zasebno, sirovo
+  oa32-sirovo         (M7.5b3) isto, fp32 (neskvantizirane težine)
+  oa32-granice        (M7.5b3) fp32 na složenom govoru rezanom na granicama rečenica
+
+M7.5b3 razdvaja još dva uzroka razlike prema NVIDIJI: pk-sirovo → oa8-sirovo = druga implementacija (značajke,
+dekodiranje, izvoz) uz isto kvantiziranje; oa8-sirovo → oa32-sirovo = samo kvantiziranje int8.
+onnx-asr (MIT) je samo za mjerenje u CI-ju (`pip install onnx-asr`), model se skida s HuggingFacea u
+predmemoriju (fp32 ~2,5 GB, int8 ~0,7 GB).
 
 WER se računa za cijeli skup (zbroj pogrešaka / zbroj riječi reference, kao NVIDIA i HF): prema izvornom tekstu
 (mala slova, bez interpunkcije — kao NVIDIA), prema FLEURS-ovu normaliziranom tekstu, bez kvačica i bez
@@ -52,12 +60,19 @@ VARIJANTE = {
     "pk-vad-bez-spajanja": "Parakeet, VAD komadi bez spajanja",
     "wh-sirovo": "whisper, rečenica zasebno, izvorna snimka (hr, beam 5)",
     "wh-granice": "whisper, složeni govor rezan na granicama rečenica",
+    "oa8-sirovo": "Parakeet int8 kroz onnx-asr, rečenica zasebno, izvorna snimka",
+    "oa32-sirovo": "Parakeet fp32 kroz onnx-asr, rečenica zasebno, izvorna snimka",
+    "oa32-granice": "Parakeet fp32 kroz onnx-asr, složeni govor rezan na granicama rečenica",
 }
-ZADANE = ("pk-sirovo", "pk-sirovo-glasnoca", "pk-granice", "pk-vad", "pk-vad-bez-spajanja", "wh-sirovo")
+OA_KVANT = {"oa8": "int8", "oa32": None}          # onnx-asr `quantization` (None = fp32)
+OA_MODEL = "nemo-parakeet-tdt-0.6b-v3"            # → HuggingFace istupakov/parakeet-tdt-0.6b-v3-onnx
+ZADANE = ("pk-sirovo", "pk-sirovo-glasnoca", "pk-granice", "pk-vad", "pk-vad-bez-spajanja", "wh-sirovo",
+          "oa8-sirovo", "oa32-sirovo", "oa32-granice")
 OBJAVLJENO = {"parakeet": 0.125, "whisper": 0.127}   # NVIDIA (model card) / GoranS (osnovni turbo), FLEURS hr test
 TESKA_OD = 0.5          # rečenica je „teška svima" kad je WER ≥ 50 % u svakoj sirovoj varijanti
 DOBRO_DO = 0.20         # po rečenici „blizu objavljenog" (12,5 %) uz šum malog uzorka
 PRIPREMA_KVARI = 0.08   # za toliko bodova lošije od sirovog → kriv je taj korak pripreme
+RAZLIKA = 0.03          # M7.5b3: ≥ 3 boda zbirnog WER-a na ~1000 riječi = stvarna razlika (ispod je šum uzorka)
 RUB = 0.15              # s zvuka oko rečenice kod rezanja na granicama (najviše do pola stanke)
 
 
@@ -69,6 +84,7 @@ class Motori:
     def __init__(self, model="large-v3-turbo", niti=None):
         self.model, self.niti = model, niti or max(1, min(os.cpu_count() or 4, 8))
         self._pk = self._wh = None
+        self._oa = {}
 
     def pk(self):
         if self._pk is None:
@@ -91,6 +107,27 @@ class Motori:
     def vad(self, audio, najdulje_s):
         import transcribe
         return transcribe.govor_vad(audio, najdulje_s=najdulje_s)
+
+    def oa_model(self, kvant):
+        """Parakeet kroz onnx-asr (fp32 kad je `kvant` None); model u HuggingFace predmemoriji."""
+        if kvant not in self._oa:
+            import onnx_asr
+            import onnxruntime as rt
+            so = rt.SessionOptions()
+            so.intra_op_num_threads = self.niti
+            self._oa[kvant] = onnx_asr.load_model(OA_MODEL, quantization=kvant, sess_options=so)
+        return self._oa[kvant]
+
+    def onnx_asr(self, audio, kvant):
+        """→ tekst cijelog `audio` (jedna rečenica ili dio ≤ 20 s)."""
+        return str(self.oa_model(kvant).recognize(np.ascontiguousarray(audio, dtype=np.float32),
+                                                  sample_rate=SR)).strip()
+
+    def pripremi(self, varijanta):
+        """Učita model prije mjerenja vremena (vrijeme učitavanja nije brzina prepoznavanja)."""
+        pref = varijanta.split("-")[0]
+        if pref in OA_KVANT:
+            self.oa_model(OA_KVANT[pref])
 
 
 # --- priprema --------------------------------------------------------------------------------------------
@@ -121,9 +158,17 @@ def _tekst(ws):
 
 def pokreni(varijanta, recenice, snimke, govor, motori):
     """→ (hipoteza po rečenici [str], sekundi rada)."""
+    if hasattr(motori, "pripremi"):
+        motori.pripremi(varijanta)
     t0 = time.perf_counter()
     trajanje = len(govor) / SR
-    if varijanta in ("pk-sirovo", "pk-sirovo-glasnoca"):
+    pref = varijanta.split("-")[0]
+    if pref in OA_KVANT and varijanta.endswith("-sirovo"):
+        hyp = ["" if (x := snimke.get(r["datoteka"])) is None else motori.onnx_asr(x, OA_KVANT[pref])
+               for r in recenice]
+    elif pref in OA_KVANT and varijanta.endswith("-granice"):
+        hyp = [motori.onnx_asr(govor[int(a * SR):int(b * SR)], OA_KVANT[pref]) for a, b in granice(recenice, trajanje)]
+    elif varijanta in ("pk-sirovo", "pk-sirovo-glasnoca"):
         izj = varijanta.endswith("glasnoca")
         hyp = []
         for r in recenice:
@@ -202,6 +247,10 @@ def _br(x):
     return f"{x:.1f}".replace(".", ",")
 
 
+def _ram(gb):
+    return "–" if gb is None else f"{_br(gb)} GB"
+
+
 def zakljucak(rez):
     """Rečenice za ODLUKE/DNEVNIK iz brojki (bez prosudbe napamet)."""
     out = []
@@ -220,9 +269,55 @@ def zakljucak(rez):
                 out.append(f"{opis}: {_pc(rez[v]['wer'])} ({'+' if d >= 0 else '−'}{_br(abs(d) * 100)} bodova) — {znak}.")
     if wh:
         out.append(f"Whisper po rečenici {_pc(wh['wer'])} (objavljeno ~12,7 %).")
+    out += zakljucak_fp32(rez)
     if rez.get("_teske"):
         out.append(f"Teške svima (WER ≥ 50 % u svim sirovim varijantama): {len(rez['_teske'])} rečenica.")
     return out
+
+
+def _razlika(d, vise, manje="ne mijenja bitno"):
+    """d = lošije − bolje (WER); ≥ RAZLIKA → `vise`, inače `manje` (šum uzorka)."""
+    return vise if d >= RAZLIKA else manje
+
+
+def zakljucak_fp32(rez):
+    """M7.5b3: sherpa-onnx int8 → onnx-asr int8 (implementacija) → onnx-asr fp32 (kvantizacija) → whisper."""
+    out = []
+    pk, wh = rez.get("pk-sirovo"), rez.get("wh-sirovo")
+    oa8, oa32 = rez.get("oa8-sirovo"), rez.get("oa32-sirovo")
+    if pk and oa8:
+        d = pk["wer"] - oa8["wer"]
+        out.append(f"onnx-asr int8 {_pc(oa8['wer'])} naspram sherpa-onnx int8 {_pc(pk['wer'])}: "
+                   + _razlika(d, f"implementacija u sherpa-onnxu košta {_br(d * 100)} bodova",
+                              _razlika(-d, f"onnx-asr je lošiji za {_br(-d * 100)} bodova",
+                                       "implementacija ne mijenja bitno")) + ".")
+    if oa8 and oa32:
+        d = oa8["wer"] - oa32["wer"]
+        out.append(f"fp32 {_pc(oa32['wer'])} naspram int8 {_pc(oa8['wer'])}: "
+                   + _razlika(d, f"kvantizacija int8 košta {_br(d * 100)} bodova",
+                              "kvantizacija int8 ne mijenja bitno") + ".")
+    if oa32 and wh:
+        d = oa32["wer"] - wh["wer"]
+        if d < RAZLIKA:
+            out.append(f"Parakeet fp32 ({_pc(oa32['wer'])}) jednako je točan kao whisper ({_pc(wh['wer'])}) → "
+                       "vrijedi kao motor: fp32/fp16 u Shofeu, brzina i RAM na 4 vCPU (M7.5b4).")
+        else:
+            out.append(f"Ni Parakeet fp32 ({_pc(oa32['wer'])}) ne dostiže whisper ({_pc(wh['wer'])}, "
+                       f"+{_br(d * 100)} bodova) → Parakeet ostaje pokus, M7.5 traži drugi put.")
+    if oa32 and oa32.get("brzina") and wh and wh.get("brzina"):
+        out.append(f"Brzina po rečenici: fp32 {_br(oa32['brzina'])}×, int8 "
+                   f"{_br((oa8 or {}).get('brzina') or 0)}×, whisper {_br(wh['brzina'])}× stvarnog vremena.")
+    return out
+
+
+def _vrh_ram_gb():
+    """Najveći RAM procesa dosad (Linux/Mac; na Windowsu None)."""
+    try:
+        import resource
+    except ImportError:
+        return None
+    kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return round(kb / (1 << 30 if sys.platform == "darwin" else 1 << 20), 2)
 
 
 def izmjeri(govor_dir, izvor, motori, varijante=ZADANE, ispis=print):
@@ -245,7 +340,7 @@ def izmjeri(govor_dir, izvor, motori, varijante=ZADANE, ispis=print):
         hyp, sek = pokreni(v, recenice, snimke, govor, motori)
         o = ocijeni(recenice, hyp)
         o.update({"sekundi": round(sek, 1), "brzina": round(sekundi_govora / sek, 2) if sek > 0 else None,
-                  "opis": VARIJANTE.get(v)})
+                  "opis": VARIJANTE.get(v), "vrh_ram_gb": _vrh_ram_gb()})
         rez["varijante"][v] = o
         hyps[v] = hyp
         ispis(f"   WER {o['wer']:.1%} (FLEURS norm. {o['wer_fleurs']:.1%}, bez brojki {o['wer_bez_brojki']:.1%}), "
@@ -269,12 +364,13 @@ def izmjeri(govor_dir, izvor, motori, varijante=ZADANE, ispis=print):
 def tablica(rez, primjera=8):
     red = [f"### Po rečenici: {rez['recenica']} rečenica FLEURS hr ({rez['rijeci_ref']} riječi, "
            f"{rez['govor_s'] / 60:.1f} min govora), {rez['sustav']}, {rez['jezgri']} jezgri", "",
-           "| varijanta | WER | WER (FLEURS norm.) | bez kvačica | bez rečenica s brojkama | ispuštene | rad | × stvarno |",
-           "|---|---|---|---|---|---|---|---|"]
+           "| varijanta | WER | WER (FLEURS norm.) | bez kvačica | bez rečenica s brojkama | ispuštene | rad | × stvarno "
+           "| RAM dosad |",
+           "|---|---|---|---|---|---|---|---|---|"]
     for v, o in rez["varijante"].items():
         red.append(f"| {v} — {o['opis']} | {_pc(o['wer'])} | {_pc(o['wer_fleurs'])} | {_pc(o['wer_bez_kvacica'])} | "
                    f"{_pc(o['wer_bez_brojki'])} | {_pc(o['ispustene'])} | {o['sekundi']:.0f} s | "
-                   f"{_br(o['brzina'] or 0)}× |")
+                   f"{_br(o['brzina'] or 0)}× | {_ram(o.get('vrh_ram_gb'))} |")
     red += ["", "Objavljeno (FLEURS hr test, cijeli skup): Parakeet 12,5 % (NVIDIA), whisper turbo ~12,7 %.", ""]
     if rez["po_razini"]:
         vs = [k for k in rez["varijante"]]

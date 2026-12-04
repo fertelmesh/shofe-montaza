@@ -90,6 +90,19 @@ class Lazni:
         assert najdulje_s == 20.0
         return [(r["s"], r["e"]) for r in self.rec]
 
+    def pripremi(self, varijanta):
+        self.pozivi.append(("pripremi", varijanta))
+
+    def onnx_asr(self, audio, kvant):
+        """M7.5b3: int8 ispusti zadnju riječ druge rečenice, fp32 čuje sve (i na složenom govoru)."""
+        assert kvant in ("int8", None)
+        self.pozivi.append(("oa", len(audio), kvant))
+        r = self.po_duljini.get(len(audio))
+        if r is None:          # dio složenog govora (rečenica + rubovi): najbliža po duljini, sve točno
+            return min(self.rec, key=lambda r: abs((r["e"] - r["s"]) * SR - len(audio)))["t"]
+        w = r["t"].split()
+        return " ".join(w[:-1] if (r["id"] == "2" and kvant == "int8") else w)
+
 
 def test_fleurs_govor_pamti_datoteku_i_normalizirani_tekst(tmp_path):
     ref = mfg.napravi(tmp_path / "govor", minuta=10, izvor=_izvor(tmp_path), sjeme=1)
@@ -127,7 +140,7 @@ def test_izmjeri_razdvaja_model_od_pripreme(tmp_path):
     assert v["pk-sirovo"]["wer_bez_brojki"] == round(4 / 7, 4)
     assert v["pk-sirovo"]["wer_fleurs"] == v["pk-sirovo"]["wer"]       # „1920." i „1920" isto nakon normalizacije
     # VAD: bez spajanja svaka rečenica svoj dio, sa spajanjem (stanke < 2 s, ukupno < 20 s) jedan dio
-    pk_govor = [p for p in m.pozivi if p[1] > 5 * SR]
+    pk_govor = [p for p in m.pozivi if p[0] == "pk" and p[1] > 5 * SR]
     assert sorted(p[2] for p in pk_govor) == [1, 3, 3]
     # teške svima: treća (oba sirova ≥ 50 %)
     assert [t["id"] for t in rez["teske"]] == ["3"]
@@ -137,6 +150,16 @@ def test_izmjeri_razdvaja_model_od_pripreme(tmp_path):
     z = " ".join(rez["zakljucak"])
     assert "kriv nije samo naš način pripreme" in z and "izjednačenje glasnoće" in z and "pomaže" in z
     assert "Teške svima" in z
+    # M7.5b3: onnx-asr int8 ispusti 1 riječ (1/12), fp32 sve točno — i na granicama
+    assert v["oa8-sirovo"]["wer"] == round(1 / 12, 4) and v["oa32-sirovo"]["wer"] == 0
+    assert v["oa32-granice"]["wer"] == 0
+    assert ("pripremi", "oa32-sirovo") in m.pozivi
+    oa = [p for p in m.pozivi if p[0] == "oa"]
+    assert {p[2] for p in oa} == {"int8", None} and len(oa) == 3 + 3 + 3
+    assert "implementacija u sherpa-onnxu košta 33,3 bodova" in z
+    assert "kvantizacija int8 košta 8,3 bodova" in z
+    assert "Parakeet fp32 (0,0 %) jednako je točan kao whisper (33,3 %)" in z
+    assert all(o["vrh_ram_gb"] is None or o["vrh_ram_gb"] > 0 for o in v.values())
     tab = mr.tablica(rez)
     assert "pk-vad — Parakeet kao Shofe" in tab and "41,7 %" in tab and "Najgore rečenice" in tab
     json.dumps(rez, ensure_ascii=False)
@@ -188,3 +211,21 @@ def test_slozeni_govor_izjednacen_iznad_suma(tmp_path):
     x[200:300] = 1e-4
     assert float(np.abs(mfg.izjednaci(x)).max()) <= 0.95 + 1e-6
     assert mfg.izjednaci(np.zeros(5, np.float32)).tolist() == [0.0] * 5
+
+
+def test_zakljucak_fp32():
+    """M7.5b3: tko je kriv za razliku prema NVIDIJI — implementacija, kvantizacija ili sam model."""
+    z = " ".join(mr.zakljucak_fp32({"pk-sirovo": {"wer": 0.234}, "oa8-sirovo": {"wer": 0.225},
+                                     "oa32-sirovo": {"wer": 0.15, "brzina": 9.0},
+                                     "wh-sirovo": {"wer": 0.146, "brzina": 2.5}}))
+    assert "implementacija ne mijenja bitno" in z
+    assert "kvantizacija int8 košta 7,5 bodova" in z
+    assert "jednako je točan kao whisper" in z and "M7.5b4" in z
+    assert "fp32 9,0×" in z and "whisper 2,5×" in z
+    z = " ".join(mr.zakljucak_fp32({"pk-sirovo": {"wer": 0.234}, "oa8-sirovo": {"wer": 0.236},
+                                     "oa32-sirovo": {"wer": 0.231}, "wh-sirovo": {"wer": 0.146}}))
+    assert "kvantizacija int8 ne mijenja bitno" in z and "implementacija ne mijenja bitno" in z
+    assert "Ni Parakeet fp32 (23,1 %) ne dostiže whisper (14,6 %, +8,5 bodova)" in z
+    z = " ".join(mr.zakljucak_fp32({"pk-sirovo": {"wer": 0.20}, "oa8-sirovo": {"wer": 0.26}}))
+    assert "onnx-asr je lošiji za 6,0 bodova" in z
+    assert mr.zakljucak_fp32({"pk-sirovo": {"wer": 0.2}}) == []

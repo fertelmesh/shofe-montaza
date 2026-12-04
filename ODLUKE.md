@@ -2,6 +2,30 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-04 — Parakeet: kriva je int8 kvantizacija, fp32 je točan gotovo kao whisper (M7.5b3)
+- Pitanje (iz M7.5b2): Parakeet po rečenici ~23–24 %, whisper 14,6 % na istih 57 FLEURS hr rečenica, a NVIDIA navodi 12,5 % (whisper turbo ~12,7 %). Je li ~9 bodova u int8 izvozu sherpa-onnxa, u njegovoj implementaciji (značajke, dekodiranje) ili u samom modelu?
+- Mjerenje: `tests/mjerenje_recenica.py`, posao `recenice` (Linux, 4 vCPU), tri nove varijante kroz **onnx-asr** (izvoz istupakov/parakeet-tdt-0.6b-v3-onnx, isti izvoz u fp32 i int8): `oa8-sirovo` (razlika prema `pk-sirovo` = implementacija), `oa32-sirovo` (razlika prema `oa8-sirovo` = samo kvantizacija), `oa32-granice` (fp32 na složenom govoru rezanom na granicama). Model se učita prije mjerenja vremena; stupac „RAM dosad" (najveći RAM procesa).
+- **Rezultat (e40c5be, run 47296567078)**:
+  | varijanta (57 rečenica, 1028 riječi, 9,4 min) | WER | × stvarno | RAM dosad |
+  |---|---|---|---|
+  | sherpa-onnx int8, rečenica zasebno (`pk-sirovo`) | 24,4 % | 3,9× (s učitavanjem) | 1,5 GB |
+  | sherpa-onnx int8, složeni govor na granicama | 23,4 % | 8,9× | 1,5 GB |
+  | sherpa-onnx int8 kao Shofe (VAD, dijelovi ≤ 20 s) | 26,7 % | 9,6× | 1,8 GB |
+  | whisper turbo, rečenica zasebno | 14,9 % | 0,9× | 3,2 GB |
+  | onnx-asr int8, rečenica zasebno | 22,2 % | 10,8× | 3,8 GB |
+  | **onnx-asr fp32, rečenica zasebno** | **16,2 %** | 7,2× | 6,5 GB |
+  | **onnx-asr fp32, složeni govor na granicama** | **16,7 %** | 7,1× | 6,5 GB |
+- Zaključci:
+  1. **int8 kvantizacija košta ~6 bodova** (22,2 → 16,2 %); druga implementacija istog int8 modela samo ~2 boda (24,4 → 22,2 %, unutar šuma). Model sam je dobar.
+  2. **Parakeet fp32 je unutar ~1,3 boda od whispera** (16,2 % / 14,9 %; prag šuma uzorka 3 boda), i na složenom govoru (16,7 %). Najveća razlika je kod imena i stranih riječi; tihe rečenice fp32 drži kao whisper.
+  3. Brzina: fp32 ~25 % sporiji od int8 (7,1× naspram 8,9× na istom stroju). Iz posla `motori` (drugi stroj): sherpa int8 je 4,2× brži od whispera skupno → fp32 procjena **~3× brži od whispera** na dugoj snimci (sat govora ~8–10 min umjesto 22–29) — karta za 60 min bila bi ispod 20 min.
+  4. RAM: fp32 dodaje ~2,7 GB (onnx-asr int8 +0,6 GB). Na laptopu s 8 GB to je granično → M7.5b5 (fp16 / int8 samo za dekoder) ako zatreba.
+  5. Usput: sherpa int8 lijepi brojke uz prethodnu riječ („završio je11", „obavijestio34") — u M7.5b4 provjeriti i za fp32 i dodati razmak (to je i dio WER-a).
+- **Odluka**: Parakeet fp32 ide u M7.5b4 kao motor u Shofeu (pokus, s mjerenjem na Linuxu i Windowsu na dugoj snimci); zadan postaje tek uz ≤ 2 boda WER-a od whispera, ≥ 2× brzinu na oba sustava i RAM ≤ 4 GB. Whisper ostaje zadan do tada.
+- Nova ovisnost **samo za mjerenje u CI-ju** (nije u proizvodu): `onnx-asr` 0.12 — **MIT** (koristi postojeći onnxruntime, MIT; huggingface_hub Apache-2.0). Model istupakov/parakeet-tdt-0.6b-v3-onnx: težine NVIDIA **CC BY 4.0** (kao int8 model sherpa-onnxa koji Shofe već nudi kao pokus).
+- Alternative: sherpa-onnx s fp32 izvozom — za v3 sherpa objavljuje samo int8 (vlastiti izvoz iz NeMo-a traži PyTorch + NeMo u CI-ju, ~10 GB); NeMo u PyTorchu — teško za Windows laptop i ne treba za odgovor; mjerenje na cijelom FLEURS testu — razlika od 6 bodova daleko je iznad šuma uzorka od 1000 riječi.
+- Izvori: https://github.com/istupakov/onnx-asr (MIT, `quantization=None|"int8"`, Parakeet v3), https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3 (FLEURS hr 12,46 %), https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3/discussions/44 (int8/fp16 samo brzina, bez WER-a — nitko ne objavljuje točnost kvantiziranog modela, zato vlastito mjerenje)
+
 ## 2026-12-04 — Točnost po rečenici: 44–47 % je bilo do naših testnih podataka, ne do Shofea (M7.5b2)
 - Pitanje: NVIDIA za Parakeet TDT 0.6B v3 navodi FLEURS hr **12,5 %**, osnovni whisper large-v3-turbo na istom skupu ima **12,7 %** (model card GoranS/whisper-large-v3-turbo-hr-parla), a naše mjerenje (`motori`, 10 min FLEURS rečenica složenih jedna za drugom) davalo je Parakeet 44–47 %, whisper 28–29 % — oba ~2× lošije od objavljenog.
 - Mjerenje: `tests/mjerenje_recenica.py`, novi posao `recenice` u `mjerenje.yml` (Linux): istih 57 rečenica (1028 riječi, 9,4 min govora) prepoznato na šest načina, od „kao NVIDIA" (svaka rečenica zasebno iz izvorne snimke) do „kao Shofe" (VAD → spojeni dijelovi ≤ 20 s); zbirni WER kao NVIDIA/HF (bez interpunkcije i velikih slova), i prema FLEURS-ovu normaliziranom tekstu, bez kvačica, bez rečenica s brojkama; WER po glasnoći snimke.

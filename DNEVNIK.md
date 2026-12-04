@@ -1078,3 +1078,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #105. Verzija bez promjene (proizvod isti). SKILL.md/README: samo ispravljene brojke točnosti.
 - Za Marka: ništa.
 - Sljedeće: M7.5b3 (Parakeet fp32 po rečenici).
+
+## 2026-12-04 08:20 — M7.5b3 Parakeet fp32 po rečenici (onnx-asr)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#105 spojen; #36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Novo (samo mjerenje, proizvod isti): `tests/mjerenje_recenica.py` varijante `oa8-sirovo`, `oa32-sirovo`, `oa32-granice` — Parakeet kroz onnx-asr (MIT, izvoz istupakov) u int8 i fp32; model se učita prije mjerenja vremena, stupac „RAM dosad", `zakljucak_fp32` (implementacija / kvantizacija / prema whisperu, prag 3 boda). `mjerenje.yml` (`recenice`): `pip install onnx-asr` samo za mjerenje, predmemorija modela (~3,2 GB), 60 min.
+- **Rezultat (FLEURS hr, 57 rečenica, 4 vCPU):** sherpa-onnx int8 24,4 %, onnx-asr int8 22,2 %, **onnx-asr fp32 16,2 %** (na složenom govoru 16,7 %), whisper 14,9 %. → ~6 bodova razlike je **int8 kvantizacija**, ne naša priprema ni implementacija; fp32 je ~1 bod od whispera, a ~3× brži od whispera skupno (procjena), RAM +2,7 GB. ODLUKE.md.
+- Testovi: `test_mjerenje_recenica.py` (lažni onnx-asr: int8/fp32, sirovo i granice, priprema modela; novi `test_zakljucak_fp32`). Lokalno zeleni: mjerenje_recenica, mjerenje, parakeet, hibrid (35 + 1 preskočen). Pravi model samo u CI-ju (HuggingFace lokalno blokiran).
+- PR #106. Verzija bez promjene (proizvod isti). SKILL.md/README bez promjene.
+- Za Marka: ništa.
+- Sljedeće: M7.5b4 — Parakeet fp32 kao motor u `transcribe.py` + mjerenje `motori` (Linux i Windows, duga snimka); ako ≤ 2 boda od whispera i ≥ 2× brži, karta za 60 min pada ispod 20 min.
