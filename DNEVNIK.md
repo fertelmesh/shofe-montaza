@@ -1164,7 +1164,8 @@ Jedan unos po krugu, najnoviji na dnu.
 - Mjerenje: `mjerenje.yml` → sintetski glas (`mjeri`) i FLEURS (`motori`) sad i `parakeet` / `parakeet-bez-mreze`, tablica „Sigurnosna mreža".
 - **Rezultat (#114):** FLEURS (pravi govor): **0 od 33 dijela whisperu** na Linuxu i Windowsu — WER 16,2 % i brzina isti (2,1× / 4,0× brži od whispera; Windows pravilo za zadano ispunjeno). Sintetski glas (Linux): whisperu 18 od 27 dijelova, **ispuštene rečenice 50 → 6 %**, WER 94 → 66 % (whisper 55 %), vrh RAM-a 3,7 GB (bez mreže 2,8). Preostalih 6 % su dijelovi na „poljskom" → M7.5b4c3b2.
 - Testovi: novi `tests/test_pk_mreza.py` (7: pravila, zamjena, cijeli transcribe.py s lažnim Parakeetom i whisperom — dopuna, bez mreže, bez posla, whisper se ne može učitati, Ctrl+C u mreži pa nastavak na 8 min, tablica). `test_hibrid` (workflow). Lokalno: pk_mreza, hibrid, mjerenje, rjecnik_imena, pk_priprema, pk_nastavak, parakeet — zeleni; cijeli paket u CI-ju.
-- Ručno pokrenut `lanac.yml` na grani s `--motor parakeet` (15 min) — brojke u sljedećem krugu (M7.5b4c3c ih koristi).
+- **Lanac s Parakeetom + mreža** (ručni `lanac.yml`, 17,7 min sintetske epizode, zeleno na oba sustava): ispuštene rečenice **56 → 0,7 %**, WER 93 → 57 / 59 % (whisper na istom stroju 57 %), vremena riječi 98 / 96 %, **gotov video 15,4 min** (očekivano ~15,6; bez mreže 8,4), sinkro, govornici (100 %), kamere, pjesma, MP3/SRT/FCPXML ✅. Na robotskom glasu mreža šalje whisperu skoro sve, pa je tamo Parakeet + whisper sporiji od samog whispera (za 60 min 32,5 / 34,8 min naspram 25,6 / 30,0; karta 38,1 / 40,9 min) — brzina vrijedi samo na pravom govoru (FLEURS: mreža 0 dijelova) → M7.5b4c3c. Vrh RAM-a 3,4 / 2,8 GB.
+- PR #114 spojen.
 - PR #114. Verzija 0.79.0. SKILL.md, README.
 - Za Marka: ništa.
 - Sljedeće: M7.5b4c3b2 (mreža i za dijelove na drugom jeziku) ili M7.5b4c3c (dugi pravi govor u lancu → odluka o zadanom).
