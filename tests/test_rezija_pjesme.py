@@ -1,6 +1,7 @@
 """M4.3b2: režija za vrijeme pjesme (široki kadar, spori rezovi na udarac) i pjesme u DaVinciju (oznaka cijelom
 duljinom, zvuk pjesme na vlastitoj traci). Ritam (ritam.py) na sintetskom bendu iz make_nastup."""
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -19,7 +20,7 @@ import davinci  # noqa: E402
 import make_nastup as MN  # noqa: E402
 import rezija as R  # noqa: E402
 import ritam  # noqa: E402
-from conftest import run_script as run  # noqa: E402
+from conftest import jednom_za_sve, run_script as run  # noqa: E402
 from test_davinci import dtd, validate  # noqa: E402,F401
 from test_rezija import at, check_basic, setup  # noqa: E402
 
@@ -120,11 +121,10 @@ def test_pjesma_i_kamera_koja_ne_snima():
 
 # ---------------------------------------------------------------- cijeli put: podcast s bendom
 
-@pytest.fixture(scope="module")
-def bend(podcast, tmp_path_factory):
-    """Kopija probne epizode u kojoj od 20 do 45 s glavni zvuk svira bend (112 BPM); pjesma ručno u nastupi.json."""
+def napravi_bend(podcast, base):
+    """Kopija probne epizode u `base` u kojoj od 20 do 45 s glavni zvuk svira bend (112 BPM); pjesma ručno
+    u nastupi.json, režija. Vrati (mapa projekta, ispis rezija.py); ispis i u `base/rezija.txt`."""
     import make_rezija as MR
-    base = tmp_path_factory.mktemp("bend")
     snim = base / "snimke"
     shutil.copytree(podcast.parent / "Sunčani4M snimke", snim)
     proj = base / "epizoda"
@@ -141,6 +141,25 @@ def bend(podcast, tmp_path_factory):
     sp.write_text(json.dumps(s, ensure_ascii=False), encoding="utf-8")
     assert "ponovno pokreni rezija.py" in run("nastupi.py", proj, "dodaj", "0:20-0:45", "--naziv", "Bend – Kutina")
     out = run("rezija.py", proj)
+    (base / "rezija.txt").write_text(out, encoding="utf-8")
+    return proj, out
+
+
+@pytest.fixture(scope="module")
+def bend(podcast, tmp_path_factory):
+    """Epizoda s bendom (vidi `napravi_bend`). Trebaju je dvije datoteke (ova i test_uspravna_pjesma); kad testovi
+    idu usporedno (xdist), radi se jednom za sve radnike (M7.3b4b), a svaki dobije svoju kopiju projekta.
+    Snimke kamera su zajedničke i nitko ih ne mijenja (sinkro.json pokazuje na njih)."""
+    if os.environ.get("PYTEST_XDIST_WORKER"):
+        zajednicko = tmp_path_factory.getbasetemp().parent / "bend čž zajednicko"
+        gotov = jednom_za_sve(zajednicko, lambda b: napravi_bend(podcast, b)[0])
+        if gotov is not None:
+            proj = tmp_path_factory.mktemp("bend") / "epizoda"
+            shutil.copytree(gotov, proj)
+            out = (gotov.parent / "rezija.txt").read_text(encoding="utf-8")
+            assert load(proj / "edit.json")["nastupi"][0]["id"] == "P1"
+            return proj, out
+    proj, out = napravi_bend(podcast, tmp_path_factory.mktemp("bend"))
     assert load(proj / "edit.json")["nastupi"][0]["id"] == "P1"     # nastupi.py osvježio edit.json
     return proj, out
 

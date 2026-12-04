@@ -49,14 +49,49 @@ def run_script(script, *args):
     return r.stdout
 
 
-def napravi_podcast(base):
-    """Probna epizoda podcasta u `base` (vidi `podcast`); vrati mapu projekta."""
+def napravi_skicu(base):
+    """Prvi korak probne epizode u `base`: kamere i zvuk (make_rezija) u „Sunčani4M snimke", sinkronizacija i prva
+    režija bez govornika (radna skica). Ispis režije u `base/rezija.txt`. Vrati mapu projekta."""
     sys.path.insert(0, str(ROOT / "tests"))
     import make_rezija as MR
     MR.make(base / "Sunčani4M snimke")
     proj = base / "epizoda"
     run_script("sinkro.py", base / "Sunčani4M snimke", "--out", proj, "--bez-provjere")
-    run_script("rezija.py", proj)
+    (base / "rezija.txt").write_text(run_script("rezija.py", proj), encoding="utf-8")
+    return proj
+
+
+def preseli(proj, snimke, base, ime_projekta="epizoda", ime_snimki="Sunčani4M snimke"):
+    """Kopija projekta i snimki u `base`; sinkro.json pokazuje na kopije snimki (ne na izvorne), pa kopija smije
+    mijenjati svoje snimke. Vrati mapu kopije projekta."""
+    novo_snim, novi = base / ime_snimki, base / ime_projekta
+    shutil.copytree(snimke, novo_snim)
+    shutil.copytree(proj, novi)
+    sp = novi / "sinkro.json"
+    s = json.loads(sp.read_text(encoding="utf-8"))
+    for e in s["izvori"]:
+        e["datoteka"] = str((novo_snim / Path(e["datoteka"]).name).resolve())
+    sp.write_text(json.dumps(s, ensure_ascii=False), encoding="utf-8")
+    return novi
+
+
+def zajednicka_skica(tmp_path_factory):
+    """Radna skica probne epizode jednom za sve radnike (xdist; M7.3b4b). Vrati mapu projekta ili None (bez
+    xdista ili kad je prvi pao): onda pozivatelj radi sam."""
+    if not os.environ.get("PYTEST_XDIST_WORKER"):
+        return None
+    return jednom_za_sve(tmp_path_factory.getbasetemp().parent / "skica čž zajednicko", napravi_skicu)
+
+
+def napravi_podcast(base, skica=None):
+    """Probna epizoda podcasta u `base` (vidi `podcast`); vrati mapu projekta. `skica` = gotova radna skica
+    (napravi_skicu) koja se kopira umjesto da se snimke, sinkronizacija i prva režija rade ponovo."""
+    sys.path.insert(0, str(ROOT / "tests"))
+    import make_rezija as MR
+    if skica is None:
+        proj = napravi_skicu(base)
+    else:
+        proj = preseli(skica, skica.parent / "Sunčani4M snimke", base)
     MR.govornici_json(proj)
     raz = json.loads((ROOT / "tests" / "fixtures" / "razgovor.json").read_text(encoding="utf-8"))
     (proj / "transcript.json").write_text(json.dumps({"language": "hr", "model": "mock", "words": raz["words"]},
@@ -100,7 +135,8 @@ def podcast(tmp_path_factory):
     pytest.importorskip("cv2")
     if os.environ.get("PYTEST_XDIST_WORKER"):
         zajednicko = tmp_path_factory.getbasetemp().parent / "podcast čž zajednicko"
-        gotov = jednom_za_sve(zajednicko, napravi_podcast)
+        skica = zajednicka_skica(tmp_path_factory)
+        gotov = jednom_za_sve(zajednicko, lambda b: napravi_podcast(b, skica))
         if gotov is not None:       # kopija cijele mape (snimke ~8 MB + projekt ~8 MB): test_rezija_pjesme
             base = tmp_path_factory.mktemp("podcast čž")          # treba i podcast.parent / "Sunčani4M snimke"
             for d in (gotov.parent / "Sunčani4M snimke", gotov):

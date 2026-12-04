@@ -271,11 +271,15 @@ def _tocnost(raw, rec):
 
 
 @needs_model
-def test_pravi_model_duga_snimka_veci_korak_isti_govornici(tmp_path):
-    """Duga snimka (≥ 5 min) ide s pomakom 2,5 s: isti govornici i ista točnost kao s 1 s, a brže."""
+def test_pravi_model_duga_snimka_veci_korak_isti_govornici(tmp_path, monkeypatch):
+    """Duga snimka (≥ 5 min) ide s pomakom 2,5 s: isti govornici i ista točnost kao s 1 s, a brže.
+    M7.3b4b: razgovor 3× (~2,8 min) uz prag duge snimke spušten na 2,5 min — isti put kroz kod (zadani korak
+    po duljini), upola manje rada u CI-ju nego 6× (5,5 min)."""
     import time
-    x, rec = _dugi_razgovor(tmp_path)
+    monkeypatch.setattr(G, "DUGA_SNIMKA", 150.0)
+    x, rec = _dugi_razgovor(tmp_path, puta=3)
     assert len(x) / G.SR >= G.DUGA_SNIMKA
+    assert G.korak_za(len(x) / G.SR) == G.KORAK_DUGO
     models = G.ensure_models()
     t = time.perf_counter()
     sporo = G.diarize(x, threads=2, models=models, korak=1.0)

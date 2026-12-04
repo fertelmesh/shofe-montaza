@@ -176,13 +176,18 @@ def pixel(video, t):
 @pytest.fixture(scope="module")
 def podcast(tmp_path_factory):
     pytest.importorskip("cv2")
+    """Probna epizoda podcasta poslije prve režije (radna skica, bez govornika). Kad testovi idu usporedno,
+    skica je zajednička s probnom epizodom iz conftest.py (M7.3b4b): ovdje vlastita kopija snimki i projekta
+    (test mijenja vrijeme izmjene kamere)."""
     import make_rezija as MR
+    from conftest import napravi_skicu, preseli, zajednicka_skica
     base = tmp_path_factory.mktemp("rezija")
-    MR.make(base / "snimke")
-    proj = base / "podcast"
-    run("sinkro.py", base / "snimke", "--out", proj, "--bez-provjere")
-    first = run("rezija.py", proj)
-    return MR, proj, first
+    skica = zajednicka_skica(tmp_path_factory)
+    if skica is not None:
+        proj = preseli(skica, skica.parent / "Sunčani4M snimke", base, "podcast", "snimke")
+        return MR, proj, (skica.parent / "rezija.txt").read_text(encoding="utf-8")
+    proj = napravi_skicu(base)
+    return MR, proj, (base / "rezija.txt").read_text(encoding="utf-8")
 
 
 def cam_at(proj, t):
