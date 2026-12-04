@@ -426,11 +426,17 @@ def lazne_zamjene(tekstovi, imena, najvise=15):
     svaka zamjena je lažna. Dvaput: kako je napisano i sve malim slovima (model koji ime napiše malim slovom)."""
     out = {"recenica": len(tekstovi), "imena": len(imena)}
     for kljuc, f in (("napisano", lambda t: t), ("mala_slova", str.lower)):
-        zam = []
+        zam, velika = [], 0
         for t in tekstovi:
             words = [{"w": x, "s": float(k), "e": k + 0.5} for k, x in enumerate(f(t).split())]
-            zam += rjecnik.popravi_imena(words, imena)[1]
-        out[kljuc] = {"zamjena": len(zam), "primjeri": [f"{z['iz']} → {z['u']}" for z in zam[:najvise]]}
+            for z in rjecnik.popravi_imena(words, imena)[1]:
+                # „tmz" → „TMZ", „eee pc" → „Eee PC": ista slova, samo veliko slovo kratice — riječ nije kriva
+                if z["iz"].lower() == z["u"].lower():
+                    velika += 1
+                else:
+                    zam.append(z)
+        out[kljuc] = {"zamjena": len(zam), "samo_velika": velika,
+                      "primjeri": [f"{z['iz']} → {z['u']}" for z in zam[:najvise]]}
     return out
 
 
@@ -919,7 +925,9 @@ def tablica(rez):
         if lz:
             red += ["", f"**Lažne zamjene na točnom tekstu** (svih {lz['recenica']} rečenica FLEURS hr testa, "
                         f"{lz['imena']} imena u rječniku; mora biti 0): kako je napisano "
-                        f"{lz['napisano']['zamjena']}, sve malim slovima {lz['mala_slova']['zamjena']}"]
+                        f"{lz['napisano']['zamjena']}, sve malim slovima {lz['mala_slova']['zamjena']} "
+                        f"(+ samo veliko slovo kratice: {lz['napisano'].get('samo_velika', 0)} / "
+                        f"{lz['mala_slova'].get('samo_velika', 0)})"]
             for kljuc in ("napisano", "mala_slova"):
                 if lz[kljuc]["primjeri"]:
                     red += ["", f"Lažne ({kljuc}): " + "; ".join(lz[kljuc]["primjeri"])]

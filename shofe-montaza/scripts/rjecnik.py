@@ -400,9 +400,32 @@ def izgovor(f):
 def razlika(a, b):
     """Krivih slova između dviju riječi (nakon `fold`): manje od razlike u slovima i u izgovoru."""
     d = lev(a, b)
-    if d:
+    if d and min(len(a), len(b)) >= 4:        # kratke ne: „I" ~ „II", „li" ~ „Lee"
         d = min(d, *(lev(x, y) for x in izgovor(a) for y in izgovor(b)))
     return d
+
+
+# glasovne promjene na kraju osnove u padežima: Afrika → Africi, Riga → Rizi, Čeh → Česi
+_SIBILARIZACIJA = {"k": "c", "g": "z", "h": "s"}
+
+
+def _osnove(x):
+    """Moguće osnove riječi (mala slova, s kvačicama): bez nastavka iz popisa, osnova ≥ 4 slova; zadnji
+    suglasnik osnove i u obliku nakon sibilarizacije (k → c, g → z, h → s)."""
+    out = set()
+    for e in NASTAVCI:
+        if x.endswith(e) and len(x) - len(e) >= 4:
+            o = x[:len(x) - len(e)]
+            out.add(o)
+            if o[-1] in _SIBILARIZACIJA:
+                out.add(o[:-1] + _SIBILARIZACIJA[o[-1]])
+    return out
+
+
+def isti_oblik(t, w):
+    """Riječ transkripta je drugi padež iste riječi kao pojam („Francusku" ↔ „Francuskom", „Afrike" ↔ „Africi",
+    „Znanstvenike" ↔ „Znanstvenici") — s istim kvačicama, pa „Fertelmesu" ↔ „Fertelmeš" nije isti oblik."""
+    return bool(_osnove(t.lower()) & _osnove(w.lower()))
 
 
 def izvedenica(osnova_t, osnova_w):
@@ -436,7 +459,7 @@ def posebno_pisanje(pojam):
     return any(any(c.isupper() or c.isdigit() for c in t[1:]) or t[:1].isdigit() for t in pojam.split())
 
 
-def _rijec_prema_pojmu(t, w):
+def _rijec_prema_pojmu(t, w, oblik=True):
     """Riječ transkripta `w` prema riječi pojma `t` (obje bez interpunkcije) → (razlika, nova riječ) ili None.
     Nova riječ = osnova pojma + nastavak iz transkripta. Razlika je u glasovima (`razlika`), pa je 0 i kad se
     pisanje mijenja po izgovoru („Šekar" → „Shekhar") — to kaže `promjena_slova`."""
@@ -445,6 +468,8 @@ def _rijec_prema_pojmu(t, w):
         return None
     if not tf.isalpha() or not wf.isalpha():         # „4M", „Sunčani4M": samo točno (bez kvačica i velikih slova)
         return (0, t) if tf == wf else None
+    if oblik and isti_oblik(t, w):                    # pojam u drugom padežu: riječ je već točna
+        return (0, w)
     najbolje = None
     for k in (0, 1):
         if k and (t[-1:].lower() not in SAMOGLASNICI or len(tf) - k < 4):
@@ -476,10 +501,11 @@ def promjena_slova(stara, nova):
 
 
 def _po_rijecima(pojam_t, prozor):
-    """→ ([krivih glasova po riječi], nove riječi) ili None."""
+    """→ ([krivih glasova po riječi], nove riječi) ili None. Jednorječni pojam u drugom padežu („Francuskom" ↔
+    „Francusku") je već točan; u višerječnom se nastavak pridjeva smije uskladiti („Južno Africi" → „Južnoj")."""
     nove, ds = [], []
     for t, w in zip(pojam_t, prozor):
-        r = _rijec_prema_pojmu(t, w)
+        r = _rijec_prema_pojmu(t, w, oblik=len(pojam_t) == 1)
         if r is None:
             return None
         ds.append(r[0])
@@ -496,6 +522,9 @@ def _spojeno(pojam_t, prozor):
     # prozor s riječi više: zadnja riječ mora biti dio imena, a ne susjedna riječ koju je ime „progutalo"
     # („Chandra šekar Solanki i" → „Chandra Shekhar Solanki" bez „i")
     if len(prozor) > len(pojam_t) and razlika(tf, fold("".join(prozor[:-1]))) <= d:
+        return None
+    # prozor s riječi manje: riječ ne smije biti samo ime bez zadnje riječi („Mjesecu" ≠ „Mjesecu IT")
+    if len(prozor) < len(pojam_t) and razlika(fold("".join(pojam_t[:-1])), wf) <= d:
         return None
     return ([d] + [0] * (len(prozor) - 1), list(pojam_t)) if d <= dopusteno(len(tf)) else None
 
@@ -578,7 +607,10 @@ def popravi_imena(words, pojmovi):
                 if m < 1 or i + m > len(words):
                     continue
                 prozor = [core(x["w"]) for x in words[i:i + m]]
-                if not all(prozor):
+                if not all(prozor) or any("/" in x for x in prozor):          # „Jakar/Bumthang" je već točno
+                    continue
+                # spajanje ili rastavljanje riječi samo kad model prvu riječ piše kao ime („zemlji na" ≠ „Zemljina")
+                if m != n and not prozor[0][:1].isupper():
                     continue
                 r = _po_rijecima(toks, prozor) if m == n else _spojeno(toks, prozor)
                 if r is None:

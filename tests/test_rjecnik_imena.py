@@ -313,4 +313,28 @@ def test_razlozi_imena_i_lazne_zamjene():
     lz = mj.lazne_zamjene([HRVATSKI.replace("\n", " ")], STRANA)
     assert lz["napisano"]["zamjena"] == 0 and lz["mala_slova"]["zamjena"] == 0 and lz["imena"] == len(STRANA)
     lz = mj.lazne_zamjene(["Grad Kutija je lijep."], ["Kutina"])          # veliko slovo usred rečenice
-    assert lz["napisano"] == {"zamjena": 1, "primjeri": ["Kutija → Kutina"]} and lz["mala_slova"]["zamjena"] == 0
+    assert lz["napisano"] == {"zamjena": 1, "samo_velika": 0, "primjeri": ["Kutija → Kutina"]}
+    assert lz["mala_slova"]["zamjena"] == 0
+    lz = mj.lazne_zamjene(["Vijest TMZ portala."], ["TMZ"])                 # kratica malim slovom: samo veliko slovo
+    assert lz["mala_slova"] == {"zamjena": 0, "samo_velika": 1, "primjeri": []}
+
+
+# lažne zamjene koje je mjerenje (#111, cijeli FLEURS hr test, točan tekst) našlo prvim prolazom
+LAZNE_FLEURS = ["Francuskom", "Južnoj Africi", "Mjesecu IT", "Jakar Bumthang", "II", "Zemljina", "Znanstvenici"]
+
+
+@pytest.mark.parametrize("tekst", [
+    "Otišao je u Francusku, a Francuske gradove zna.",   # pojam je u drugom padežu: riječ je već točna
+    "Ima je i izvan Afrike.",                              # + sibilarizacija (Africi ↔ Afrike)
+    "Znanstvenike to zanima.",
+    "Na Mjesecu je tiho.",                                 # ime bez zadnje riječi nije krivo ime
+    "Sela Jakar/Bumthang su daleko.",                      # već točno, samo s kosom crtom
+    "Papa Ivan Pavao I je bio tu.",                        # kratko: bez izgovora („I" ~ „II")
+    "Po zemlji na kraju.",                                 # spajanje malih slova („zemlji na" ≠ „Zemljina")
+])
+def test_ne_dira_tocan_tekst_fleurs(tekst):
+    assert _popravi(tekst, LAZNE_FLEURS) == (tekst, [])
+
+
+def test_visrejecni_pojam_uskladi_padez():
+    assert _popravi("u Južno Africi", LAZNE_FLEURS)[0] == "u Južnoj Africi"
