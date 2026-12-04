@@ -5,7 +5,10 @@ stvarnom govoru treba stvarni govor.
 
 FLEURS hr_hr, dio „test": ~10 s čitanih rečenica (Wikipedija), mnogo govornika. Rečenice se slože jedna za
 drugom (svaka rečenica jednom, redoslijed po `--sjeme`), sa stankama 0,3–1,2 s i vrlo tihim šumom, dok se ne
-skupi `--minuta`. Izlaz je isti kao iz make_dugi_govor.py: govor.wav (16 kHz mono) + referenca.json
+skupi `--minuta`. M7.5b2: svaka rečenica se prije slaganja izjednači na razinu govora −26 dBFS (kao normalno
+snimljen govor). FLEURS snimke su vrlo različito glasne — dvije trećine na −55 do −65 dBFS — pa je šum od
+−70 dBFS bio samo ~10 dB ispod govora i složeni govor bio je bitno lošiji od izvornih snimki (Parakeet po
+rečenici 24 % → na složenom govoru 44 %, whisper 15 % → 29 %). `--izvorna-glasnoca` = staro ponašanje. Izlaz je isti kao iz make_dugi_govor.py: govor.wav (16 kHz mono) + referenca.json
 {trajanje, recenice: [{t, s, e, govornik}], negovor: []}; govornik 1 = muški, 2 = ženski glas (FLEURS).
 
 Snimke se skidaju s HuggingFacea (samo u CI-ju) u `--izvor` (ili uz izlaznu mapu); što tamo već postoji
@@ -116,8 +119,35 @@ def wav_u_niz(podaci):
     return x
 
 
-def slozi(odabrane, snimke, sjeme=7):
-    """Snimke (ime → float32) jedna za drugom sa stankama → (zvuk, recenice)."""
+CILJ_DB = -26.0      # razina govora svake rečenice u složenom govoru (dBFS, RMS govora)
+SUM = 3e-4           # tihi šum ispod svega (−70 dBFS): da tišina ne bude digitalna nula
+
+
+def razina_db(x):
+    """RMS govora u dBFS (samo uzorci iznad −50 dB od vrha, da stanke ne spuste razinu); None za tišinu."""
+    x = np.asarray(x, np.float32)
+    if not len(x):
+        return None
+    vrh = float(np.abs(x).max())
+    if vrh <= 0:
+        return None
+    y = x[np.abs(x) > vrh * 10 ** (-50 / 20)].astype(np.float64)
+    rms = float(np.sqrt(np.mean(y ** 2))) if len(y) else 0.0
+    return round(20 * np.log10(rms), 1) if rms > 0 else None
+
+
+def izjednaci(x, cilj_db=CILJ_DB, vrh=0.95):
+    """Pojačanje na `cilj_db` (RMS govora), vrh najviše `vrh`."""
+    d = razina_db(x)
+    if d is None or cilj_db is None:
+        return x
+    y = x * np.float32(10 ** ((cilj_db - d) / 20))
+    p = float(np.abs(y).max())
+    return (y * np.float32(vrh / p) if p > vrh else y).astype(np.float32)
+
+
+def slozi(odabrane, snimke, sjeme=7, cilj_db=CILJ_DB):
+    """Snimke (ime → float32) jedna za drugom sa stankama → (zvuk, recenice). `cilj_db` None: izvorna glasnoća."""
     rnd = random.Random(sjeme + 1)
     dijelovi, recenice, t = [], [], 0.0
     for r in odabrane:
@@ -125,13 +155,16 @@ def slozi(odabrane, snimke, sjeme=7):
         if x is None:
             continue
         stanka = np.zeros(int(rnd.uniform(0.3, 1.2) * SR), np.float32)
+        izv = razina_db(x)
+        x = izjednaci(x, cilj_db)
         dijelovi += [x, stanka]
         # id, datoteka i FLEURS-ov normalizirani tekst: mjerenje po rečenici (tests/mjerenje_recenica.py, M7.5b2)
         recenice.append({"t": r["tekst"], "s": round(t, 3), "e": round(t + len(x) / SR, 3), "govornik": r["govornik"],
-                         "id": r["id"], "datoteka": Path(r["datoteka"]).name, "fleurs": r.get("normalizirano", "")})
+                         "id": r["id"], "datoteka": Path(r["datoteka"]).name, "fleurs": r.get("normalizirano", ""),
+                         "razina_izvorna_db": izv})
         t += (len(x) + len(stanka)) / SR
     zvuk = np.concatenate(dijelovi) if dijelovi else np.zeros(SR, np.float32)
-    zvuk = zvuk + np.random.default_rng(sjeme).normal(0, 3e-4, len(zvuk)).astype(np.float32)
+    zvuk = zvuk + np.random.default_rng(sjeme).normal(0, SUM, len(zvuk)).astype(np.float32)
     return zvuk, recenice
 
 
@@ -146,13 +179,13 @@ def ucitaj_snimke(izvor, imena):
     return out
 
 
-def napravi(izlaz, minuta=10.0, izvor=None, sjeme=7):
+def napravi(izlaz, minuta=10.0, izvor=None, sjeme=7, cilj_db=CILJ_DB):
     izlaz = Path(izlaz)
     izvor = preuzmi(Path(izvor) if izvor else izlaz.parent / "fleurs_izvor")   # skine samo što nedostaje
     redci = citaj_tsv((izvor / "test.tsv").read_text(encoding="utf-8"))
     odabrane = odaberi(redci, minuta, sjeme)
     snimke = ucitaj_snimke(izvor, {Path(r["datoteka"]).name for r in odabrane})
-    zvuk, recenice = slozi(odabrane, snimke, sjeme)
+    zvuk, recenice = slozi(odabrane, snimke, sjeme, cilj_db)
     izlaz.mkdir(parents=True, exist_ok=True)
     with wave.open(str(izlaz / "govor.wav"), "wb") as w:
         w.setnchannels(1)
@@ -160,6 +193,7 @@ def napravi(izlaz, minuta=10.0, izvor=None, sjeme=7):
         w.setframerate(SR)
         w.writeframes((np.clip(zvuk, -1, 1) * 32767).astype(np.int16).tobytes())
     ref = {"trajanje": round(len(zvuk) / SR, 3), "sjeme": sjeme, "izvor": f"FLEURS {JEZIK} test (CC BY 4.0)",
+           "razina_db": cilj_db,
            "recenice": recenice, "negovor": []}
     (izlaz / "referenca.json").write_text(json.dumps(ref, ensure_ascii=False, indent=1), encoding="utf-8")
     rijeci = sum(len(r["t"].split()) for r in recenice)
@@ -174,8 +208,10 @@ def main(argv=None):
     ap.add_argument("--minuta", type=float, default=10.0)
     ap.add_argument("--izvor", help="mapa s test.tsv i test.tar.gz (što nedostaje, skine se u nju)")
     ap.add_argument("--sjeme", type=int, default=7)
+    ap.add_argument("--izvorna-glasnoca", action="store_true",
+                    help="bez izjednačenja rečenica (staro: tihe FLEURS snimke ~10 dB iznad šuma)")
     a = ap.parse_args(argv)
-    napravi(a.izlaz, a.minuta, a.izvor, a.sjeme)
+    napravi(a.izlaz, a.minuta, a.izvor, a.sjeme, None if a.izvorna_glasnoca else CILJ_DB)
     return 0
 
 

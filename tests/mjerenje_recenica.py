@@ -25,7 +25,6 @@ Samo mjerenje (CI, posao `recenice` u mjerenje.yml); izvorne FLEURS snimke ne id
 """
 import argparse
 import json
-import math
 import os
 import platform
 import sys
@@ -106,17 +105,7 @@ def granice(recenice, trajanje, rub=RUB):
     return out
 
 
-def razina_db(x):
-    """RMS govora u dBFS (samo uzorci iznad −50 dBFS vrha, da stanke ne spuste razinu)."""
-    x = np.asarray(x, np.float32)
-    if not len(x):
-        return None
-    vrh = float(np.abs(x).max())
-    if vrh <= 0:
-        return None
-    y = x[np.abs(x) > vrh * 10 ** (-50 / 20)]
-    rms = float(np.sqrt(np.mean(y.astype(np.float64) ** 2))) if len(y) else 0.0
-    return round(20 * math.log10(rms), 1) if rms > 0 else None
+razina_db = mfg.razina_db
 
 
 def ucitaj_govor(govor_dir):

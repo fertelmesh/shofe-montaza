@@ -162,3 +162,29 @@ def test_main_zapise_json_i_sazetak(tmp_path, monkeypatch):
     rez = json.loads((tmp_path / "rad" / "recenice.json").read_text(encoding="utf-8"))
     assert list(rez["varijante"]) == ["pk-sirovo", "wh-sirovo"]
     assert "Po rečenici: 3 rečenica" in sazetak.read_text(encoding="utf-8")
+
+
+def test_slozeni_govor_izjednacen_iznad_suma(tmp_path):
+    """M7.5b2: FLEURS snimke na −60 dBFS bile su ~10 dB iznad šuma složenog govora → svaka rečenica na −26 dBFS."""
+    izvor = _izvor(tmp_path)
+    ref = mfg.napravi(tmp_path / "govor", minuta=10, izvor=izvor, sjeme=1)
+    assert ref["razina_db"] == mfg.CILJ_DB
+    g = mr.ucitaj_govor(tmp_path / "govor")
+    izvorne = {r["id"]: r["razina_izvorna_db"] for r in ref["recenice"]}
+    assert izvorne["3"] < izvorne["2"] < izvorne["1"]          # amp 0,02 < 0,1 < 0,3
+    for r in ref["recenice"]:
+        d = mr.razina_db(g[int(r["s"] * SR):int(r["e"] * SR)])
+        assert abs(d - mfg.CILJ_DB) < 0.5, (r["id"], d)
+    sum_db = mr.razina_db(g[int(ref["recenice"][0]["e"] * SR) + 800:int(ref["recenice"][1]["s"] * SR) - 800])
+    assert sum_db < mfg.CILJ_DB - 35
+    # staro ponašanje: izvorna glasnoća
+    stari = mfg.napravi(tmp_path / "stari", minuta=10, izvor=izvor, sjeme=1, cilj_db=None)
+    gs = mr.ucitaj_govor(tmp_path / "stari")
+    r3 = next(r for r in stari["recenice"] if r["id"] == "3")
+    assert abs(mr.razina_db(gs[int(r3["s"] * SR):int(r3["e"] * SR)]) - izvorne["3"]) < 0.5
+    # vrh ne prelazi 0,95 ni kad bi pojačanje bilo veliko
+    x = np.zeros(SR, np.float32)
+    x[100] = 0.01
+    x[200:300] = 1e-4
+    assert float(np.abs(mfg.izjednaci(x)).max()) <= 0.95 + 1e-6
+    assert mfg.izjednaci(np.zeros(5, np.float32)).tolist() == [0.0] * 5
