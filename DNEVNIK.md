@@ -1041,3 +1041,6 @@ Jedan unos po krugu, najnoviji na dnu.
   - `test_pravi_model_duga_snimka_veci_korak_isti_govornici`: razgovor 3× (2,8 min) uz prag duge snimke spušten na 2,5 min u testu (isti put kroz kod, `korak_za` → 2,5 s); lokalno 76 → 38 s, točnost 0,92 = 0,92, brzina 0,48× (prag 0,8×).
   - `test_real_render_records_versions`: provjera da `--izlaz` ne stvara verziju sad s `--brzo` (odluka o verziji ne ovisi o kvaliteti).
 - Testovi: `test_ci_brzina.py` +1 (skica jednom za sve, kopija ima svoje snimke i sinkro.json pokazuje na njih), postojeći test kopije podcasta prilagođen. Lokalno zeleni s xdistom (`-n 3`: rezija, rezija_pjesme, uspravna_pjesma, davinci_podcast, ci_brzina, govornici — 66) i bez njega (rezija, ci_brzina — 31), verzije.
+- PR #102. Verzija bez promjene (samo testovi). SKILL.md/README bez promjene.
+- Za Marka: ništa.
+- Sljedeće: M7.3e2 (brojke iz ručnog `lanac.yml` 47225127314), trajanje Windows testova iz CI-ja za #102 u tablicu ODLUKE ako je još > 30 min.
