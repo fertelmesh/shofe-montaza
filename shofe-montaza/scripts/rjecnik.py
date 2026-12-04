@@ -335,6 +335,187 @@ def build_prompt(terms, count_tokens=None, limit=MAX_TOKENA):
     return ", ".join(picked) + "." if picked else None
 
 
+# ---------------------------------------------------------------- imena nakon transkripcije (M7.5b4c2)
+# Parakeet nema početni upit kao whisper, pa se imena iz rječnika popravljaju u gotovom transkriptu: riječ (ili
+# 2–3 riječi) dovoljno slična pojmu postaje pojam. Hrvatski mijenja imena po padežima („Fertelmeša", „u Kutini"),
+# pa se uspoređuje osnova, a nastavak riječi iz transkripta se zadrži: „Fertelmesa" → „Fertelmeša".
+# Oprezno, jer krivo „ispravljena" riječ je gora od neispravljene:
+#   - samo pojmovi koji izgledaju kao ime (veliko slovo ili znamenka); „klima uređaj" se ne dira (padeži),
+#   - prvo slovo mora biti isto, a krivih slova osnove (po duljini imena): 0 do 5 slova, 1 od 6, 2 od 9, 3 od 13,
+#   - nastavak samo iz popisa hrvatskih nastavaka,
+#   - krivo slovo (ne samo kvačica ili nastavak) ispravlja se samo u riječi koju je model sam napisao velikim
+#     slovom usred rečenice — „kutija" i „Kutija" na početku rečenice ne postaju „Kutina",
+#   - promjena samo velikog slova („marka" → „Marka") se ne radi, osim za pojmove s posebnim pisanjem („AJMO", „4M").
+NASTAVCI = ("", "a", "e", "i", "o", "u", "om", "em", "oj", "og", "ga", "ju", "ih", "im", "ima", "ama",
+            "ome", "omu", "oga", "emu", "ega", "ovi", "ova", "ove", "ovima", "ovih")
+SAMOGLASNICI = "aeiou"
+
+
+def fold(s):
+    """Za usporedbu: mala slova bez kvačica, samo slova i znamenke („Sunčani4M" → „suncani4m")."""
+    return "".join(c for c in strip_diacritics(s.lower()) if c.isalnum())
+
+
+def lev(a, b):
+    if a == b:
+        return 0
+    if len(a) < len(b):
+        a, b = b, a
+    pret = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(pret[j] + 1, cur[j - 1] + 1, pret[j - 1] + (ca != cb)))
+        pret = cur
+    return pret[-1]
+
+
+def dopusteno(duljina):
+    """Koliko slova osnove smije biti krivo."""
+    return 0 if duljina < 6 else 1 if duljina < 9 else 2 if duljina < 13 else 3
+
+
+def je_ime(pojam):
+    return any(c.isupper() or c.isdigit() for c in pojam)
+
+
+def posebno_pisanje(pojam):
+    """„AJMO", „SF", „Sunčani4M": veliko slovo ili znamenka nakon prvog znaka neke riječi."""
+    return any(any(c.isupper() or c.isdigit() for c in t[1:]) or t[:1].isdigit() for t in pojam.split())
+
+
+def _rijec_prema_pojmu(t, w):
+    """Riječ transkripta `w` prema riječi pojma `t` (obje bez interpunkcije) → (razlika, nova riječ) ili None.
+    Nova riječ = osnova pojma + nastavak iz transkripta."""
+    tf, wf = fold(t), fold(w)
+    if not tf or not wf or tf[0] != wf[0]:
+        return None
+    if not tf.isalpha() or not wf.isalpha():         # „4M", „Sunčani4M": samo točno (bez kvačica i velikih slova)
+        return (0, t) if tf == wf else None
+    najbolje = None
+    for k in (0, 1):
+        if k and (t[-1:].lower() not in SAMOGLASNICI or len(tf) - k < 4):
+            continue
+        osnova_t = tf[:len(tf) - k]
+        for e in NASTAVCI:
+            if (k and not e) or not wf.endswith(e) or (e and len(wf) - len(e) < 3):
+                continue
+            osnova_w = wf[:len(wf) - len(e)]
+            smije = dopusteno(len(tf))           # po duljini cijelog imena, ne osnove
+            if abs(len(osnova_t) - len(osnova_w)) > smije:
+                continue
+            d = lev(osnova_t, osnova_w)
+            if d > smije or (e and len(osnova_t) < 4):
+                continue
+            kljuc = (d, k + len(e))
+            if najbolje is None or kljuc < najbolje[0]:
+                nastavak = w[len(w) - len(e):] if e else ""
+                najbolje = (kljuc, t[:len(t) - k] + nastavak.lower())
+    return (najbolje[0][0], najbolje[1]) if najbolje else None
+
+
+def _po_rijecima(pojam_t, prozor):
+    """→ ([krivih slova po riječi], nove riječi) ili None."""
+    nove, ds = [], []
+    for t, w in zip(pojam_t, prozor):
+        r = _rijec_prema_pojmu(t, w)
+        if r is None:
+            return None
+        ds.append(r[0])
+        nove.append(r[1])
+    return ds, nove
+
+
+def _spojeno(pojam_t, prozor):
+    """Pojam i prozor s različitim brojem riječi („Fertel meš" ↔ „Fertelmeš"): bez padeža, cijelo uspoređeno."""
+    tf, wf = fold("".join(pojam_t)), fold("".join(prozor))
+    if not tf or not wf or tf[0] != wf[0] or len(tf) < 5:
+        return None
+    d = lev(tf, wf)
+    return ([d] + [0] * (len(prozor) - 1), list(pojam_t)) if d <= dopusteno(len(tf)) else None
+
+
+def _vremena(stare, n):
+    """n riječi u vremenu starih (razdijeljeno po broju slova kad se broj riječi mijenja)."""
+    if n == len(stare):
+        return [(w["s"], w["e"], w.get("p")) for w in stare]
+    s, e = stare[0]["s"], stare[-1]["e"]
+    p = min((w["p"] for w in stare if w.get("p") is not None), default=None)
+    return [(round(s + (e - s) * i / n, 3), round(s + (e - s) * (i + 1) / n, 3), p) for i in range(n)]
+
+
+def _pocetak(words, j):
+    return j == 0 or bool(SENT_END.search(words[j - 1]["w"]))
+
+
+def popravi_imena(words, pojmovi):
+    """Imena iz rječnika u transkriptu (riječi {w, s, e, p}) → (nove riječi, [{s, iz, u, pojam}]).
+    Ulazni popis se ne mijenja."""
+    pojmovi = [p for p in dict.fromkeys(x.strip() for x in pojmovi) if p and je_ime(p)]
+    # i svaka dulja riječ višerječnog imena zasebno („Fertelmešu" bez „Marko")
+    pojmovi += [t for p in list(pojmovi) if " " in p for t in (core(x) for x in p.split())
+                if t[:1].isupper() and len(fold(t)) >= 5 and t not in pojmovi]
+    pojmovi = list(dict.fromkeys(pojmovi))
+    pripremljeni = sorted(((p, [core(t) for t in p.split() if core(t)]) for p in pojmovi),
+                          key=lambda x: -len(x[1]))
+    pripremljeni = [(p, toks) for p, toks in pripremljeni if toks]
+    prvo = {}
+    for p, toks in pripremljeni:
+        prvo.setdefault(fold(toks[0])[:1], []).append((p, toks))
+    out, zamjene, i = [], [], 0
+    while i < len(words):
+        w0 = core(words[i]["w"])
+        pogodak = None
+        for p, toks in prvo.get(fold(w0)[:1], []):
+            n = len(toks)
+            for m in (n, n - 1, n + 1):
+                if m < 1 or i + m > len(words):
+                    continue
+                prozor = [core(x["w"]) for x in words[i:i + m]]
+                if not all(prozor):
+                    continue
+                r = _po_rijecima(toks, prozor) if m == n else _spojeno(toks, prozor)
+                if r is None:
+                    continue
+                # krivo slovo smije se ispraviti samo u riječi koju je model napisao kao ime (veliko slovo
+                # usred rečenice): „kutija" i „Kutija." na početku rečenice nisu „Kutina"
+                if any(d and not (prozor[k][:1].isupper() and not _pocetak(words, i + k))
+                       for k, d in enumerate(r[0])):
+                    continue
+                nove = r[1]
+                if nove == prozor:
+                    break                                   # već točno
+                samo_velika = [x.lower() for x in nove] == [x.lower() for x in prozor]
+                if samo_velika and not posebno_pisanje(p):
+                    break                                   # „marka" ≠ „Marka": ne nagađaj ime
+                pogodak = (p, m, nove, prozor)
+                break
+            if pogodak:
+                break
+        if not pogodak:
+            out.append(dict(words[i]))
+            i += 1
+            continue
+        p, m, nove, prozor = pogodak
+        stare = words[i:i + m]
+        lead = EDGE.match(stare[0]["w"]).group(1)
+        trail = EDGE.match(stare[-1]["w"]).group(3)
+        for k, (tok, (s, e, pr)) in enumerate(zip(nove, _vremena(stare, len(nove)))):
+            novo = dict(stare[min(k, m - 1)], w=(lead if k == 0 else "") + tok + (trail if k == len(nove) - 1 else ""),
+                        s=s, e=e)
+            if pr is not None:
+                novo["p"] = pr
+            out.append(novo)
+        zamjene.append({"s": stare[0]["s"], "iz": " ".join(prozor), "u": " ".join(nove), "pojam": p})
+        i += m
+    return out, zamjene
+
+
+def pojmovi_iz_upita(upit):
+    """„A, B, C." (upit za whisper / --prompt) → ["A", "B", "C"]."""
+    return [t.strip().rstrip(".").strip() for t in (upit or "").split(",") if t.strip().rstrip(".").strip()]
+
+
 # ---------------------------------------------------------------- naredbe
 
 def cmd_popis(_a):

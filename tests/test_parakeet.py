@@ -192,7 +192,7 @@ def test_transcribe_motor_parakeet_int8(tmp_path):
                         "--pk-kvant", "int8", "--niti", "3", "--prompt", "Sunčani4M"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "Motor parakeet-tdt-0.6b-v3 (int8, pokus)" in r.stdout and "ne prima upit" in r.stdout
+    assert "Motor parakeet-tdt-0.6b-v3 (int8, pokus)" in r.stdout
     kw = json.loads((tmp_path / "sherpa.json").read_text(encoding="utf-8"))
     assert kw["model_type"] == "nemo_transducer" and kw["num_threads"] == 3
     assert kw["encoder"].endswith("encoder.int8.onnx")
@@ -202,6 +202,8 @@ def test_transcribe_motor_parakeet_int8(tmp_path):
     ob = t["obrada"]
     assert ob["motor"] == "parakeet" and ob["kvantizacija"] == "int8" and ob["niti"] == 3 and ob["dijelova_modela"] == 2 and ob["brzina"]
     assert ob["dijelova"] == 1 and ob["nastavljeno"] == 0 and not (proj / "_tmp").exists()   # kratko: bez nastavka
+    # M7.5b4c2: --prompt = pojmovi za rječnik nakon transkripcije (ovdje nijedan nije u snimci)
+    assert ob["rjecnik"]["izvor"] == "prompt" and ob["rjecnik"]["imena"] == 1 and ob["rjecnik"]["zamjena"] == 0
     # dijelovi: 1–6 s (spojeno) i 9–11 s, rub 0,15 s → riječi u vremenu snimke
     assert [w["w"] for w in t["words"]] == ["Dobar", "dan.", "Dobar", "dan."]
     assert t["words"][0]["s"] == pytest.approx(0.85 + 0.2) and t["words"][2]["s"] == pytest.approx(8.85 + 0.2)

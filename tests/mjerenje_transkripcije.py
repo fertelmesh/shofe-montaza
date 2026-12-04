@@ -59,10 +59,17 @@ VARIJANTE = {
     "parakeet-60s": ["--motor", "parakeet", "--pk-dio", "60"],
     "parakeet-pohlepno": ["--motor", "parakeet", "--pk-rez", "pohlepno"],
     "parakeet-rub05": ["--motor", "parakeet", "--pk-rub", "0.5"],
+    # M7.5b4c2: imena iz reference (velika slova usred rečenice) kao rječnik. Whisper ih dobije kao upit;
+    # Parakeetu se ista zamjena po sličnosti izračuna iz transkripta „parakeet" (izvedena varijanta
+    # „parakeet+imena", bez ponovne transkripcije — model je isti, mijenja se samo tekst nakon njega).
+    "skupno-rjecnik": ["--nacin", "skupno", "--prompt", "{imena}"],
+    "parakeet-bez-rjecnika": ["--motor", "parakeet", "--bez-rjecnika"],
 }
 # nije u zadanom popisu i ne ruši mjerenje (samo upozorenja)
 POKUSI = ("parakeet", "parakeet-int8", "hibrid", "parakeet-10s", "parakeet-bez-glasnoce", "parakeet-15s",
-          "parakeet-20s", "parakeet-45s", "parakeet-60s", "parakeet-pohlepno", "parakeet-rub05")
+          "parakeet-20s", "parakeet-45s", "parakeet-60s", "parakeet-pohlepno", "parakeet-rub05", "skupno-rjecnik",
+          "parakeet-bez-rjecnika")
+IZVEDENE = {"parakeet": "parakeet+imena", "skupno": "skupno+imena"}   # M7.5b4c2: rječnik nakon transkripcije
 NACINI = tuple(k for k in VARIJANTE if k not in POKUSI)
 ZADANI = ("serijski", "skupno")
 SAT = 3600.0
@@ -84,6 +91,7 @@ TOLERANCIJA_S = 0.5
 sys.path.insert(0, str(SCRIPTS))
 import parakeet  # noqa: E402
 import procesor  # noqa: E402
+import rjecnik  # noqa: E402
 
 _KVACICE = str.maketrans({"č": "c", "ć": "c", "š": "s", "ž": "z", "đ": "d"})
 
@@ -270,13 +278,15 @@ def vrste_pogresaka(recenice, words, dijelovi=None, rub=RUB_DIJELA):
                 return "rub" if t - a <= rub or b - t <= rub else "sredina"
         return "izvan"
 
-    po_polozaju = {}
+    po_polozaju, imena_krivo = {}, []
     for (op, i, j), t in zip(ops, vremena):
         greska = op in ("zam", "bri") and i not in preskoci
         if i is not None:
             v = po_vrsti[ref[i][1]]
             v["rijeci"] += 1
             v["pogresaka"] += greska
+            if greska and ref[i][1] == "imena" and len(imena_krivo) < 40:   # M7.5b4c2: što rječnik ne uhvati
+                imena_krivo.append(f"{ref[i][0]} → {hyp[j][0] if j is not None else '∅'}")
         else:
             umetnute += 1
         pol = polozaj(t)
@@ -287,7 +297,7 @@ def vrste_pogresaka(recenice, words, dijelovi=None, rub=RUB_DIJELA):
     for z in (*po_vrsti.values(), *po_polozaju.values()):
         z["udio"] = round(z["pogresaka"] / z["rijeci"], 4) if z["rijeci"] else None
     return {"po_vrsti": po_vrsti, "spojene": spojene, "rastavljene": rastavljene, "umetnute": umetnute,
-            "po_polozaju": po_polozaju, "rub_s": rub}
+            "po_polozaju": po_polozaju, "rub_s": rub, "imena_krivo": imena_krivo}
 
 
 def izmisljene(negovor, words, rub=RUB_NEGOVORA):
@@ -350,11 +360,54 @@ class VrhRAM:
         return round(self.vrh / 1024 ** 3, 2) if self.vrh else None
 
 
-def argumenti(nacin, cpu=None):
-    """Argumenti varijante; {druga} = biblioteka koju CTranslate2 na ovom procesoru NE uzme sam."""
+def argumenti(nacin, cpu=None, imena=None):
+    """Argumenti varijante; {druga} = biblioteka koju CTranslate2 na ovom procesoru NE uzme sam,
+    {imena} = imena iz reference kao upit („A, B, C.")."""
     cpu = cpu or procesor.podaci()
     druga = procesor.druga(procesor.zadana_biblioteka(cpu.get("proizvodjac")))
-    return [a.replace("{druga}", druga) for a in VARIJANTE.get(nacin, ["--nacin", nacin])]
+    upit = ", ".join(imena or []) + "." if imena else ""
+    return [a.replace("{druga}", druga).replace("{imena}", upit) for a in VARIJANTE.get(nacin, ["--nacin", nacin])]
+
+
+IMENA_DATOTEKA = "imena_reference.json"
+
+
+def imena_iz_reference(recenice):
+    """Imena iz reference (kao „imena" u vrstama pogrešaka: veliko slovo, a nije prva riječ rečenice); susjedne
+    takve riječi su jedno ime („Sjedinjene Američke Države"). To je gornja granica: pravi rječnik ima samo imena
+    koja se ponavljaju (Markova), a ne sva imena iz snimke."""
+    out = []
+    for r in recenice:
+        izvorne = re.findall(r"[^\W_]+", unicodedata.normalize("NFC", r["t"]))
+        skupina = []
+        for k, w in enumerate(izvorne + [""]):
+            if k > 0 and w[:1].isupper() and not any(c.isdigit() for c in w):
+                skupina.append(w)
+                continue
+            if skupina:
+                out.append(" ".join(skupina))
+            skupina = []
+    return list(dict.fromkeys(out))
+
+
+def ocijeni_zamjene(recenice, zamjene):
+    """Je li zamjena rječnika popravila riječ? Za svaku zamjenu: rečenica reference po vremenu; „popravljeno"
+    kad je novo u referenci, a staro nije, „pokvareno" obratno, inače „neodlučeno"."""
+    granice = [(a["e"] + b["s"]) / 2 for a, b in zip(recenice, recenice[1:])] + [float("inf")]
+    rez = {"popravljeno": 0, "pokvareno": 0, "neodluceno": 0, "pokvareni": []}
+    for z in zamjene:
+        i = next(k for k, g in enumerate(granice) if z["s"] <= g)
+        ref = set(normaliziraj(recenice[i]["t"]))
+        staro = all(w in ref for w in normaliziraj(z["iz"]))
+        novo = all(w in ref for w in normaliziraj(z["u"]))
+        if novo and not staro:
+            rez["popravljeno"] += 1
+        elif staro and not novo:
+            rez["pokvareno"] += 1
+            rez["pokvareni"].append(f"{z['iz']} → {z['u']}")
+        else:
+            rez["neodluceno"] += 1
+    return rez
 
 
 def gemm_iz_ispisa(redci):
@@ -371,8 +424,10 @@ def transkribiraj(proj, model, nacin, ispis=print):
     U transcript dict se doda `_gemm` (biblioteka koju je CTranslate2 stvarno uzeo, iz njegova ispisa)."""
     t0 = time.perf_counter()
     env = dict(os.environ, SHOFE_DIJAGNOZA="1", PYTHONUTF8="1", CT2_VERBOSE="1")
+    imena_p = Path(proj) / IMENA_DATOTEKA
+    imena = json.loads(imena_p.read_text(encoding="utf-8")) if imena_p.exists() else None
     p = subprocess.Popen([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--model", model,
-                          *argumenti(nacin), "--device", "cpu"],
+                          *argumenti(nacin, imena=imena), "--device", "cpu"],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                          errors="replace", env=env)
     ram = VrhRAM(p.pid)
@@ -394,6 +449,9 @@ def transkribiraj(proj, model, nacin, ispis=print):
 def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj=transkribiraj, ispis=print):
     ref = json.loads((Path(govor_dir) / "referenca.json").read_text(encoding="utf-8"))
     proj = napravi_projekt(govor_dir, Path(rad) / "projekt")
+    imena = imena_iz_reference(ref["recenice"])
+    Path(proj).mkdir(parents=True, exist_ok=True)
+    (Path(proj) / IMENA_DATOTEKA).write_text(json.dumps(imena, ensure_ascii=False), encoding="utf-8")
     cpu = procesor.podaci()
     rez = {"datum": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"), "model": model,
            "sustav": f"{platform.system()} {platform.release()}", "procesor": cpu.get("naziv"),
@@ -429,6 +487,19 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
         rijeci[nacin] = t["words"]
         transkripti[nacin] = t
         (Path(rad) / f"transcript_{nacin}.json").write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")
+    # M7.5b4c2: imena iz reference kao rječnik nakon transkripcije (bez ponovne transkripcije)
+    for k, izv in IZVEDENE.items():
+        if k not in transkripti:
+            continue
+        t = transkripti[k]
+        words, zamjene = rjecnik.popravi_imena(t["words"], imena)
+        o = dict(rez["nacini"][k])
+        o.update(ocijeni(ref["recenice"], words))
+        o["izvedeno"] = k
+        o["zamjene"] = {"broj": len(zamjene), **ocijeni_zamjene(ref["recenice"], zamjene),
+                        "primjeri": [f"{z['iz']} → {z['u']}" for z in zamjene[:12]]}
+        rez["nacini"][izv] = o
+        transkripti[izv] = dict(t, words=words)
     # M7.5b4b: vrste pogrešaka; whisper nema dijelove za model → rubovi prema dijelovima Parakeeta (isti govor)
     pk_dij = next((t.get("obrada", {}).get("dijelovi_modela_popis") for k, t in transkripti.items()
                    if k == "parakeet"), None) or next((t.get("obrada", {}).get("dijelovi_modela_popis")
@@ -467,8 +538,38 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
           and (p := pravilo_zadano(rez["nacini"], k))}
     if pv:
         rez["pravilo_varijante"] = pv
+    rj = usporedba_rjecnika(rez["nacini"], transkripti, ref["recenice"], imena)
+    if rj:
+        rez["rjecnik"] = rj
     rez["presuda"] = presuda(rez)
     return rez
+
+
+def usporedba_rjecnika(nacini, transkripti, recenice, imena):
+    """M7.5b4c2: što imena iz reference kao rječnik daju Parakeetu (zamjena nakon transkripcije) i whisperu
+    (upit; i zamjena nakon), i koliko zadani rječnik (rjecnik.txt, Markova imena) krivo mijenja na snimci
+    bez tih imena."""
+    def imena_udio(k):
+        v = (nacini.get(k) or {}).get("vrste", {}).get("po_vrsti", {}).get("imena")
+        return v.get("udio") if v else None
+
+    out = {"imena_u_rjecniku": len(imena), "parovi": []}
+    for prije, poslije, kako in (("parakeet", "parakeet+imena", "nakon transkripcije"),
+                                 ("skupno", "skupno-rjecnik", "upit"),
+                                 ("skupno", "skupno+imena", "nakon transkripcije")):
+        if prije in nacini and poslije in nacini:
+            a, b = nacini[prije], nacini[poslije]
+            out["parovi"].append({"prije": prije, "poslije": poslije, "kako": kako,
+                                  "imena_prije": imena_udio(prije), "imena_poslije": imena_udio(poslije),
+                                  "wer_prije": a["wer"], "wer_poslije": b["wer"], "zamjene": b.get("zamjene")})
+    zad = (transkripti.get("parakeet") or {}).get("obrada", {}).get("rjecnik")
+    if zad:
+        out["zadani_rjecnik"] = {"imena": zad.get("imena"), "zamjena": zad.get("zamjena"),
+                                 "primjeri": [f"{z['iz']} → {z['u']}" for z in zad.get("zamjene", [])[:10]]}
+    wh = "skupno-rjecnik" if "skupno-rjecnik" in nacini else None
+    if "parakeet+imena" in nacini and wh:
+        out["parakeet_prema_whisperu_s_imenima"] = round(nacini["parakeet+imena"]["wer"] - nacini[wh]["wer"], 4)
+    return out if out["parovi"] or zad else None
 
 
 # M7.5b4: Parakeet (fp32) postaje zadan za dugu snimku tek kad je na OBA sustava ovo ispunjeno
@@ -626,7 +727,7 @@ def presuda(rez):
     razlozi, upoz = [], []
     for k, o in n.items():
         zadani = k in ZADANI
-        if k in POKUSI:   # pokus drugog motora: sve samo kao upozorenje
+        if k in POKUSI or o.get("izvedeno"):   # pokus drugog motora / izvedena varijanta: samo upozorenje
             if o["wer"] > WER_NAJVISE:
                 upoz.append(f"{k}: WER {o['wer']:.1%} > {WER_NAJVISE:.0%}")
             if o["vremena"] < VREMENA_BAREM:
@@ -734,6 +835,36 @@ def tablica(rez):
             f"{k} {'**ispunjeno**' if p['ok'] else 'ne'} (WER {'+' if p['wer_razlika'] >= 0 else '−'}"
             f"{_br(abs(p['wer_razlika']) * 100)}, {_br(p['ubrzanje'], 1)}×)"
             for k, p in rez["pravilo_varijante"].items()) + "."]
+    rj = rez.get("rjecnik")
+    if rj:
+        red += ["", f"#### Rječnik imena (M7.5b4c2): {rj['imena_u_rjecniku']} imena iz reference kao rječnik "
+                    "(gornja granica — pravi rječnik ima samo imena koja se ponavljaju)", "",
+                "| prije → poslije | kako | imena pogrešno | WER | zamjena (popravljeno / pokvareno / neodlučeno) |",
+                "|---|---|---|---|---|"]
+        for p in rj["parovi"]:
+            z = p.get("zamjene")
+            z_txt = f"{z['broj']} ({z['popravljeno']} / {z['pokvareno']} / {z['neodluceno']})" if z else "–"
+            red.append(f"| {p['prije']} → {p['poslije']} | {p['kako']} | {_pc(p['imena_prije'])} → "
+                       f"{_pc(p['imena_poslije'])} | {_pc(p['wer_prije'])} → {_pc(p['wer_poslije'])} | {z_txt} |")
+        for p in rj["parovi"]:
+            z = p.get("zamjene") or {}
+            if z.get("primjeri"):
+                red += ["", f"Zamjene ({p['poslije']}): " + "; ".join(z["primjeri"])]
+            if z.get("pokvareni"):
+                red += ["", f"Pokvareno ({p['poslije']}): " + "; ".join(z["pokvareni"][:10])]
+        for k in ("parakeet+imena", "skupno-rjecnik"):
+            ik = ((rez["nacini"].get(k) or {}).get("vrste") or {}).get("imena_krivo")
+            if ik:
+                red += ["", f"Imena i dalje krivo ({k}, referenca → transkript): " + "; ".join(ik)]
+        zr = rj.get("zadani_rjecnik")
+        if zr:
+            red += ["", f"Zadani rječnik (rjecnik.txt, {zr['imena']} imena) na ovoj snimci promijenio je "
+                        f"{zr['zamjena']} riječi" + (": " + "; ".join(zr["primjeri"]) if zr["primjeri"] else
+                                                     " (nijedna od tih imena nije u snimci, pa je 0 ispravno).")]
+        if "parakeet_prema_whisperu_s_imenima" in rj:
+            d = rj["parakeet_prema_whisperu_s_imenima"]
+            red += ["", f"S imenima u rječniku: Parakeet prema whisperu (upit) WER {'+' if d >= 0 else '−'}"
+                        f"{_br(abs(d) * 100)} bodova."]
     vr = {k: o["vrste"] for k, o in rez["nacini"].items() if o.get("vrste")}
     if vr:
         def _st(z):

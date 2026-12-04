@@ -1,0 +1,226 @@
+"""M7.5b4c2: imena iz rječnika nakon Parakeetove transkripcije (Parakeet nema upit kao whisper).
+
+rjecnik.popravi_imena: riječ (ili 2–3 riječi) dovoljno slična imenu iz rječnika postaje to ime, a hrvatski
+padežni nastavak iz transkripta ostaje („Fertelmesu" → „Fertelmešu"). Oprez: obične riječi se ne diraju
+(„kutija", „marka", „Mirko"), ni samo veliko slovo. Mjerenje (`motori`): imena iz reference kao rječnik.
+"""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "shofe-montaza" / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(ROOT / "tests"))
+
+import mjerenje_transkripcije as mj  # noqa: E402
+import parakeet  # noqa: E402
+import rjecnik  # noqa: E402
+
+POJMOVI = ["Marko Fertelmeš", "Kutina", "SF klima", "Sunčani put", "Sunčano AJMO!", "Sunčana Baraka",
+           "Sunčani4M", "klima uređaj", "inverter", "dizalica topline"]
+
+
+def _w(tekst, p=0.9):
+    return [{"w": x, "s": float(i), "e": i + 0.6, "p": p} for i, x in enumerate(tekst.split())]
+
+
+def _popravi(tekst, pojmovi=POJMOVI):
+    words, zamjene = rjecnik.popravi_imena(_w(tekst), pojmovi)
+    return " ".join(w["w"] for w in words), [(z["iz"], z["u"]) for z in zamjene]
+
+
+@pytest.mark.parametrize("ulaz, izlaz", [
+    ("Bok, ja sam Marko Fertelmes.", "Bok, ja sam Marko Fertelmeš."),          # kvačica
+    ("pozdrav gospodinu Fertelmesu, hvala", "pozdrav gospodinu Fertelmešu, hvala"),   # padež, samo prezime
+    ("s Fertelmežom", "s Fertelmešom"),                                         # krivo čuto slovo + nastavak
+    ("to je Fertel meš", "to je Fertelmeš"),                                    # rastavljeno
+    ("podcast sunčani4m i Sunčani 4M", "podcast Sunčani4M i Sunčani4M"),        # posebno pisanje, spojeno
+    ("sunčano ajmo", "Sunčano AJMO"),
+    ("servis sf klima uređaja", "servis SF klima uređaja"),                   # kratko, ali posebno pisanje
+    ("iz Kotine", "iz Kutine"),                                                # 6 slova: 1 krivo dopušteno
+    ("Kotina. Iz Kotine", "Kotina. Iz Kutine"),        # krivo slovo na početku rečenice: veliko slovo ništa ne znači
+])
+def test_ispravlja_imena_s_nastavkom(ulaz, izlaz):
+    assert _popravi(ulaz)[0] == izlaz
+
+
+@pytest.mark.parametrize("tekst", [
+    "u Kutini i kutiji",                 # „Kutini" je već točno, „kutija" nije ime (malo slovo)
+    "Kutija je tu. Kutiju nosi",         # veliko slovo na početku rečenice nije znak imena
+    "marka je dobra",                    # samo veliko slovo: ne nagađaj ime
+    "Mirko i Marku",                     # drugo ime (kratko: bez krivih slova) / točan padež
+    "Sunčanoj Baraki i Barakama",        # padeži višerječnog imena su točni
+    "sunčani dan i Sunčanog puta",       # „Sunčani put" nije ime koje se mijenja po samom velikom slovu
+    "klima uređaja i invertera",         # pojmovi bez velikog slova se ne diraju (padeži)
+    "Marto i Merko",                     # 5 slova osnove: nijedno krivo slovo nije dopušteno
+])
+def test_ne_dira_obicne_rijeci(tekst):
+    assert _popravi(tekst) == (tekst, [])
+
+
+def test_vremena_i_interpunkcija():
+    words = [{"w": "„Fertel", "s": 1.0, "e": 1.4, "p": 0.7}, {"w": "meš“,", "s": 1.4, "e": 2.0, "p": 0.5},
+             {"w": "Fertelmesa", "s": 3.0, "e": 3.5, "p": 0.6, "gov": 1}]
+    novo, zamjene = rjecnik.popravi_imena(words, ["Marko Fertelmeš"])
+    assert [w["w"] for w in novo] == ["„Fertelmeš“,", "Fertelmeša"]
+    assert novo[0]["s"] == 1.0 and novo[0]["e"] == 2.0 and novo[0]["p"] == 0.5     # spojeno: cijelo vrijeme
+    assert novo[1] == {"w": "Fertelmeša", "s": 3.0, "e": 3.5, "p": 0.6, "gov": 1}   # ostala polja ostaju
+    assert words[0]["w"] == "„Fertel"                                               # ulaz nepromijenjen
+    assert zamjene[0] == {"s": 1.0, "iz": "Fertel meš", "u": "Fertelmeš", "pojam": "Fertelmeš"}
+
+
+def test_rijec_razdvojena_na_dvije():
+    novo, z = rjecnik.popravi_imena(_w("Suncanabaraka je"), ["Sunčana Baraka"])
+    assert [w["w"] for w in novo] == ["Sunčana", "Baraka", "je"] and len(z) == 1
+    assert novo[0]["s"] == 0.0 and novo[1]["e"] == 0.6 and novo[0]["e"] == novo[1]["s"]
+
+
+def test_dopusteno_po_duljini():
+    assert [rjecnik.dopusteno(n) for n in (4, 5, 6, 8, 9, 12, 13)] == [0, 0, 1, 1, 2, 2, 3]
+    assert rjecnik.je_ime("Kutina") and rjecnik.je_ime("4M") and not rjecnik.je_ime("klima uređaj")
+    assert rjecnik.posebno_pisanje("Sunčano AJMO!") and rjecnik.posebno_pisanje("Sunčani4M")
+    assert not rjecnik.posebno_pisanje("Marko Fertelmeš")
+    assert rjecnik.pojmovi_iz_upita("Kutina, Sunčani4M, SF klima.") == ["Kutina", "Sunčani4M", "SF klima"]
+
+
+def test_zadani_rjecnik_ne_dira_obican_tekst():
+    """Osnovni rjecnik.txt na običnom hrvatskom tekstu (FLEURS-u slično) ne smije ništa mijenjati."""
+    tekst = ("Kutija je stajala na stolu, a marka automobila bila je nepoznata. Sunčani dani dolaze u svibnju, "
+             "kad se klima uređaji servisiraju. Marko i Mirko su otišli u Kutinu po inverter. Ferrari je brz.")
+    assert _popravi(tekst, rjecnik.base_terms()) == (tekst, [])
+
+
+# --------------------------------------------------------------------------- cijeli transcribe.py
+
+def _pokreni(tmp_path, *dodatno):
+    pytest.importorskip("onnx_asr")
+    import test_parakeet as tp
+    modeli = tmp_path / "modeli"
+    tp._lazni_fp32(modeli / parakeet.MAPA_FP32)
+    lazni = tmp_path / "lazni"
+    (lazni / "faster_whisper").mkdir(parents=True)
+    (lazni / "faster_whisper" / "__init__.py").write_text("", encoding="utf-8")
+    (lazni / "faster_whisper" / "vad.py").write_text(tp.LAZNI_VAD, encoding="utf-8")
+    proj = tp._projekt(tmp_path)
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(lazni), os.environ.get("PYTHONPATH", "")]),
+               SHOFE_MODELI=str(modeli), LAZNI_VAD_LOG=str(tmp_path / "vad.json"), PYTHONUTF8="1",
+               SHOFE_PODACI=str(tmp_path / "podaci"))
+    r = subprocess.run([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--motor", "parakeet",
+                        "--niti", "2", *dodatno],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return r, json.loads((proj / "transcript.json").read_text(encoding="utf-8"))
+
+
+def test_transcribe_parakeet_imena_iz_upita(tmp_path):
+    """int8 put s lažnim sherpa-onnx („Dobar dan." u svakom dijelu): ime iz --prompt se ispravi u transkriptu,
+    --bez-rjecnika ostavi tekst modela."""
+    import test_parakeet as tp
+    lazni = tmp_path / "lazni"
+    (lazni / "faster_whisper").mkdir(parents=True)
+    (lazni / "faster_whisper" / "__init__.py").write_text("", encoding="utf-8")
+    (lazni / "faster_whisper" / "vad.py").write_text(tp.LAZNI_VAD, encoding="utf-8")
+    (lazni / "sherpa_onnx.py").write_text(tp.LAZNI_SHERPA, encoding="utf-8")
+    modeli = tmp_path / "modeli"
+    (modeli / parakeet.TAR).mkdir(parents=True)
+    for ime in parakeet.DATOTEKE:
+        (modeli / parakeet.TAR / ime).write_text("x")
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(lazni), os.environ.get("PYTHONPATH", "")]),
+               SHOFE_MODELI=str(modeli), LAZNI_LOG=str(tmp_path / "sherpa.json"),
+               LAZNI_VAD_LOG=str(tmp_path / "vad.json"), PYTHONUTF8="1", SHOFE_PODACI=str(tmp_path / "podaci"))
+
+    def pokreni(mapa, *dodatno):
+        proj = tp._projekt(mapa)
+        r = subprocess.run([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--motor", "parakeet",
+                            "--pk-kvant", "int8", "--niti", "2", *dodatno],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+        assert r.returncode == 0, r.stdout + r.stderr
+        return r, json.loads((proj / "transcript.json").read_text(encoding="utf-8"))
+
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    r, t = pokreni(tmp_path / "a", "--prompt", "Dóbar, klima uređaj, Sunčani4M.")
+    assert [w["w"] for w in t["words"]] == ["Dóbar", "dan.", "Dóbar", "dan."]
+    rj = t["obrada"]["rjecnik"]
+    assert rj["izvor"] == "prompt" and rj["imena"] == 2 and rj["zamjena"] == 2   # „klima uređaj" nije ime
+    assert rj["zamjene"][0]["iz"] == "Dobar" and rj["zamjene"][0]["u"] == "Dóbar"
+    assert "Rječnik: 2 imena ispravljeno po sličnosti (Dobar → Dóbar" in r.stdout
+    _, bez = pokreni(tmp_path / "b", "--prompt", "Dóbar", "--bez-rjecnika")
+    assert [w["w"] for w in bez["words"]] == ["Dobar", "dan.", "Dobar", "dan."] and bez["obrada"]["rjecnik"] is None
+
+
+def test_transcribe_parakeet_zadani_rjecnik(tmp_path):
+    _, t = _pokreni(tmp_path)
+    rj = t["obrada"]["rjecnik"]
+    assert rj["izvor"] == "rjecnik" and rj["imena"] == len([p for p in rjecnik.base_terms() if rjecnik.je_ime(p)])
+
+
+# --------------------------------------------------------------------------- mjerenje
+
+REC = [{"t": "Jučer je Marko Fertelmeš došao u Kutinu s kolegom.", "s": 0.0, "e": 5.0},
+       {"t": "Sjedinjene Američke Države imaju pedeset saveznih država.", "s": 6.0, "e": 11.0}]
+
+
+def _words(tekst, od, do):
+    toks = tekst.split()
+    d = (do - od) / len(toks)
+    return [{"w": w, "s": round(od + k * d, 3), "e": round(od + (k + 0.9) * d, 3)} for k, w in enumerate(toks)]
+
+
+def test_imena_iz_reference_i_ocjena_zamjena():
+    assert mj.imena_iz_reference(REC) == ["Marko Fertelmeš", "Kutinu", "Američke Države"]
+    assert mj.argumenti("skupno-rjecnik", cpu={"proizvodjac": "AMD"}, imena=["A B", "C"]) == \
+        ["--nacin", "skupno", "--prompt", "A B, C."]
+    assert "skupno-rjecnik" in mj.POKUSI and "skupno-rjecnik" not in mj.NACINI
+    assert mj.argumenti("parakeet-bez-rjecnika") == ["--motor", "parakeet", "--bez-rjecnika"]
+    z = mj.ocijeni_zamjene(REC, [{"s": 1.0, "iz": "Fertelmes", "u": "Fertelmeš"},
+                                 {"s": 7.0, "iz": "Države", "u": "Dražen"},
+                                 {"s": 7.0, "iz": "x", "u": "y"}])
+    assert (z["popravljeno"], z["pokvareno"], z["neodluceno"]) == (1, 1, 1) and z["pokvareni"] == ["Države → Dražen"]
+
+
+def test_izmjeri_rjecnik(tmp_path, monkeypatch):
+    govor = tmp_path / "govor"
+    govor.mkdir()
+    (govor / "referenca.json").write_text(json.dumps({"trajanje": 12.0, "recenice": REC}), encoding="utf-8")
+    pozvano = {}
+
+    def lazna(proj, model, nacin):
+        pozvano[nacin] = json.loads((Path(proj) / mj.IMENA_DATOTEKA).read_text(encoding="utf-8"))
+        t1 = REC[0]["t"].replace("Fertelmeš", "Fertelmes").replace("Kutinu", "Kotinu")
+        if nacin == "skupno-rjecnik":
+            t1 = REC[0]["t"]
+        words = _words(t1, 0.0, 5.0) + _words(REC[1]["t"], 6.0, 11.0)
+        ob = {"brzina": 2.0 if nacin.startswith("skupno") else 8.0, "sekundi": 10}
+        if nacin == "parakeet":
+            ob["dijelovi_modela_popis"] = [[0.0, 5.0, None, 0.9], [6.0, 11.0, None, 0.9]]
+            ob["rjecnik"] = {"izvor": "rjecnik", "imena": 7, "zamjena": 0, "zamjene": []}
+        return {"words": words, "obrada": ob}, 11.0, 2.0
+
+    monkeypatch.setattr(mj, "napravi_projekt", lambda g, p: p)
+    (tmp_path / "rad").mkdir()
+    rez = mj.izmjeri(govor, tmp_path / "rad", nacini=["skupno", "parakeet", "skupno-rjecnik"], transkribiraj=lazna,
+                     ispis=lambda *a, **k: None)
+    assert pozvano["parakeet"] == mj.imena_iz_reference(REC)
+    n = rez["nacini"]
+    assert n["parakeet+imena"]["izvedeno"] == "parakeet" and n["skupno+imena"]["izvedeno"] == "skupno"
+    # „Fertelmes" → „Fertelmeš" (kvačica), „Kotinu" → „Kutinu" (krivo slovo, ime usred rečenice)
+    assert n["parakeet+imena"]["zamjene"]["broj"] == 2 and n["parakeet+imena"]["zamjene"]["popravljeno"] == 2
+    assert n["parakeet+imena"]["wer"] < n["parakeet"]["wer"]
+    im = lambda k: n[k]["vrste"]["po_vrsti"]["imena"]["pogresaka"]   # noqa: E731
+    assert (im("parakeet"), im("parakeet+imena"), im("skupno-rjecnik")) == (2, 0, 0)
+    rj = rez["rjecnik"]
+    assert [p["poslije"] for p in rj["parovi"]] == ["parakeet+imena", "skupno-rjecnik", "skupno+imena"]
+    assert rj["zadani_rjecnik"]["zamjena"] == 0 and rj["parakeet_prema_whisperu_s_imenima"] == 0
+    assert rez["presuda"]["ok"]
+    t = mj.tablica(rez)
+    assert "#### Rječnik imena (M7.5b4c2): 3 imena" in t
+    assert "| parakeet → parakeet+imena | nakon transkripcije |" in t and "2 (2 / 0 / 0)" in t
+    assert "Zadani rječnik (rjecnik.txt, 7 imena) na ovoj snimci promijenio je 0 riječi" in t
+    assert n["parakeet"]["vrste"]["imena_krivo"] == ["fertelmeš → fertelmes", "kutinu → kotinu"]
+    assert n["parakeet+imena"]["vrste"]["imena_krivo"] == []

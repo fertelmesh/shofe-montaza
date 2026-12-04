@@ -1121,3 +1121,15 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #109. Verzija 0.76.0. SKILL.md (nastavak i za Parakeet), README.
 - Za Marka: ništa.
 - Sljedeće: M7.5b4c2 — imena iz rječnika nakon Parakeetove transkripcije (zamjena po sličnosti) i mjerenje imena na FLEURS-u.
+
+## 2026-12-04 16:20 — M7.5b4c2 Parakeet: imena iz rječnika nakon transkripcije
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#109 spojen; #36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Novo: `rjecnik.popravi_imena` — Parakeet (i hibrid) nakon transkripcije zamijeni riječ / 2–3 riječi / rastavljenu riječ dovoljno sličnu imenu iz rječnika (rjecnik.txt + dodano + naučeno, ili `--prompt`), s hrvatskim nastavkom iz transkripta („Fertelmesu" → „Fertelmešu", „Fertel meš" → „Fertelmeš", „sunčani4m" → „Sunčani4M"). Oprez: samo pojmovi s velikim slovom/znamenkom, prvo slovo isto, krivo slovo samo u riječi koju je model napisao velikim slovom usred rečenice (prvi pokušaj je „kutija" pretvarao u „Kutina" — uhvaćeno testom), nikad samo veliko slovo. `obrada.rjecnik`, `--bez-rjecnika`, ispis „Rječnik: N imena ispravljeno…". ODLUKE.md (zašto ne hotwords u dekoderu / NeMo).
+- Mjerenje `motori`: `skupno-rjecnik` (whisper s imenima iz reference kao upitom) + izvedeni `parakeet+imena` / `skupno+imena` (bez ponovne transkripcije), tablica „Rječnik imena", popis imena koja ostaju kriva; pripreme 20/45/60 s više ne idu na PR.
+- **Mjerenje na #110** (FLEURS hr 10,1 min, 41 ime iz reference kao rječnik — gornja granica): Parakeet imena **50,0 → 44,4 %** (3 zamjene, **sve 3 točne, 0 pokvarenih**), WER 16,2 → 16,0 % (oba sustava); whisper s imenima kao upitom imena **40,7–42,6 → 24,1 %**, WER 14,5 / 14,6 → **13,4 / 13,2 %**; ista zamjena na whisperu 14,2–14,3 %. Zadani rjecnik.txt na FLEURS-u promijenio 0 riječi. Bez rječnika pravilo za zadano ispunjeno na oba sustava (Linux 16,2× vs whisper 5,2×, Windows 8,2× vs 3,2×), ali **s rječnikom je razlika +2,5 / +2,7 boda** — whisperov upit vrijedi više od naše zamjene.
+- Testovi: novi `tests/test_rjecnik_imena.py` (25: ispravlja s nastavkom, ne dira obične riječi ni padeže, osnovni rječnik na običnom tekstu ništa, vremena/interpunkcija/spajanje, cijeli transcribe.py int8 s `--prompt` i `--bez-rjecnika`, mjerenje). `test_parakeet`, `test_hibrid` prilagođeni.
+- PR #110. Verzija 0.77.0. SKILL.md, README.
+- Za Marka: ništa.
+- Popis „Imena i dalje krivo" (Parakeet + rječnik, 24 imena): uglavnom strana imena napisana po hrvatskom izgovoru — shekhar → šekar, badya → badja, bumthang → buntang, lee → li, loong → long, hsien → xian, wong → von, casablanca → blanka, sundarbans → sundarban, mitchell → michael; dio ih nije ime ni za whisper (eee → računalno, ii → drugog). Markova imena su hrvatska (Fertelmeš, Kutina), pa FLEURS ovdje strože sudi od prave epizode.
+- Sljedeće: M7.5b4c2b — usporedba po izgovoru (sh/ch/y/w/ph/th/ee/oo → š/č/j/v/f/t/i/u prije Levenshteina) i provjera zašto „Sundarban" (1 slovo) nije ispravljen (malo slovo?); cilj Parakeet + rječnik ≤ 2 boda od whispera s upitom, bez pokvarenih riječi. Tek onda c3 (lanac 60 min).
+
