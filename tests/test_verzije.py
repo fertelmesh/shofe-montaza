@@ -272,8 +272,9 @@ def test_real_render_records_versions(baza, tmp_path):
     dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                                 str(proj / "reel_v2_pregled.mp4")], capture_output=True, text=True).stdout)
     assert abs(dur - meta["verzije"]["2"]["trajanje"]) < 0.2
-    # --izlaz ne stvara verziju
-    run("render.py", proj, "--izlaz", "probni.mp4")
+    # --izlaz ne stvara verziju (i s --brzo: odluka o verziji ne ovisi o kvaliteti; M7.3b4b manje rada u CI-ju)
+    run("render.py", proj, "--izlaz", "probni.mp4", "--brzo")
+    assert (proj / "probni.mp4").exists()
     assert set(load(proj / "verzije" / "verzije.json")["verzije"]) == {"1", "2"}
     r = run("verzije.py", proj, "usporedi")
     assert "stil: „suncani“ → „kino“" in r.stdout

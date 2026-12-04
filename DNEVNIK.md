@@ -1030,3 +1030,17 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #101. Verzija 0.71.0. SKILL.md (`--biblioteka`, usporedba u `--brzina`), README (brzina: druga biblioteka).
 - Za Marka: ništa. (`doctor.py --brzina` iz #81 sad sam izabere bržu biblioteku za tvoj laptop.)
 - Sljedeće: M7.3e2 (ručni `lanac.yml` 60 min nakon #100), M7.4c2 (Intel MKL ↔ oneDNN kad CI dobije Intel).
+
+## 2026-12-04 00:20 — M7.3b4b manje ponovljenog posla u testovima (Windows CI > 30 min)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#101 spojen; #36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- M7.3e2: ručni `lanac.yml` na 936ed94 (60 min, nakon #100) pokrenut 23:12, još traje (2–4 h) → brojke u sljedećem krugu.
+- Zašto M7.3b4b sad: uvjet „Windows i dalje > 30 min" ispunjen — `pipeline (windows-latest)` za #100/#101 34–35 min (testovi 34:05, 133 min rada na 4 radnika; Linux 25–31 min, 96 min rada). Posao je dobro raspoređen (133/4 ≈ 34), pa vrijeme smanjuje samo manje ukupnog rada.
+- Promjene (samo testovi, proizvod isti):
+  - `conftest.napravi_skicu` + `zajednicka_skica`: radna skica probne epizode (kamere, sinkro, prva režija) jednom za sve radnike; `test_rezija` je prije radio svoju (MR.make + sinkro + režija), a zajednička epizoda podcasta sad kreće od iste skice. `preseli` kopira snimke i projekt i preusmjeri `sinkro.json` na kopije (test_rezija mijenja vrijeme izmjene kamere, pa ne smije dirati zajedničke).
+  - `bend` (epizoda s pjesmom: zvuk benda + nastupi + režija) jednom za sve radnike; trebaju ga test_rezija_pjesme i test_uspravna_pjesma (prije dvaput).
+  - `test_pravi_model_duga_snimka_veci_korak_isti_govornici`: razgovor 3× (2,8 min) uz prag duge snimke spušten na 2,5 min u testu (isti put kroz kod, `korak_za` → 2,5 s); lokalno 76 → 38 s, točnost 0,92 = 0,92, brzina 0,48× (prag 0,8×).
+  - `test_real_render_records_versions`: provjera da `--izlaz` ne stvara verziju sad s `--brzo` (odluka o verziji ne ovisi o kvaliteti).
+- Testovi: `test_ci_brzina.py` +1 (skica jednom za sve, kopija ima svoje snimke i sinkro.json pokazuje na njih), postojeći test kopije podcasta prilagođen. Lokalno zeleni s xdistom (`-n 3`: rezija, rezija_pjesme, uspravna_pjesma, davinci_podcast, ci_brzina, govornici — 66) i bez njega (rezija, ci_brzina — 31), verzije.
+- PR #102. Verzija bez promjene (samo testovi). SKILL.md/README bez promjene.
+- Za Marka: ništa.
+- Sljedeće: M7.3e2 (brojke iz ručnog `lanac.yml` 47225127314), trajanje Windows testova iz CI-ja za #102 u tablicu ODLUKE ako je još > 30 min.

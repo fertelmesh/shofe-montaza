@@ -95,7 +95,8 @@ def test_podcast_usporedno_kopija(tmp_path, monkeypatch):
     """S xdistom svaki radnik dobije svoju kopiju (snimke + epizoda), zajednička ostaje netaknuta."""
     pozivi = []
 
-    def lazni(base):
+    def lazni(base, skica=None):
+        assert skica == "skica"
         pozivi.append(base)
         (base / "Sunčani4M snimke").mkdir()
         (base / "Sunčani4M snimke" / "k.mp4").write_bytes(b"x")
@@ -117,6 +118,7 @@ def test_podcast_usporedno_kopija(tmp_path, monkeypatch):
 
     monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw0")
     monkeypatch.setattr(conftest, "napravi_podcast", lazni)
+    monkeypatch.setattr(conftest, "zajednicka_skica", lambda tpf: "skica")
     a = conftest.podcast.__wrapped__(TPF())
     b = conftest.podcast.__wrapped__(TPF())
     assert len(pozivi) == 1 and a != b and a.name == "epizoda"
@@ -166,3 +168,42 @@ def test_generatori_vracaju_zajednicke_postavke(tmp_path):
     finally:
         make_rezija._make = kopija
     assert KK.H == prije[2]
+
+
+def test_skica_zajednicka_i_preseljena(tmp_path, monkeypatch):
+    """M7.3b4b: radna skica probne epizode jednom za sve radnike; kopija (preseli) ima svoje snimke, a sinkro.json
+    pokazuje na njih, pa promjena kopije ne dira zajedničke snimke drugih radnika."""
+    import json
+    pozivi = []
+
+    def lazna_skica(base):
+        pozivi.append(base)
+        sn = base / "Sunčani4M snimke"
+        sn.mkdir()
+        (sn / "kamA.mp4").write_bytes(b"a")
+        proj = base / "epizoda"
+        proj.mkdir()
+        (proj / "sinkro.json").write_text(json.dumps({"izvori": [{"ime": "kamA.mp4",
+                                                                  "datoteka": str(sn / "kamA.mp4")}]}),
+                                          encoding="utf-8")
+        (base / "rezija.txt").write_text("RADNA SKICA", encoding="utf-8")
+        return proj
+
+    class TPF:
+        def getbasetemp(self):
+            return tmp_path / "popen-gw1"
+
+    monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)
+    assert conftest.zajednicka_skica(TPF()) is None                   # bez xdista svatko radi sam
+    monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw1")
+    monkeypatch.setattr(conftest, "napravi_skicu", lazna_skica)
+    a = conftest.zajednicka_skica(TPF())
+    assert conftest.zajednicka_skica(TPF()) == a and len(pozivi) == 1
+    kop = conftest.preseli(a, a.parent / "Sunčani4M snimke", tmp_path / "moj", "podcast", "snimke")
+    assert kop == tmp_path / "moj" / "podcast"
+    e = json.loads((kop / "sinkro.json").read_text(encoding="utf-8"))["izvori"][0]
+    assert Path(e["datoteka"]) == (tmp_path / "moj" / "snimke" / "kamA.mp4").resolve()
+    Path(e["datoteka"]).write_bytes(b"promijenjeno")
+    assert (a.parent / "Sunčani4M snimke" / "kamA.mp4").read_bytes() == b"a"
+    assert json.loads((a / "sinkro.json").read_text(encoding="utf-8"))["izvori"][0]["datoteka"].startswith(
+        str(a.parent))
