@@ -1111,3 +1111,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #108. Verzija 0.75.0. SKILL.md (zadano 30 s, nove brojke, gumbi), README (pokus: Parakeet točniji).
 - Za Marka: ništa.
 - Sljedeće: M7.5b4c — nastavak prekinute transkripcije za Parakeet, imena iz rječnika nakon transkripcije, lanac 60 min; tek onda Parakeet zadan za dugu snimku.
+
+## 2026-12-04 14:20 — M7.5b4c1 Parakeet: nastavak prekinute transkripcije duge snimke
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#108 spojen; #36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- M7.5b4c podijeljen: c1 (nastavak), c2 (imena iz rječnika nakon transkripcije + mjerenje imena), c3 (lanac 60 min, prebacivanje zadanog).
+- Novo: `--motor parakeet` na snimci > 7,5 min radi u ~5-min dijelovima rezanima u tišini (isti `podijeli` i `_tmp/transkript/` kao whisper), svaki gotov dio se odmah spremi; ista naredba nastavlja nakon prekida (laptop zaspi, Claude prekine naredbu, Ctrl+C → izlaz 130 s porukom), `--ispocetka`. Otisak: snimka, model s kvantizacijom, `motor`, `--pk-*` postavke → dijelovi whispera i Parakeeta se ne miješaju. Model se učita jednom (nikako ako je sve spremljeno), VAD samo prvi put. `transcribe.pripremi_nastavak`/`javi_pocetak` zajednički za oba motora; `parakeet.transkribiraj(rec=, pomak=)`. `obrada.dijelova`/`nastavljeno` i za Parakeet. ODLUKE.md.
+- Testovi: novi `tests/test_pk_nastavak.py` (4: 20 min zvuka, lažni sherpa-onnx i VAD — tvrdi prekid usred 3. dijela → nastavak prepoznaje samo dijelove 3–4 i daje iste riječi kao bez prekida; Ctrl+C; druge `--pk-*` postavke kreću ispočetka; `--ispocetka`; dijelovi whispera se ne uzimaju; otisak). `test_parakeet.py`: kratka snimka bez mape nastavka. Lokalno cijeli paket: 789 zelenih, 21 preskočen.
+- **Mjerenje `motori` na #109** (FLEURS hr 10,1 min, sad 2 dijela; oba runnera AMD EPYC 9V74, 4 vCPU): Parakeet zadano **16,2 % na oba sustava (isto kao bez dijelova)**, whisper skupno 14,5 / 14,9 %; brzina Linux 7,1× (2,0× od whispera, koji je na tom stroju bio brz: 3,6×), Windows 6,1× (3,1× od whispera 1,96×); RAM 3,0 / 2,7 GB. Pravilo za zadano: Windows ispunjeno, Linux za dlaku ne (1,97× < 2×) — brzina se između runnera mijenja više od te margine, pa za c3 treba mjerenje na više prolaza/lanac 60 min.
+- PR #109. Verzija 0.76.0. SKILL.md (nastavak i za Parakeet), README.
+- Za Marka: ništa.
+- Sljedeće: M7.5b4c2 — imena iz rječnika nakon Parakeetove transkripcije (zamjena po sličnosti) i mjerenje imena na FLEURS-u.
