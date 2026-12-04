@@ -15,6 +15,13 @@ počinje novu riječ), s vremenom početka i trajanjem iz TDT-a i vjerojatnošć
 Model (~490 MB, skida se jednom s GitHuba sherpa-onnxa u istu mapu kao modeli govornika): težine NVIDIA,
 licenca CC BY 4.0 (dopušta i prodaju, uz navođenje autora), izvoz sherpa-onnx (Apache-2.0).
 
+fp32 (M7.5b4, zadano za `--motor parakeet`): int8 kvantizacija sherpa-onnxa košta ~6 bodova WER-a na hrvatskom
+(FLEURS: int8 22–24 %, fp32 16,2 %, whisper 14,9 % — ODLUKE.md M7.5b3). sherpa-onnx za v3 objavljuje samo int8,
+pa fp32 ide kroz onnx-asr (MIT) i izvoz istupakov/parakeet-tdt-0.6b-v3-onnx (~2,6 GB, s HuggingFacea, zakucana
+verzija). `OnnxAsrRec` ima isto sučelje kao sherpa-onnxov prepoznavač, pa je ostatak (dijelovi, glasnoća,
+riječi iz tokena) isti; trajanje tokena (TDT „korak") čita se iz dekodera onnx-asra jer ga on ne vraća.
+int8 (sherpa-onnx) ostaje kao „brzo" (`--pk-kvant int8`): ~25 % brži, ~2,5 GB manje RAM-a, netočniji.
+
 Hibrid (M7.5b): `ocijeni_dio` na tekstu svakog dijela odluči izgleda li hrvatski; ako ne (slova ili riječi
 drugih jezika, slabi znakovi, niska vjerojatnost, premalo riječi), transcribe.py `--motor hibrid` taj dio da
 whisperu s jezikom hr.
@@ -36,6 +43,16 @@ SHA256 = "1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9"
 DATOTEKE = ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
 LICENCA = "CC BY 4.0 (težine: NVIDIA, parakeet-tdt-0.6b-v3), izvoz sherpa-onnx Apache-2.0"
 
+# fp32 (M7.5b4): onnx-asr + izvoz istupakov (iste NVIDIJINE težine, ONNX u punoj preciznosti)
+KVANTIZACIJE = ("fp32", "int8")
+HF_REPO = "istupakov/parakeet-tdt-0.6b-v3-onnx"
+HF_REV = "8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce"     # zakucano: isti model kao u mjerenju (ODLUKE M7.5b3)
+MAPA_FP32 = "parakeet-tdt-0.6b-v3-fp32"
+DATOTEKE_FP32 = ("encoder-model.onnx", "encoder-model.onnx.data", "decoder_joint-model.onnx", "vocab.txt",
+                 "config.json")
+FP32_GB = 2.6          # veličina skidanja
+LICENCA_FP32 = "CC BY 4.0 (težine: NVIDIA, parakeet-tdt-0.6b-v3), ONNX izvoz istupakov (onnx-asr, MIT)"
+
 DIO_NAJVISE = 20.0     # s: dijelovi za model (autori izvoza: 15–20 s, rezano u tišini)
 SPOJI_RAZMAK = 2.0     # s: komadi govora bliži od toga idu u isti dio (ako stane)
 RUB = 0.15             # s zvuka prije i poslije govora u dijelu
@@ -45,12 +62,18 @@ OKVIR = 0.08           # s: korak kodera (8 × 10 ms); trajanje tokena kad ga sh
 VRH = 0.9              # izjednačenje glasnoće dijela (tihi ulaz kvari prepoznavanje, sherpa-onnx #4024)
 
 
-def mapa_modela(d=None):
-    return Path(d or govornici.models_dir()) / TAR
+def mapa_modela(d=None, kvant="int8"):
+    return Path(d or govornici.models_dir()) / (MAPA_FP32 if kvant == "fp32" else TAR)
 
 
-def ensure_model(d=None, ispis=print):
+def ime_modela(kvant):
+    return IME if kvant == "fp32" else f"{IME}-int8"
+
+
+def ensure_model(d=None, ispis=print, kvant="int8"):
     """Mapa s modelom; skine i raspakira (samo potrebne datoteke + README s licencom) kad nedostaje."""
+    if kvant == "fp32":
+        return ensure_model_fp32(d, ispis)
     m = mapa_modela(d)
     if all((m / f).exists() for f in DATOTEKE):
         return m
@@ -84,6 +107,48 @@ def ensure_model(d=None, ispis=print):
     return m
 
 
+def _gb(x):
+    return f"{x:.1f}".replace(".", ",")
+
+
+def ensure_model_fp32(d=None, ispis=print, skini=None):
+    """fp32 model (onnx-asr) s HuggingFacea u `<modeli>/parakeet-tdt-0.6b-v3-fp32`. Skida se u mapu „.dio"
+    (prekinuto skidanje se nastavlja), pa se preimenuje — napola skinut model nikad nije „gotov"."""
+    m = mapa_modela(d, "fp32")
+    if all((m / f).exists() for f in DATOTEKE_FP32):
+        return m
+    m.parent.mkdir(parents=True, exist_ok=True)
+    tmp = m.with_name(m.name + ".dio")
+    tmp.mkdir(exist_ok=True)
+    vec = sum(f.stat().st_size for f in tmp.rglob("*") if f.is_file()) / 1e9
+    slobodno = shutil.disk_usage(m.parent).free / 1e9
+    if slobodno + vec < FP32_GB + 0.5:
+        die(f"za model {IME} (fp32) treba ~{_gb(FP32_GB)} GB na disku, slobodno je {_gb(slobodno)} GB "
+            f"({m.parent}). Oslobodi mjesta ili koristi --pk-kvant int8 (~0,5 GB).")
+    ispis(f"Prvo pokretanje: skidam model {IME} fp32 (~{_gb(FP32_GB)} GB) u {m.parent}"
+          + (" — nastavljam prekinuto skidanje" if vec > 0 else ""), flush=True)
+    if skini is None:
+        try:
+            from huggingface_hub import snapshot_download
+        except ImportError:
+            die("nema paketa huggingface_hub (dolazi s faster-whisperom). Pokreni: python doctor.py --popravi")
+        skini = snapshot_download
+    try:
+        skini(HF_REPO, revision=HF_REV, local_dir=str(tmp), allow_patterns=[*DATOTEKE_FP32, "README.md"])
+    except Exception as e:  # noqa: BLE001
+        die(f"ne mogu skinuti {HF_REPO}: {e}\nProvjeri internet (treba samo prvi put); "
+            f"ponovno pokretanje nastavlja gdje je stalo.")
+    nema = [f for f in DATOTEKE_FP32 if not (tmp / f).exists()]
+    if nema:
+        die(f"{HF_REPO} nema {', '.join(nema)} — model je promijenjen; javi agentu (issue).")
+    shutil.rmtree(tmp / ".cache", ignore_errors=True)
+    (tmp / "LICENCA.txt").write_text(LICENCA_FP32 + "\nhttps://creativecommons.org/licenses/by/4.0/\n"
+                                     f"https://huggingface.co/{HF_REPO}/tree/{HF_REV}\n", encoding="utf-8")
+    shutil.rmtree(m, ignore_errors=True)
+    tmp.replace(m)
+    return m
+
+
 def dijelovi_govora(govor, trajanje, najvise=DIO_NAJVISE, razmak=SPOJI_RAZMAK, rub=RUB):
     """[(od, do)] govora (VAD) → dijelovi za model: susjedni komadi spojeni dok dio ne prijeđe `najvise` s,
     rez uvijek u tišini; komad dulji od `najvise` (VAD ga ionako reže na max_speech_duration_s) ostaje sam.
@@ -104,7 +169,8 @@ def dijelovi_govora(govor, trajanje, najvise=DIO_NAJVISE, razmak=SPOJI_RAZMAK, r
 
 def rijeci_iz_tokena(tokens, pocetci, trajanja=None, log_vjer=None, pomak=0.0):
     """Tokeni modela → riječi [{w, s, e, p}] kao u whisperu. Token koji počinje razmakom (ili '▁') počinje
-    novu riječ; interpunkcija bez razmaka ide uz prethodnu riječ (kao „riječ," u whisperu)."""
+    novu riječ; interpunkcija bez razmaka ide uz prethodnu riječ (kao „riječ," u whisperu). Brojka odmah iza
+    slova ipak počinje novu riječ: Parakeet zna napisati „završio je11" umjesto „je 11" (M7.5b3)."""
     words, cur, lp = [], None, []
 
     def zatvori():
@@ -118,6 +184,8 @@ def rijeci_iz_tokena(tokens, pocetci, trajanja=None, log_vjer=None, pomak=0.0):
         kraj = t + d
         novi = tok[:1] in (" ", "▁")
         txt = tok.lstrip(" ▁")
+        if not novi and cur is not None and txt[:1].isdigit() and cur["w"][-1:].isalpha():
+            novi = True
         if cur is None or (novi and txt):
             zatvori()
             cur, lp = {"w": txt, "s": round(pomak + t, 3), "e": round(pomak + kraj, 3)}, []
@@ -130,7 +198,56 @@ def rijeci_iz_tokena(tokens, pocetci, trajanja=None, log_vjer=None, pomak=0.0):
     return words
 
 
-def ucitaj(mapa, niti):
+class OnnxAsrRec:
+    """Parakeet fp32 kroz onnx-asr sa sučeljem sherpa-onnxova OfflineRecognizera (create_stream,
+    decode_streams, result.tokens/timestamps/durations/ys_log_probs), pa prepoznaj_dijelove radi isto.
+    onnx-asr vraća početak i log-vjerojatnost tokena, ali ne i trajanje: TDT dekoder za svaki token predvidi
+    „korak" (koliko okvira kodera preskočiti) — omot oko `asr._decode` ga zapiše. Ako se onnx-asr promijeni pa
+    se koraci ne poklope s tokenima, riječ traje jedan okvir (kao stariji sherpa-onnx), ništa ne pada."""
+
+    def __init__(self, model):
+        self.model = model.with_timestamps()
+        self.koraci = []
+        try:
+            asr = model.asr
+            izvorni, prazan = asr._decode, asr._blank_idx
+
+            def _decode(prev_tokens, prev_state, encoder_out):
+                logits, korak, stanje = izvorni(prev_tokens, prev_state, encoder_out)
+                if int(logits.argmax()) != prazan:
+                    self.koraci.append(int(korak))
+                return logits, korak, stanje
+            asr._decode = _decode
+        except AttributeError:
+            pass
+
+    def create_stream(self):
+        from types import SimpleNamespace
+        st = SimpleNamespace(x=None, result=None)
+        st.accept_waveform = lambda sr, x: setattr(st, "x", x)
+        return st
+
+    def decode_streams(self, streams):
+        from types import SimpleNamespace
+        for st in streams:            # jedan po jedan: koraci dekodera pripadaju točno tom dijelu
+            self.koraci = []
+            r = self.model.recognize(st.x, sample_rate=SR)
+            tokens = list(r.tokens or [])
+            traj = [k * OKVIR for k in self.koraci] if len(self.koraci) == len(tokens) else []
+            st.result = SimpleNamespace(tokens=tokens, timestamps=list(r.timestamps or []), durations=traj,
+                                        ys_log_probs=list(r.logprobs or []))
+
+
+def ucitaj(mapa, niti, kvant="int8"):
+    if kvant == "fp32":
+        import onnx_asr
+        import onnxruntime as ort
+        so = ort.SessionOptions()
+        so.intra_op_num_threads = int(niti)
+        so.inter_op_num_threads = 1
+        model = onnx_asr.load_model("nemo-conformer-tdt", str(mapa), sess_options=so,
+                                    providers=["CPUExecutionProvider"])
+        return OnnxAsrRec(model)
     import sherpa_onnx
     m = Path(mapa)
     return sherpa_onnx.OfflineRecognizer.from_transducer(
@@ -256,12 +373,12 @@ def prosjek_p(words):
 
 
 def transkribiraj(audio, govor, niti, mapa=None, tijek=None, ispis=print, najvise=DIO_NAJVISE, izjednaci=True,
-                  po_dijelovima=False):
+                  po_dijelovima=False, kvant="int8"):
     """Cijela snimka: govor [(od, do)] iz VAD-a → (words, podaci o obradi). `po_dijelovima`: words je popis
     (dio (od, do), riječi dijela) — za hibrid (M7.5b)."""
     trajanje = len(audio) / SR
     t0 = time.perf_counter()
-    rec = ucitaj(mapa or ensure_model(ispis=ispis), niti)
+    rec = ucitaj(mapa or ensure_model(ispis=ispis, kvant=kvant), niti, kvant)
     ucitano = time.perf_counter() - t0
     dijelovi = dijelovi_govora(govor, trajanje, najvise=najvise)
     t1 = time.perf_counter()

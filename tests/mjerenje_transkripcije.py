@@ -45,13 +45,14 @@ VARIJANTE = {
     "skupno-bez-popravka": ["--nacin", "skupno", "--bez-popravka"],
     "skupno-druga-biblioteka": ["--nacin", "skupno", "--biblioteka", "{druga}"],
     # M7.5a: drugi motor (Parakeet TDT 0.6B v3, sherpa-onnx); samo kad se izričito traži (--nacini …,parakeet)
-    "parakeet": ["--motor", "parakeet"],
+    "parakeet": ["--motor", "parakeet"],          # M7.5b4: fp32 (onnx-asr); prije int8 (sherpa-onnx)
+    "parakeet-int8": ["--motor", "parakeet", "--pk-kvant", "int8"],
     # M7.5b: hibrid (Parakeet + whisper za dijelove koji ne izgledaju hrvatski) i Parakeet drukčije pripremljen
     "hibrid": ["--motor", "hibrid"],
     "parakeet-10s": ["--motor", "parakeet", "--pk-dio", "10"],
     "parakeet-bez-glasnoce": ["--motor", "parakeet", "--pk-bez-glasnoce"],
 }
-POKUSI = ("parakeet", "hibrid", "parakeet-10s", "parakeet-bez-glasnoce")        # nije u zadanom popisu i ne ruši mjerenje (samo upozorenja)
+POKUSI = ("parakeet", "parakeet-int8", "hibrid", "parakeet-10s", "parakeet-bez-glasnoce")        # nije u zadanom popisu i ne ruši mjerenje (samo upozorenja)
 NACINI = tuple(k for k in VARIJANTE if k not in POKUSI)
 ZADANI = ("serijski", "skupno")
 SAT = 3600.0
@@ -322,8 +323,35 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
     if zad.get("brzina") and dr.get("brzina"):
         rez["druga_biblioteka"] = {"zadana": zad.get("biblioteka"), "druga": dr.get("biblioteka"),
                                    "ubrzanje": round(dr["brzina"] / zad["brzina"], 2)}
+    pz = pravilo_zadano(rez["nacini"])
+    if pz:
+        rez["pravilo_zadano"] = pz
     rez["presuda"] = presuda(rez)
     return rez
+
+
+# M7.5b4: Parakeet (fp32) postaje zadan za dugu snimku tek kad je na OBA sustava ovo ispunjeno
+PRAVILO_WER_BODOVA = 0.02
+PRAVILO_UBRZANJE = 2.0
+PRAVILO_RAM_GB = 4.0
+
+
+def pravilo_zadano(nacini, motor="parakeet"):
+    """{ok, wer_razlika, ubrzanje, ram_gb, razlozi[]} za pravilo „≤ 2 boda WER-a od whispera skupno, ≥ 2× brže,
+    RAM ≤ 4 GB" ili None kad nema oba načina."""
+    u = usporedba_motora(nacini, motor)
+    if not u:
+        return None
+    ram = nacini[motor].get("ram_gb")
+    raz = []
+    if u["wer_razlika"] > PRAVILO_WER_BODOVA:
+        raz.append(f"WER +{_br(u['wer_razlika'] * 100)} bodova > {_br(PRAVILO_WER_BODOVA * 100, 0)}")
+    if not u["ubrzanje"] or u["ubrzanje"] < PRAVILO_UBRZANJE:
+        raz.append(f"brzina {_br(u['ubrzanje'], 1)}× < {_br(PRAVILO_UBRZANJE, 0)}×")
+    if ram is None or ram > PRAVILO_RAM_GB:
+        raz.append(f"RAM {_br(ram)} GB > {_br(PRAVILO_RAM_GB, 0)} GB")
+    return {"motor": motor, "ok": not raz, "wer_razlika": u["wer_razlika"], "ubrzanje": u["ubrzanje"],
+            "ram_gb": ram, "razlozi": raz}
 
 
 def usporedba_motora(nacini, motor="parakeet"):
@@ -555,6 +583,11 @@ def tablica(rez):
             red += ["", f"{k} prema whisperu ({u['whisper']}): " + (f"{_br(x, 1)}× {'brži' if x >= 1 else 'sporiji'}, "
                                                                    if x else "")
                     + f"WER {'+' if dw >= 0 else '−'}{_br(abs(dw) * 100)} bodova."]
+    if rez.get("pravilo_zadano"):
+        pz = rez["pravilo_zadano"]
+        red += ["", f"**Pravilo za zadano (M7.5b4, {pz['motor']}): "
+                    + ("ispunjeno na ovom sustavu**" if pz["ok"] else "nije ispunjeno** — " + "; ".join(pz["razlozi"]))
+                    + " (≤ 2 boda WER-a od whispera, ≥ 2× brže, RAM ≤ 4 GB; vrijedi tek kad je ispunjeno na oba sustava)."]
     for k, o in rez["nacini"].items():
         h = o.get("hibrid")
         if h:

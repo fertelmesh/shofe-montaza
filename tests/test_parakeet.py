@@ -23,6 +23,7 @@ sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(ROOT / "tests"))
 
 import make_fleurs_govor as mfg  # noqa: E402
+import make_lazni_tdt  # noqa: E402
 import mjerenje_transkripcije as mj  # noqa: E402
 import parakeet  # noqa: E402
 
@@ -55,6 +56,17 @@ def test_rijeci_iz_tokena():
     assert [x["w"] for x in parakeet.rijeci_iz_tokena(["a", " ", "b"], [0, 0.1, 0.2])] == ["ab"]
 
 
+def test_brojka_iza_slova_je_nova_rijec():
+    """M7.5b3: Parakeet zna napisati „završio je11" — brojka bez razmaka iza slova ipak je nova riječ;
+    brojka iza brojke ili točke i slova iza brojke („1990-ih", „11.") ostaju zajedno."""
+    tokens = [" završio", " je", "11", " u", " 19", "90", "-ih", " i", " 11", ".", "000", ",", " MP", "3"]
+    t = [i * 0.1 for i in range(len(tokens))]
+    w = [x["w"] for x in parakeet.rijeci_iz_tokena(tokens, t)]
+    assert w == ["završio", "je", "11", "u", "1990-ih", "i", "11.000,", "MP", "3"]
+    x = parakeet.rijeci_iz_tokena(tokens, t)
+    assert x[2]["s"] == 0.2 and x[1]["e"] == 0.18
+
+
 class LazniRec:
     """Lažni OfflineRecognizer: svaki dio „čuje" jednu riječ s duljinom dijela; bilježi vrh zvuka i skupine."""
 
@@ -71,7 +83,7 @@ class LazniRec:
         for st in streams:
             self.vrhovi.append(float(np.abs(st.x).max()))
             n = len(st.x) / 16000
-            st.result = NS(tokens=[" dio", f"{len(self.vrhovi)}"], timestamps=[0.1, 0.3], durations=[0.2, n - 0.4],
+            st.result = NS(tokens=[" dio", f"_{len(self.vrhovi)}"], timestamps=[0.1, 0.3], durations=[0.2, n - 0.4],
                            ys_log_probs=[0.0, 0.0])
 
 
@@ -85,7 +97,7 @@ def test_prepoznaj_skupine_pomak_i_glasnoca():
     assert rec.skupine == [2, 1]
     assert rec.vrhovi[0] == pytest.approx(0.9, abs=1e-3) and rec.vrhovi[1] == pytest.approx(0.9, abs=1e-3)
     assert rec.vrhovi[2] == 0.0                  # tišina ostaje tišina (bez dijeljenja s nulom)
-    assert [x["w"] for x in w] == ["dio1", "dio2", "dio3"]
+    assert [x["w"] for x in w] == ["dio_1", "dio_2", "dio_3"]
     assert w[0]["s"] == 101.1 and w[0]["e"] == 104.9 and w[1]["s"] == 109.1 and w[2]["e"] == 120.9
 
 
@@ -162,7 +174,7 @@ def get_speech_timestamps(audio, opts=None, sampling_rate=16000):
 '''
 
 
-def test_transcribe_motor_parakeet(tmp_path):
+def test_transcribe_motor_parakeet_int8(tmp_path):
     lazni = tmp_path / "lazni"
     (lazni / "faster_whisper").mkdir(parents=True)
     (lazni / "faster_whisper" / "__init__.py").write_text("", encoding="utf-8")
@@ -177,22 +189,123 @@ def test_transcribe_motor_parakeet(tmp_path):
                SHOFE_MODELI=str(modeli), LAZNI_LOG=str(tmp_path / "sherpa.json"),
                LAZNI_VAD_LOG=str(tmp_path / "vad.json"), PYTHONUTF8="1")
     r = subprocess.run([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--motor", "parakeet",
-                        "--niti", "3", "--prompt", "Sunčani4M"],
+                        "--pk-kvant", "int8", "--niti", "3", "--prompt", "Sunčani4M"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "Motor parakeet-tdt-0.6b-v3 (pokus)" in r.stdout and "ne prima upit" in r.stdout
+    assert "Motor parakeet-tdt-0.6b-v3 (int8, pokus)" in r.stdout and "ne prima upit" in r.stdout
     kw = json.loads((tmp_path / "sherpa.json").read_text(encoding="utf-8"))
     assert kw["model_type"] == "nemo_transducer" and kw["num_threads"] == 3
     assert kw["encoder"].endswith("encoder.int8.onnx")
     assert json.loads((tmp_path / "vad.json").read_text(encoding="utf-8"))["max_speech_duration_s"] == 20.0
     t = json.loads((proj / "transcript.json").read_text(encoding="utf-8"))
-    assert t["model"] == "parakeet-tdt-0.6b-v3" and t["language"] == "hr"
+    assert t["model"] == "parakeet-tdt-0.6b-v3-int8" and t["language"] == "hr"
     ob = t["obrada"]
-    assert ob["motor"] == "parakeet" and ob["niti"] == 3 and ob["dijelova_modela"] == 2 and ob["brzina"]
+    assert ob["motor"] == "parakeet" and ob["kvantizacija"] == "int8" and ob["niti"] == 3 and ob["dijelova_modela"] == 2 and ob["brzina"]
     # dijelovi: 1–6 s (spojeno) i 9–11 s, rub 0,15 s → riječi u vremenu snimke
     assert [w["w"] for w in t["words"]] == ["Dobar", "dan.", "Dobar", "dan."]
     assert t["words"][0]["s"] == pytest.approx(0.85 + 0.2) and t["words"][2]["s"] == pytest.approx(8.85 + 0.2)
     assert t["words"][1]["e"] == pytest.approx(0.85 + 0.98)
+
+
+# ---------------------------------------------------------------- M7.5b4: fp32 kroz onnx-asr
+
+def _lazni_fp32(mapa):
+    pytest.importorskip("onnx")
+    pytest.importorskip("onnx_asr")
+    return make_lazni_tdt.napravi(mapa)
+
+
+def test_onnx_asr_fp32_trajanja_tokena(tmp_path):
+    """Pravi onnx-asr na sićušnom lažnom TDT modelu: OnnxAsrRec zapiše korak dekodera za svaki token, pa
+    riječ traje do kraja zadnjeg tokena (ne samo jedan okvir); vremena u vremenu snimke."""
+    mapa = _lazni_fp32(tmp_path / "m")
+    rec = parakeet.ucitaj(mapa, 2, "fp32")
+    assert isinstance(rec, parakeet.OnnxAsrRec)
+    audio = np.random.default_rng(1).normal(0, 0.1, 16000 * 6).astype(np.float32)
+    dijelovi = [(0.5, 3.0), (3.2, 6.0)]
+    po = parakeet.prepoznaj_dijelove(rec, audio, dijelovi, pomak=10.0)
+    assert len(po) == 2 and all(po)
+    for (od, do), ws in zip(dijelovi, po):
+        for w in ws:
+            assert 10 + od - 1e-6 <= w["s"] < w["e"] <= 10 + do + 0.4 and w["p"] is not None
+    # zadnji dio: broj koraka = broj tokena, a trajanja nisu sva jedan okvir
+    st = rec.create_stream()
+    st.accept_waveform(16000, audio[:16000 * 2])
+    rec.decode_streams([st])
+    r = st.result
+    assert r.tokens and len(r.durations) == len(r.tokens) == len(r.timestamps) == len(r.ys_log_probs)
+    assert any(d > parakeet.OKVIR for d in r.durations)
+
+
+def test_onnx_asr_bez_koraka_ne_pada():
+    """Ako onnx-asr promijeni dekoder (nema `_decode`), riječi i dalje izlaze, samo bez trajanja."""
+    class Model:
+        asr = object()
+
+        def with_timestamps(self):
+            return NS(recognize=lambda x, sample_rate: NS(tokens=[" dan", "11"], timestamps=[0.0, 0.4],
+                                                          logprobs=[0.0, 0.0]))
+    rec = parakeet.OnnxAsrRec(Model())
+    w = parakeet.prepoznaj(rec, np.ones(16000, np.float32) * 0.1, [(0.0, 1.0)])
+    assert [x["w"] for x in w] == ["dan", "11"] and w[0]["e"] == 0.08
+
+
+def test_ensure_model_fp32(tmp_path):
+    pozivi = []
+
+    def skini(repo, revision, local_dir, allow_patterns):
+        pozivi.append((repo, revision, sorted(allow_patterns)))
+        d = Path(local_dir)
+        (d / ".cache").mkdir(exist_ok=True)
+        for f in [*parakeet.DATOTEKE_FP32, "README.md"]:
+            (d / f).write_text("x")
+    ispis = []
+    m = parakeet.ensure_model_fp32(tmp_path / "modeli", ispis=lambda *a, **k: ispis.append(a[0]), skini=skini)
+    assert m == tmp_path / "modeli" / parakeet.MAPA_FP32 == parakeet.mapa_modela(tmp_path / "modeli", "fp32")
+    assert pozivi == [(parakeet.HF_REPO, parakeet.HF_REV, sorted([*parakeet.DATOTEKE_FP32, "README.md"]))]
+    assert not (m / ".cache").exists() and not m.with_name(m.name + ".dio").exists()
+    assert "CC BY 4.0" in (m / "LICENCA.txt").read_text(encoding="utf-8")
+    assert "2,6 GB" in ispis[0] and "0,6b" not in ispis[0]
+    assert parakeet.ensure_model(tmp_path / "modeli", kvant="fp32", ispis=None) == m and len(pozivi) == 1
+    assert parakeet.ime_modela("fp32") == "parakeet-tdt-0.6b-v3" and parakeet.ime_modela("int8").endswith("-int8")
+
+
+def test_ensure_model_fp32_prekinuto_i_nepotpuno(tmp_path):
+    def prekid(repo, revision, local_dir, allow_patterns):
+        (Path(local_dir) / "encoder-model.onnx.data").write_text("pola")
+        raise OSError("veza prekinuta")
+    with pytest.raises(SystemExit):
+        parakeet.ensure_model_fp32(tmp_path, ispis=lambda *a, **k: None, skini=prekid)
+    dio = tmp_path / (parakeet.MAPA_FP32 + ".dio")
+    assert (dio / "encoder-model.onnx.data").exists()          # ostaje za nastavak
+    assert not (tmp_path / parakeet.MAPA_FP32).exists()
+    ispis = []
+    with pytest.raises(SystemExit):                            # skinuto, ali bez dekodera → greška, ne „gotovo"
+        parakeet.ensure_model_fp32(tmp_path, ispis=lambda *a, **k: ispis.append(a[0]),
+                                   skini=lambda *a, **k: None)
+    assert "nastavljam" in ispis[0] and not (tmp_path / parakeet.MAPA_FP32).exists()
+
+
+def test_transcribe_motor_parakeet_fp32(tmp_path):
+    """Cijeli transcribe.py --motor parakeet (zadano fp32) kroz pravi onnx-asr i lažni sićušni model."""
+    modeli = tmp_path / "modeli"
+    _lazni_fp32(modeli / parakeet.MAPA_FP32)
+    lazni = tmp_path / "lazni"
+    (lazni / "faster_whisper").mkdir(parents=True)
+    (lazni / "faster_whisper" / "__init__.py").write_text("", encoding="utf-8")
+    (lazni / "faster_whisper" / "vad.py").write_text(LAZNI_VAD, encoding="utf-8")
+    proj = _projekt(tmp_path)
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(lazni), os.environ.get("PYTHONPATH", "")]),
+               SHOFE_MODELI=str(modeli), LAZNI_VAD_LOG=str(tmp_path / "vad.json"), PYTHONUTF8="1")
+    r = subprocess.run([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--motor", "parakeet",
+                        "--niti", "2"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Motor parakeet-tdt-0.6b-v3 (fp32, pokus)" in r.stdout
+    t = json.loads((proj / "transcript.json").read_text(encoding="utf-8"))
+    assert t["model"] == "parakeet-tdt-0.6b-v3" and t["obrada"]["kvantizacija"] == "fp32"
+    assert t["obrada"]["dijelova_modela"] == 2 and t["words"]
+    assert all(0.85 - 1e-6 <= w["s"] < w["e"] <= 12 for w in t["words"])
 
 
 def test_whisper_obrada_ima_motor():
@@ -273,3 +386,23 @@ def test_fleurs_govor_iz_lokalnog_izvora(tmp_path):
     x = mfg.wav_u_niz(_wav(1.0, float32=True))
     assert len(x) == 16000 and abs(float(np.abs(x).max()) - 0.2) < 1e-3
     assert np.allclose(mfg.wav_u_niz(_wav(1.0)), x, atol=1e-3)
+
+
+def test_mjerenje_pravilo_za_zadano():
+    """M7.5b4: Parakeet fp32 postaje zadan tek uz ≤ 2 boda WER-a, ≥ 2× brzinu i RAM ≤ 4 GB."""
+    assert mj.argumenti("parakeet-int8") == ["--motor", "parakeet", "--pk-kvant", "int8"]
+    assert "parakeet-int8" in mj.POKUSI and "parakeet-int8" not in mj.NACINI
+    wh = {"wer": 0.149, "wer_bez_kvacica": 0.12, "brzina": 3.0, "ram_gb": 3.2}
+    dobar = {"wer": 0.162, "wer_bez_kvacica": 0.13, "brzina": 9.0, "ram_gb": 3.5}
+    pz = mj.pravilo_zadano({"skupno": wh, "parakeet": dobar})
+    assert pz["ok"] and pz["ubrzanje"] == 3.0 and pz["razlozi"] == []
+    los = dict(dobar, wer=0.18, brzina=5.0, ram_gb=6.5)
+    pz = mj.pravilo_zadano({"skupno": wh, "parakeet": los})
+    assert not pz["ok"] and len(pz["razlozi"]) == 3 and pz["razlozi"][0] == "WER +3,1 bodova > 2"
+    assert mj.pravilo_zadano({"skupno": wh}) is None
+    rez = {"model": "large-v3-turbo", "snimka_s": 600, "sustav": "Linux", "jezgri": 4,
+           "nacini": {"skupno": dict(wh, vremena=0.97, sekundi=200, sat_min=20, skupina=4, niti=4),
+                      "parakeet": dict(dobar, vremena=0.97, sekundi=66, sat_min=7, skupina=1, niti=4)},
+           "pravilo_zadano": mj.pravilo_zadano({"skupno": wh, "parakeet": dobar})}
+    rez["presuda"] = mj.presuda(rez)
+    assert "Pravilo za zadano (M7.5b4, parakeet): ispunjeno na ovom sustavu" in mj.tablica(rez)
