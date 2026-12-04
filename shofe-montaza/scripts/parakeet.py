@@ -8,7 +8,8 @@ sam ga prepozna, pa na lošem zvuku zna skliznuti u poljski ili engleski. Zato j
 (`mjerenje.yml`, FLEURS) ne pokaže točnost (ODLUKE.md).
 
 Kako: govor se nađe istim VAD-om kao u whisperu (Silero iz faster-whispera), susjedni komadi govora spoje se
-u dijelove ≤ 20 s rezane u tišini (autori izvoza: duga snimka u jednom komadu jako griješi i troši RAM),
+u dijelove ≤ 30 s rezane u najdulju stanku (M7.5b4b: dulji dio = više konteksta = manje pogrešaka; 10 s je
+najgore; cijela snimka u jednom komadu troši previše RAM-a),
 svaki dio se izjednači po glasnoći i prepozna. Riječi se slože iz tokena (token s razmakom na početku
 počinje novu riječ), s vremenom početka i trajanjem iz TDT-a i vjerojatnošću iz log-vjerojatnosti tokena.
 
@@ -53,7 +54,7 @@ DATOTEKE_FP32 = ("encoder-model.onnx", "encoder-model.onnx.data", "decoder_joint
 FP32_GB = 2.6          # veličina skidanja
 LICENCA_FP32 = "CC BY 4.0 (težine: NVIDIA, parakeet-tdt-0.6b-v3), ONNX izvoz istupakov (onnx-asr, MIT)"
 
-DIO_NAJVISE = 20.0     # s: dijelovi za model (autori izvoza: 15–20 s, rezano u tišini)
+DIO_NAJVISE = 30.0     # s: dijelovi za model (M7.5b4b: FLEURS fp32 10 s 18,9 %, 15 s 16,8 %, 20 s 17,3 %, 30 s 16,2 %)
 SPOJI_RAZMAK = 2.0     # s: komadi govora bliži od toga idu u isti dio (ako stane)
 RUB = 0.15             # s zvuka prije i poslije govora u dijelu
 SKUPINA = 1            # dijelova u jednom pozivu: na procesoru 1 je najbrže i troši najmanje RAM-a
@@ -149,16 +150,53 @@ def ensure_model_fp32(d=None, ispis=print, skini=None):
     return m
 
 
-def dijelovi_govora(govor, trajanje, najvise=DIO_NAJVISE, razmak=SPOJI_RAZMAK, rub=RUB):
-    """[(od, do)] govora (VAD) → dijelovi za model: susjedni komadi spojeni dok dio ne prijeđe `najvise` s,
-    rez uvijek u tišini; komad dulji od `najvise` (VAD ga ionako reže na max_speech_duration_s) ostaje sam.
-    Svaki dio dobije `rub` s zvuka s obje strane, najviše do pola tišine prema susjedu (dijelovi se ne preklapaju)."""
+REZOVI = ("pohlepno", "tisina")
+REZ = "tisina"          # M7.5b4b: na 20 s −0,4 boda, na 30 s isto kao pohlepno (manje rezova usred rečenice)
+REZ_NAJMANJE = 0.5     # „tisina": rez tek kad dio ima barem pola najveće duljine
+
+
+def _spoji_pohlepno(komadi, najvise, razmak):
     out = []
-    for a, b in sorted(govor):
+    for a, b in komadi:
         if out and b - out[-1][0] <= najvise and a - out[-1][1] < razmak:
             out[-1][1] = max(out[-1][1], b)
         else:
             out.append([a, b])
+    return out
+
+
+def _spoji_u_tisini(komadi, najvise, razmak, najmanje=REZ_NAJMANJE):
+    """Kao pohlepno, ali kad dio mora stati, rez ide u NAJDULJU stanku među onima iza `najmanje`·najvise s od
+    početka dijela — ne u prvu stanku koja se zatekne na granici (često 0,3 s usred rečenice, M7.5b4b)."""
+    out, i, n = [], 0, len(komadi)
+    while i < n:
+        a0, kraj, j = komadi[i][0], komadi[i][1], i + 1
+        while j < n and komadi[j][1] - a0 <= najvise and komadi[j][0] - kraj < razmak:
+            kraj = max(kraj, komadi[j][1])
+            j += 1
+        if j < n and komadi[j][0] - kraj < razmak:
+            # dio je pun, a sljedeći komad je blizu: rez u najdulju stanku u drugom dijelu prozora
+            # (k = j je pohlepni rez; kod jednake stanke ostaje kasniji, tj. dulji dio)
+            kand = [(komadi[k][0] - komadi[k - 1][1], k) for k in range(i + 1, j + 1)
+                    if komadi[k - 1][1] - a0 >= najmanje * najvise]
+            if kand:
+                _, k = max(kand)
+                if k < j:
+                    j = k
+                    kraj = max(b for _, b in komadi[i:j])
+        out.append([a0, kraj])
+        i = j
+    return out
+
+
+def dijelovi_govora(govor, trajanje, najvise=DIO_NAJVISE, razmak=SPOJI_RAZMAK, rub=RUB, rez=REZ):
+    """[(od, do)] govora (VAD) → dijelovi za model: susjedni komadi spojeni dok dio ne prijeđe `najvise` s,
+    rez uvijek u tišini; komad dulji od `najvise` (VAD ga ionako reže na max_speech_duration_s) ostaje sam.
+    `rez`: "pohlepno" (reži kad sljedeći komad ne stane) ili "tisina" (reži u najdulju stanku u drugoj
+    polovici dijela). Svaki dio dobije `rub` s zvuka s obje strane, najviše do pola tišine prema susjedu
+    (dijelovi se ne preklapaju)."""
+    komadi = sorted(govor)
+    out = _spoji_u_tisini(komadi, najvise, razmak) if rez == "tisina" else _spoji_pohlepno(komadi, najvise, razmak)
     res = []
     for i, (a, b) in enumerate(out):
         lijevo = (out[i - 1][1] + a) / 2 if i else 0.0
@@ -373,14 +411,14 @@ def prosjek_p(words):
 
 
 def transkribiraj(audio, govor, niti, mapa=None, tijek=None, ispis=print, najvise=DIO_NAJVISE, izjednaci=True,
-                  po_dijelovima=False, kvant="int8"):
+                  po_dijelovima=False, kvant="int8", rub=RUB, rez=REZ):
     """Cijela snimka: govor [(od, do)] iz VAD-a → (words, podaci o obradi). `po_dijelovima`: words je popis
-    (dio (od, do), riječi dijela) — za hibrid (M7.5b)."""
+    (dio (od, do), riječi dijela) — za hibrid (M7.5b). `rub`, `rez`: priprema dijelova (dijelovi_govora)."""
     trajanje = len(audio) / SR
     t0 = time.perf_counter()
     rec = ucitaj(mapa or ensure_model(ispis=ispis, kvant=kvant), niti, kvant)
     ucitano = time.perf_counter() - t0
-    dijelovi = dijelovi_govora(govor, trajanje, najvise=najvise)
+    dijelovi = dijelovi_govora(govor, trajanje, najvise=najvise, rub=rub, rez=rez)
     t1 = time.perf_counter()
     po_dijelu = prepoznaj_dijelove(rec, audio, dijelovi, tijek=tijek, izjednaci=izjednaci)
     info = {"dijelova_modela": len(dijelovi), "ucitavanje_s": round(ucitano, 1),

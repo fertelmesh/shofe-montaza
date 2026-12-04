@@ -2,6 +2,32 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-04 — Parakeet fp32: dijelovi do 30 s, rez u najdulju stanku (M7.5b4b1)
+- Pitanje: fp32 Parakeet na dugoj snimci (FLEURS hr, 10 min) bio je +2,3–2,8 boda WER-a od whispera skupno, a po rečenici samo +1,3. Gdje se gubi razlika — u duljini dijelova, rubu oko govora, mjestu reza ili u vrsti riječi?
+- Mjerenje (PR #108, `motori`, run na fd8b4fd; Linux Intel Xeon 6975P / MKL, Windows AMD EPYC 9V45, 4 vCPU): ista snimka, Parakeet fp32 u sedam priprema + whisper skupno; za svaki način nova tablica „Gdje su pogreške?" (`vrste_pogresaka`: Levenshtein s povratkom, riječi reference po vrsti, spojene/rastavljene, rub dijela ≤ 1 s).
+  | priprema | Linux WER (prema whisperu 14,5 %) | Windows WER (whisper 14,6 %) | dijelova | × stvarno (L / W) |
+  |---|---|---|---|---|
+  | 10 s | 18,9 % (+4,4) | 18,5 % (+3,9) | 76 | 7,3 / 16,5 |
+  | 15 s | 16,8 % (+2,3) | 16,4 % (+1,8) | 52 | 8,7 / 17,9 |
+  | 20 s pohlepno (dosad zadano) | 17,3 % (+2,8) | 16,9 % (+2,3) | 45 | 9,3 / 18,0 |
+  | 20 s, rub 0,5 s | 17,5 % (+3,0) | 17,6 % (+3,0) | 45 | 9,3 / 17,3 |
+  | 20 s, rez u najdulju stanku | 16,9 % (+2,4) | 16,5 % (+1,9) | 45 | 9,4 / 18,1 |
+  | **30 s** (pohlepno = u stanku, isti rezovi) | **16,2 % (+1,8)** | **16,2 % (+1,7)** | 33 | 10,3 / 18,4 |
+  Whisper skupno: Linux 4,49× (Intel + MKL — prvi put Intel na `motori`), Windows 4,76×. RAM vrh fp32 2,6–2,9 GB u svim pripremama.
+- Gdje su pogreške (Linux, fp32 20 s → whisper): imena 54 % → 41 %, brojke 38 % → 31 %, kratke riječi (≤ 2 slova) 8,1 % → 6,5 %, ostale 13,7 % → 11,8 %; spojenih riječi 4 / 3, umetnutih 22 / 19. Na rubu dijela (≤ 1 s) Parakeet griješi 17,9 %, u sredini 16,8 % (whisper na istim mjestima 14,7 / 14,1 %). Zaključak: kraći dio = više rubova bez konteksta (10 s najgore, rub 21 %); veći rub oko govora (0,5 s) ne pomaže, nego dovodi šum susjedne rečenice; dulji dio daje modelu više konteksta. Spajanje riječi („prekoplaninskih") je rijetko (3–4 na 1028) i nije uzrok. Ostatak razlike je model (imena i opće riječi), ne priprema.
+- **Odluka**: `--motor parakeet` zadano dijelovi **≤ 30 s** (`parakeet.DIO_NAJVISE`, VAD `max_speech_duration_s` isto) i rez **u najdulju stanku** u drugoj polovici dijela (`--pk-rez tisina`, `parakeet.REZ`): na 30 s daje iste rezove kao pohlepno, a na kraćim dijelovima (ili gustom govoru bez stanki) −0,4 boda jer ne reže usred rečenice. Rub ostaje 0,15 s. To vrijedi i za hibrid. Pravilo za zadano (≤ 2 boda, ≥ 2×, ≤ 4 GB) s 30 s **prvi put prolazi na oba sustava**.
+- **Drugi prolaz s novim zadanim (aa66a9a; Linux AMD EPYC 9V74, Windows AMD EPYC 7763)**:
+  | | Linux (whisper 14,5 %, 3,65×) | Windows (whisper 14,9 %, 1,95×) |
+  |---|---|---|
+  | **zadano: 30 s, rez u stanku** | **16,2 % (+1,8)** · 7,6× (2,1× brži) · 2,8 GB | **16,2 % (+1,4)** · 8,4× (4,3× brži) · 2,8 GB |
+  | 20 s pohlepno (staro) | 17,3 % (+2,8) | 16,9 % (+2,1) |
+  | 45 s | 16,7 % (+2,2) | 16,5 % (+1,7) |
+  | 60 s | 16,8 % (+2,3) | 16,8 % (+1,9) |
+  30 s je najbolje (45/60 s malo lošije, +0,2 GB RAM-a). Zadano je isto na oba sustava i oba prolaza (16,2 %), **pravilo ispunjeno na oba sustava**. Brzina ovisi o stroju: prema whisperu 2,1–4,3× (najmanje na brzom poslužiteljskom procesoru gdje je i whisper brz).
+- Alternative: 15 s (prolazi samo na Windowsu), 45/60 s (lošije od 30 s), rub 0,5 s (lošije), cijela snimka u jednom komadu (RAM raste s kvadratom duljine u pažnji kodera; NVIDIA navodi do 24 min na A100 80 GB — ne za laptop).
+- Zašto whisper ipak ostaje zadan za dugu snimku (zasad): margina je tanka (1,7–1,8 od 2), na Intelu s MKL-om Parakeet je samo 2,3× brži, a Parakeet nema nastavak prekinute transkripcije, popravak rupa ni rječnik u upitu — a na Markovim snimkama imena (Sunčani4M, Kutina, gosti) su važna i Parakeet ih promaši češće (50 % prema 41 % na FLEURS-u, bez rječnika). Prebacivanje je zaseban zadatak (M7.5b4c) s nastavkom i provjerom na lancu od 60 min.
+- Izvori: https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3 (duljina ulaza, FLEURS), https://github.com/istupakov/onnx-asr (motor), mjerenje u CI-ju (`mjerenje.yml` → `motori`, PR #108).
+
 ## 2026-12-04 — Parakeet fp32 u Shofeu: onnx-asr + izvoz istupakov, int8 ostaje kao „brzo" (M7.5b4a)
 - Pitanje: kako fp32 Parakeet (M7.5b3: 16,2 % naspram int8 22–24 %, whisper 14,9 %) dati Marku kao motor, s riječima i vremenima kao whisper, bez novih teških ovisnosti?
 - Usporedba:

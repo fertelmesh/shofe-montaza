@@ -453,7 +453,8 @@ def main_parakeet(a, proj, src):
           f"{cpu.get('naziv') or '?'}, {niti} niti · govor {sum(b - x for x, b in govor) / 60:.1f} min.", flush=True)
     tijek = Tijek(trajanje) if duga else None
     words, info = parakeet.transkribiraj(audio, govor, niti, mapa=mapa, tijek=tijek, najvise=a.pk_dio,
-                                         izjednaci=not a.pk_bez_glasnoce, kvant=a.pk_kvant)
+                                         izjednaci=not a.pk_bez_glasnoce, kvant=a.pk_kvant,
+                                         rub=a.pk_rub, rez=a.pk_rez)
     if tijek:
         tijek.javi(trajanje)
     sekundi = vad_sekundi + info["prepoznavanje_s"]
@@ -463,6 +464,7 @@ def main_parakeet(a, proj, src):
               "brzina": round(brzina, 2) if brzina else None, "popravak": None, "dijelova": 1, "nastavljeno": 0,
               "dijelova_modela": info["dijelova_modela"], "ucitavanje_s": info["ucitavanje_s"],
               "dio_najvise": a.pk_dio, "izjednacena_glasnoca": not a.pk_bez_glasnoce, "kvantizacija": a.pk_kvant,
+              "rub_s": a.pk_rub, "rez": a.pk_rez,
               "dijelovi_modela_popis": info["dijelovi"],
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
     save_json(proj / "transcript.json", {"language": a.jezik if a.jezik != "auto" else None,
@@ -554,7 +556,7 @@ def main_hibrid(a, proj, src):
     tijek = Tijek(trajanje) if duga else None
     po_dijelu, info = parakeet.transkribiraj(audio, govor, niti, mapa=mapa, tijek=tijek, najvise=a.pk_dio,
                                              izjednaci=not a.pk_bez_glasnoce, po_dijelovima=True,
-                                             kvant=a.pk_kvant)
+                                             kvant=a.pk_kvant, rub=a.pk_rub, rez=a.pk_rez)
     razlozi = [d[2] for d in info["dijelovi"]]
     za_whisper = [i for i, r in enumerate(razlozi) if r is not None]
     sek_w = sum(po_dijelu[i][0][1] - po_dijelu[i][0][0] for i in za_whisper)
@@ -589,6 +591,7 @@ def main_hibrid(a, proj, src):
               "brzina": round(brzina, 2) if brzina else None, "popravak": None, "dijelova": 1, "nastavljeno": 0,
               "dijelova_modela": info["dijelova_modela"], "ucitavanje_s": info["ucitavanje_s"],
               "dio_najvise": a.pk_dio, "izjednacena_glasnoca": not a.pk_bez_glasnoce, "kvantizacija": a.pk_kvant,
+              "rub_s": a.pk_rub, "rez": a.pk_rez,
               "dijelovi_modela_popis": info["dijelovi"],
               "hibrid": {"dijelova": len(po_dijelu), "whisperu": len(za_whisper), "whisperu_s": round(sek_w, 1),
                          "govor_s": info["govor_s"], "razlozi": broj, "parakeet_s": info["prepoznavanje_s"],
@@ -626,11 +629,16 @@ def main():
     ap.add_argument("--motor", default="whisper", choices=MOTORI,
                     help="whisper (zadano) | parakeet (pokus: brži na procesoru, bez rječnika) | hibrid (pokus: "
                          "Parakeet, a dijelove koji ne izgledaju hrvatski whisper; vidi ODLUKE.md)")
-    ap.add_argument("--pk-dio", type=float, default=20.0,
-                    help="Parakeet/hibrid: najdulji dio za model u sekundama (pokus, zadano 20)")
+    ap.add_argument("--pk-dio", type=float, default=30.0,
+                    help="Parakeet/hibrid: najdulji dio za model u sekundama (pokus, zadano 30)")
     ap.add_argument("--pk-kvant", default="fp32", choices=("fp32", "int8"),
                     help="Parakeet/hibrid: fp32 (zadano: točniji, ~2,6 GB modela, onnx-asr) | int8 (brži, "
                          "manje RAM-a, ~6 bodova WER-a lošiji; sherpa-onnx)")
+    ap.add_argument("--pk-rub", type=float, default=0.15,
+                    help="Parakeet/hibrid: sekundi zvuka prije i poslije govora u svakom dijelu (pokus, zadano 0,15)")
+    ap.add_argument("--pk-rez", default="tisina", choices=("pohlepno", "tisina"),
+                    help="Parakeet/hibrid: gdje rezati dulji govor u dijelove — tisina (zadano: u najdulju stanku u "
+                         "drugoj polovici dijela) | pohlepno (kad sljedeći komad ne stane) (pokus)")
     ap.add_argument("--pk-bez-glasnoce", action="store_true",
                     help="Parakeet/hibrid: ne izjednačuj glasnoću dijela (pokus)")
     ap.add_argument("--ispocetka", action="store_true",

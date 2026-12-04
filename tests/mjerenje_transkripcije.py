@@ -51,8 +51,18 @@ VARIJANTE = {
     "hibrid": ["--motor", "hibrid"],
     "parakeet-10s": ["--motor", "parakeet", "--pk-dio", "10"],
     "parakeet-bez-glasnoce": ["--motor", "parakeet", "--pk-bez-glasnoce"],
+    # M7.5b4b: fp32 na dugoj snimci gubi ~1 bod više nego po rečenici — priprema dijelova (duljina, rub, rez).
+    # Prvo mjerenje (#108): 30 s + rez u najdulju stanku je najbolje → zadano; ovo su usporedbe s njim.
+    "parakeet-15s": ["--motor", "parakeet", "--pk-dio", "15"],
+    "parakeet-20s": ["--motor", "parakeet", "--pk-dio", "20", "--pk-rez", "pohlepno"],   # do M7.5b4b zadano
+    "parakeet-45s": ["--motor", "parakeet", "--pk-dio", "45"],
+    "parakeet-60s": ["--motor", "parakeet", "--pk-dio", "60"],
+    "parakeet-pohlepno": ["--motor", "parakeet", "--pk-rez", "pohlepno"],
+    "parakeet-rub05": ["--motor", "parakeet", "--pk-rub", "0.5"],
 }
-POKUSI = ("parakeet", "parakeet-int8", "hibrid", "parakeet-10s", "parakeet-bez-glasnoce")        # nije u zadanom popisu i ne ruši mjerenje (samo upozorenja)
+# nije u zadanom popisu i ne ruši mjerenje (samo upozorenja)
+POKUSI = ("parakeet", "parakeet-int8", "hibrid", "parakeet-10s", "parakeet-bez-glasnoce", "parakeet-15s",
+          "parakeet-20s", "parakeet-45s", "parakeet-60s", "parakeet-pohlepno", "parakeet-rub05")
 NACINI = tuple(k for k in VARIJANTE if k not in POKUSI)
 ZADANI = ("serijski", "skupno")
 SAT = 3600.0
@@ -163,6 +173,121 @@ def ocijeni(recenice, words):
             "wer_bez_kvacica": round(wer(ref_bk, hyp_bk), 4), "vremena": round(vr, 4), "pogodjeno": pogodjeno,
             "wer_po_glasu": po_glasu, "ispustene": round(sum(_ispustena(r) for r in rec) / max(1, len(rec)), 4),
             "recenice": rec}
+
+
+# --- M7.5b4b: gdje model griješi? -------------------------------------------------------------------------
+RUB_DIJELA = 1.0      # s: riječ je „na rubu" kad je ovoliko blizu početka ili kraja dijela za model
+VRSTE = ("imena", "brojke", "kratke", "ostale")
+
+
+def _ref_s_vrstom(recenice):
+    """[(riječ, vrsta)] reference: „imena" (veliko slovo, a nije prva riječ rečenice), „brojke" (znamenka),
+    „kratke" (≤ 2 slova: je, i, u, se…), „ostale"."""
+    out = []
+    for r in recenice:
+        izvorne = re.findall(r"[^\W_]+", unicodedata.normalize("NFC", r["t"]))
+        for k, w in enumerate(izvorne):
+            for n in normaliziraj(w):
+                if any(c.isdigit() for c in w):
+                    v = "brojke"
+                elif k > 0 and w[:1].isupper():
+                    v = "imena"
+                elif len(n) <= 2:
+                    v = "kratke"
+                else:
+                    v = "ostale"
+                out.append((n, v))
+    return out
+
+
+def poravnaj(ref, hyp):
+    """Levenshtein s povratkom → [(op, i, j)]: op "ok" / "zam" / "bri" (riječ reference nedostaje, j = None) /
+    "umet" (višak u transkriptu, i = None)."""
+    n, m = len(ref), len(hyp)
+    d = [list(range(m + 1))] + [[i] + [0] * m for i in range(1, n + 1)]
+    for i in range(1, n + 1):
+        ri, pret, cur = ref[i - 1], d[i - 1], d[i]
+        for j in range(1, m + 1):
+            cur[j] = min(pret[j] + 1, cur[j - 1] + 1, pret[j - 1] + (ri != hyp[j - 1]))
+    ops, i, j = [], n, m
+    while i or j:
+        if i and j and d[i][j] == d[i - 1][j - 1] + (ref[i - 1] != hyp[j - 1]):
+            ops.append(("ok" if ref[i - 1] == hyp[j - 1] else "zam", i - 1, j - 1))
+            i, j = i - 1, j - 1
+        elif i and d[i][j] == d[i - 1][j] + 1:
+            ops.append(("bri", i - 1, None))
+            i -= 1
+        else:
+            ops.append(("umet", None, j - 1))
+            j -= 1
+    return ops[::-1]
+
+
+def vrste_pogresaka(recenice, words, dijelovi=None, rub=RUB_DIJELA):
+    """Gdje su pogreške: po vrsti riječi reference (imena, brojke, kratke, ostale), spojene („preko planinskih"
+    → „prekoplaninskih") i rastavljene riječi, umetnute, te na rubu dijela za model (≤ `rub` s od početka ili
+    kraja) prema sredini. Pogreška riječi reference = zamjena ili brisanje; spojena riječ broji se jednom
+    (njezina druga polovica nije još i brisanje)."""
+    ref = _ref_s_vrstom(recenice)
+    hyp = [(w, (x["s"] + x["e"]) / 2) for x in words for w in normaliziraj(x["w"])]
+    ops = poravnaj([w for w, _ in ref], [w for w, _ in hyp])
+    po_vrsti = {v: {"rijeci": 0, "pogresaka": 0} for v in VRSTE}
+    spojene = rastavljene = umetnute = 0
+    preskoci = set()
+    obrisane = {i for op, i, _ in ops if op == "bri"}
+    for op, i, j in ops:
+        if op == "zam":
+            h = hyp[j][0]
+            if i + 1 in obrisane and ref[i][0] + ref[i + 1][0] == h:
+                spojene += 1
+                preskoci.add(i + 1)
+            elif i - 1 in obrisane and ref[i - 1][0] + ref[i][0] == h:
+                spojene += 1
+                preskoci.add(i - 1)
+            elif j + 1 < len(hyp) and hyp[j][0] + hyp[j + 1][0] == ref[i][0]:
+                rastavljene += 1
+            elif j > 0 and hyp[j - 1][0] + hyp[j][0] == ref[i][0]:
+                rastavljene += 1
+    # vrijeme svake operacije: riječ transkripta, a za brisanje najbliža prethodna (ili sljedeća) riječ
+    vremena, zadnje = [], None
+    for op, i, j in ops:
+        if j is not None:
+            zadnje = hyp[j][1]
+        vremena.append(zadnje)
+    sljedece = None
+    for k in range(len(ops) - 1, -1, -1):
+        if vremena[k] is None:
+            vremena[k] = sljedece
+        elif ops[k][2] is not None:
+            sljedece = vremena[k]
+    granice = [(float(x[0]), float(x[1])) for x in (dijelovi or [])]
+
+    def polozaj(t):
+        if not granice or t is None:
+            return None
+        for a, b in granice:
+            if a - rub <= t <= b + rub:
+                return "rub" if t - a <= rub or b - t <= rub else "sredina"
+        return "izvan"
+
+    po_polozaju = {}
+    for (op, i, j), t in zip(ops, vremena):
+        greska = op in ("zam", "bri") and i not in preskoci
+        if i is not None:
+            v = po_vrsti[ref[i][1]]
+            v["rijeci"] += 1
+            v["pogresaka"] += greska
+        else:
+            umetnute += 1
+        pol = polozaj(t)
+        if pol:
+            z = po_polozaju.setdefault(pol, {"rijeci": 0, "pogresaka": 0})
+            z["rijeci"] += i is not None
+            z["pogresaka"] += greska or op == "umet"
+    for z in (*po_vrsti.values(), *po_polozaju.values()):
+        z["udio"] = round(z["pogresaka"] / z["rijeci"], 4) if z["rijeci"] else None
+    return {"po_vrsti": po_vrsti, "spojene": spojene, "rastavljene": rastavljene, "umetnute": umetnute,
+            "po_polozaju": po_polozaju, "rub_s": rub}
 
 
 def izmisljene(negovor, words, rub=RUB_NEGOVORA):
@@ -304,6 +429,17 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
         rijeci[nacin] = t["words"]
         transkripti[nacin] = t
         (Path(rad) / f"transcript_{nacin}.json").write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")
+    # M7.5b4b: vrste pogrešaka; whisper nema dijelove za model → rubovi prema dijelovima Parakeeta (isti govor)
+    pk_dij = next((t.get("obrada", {}).get("dijelovi_modela_popis") for k, t in transkripti.items()
+                   if k == "parakeet"), None) or next((t.get("obrada", {}).get("dijelovi_modela_popis")
+                                                       for t in transkripti.values()
+                                                       if t.get("obrada", {}).get("dijelovi_modela_popis")), None)
+    for k, t in transkripti.items():
+        vlastiti = t.get("obrada", {}).get("dijelovi_modela_popis")
+        rez["nacini"][k]["vrste"] = vrste_pogresaka(ref["recenice"], t["words"], vlastiti or pk_dij)
+        rez["nacini"][k]["vrste"]["dijelovi"] = "vlastiti" if vlastiti else ("parakeet" if pk_dij else None)
+        if vlastiti:
+            rez["nacini"][k]["dijelova_modela"] = len(vlastiti)
     if {"serijski", "skupno"} <= set(rijeci):
         a = [w for w, _ in hyp_rijeci(rijeci["serijski"])]
         b = [w for w, _ in hyp_rijeci(rijeci["skupno"])]
@@ -326,6 +462,11 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
     pz = pravilo_zadano(rez["nacini"])
     if pz:
         rez["pravilo_zadano"] = pz
+    # M7.5b4b: isto pravilo za svaku pripremu fp32 Parakeeta (koja bi mogla postati zadana)
+    pv = {k: p for k in rez["nacini"] if k.startswith("parakeet-") and k not in ("parakeet-int8",)
+          and (p := pravilo_zadano(rez["nacini"], k))}
+    if pv:
+        rez["pravilo_varijante"] = pv
     rez["presuda"] = presuda(rez)
     return rez
 
@@ -588,6 +729,24 @@ def tablica(rez):
         red += ["", f"**Pravilo za zadano (M7.5b4, {pz['motor']}): "
                     + ("ispunjeno na ovom sustavu**" if pz["ok"] else "nije ispunjeno** — " + "; ".join(pz["razlozi"]))
                     + " (≤ 2 boda WER-a od whispera, ≥ 2× brže, RAM ≤ 4 GB; vrijedi tek kad je ispunjeno na oba sustava)."]
+    if rez.get("pravilo_varijante"):
+        red += ["", "Pravilo za zadano po pripremi Parakeeta (M7.5b4b): " + "; ".join(
+            f"{k} {'**ispunjeno**' if p['ok'] else 'ne'} (WER {'+' if p['wer_razlika'] >= 0 else '−'}"
+            f"{_br(abs(p['wer_razlika']) * 100)}, {_br(p['ubrzanje'], 1)}×)"
+            for k, p in rez["pravilo_varijante"].items()) + "."]
+    vr = {k: o["vrste"] for k, o in rez["nacini"].items() if o.get("vrste")}
+    if vr:
+        def _st(z):
+            return "–" if not z or not z.get("rijeci") else f"{_pc(z['udio'])} ({z['pogresaka']}/{z['rijeci']})"
+        red += ["", "#### Gdje su pogreške? (udio pogrešnih riječi reference; rub = ≤ 1 s od početka ili kraja "
+                    "dijela za model, za whisper dijelovi Parakeeta)", "",
+                "| način | dijelova | imena | brojke | kratke (≤ 2 slova) | ostale | spojene | rastavljene | umetnute "
+                "| na rubu dijela | u sredini |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+        for k, v in vr.items():
+            pv, pp = v["po_vrsti"], v["po_polozaju"]
+            red.append(f"| {k} | {rez['nacini'][k].get('dijelova_modela') or '–'} | {_st(pv['imena'])} | "
+                       f"{_st(pv['brojke'])} | {_st(pv['kratke'])} | {_st(pv['ostale'])} | {v['spojene']} | "
+                       f"{v['rastavljene']} | {v['umetnute']} | {_st(pp.get('rub'))} | {_st(pp.get('sredina'))} |")
     for k, o in rez["nacini"].items():
         h = o.get("hibrid")
         if h:

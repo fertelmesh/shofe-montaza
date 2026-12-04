@@ -87,7 +87,7 @@ class Lazni:
         return "" if r["id"] == "3" else r["t"]
 
     def vad(self, audio, najdulje_s):
-        assert najdulje_s == 20.0
+        assert najdulje_s == mr.parakeet.DIO_NAJVISE == 30.0   # M7.5b4b: kao Shofe
         return [(r["s"], r["e"]) for r in self.rec]
 
     def pripremi(self, varijanta):
