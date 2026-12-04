@@ -20,6 +20,8 @@ Nastavak (M7.2): snimka dulja od 7,5 min transkribira se u dijelovima od ~5 min,
 Svaki gotov dio (s popravkom rupa) odmah se spremi u `_tmp/transkript/`; kad se transkripcija prekine (laptop
 zaspi, Claude prekine naredbu, Ctrl+C), ista naredba nastavlja od prvog nedovršenog dijela. Spremljeno vrijedi
 samo za istu snimku, model, jezik i rječnik; `--ispocetka` sve briše. Na kraju se mapa obriše.
+Isto vrijedi za `--motor parakeet` (M7.5b4c1): dijelovi se spremaju pod otiskom motora, kvantizacije i
+pripreme dijelova (`--pk-*`), pa se dijelovi whispera i Parakeeta nikad ne miješaju.
 
 Biblioteka (M7.4c): na procesoru CTranslate2 množi matrice kroz MKL (Intel) ili oneDNN (AMD i ostali).
 `--biblioteka mkl|onednn` je nadjača; zadano `auto` = ono što je `doctor.py --brzina` izmjerio kao brže na
@@ -350,13 +352,17 @@ def govor_u_dijelu(govor, od, do):
     return [(round(max(a, od) - od, 3), round(min(b, do) - od, 3)) for a, b in govor if b > od and a < do]
 
 
-def otisak_posla(src, model, jezik, upit, popravak, trajanje):
+def otisak_posla(src, model, jezik, upit, popravak, trajanje, dodatno=None):
     """Što mora biti isto da se spremljeni dijelovi smiju uzeti: snimka (veličina + vrijeme izmjene), model,
-    jezik, početni upit (rječnik), popravak. Način (serijski/skupno), skupina i niti smiju se promijeniti."""
+    jezik, početni upit (rječnik), popravak. Način (serijski/skupno), skupina i niti smiju se promijeniti.
+    `dodatno`: postavke drugog motora (Parakeet: kvantizacija je u imenu modela, priprema dijelova ovdje)."""
     st = Path(src).stat()
-    return {"verzija": STANJE_VERZIJA, "izvor": [st.st_size, st.st_mtime_ns], "trajanje": round(trajanje, 3),
-            "model": model, "jezik": jezik,
-            "upit": hashlib.sha256(str(upit or "").encode("utf-8")).hexdigest()[:16], "popravak": bool(popravak)}
+    o = {"verzija": STANJE_VERZIJA, "izvor": [st.st_size, st.st_mtime_ns], "trajanje": round(trajanje, 3),
+         "model": model, "jezik": jezik,
+         "upit": hashlib.sha256(str(upit or "").encode("utf-8")).hexdigest()[:16], "popravak": bool(popravak)}
+    if dodatno:
+        o.update(dodatno)
+    return o
 
 
 def spremi_atomski(p, data):
@@ -390,6 +396,36 @@ def ucitaj_nastavak(mapa, otisak):
         if d and d.get("od") == od and d.get("do") == do and isinstance(d.get("words"), list):
             gotovi[i] = d
     return stanje, gotovi, "nastavak"
+
+
+def pripremi_nastavak(mapa, otisak, trajanje, vad):
+    """Duga snimka (M7.2): spremljeno stanje prekinute transkripcije ili novo — govor (`vad()`) i granice ~5-min
+    dijelova, odmah spremljeno. → (dijelovi, govor, {i: gotov dio}, vad_sekundi, razlog iz ucitaj_nastavak)"""
+    stanje, gotovi, razlog = ucitaj_nastavak(mapa, otisak)
+    if stanje is None:
+        tv = time.perf_counter()
+        govor = vad()
+        vad_sekundi = time.perf_counter() - tv
+        stanje = {"otisak": otisak, "dijelovi": [list(d) for d in podijeli(trajanje, govor)],
+                  "govor": None if govor is None else [[round(x, 3), round(y, 3)] for x, y in govor],
+                  "vad_sekundi": round(vad_sekundi, 1)}
+        mapa.mkdir(parents=True, exist_ok=True)
+        spremi_atomski(mapa / "stanje.json", stanje)
+    return ([tuple(d) for d in stanje["dijelovi"]], stanje["govor"], gotovi, stanje.get("vad_sekundi") or 0.0,
+            razlog)
+
+
+def javi_pocetak(dijelovi, gotovi, trajanje, ispis=print):
+    n = len(dijelovi)
+    if gotovi:
+        do_sad = sum(dijelovi[i][1] - dijelovi[i][0] for i in gotovi)
+        ispis(f"Nastavljam prekinutu transkripciju: gotovo {len(gotovi)} od {n} dijelova "
+              f"({fmt_time(do_sad)[:-3]} od {fmt_time(trajanje)[:-3]}).", flush=True)
+    elif n > 1:
+        ispis(f"Transkribiram u {n} dijelova od ~{DIO_CILJ / 60:.0f} min; svaki gotov dio se sprema, pa prekinuta "
+              f"transkripcija (laptop zaspi, prekid) nastavlja gdje je stala — ista naredba.", flush=True)
+    else:
+        ispis("Transkribiram...", flush=True)
 
 
 def obradi_dio(model, audio, nacin, skupina, opcije, tijek, pomak, govor, popravak):
@@ -427,8 +463,16 @@ def provjeri_onnx_asr(kvant):
             "— ili za sada --pk-kvant int8")
 
 
+def postavke_parakeeta(a):
+    """Postavke koje mijenjaju riječi Parakeeta (za otisak nastavka); kvantizacija je u imenu modela."""
+    return {"motor": "parakeet", "dio_najvise": a.pk_dio, "rub_s": a.pk_rub, "rez": a.pk_rez,
+            "izjednaci": not a.pk_bez_glasnoce}
+
+
 def main_parakeet(a, proj, src):
-    """Transkripcija Parakeetom (parakeet.py): VAD → dijelovi ≤ 20 s → riječi; isti transcript.json kao whisper."""
+    """Transkripcija Parakeetom (parakeet.py): VAD → dijelovi ≤ 30 s → riječi; isti transcript.json kao whisper.
+    Duga snimka (> 7,5 min) ide u ~5-min dijelovima koji se spremaju usput, pa prekinuta transkripcija
+    nastavlja gdje je stala (kao whisper, M7.2 → M7.5b4c1)."""
     import parakeet
     try:
         import faster_whisper  # noqa: F401  (VAD)
@@ -437,7 +481,7 @@ def main_parakeet(a, proj, src):
     provjeri_onnx_asr(a.pk_kvant)
     cpu = procesor.podaci()
     t0 = time.time()
-    mapa = parakeet.ensure_model(kvant=a.pk_kvant)
+    mapa_modela = parakeet.ensure_model(kvant=a.pk_kvant)
     audio = load_audio(src)
     trajanje = len(audio) / SAMPLE_RATE
     niti = a.niti if a.niti and a.niti > 0 else broj_niti()
@@ -446,33 +490,82 @@ def main_parakeet(a, proj, src):
     if a.prompt:
         print("Napomena: Parakeet ne prima upit (--prompt); imena popravlja rječnik u titlovima.")
     duga = trajanje >= DUGA_OD
-    tv = time.perf_counter()
-    govor = govor_vad(audio, najdulje_s=a.pk_dio)
-    vad_sekundi = time.perf_counter() - tv
+    mapa = proj / NASTAVAK_MAPA
+    if a.ispocetka and mapa.exists():
+        shutil.rmtree(mapa, ignore_errors=True)
+        print("Spremljeni dijelovi obrisani (--ispocetka).")
+    vad = lambda: govor_vad(audio, najdulje_s=a.pk_dio)  # noqa: E731
+    gotovi = {}
+    if trajanje > DIO_CILJ * 1.5:
+        otisak = otisak_posla(src, parakeet.ime_modela(a.pk_kvant), None, None, False, trajanje,
+                              dodatno=postavke_parakeeta(a))
+        dijelovi, govor, gotovi, vad_sekundi, razlog = pripremi_nastavak(mapa, otisak, trajanje, vad)
+        if razlog == "drugi":
+            print("Spremljeni dijelovi prekinute transkripcije su od druge snimke ili postavki "
+                  "(motor, model, priprema dijelova) — krećem ispočetka.")
+    else:
+        tv = time.perf_counter()
+        govor = vad()
+        vad_sekundi = time.perf_counter() - tv
+        dijelovi = [(0.0, trajanje)]
+    n = len(dijelovi)
     print(f"Motor {parakeet.IME} ({a.pk_kvant}, pokus). Snimka {fmt_time(trajanje)[:-3]} · procesor "
           f"{cpu.get('naziv') or '?'}, {niti} niti · govor {sum(b - x for x, b in govor) / 60:.1f} min.", flush=True)
-    tijek = Tijek(trajanje) if duga else None
-    words, info = parakeet.transkribiraj(audio, govor, niti, mapa=mapa, tijek=tijek, najvise=a.pk_dio,
-                                         izjednaci=not a.pk_bez_glasnoce, kvant=a.pk_kvant,
-                                         rub=a.pk_rub, rez=a.pk_rez)
+    javi_pocetak(dijelovi, gotovi, trajanje)
+    pocetak = sum(dijelovi[i][1] - dijelovi[i][0] for i in gotovi)
+    tijek = Tijek(trajanje, pocetak=pocetak) if duga else None
+    rezultati, rec, ucitavanje_s = dict(gotovi), None, 0.0
+    try:
+        for i, (od, do) in enumerate(dijelovi):
+            if i in rezultati:
+                continue
+            if rec is None:            # model se učita tek kad ima posla (sve spremljeno → bez učitavanja)
+                t1 = time.perf_counter()
+                rec = parakeet.ucitaj(mapa_modela, niti, a.pk_kvant)
+                ucitavanje_s = round(time.perf_counter() - t1, 1)
+            t1 = time.perf_counter()
+            isj = audio[int(round(od * SAMPLE_RATE)):int(round(do * SAMPLE_RATE))] if n > 1 else audio
+            words, info = parakeet.transkribiraj(isj, govor_u_dijelu(govor, od, do), niti, rec=rec, tijek=tijek,
+                                                 pomak=od, najvise=a.pk_dio, izjednaci=not a.pk_bez_glasnoce,
+                                                 kvant=a.pk_kvant, rub=a.pk_rub, rez=a.pk_rez)
+            dio = {"od": od, "do": do, "words": words, "dijelovi_modela": info["dijelovi"],
+                   "prepoznavanje_s": info["prepoznavanje_s"], "sekundi": round(time.perf_counter() - t1, 2)}
+            rezultati[i] = dio
+            if n > 1:
+                spremi_atomski(mapa / f"dio_{i:03d}.json", dio)
+            if tijek:
+                tijek.javi(do)
+    except KeyboardInterrupt:
+        if n > 1:
+            print(f"\nPrekinuto. Spremljeno {len(rezultati)} od {n} dijelova — ista naredba nastavlja odande "
+                  f"(--ispocetka = sve ponovno).", flush=True)
+            sys.exit(130)
+        raise
     if tijek:
         tijek.javi(trajanje)
-    sekundi = vad_sekundi + info["prepoznavanje_s"]
+    redom = [rezultati[i] for i in range(n)]
+    words = sorted((w for d in redom for w in d["words"]), key=lambda w: (w["s"], w["e"]))
+    dijelovi_modela = [x for d in redom for x in d["dijelovi_modela"]]
+    sekundi = vad_sekundi + sum(d["prepoznavanje_s"] for d in redom)
     brzina = trajanje / sekundi if sekundi > 0 else None
     obrada = {"motor": "parakeet", "nacin": "skupno", "skupina": parakeet.SKUPINA, "uredaj": "cpu", "niti": niti,
               "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
-              "brzina": round(brzina, 2) if brzina else None, "popravak": None, "dijelova": 1, "nastavljeno": 0,
-              "dijelova_modela": info["dijelova_modela"], "ucitavanje_s": info["ucitavanje_s"],
+              "brzina": round(brzina, 2) if brzina else None, "popravak": None, "dijelova": n,
+              "nastavljeno": len(gotovi),
+              "dijelova_modela": len(dijelovi_modela), "ucitavanje_s": ucitavanje_s,
               "dio_najvise": a.pk_dio, "izjednacena_glasnoca": not a.pk_bez_glasnoce, "kvantizacija": a.pk_kvant,
               "rub_s": a.pk_rub, "rez": a.pk_rez,
-              "dijelovi_modela_popis": info["dijelovi"],
+              "dijelovi_modela_popis": dijelovi_modela,
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
     save_json(proj / "transcript.json", {"language": a.jezik if a.jezik != "auto" else None,
                                          "model": parakeet.ime_modela(a.pk_kvant), "words": words,
                                          "obrada": obrada})
+    if mapa.exists():
+        shutil.rmtree(mapa, ignore_errors=True)
     brz = f", {brzina:.1f}× brže od stvarnog vremena" if brzina else ""
-    print(f"\n{len(words)} riječi za {fmt_trajanje(time.time() - t0)} (transkripcija {fmt_trajanje(sekundi)}{brz})"
-          f" → {proj / 'transcript.json'}")
+    nast = f"; {len(gotovi)} od {n} dijelova iz prekinutog pokretanja" if gotovi else ""
+    print(f"\n{len(words)} riječi za {fmt_trajanje(time.time() - t0)} (transkripcija {fmt_trajanje(sekundi)}{brz}"
+          f"{nast}) → {proj / 'transcript.json'}")
     if brzina and duga:
         print(f"Procjena za epizodu od 60 min na ovom računalu: transkripcija ~{fmt_trajanje(3600 / brzina)}.")
     print(f"Sljedeće: python plan.py {proj}")
@@ -697,38 +790,18 @@ def main():
         print("Spremljeni dijelovi obrisani (--ispocetka).")
     if u_dijelovima:
         otisak = otisak_posla(src, a.model, a.jezik, upit, popravak, trajanje)
-        stanje, gotovi, razlog = ucitaj_nastavak(mapa, otisak)
+        dijelovi, govor, gotovi, vad_sekundi, razlog = pripremi_nastavak(mapa, otisak, trajanje,
+                                                                         lambda: govor_vad(audio))
         if razlog == "drugi":
             print("Spremljeni dijelovi prekinute transkripcije su od druge snimke ili postavki "
-                  "(model, jezik, rječnik) — krećem ispočetka.")
-        if stanje is None:
-            tv = time.perf_counter()
-            govor = govor_vad(audio)
-            vad_sekundi = time.perf_counter() - tv
-            dijelovi = podijeli(trajanje, govor)
-            stanje = {"otisak": otisak, "dijelovi": [list(d) for d in dijelovi],
-                      "govor": None if govor is None else [[round(x, 3), round(y, 3)] for x, y in govor],
-                      "vad_sekundi": round(vad_sekundi, 1)}
-            mapa.mkdir(parents=True, exist_ok=True)
-            spremi_atomski(mapa / "stanje.json", stanje)
-        govor = stanje["govor"]
-        dijelovi = [tuple(d) for d in stanje["dijelovi"]]
-        vad_sekundi = stanje.get("vad_sekundi") or 0.0
+                  "(motor, model, jezik, rječnik) — krećem ispočetka.")
     else:
         dijelovi = [(0.0, trajanje)]
         tv = time.perf_counter()
         govor = govor_vad(audio) if popravak else None
         vad_sekundi = time.perf_counter() - tv
     n = len(dijelovi)
-    if gotovi:
-        do_sad = sum(dijelovi[i][1] - dijelovi[i][0] for i in gotovi)
-        print(f"Nastavljam prekinutu transkripciju: gotovo {len(gotovi)} od {n} dijelova "
-              f"({fmt_time(do_sad)[:-3]} od {fmt_time(trajanje)[:-3]}).", flush=True)
-    elif n > 1:
-        print(f"Transkribiram u {n} dijelova od ~{DIO_CILJ / 60:.0f} min; svaki gotov dio se sprema, pa prekinuta "
-              f"transkripcija (laptop zaspi, prekid) nastavlja gdje je stala — ista naredba.", flush=True)
-    else:
-        print("Transkribiram...", flush=True)
+    javi_pocetak(dijelovi, gotovi, trajanje)
 
     dijagnoza = ukljuci_dijagnozu()
     pocetak = sum(dijelovi[i][1] - dijelovi[i][0] for i in gotovi)
