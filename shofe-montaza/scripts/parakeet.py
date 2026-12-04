@@ -14,6 +14,10 @@ počinje novu riječ), s vremenom početka i trajanjem iz TDT-a i vjerojatnošć
 
 Model (~490 MB, skida se jednom s GitHuba sherpa-onnxa u istu mapu kao modeli govornika): težine NVIDIA,
 licenca CC BY 4.0 (dopušta i prodaju, uz navođenje autora), izvoz sherpa-onnx (Apache-2.0).
+
+Hibrid (M7.5b): `ocijeni_dio` na tekstu svakog dijela odluči izgleda li hrvatski; ako ne (slova ili riječi
+drugih jezika, slabi znakovi, niska vjerojatnost, premalo riječi), transcribe.py `--motor hibrid` taj dio da
+whisperu s jezikom hr.
 """
 import math
 import shutil
@@ -135,17 +139,18 @@ def ucitaj(mapa, niti):
         model_type="nemo_transducer", num_threads=int(niti))
 
 
-def prepoznaj(rec, audio, dijelovi, skupina=SKUPINA, tijek=None, pomak=0.0):
-    """Prepozna dijelove (u sekundama, unutar `audio`) po `skupina` odjednom → riječi u vremenu `audio` + pomak."""
+def prepoznaj_dijelove(rec, audio, dijelovi, skupina=SKUPINA, tijek=None, pomak=0.0, izjednaci=True):
+    """Prepozna dijelove (u sekundama, unutar `audio`) po `skupina` odjednom → [riječi svakog dijela] u vremenu
+    `audio` + pomak. `izjednaci`: glasnoća dijela na vrh 0,9 (M7.5b mjeri i bez toga)."""
     import numpy as np
-    words = []
+    po_dijelu = []
     for k in range(0, len(dijelovi), skupina):
         grupa = dijelovi[k:k + skupina]
         streams = []
         for od, do in grupa:
             x = audio[int(round(od * SR)):int(round(do * SR))]
             vrh = float(np.abs(x).max()) if len(x) else 0.0
-            if vrh > 1e-4:
+            if izjednaci and vrh > 1e-4:
                 x = x * (VRH / vrh)
             st = rec.create_stream()
             st.accept_waveform(SR, x.astype(np.float32))
@@ -153,22 +158,119 @@ def prepoznaj(rec, audio, dijelovi, skupina=SKUPINA, tijek=None, pomak=0.0):
         rec.decode_streams(streams)
         for (od, _do), st in zip(grupa, streams):
             r = st.result
-            words += rijeci_iz_tokena(list(r.tokens), list(r.timestamps), list(getattr(r, "durations", None) or []),
-                                      list(getattr(r, "ys_log_probs", None) or []), pomak + od)
+            po_dijelu.append(rijeci_iz_tokena(list(r.tokens), list(r.timestamps),
+                                              list(getattr(r, "durations", None) or []),
+                                              list(getattr(r, "ys_log_probs", None) or []), pomak + od))
         if tijek:
             tijek.javi(pomak + grupa[-1][1])
-    return words
+    return po_dijelu
 
 
-def transkribiraj(audio, govor, niti, mapa=None, tijek=None, ispis=print):
-    """Cijela snimka: govor [(od, do)] iz VAD-a → (words, podaci o obradi)."""
+def prepoznaj(rec, audio, dijelovi, skupina=SKUPINA, tijek=None, pomak=0.0, izjednaci=True):
+    """Kao prepoznaj_dijelove, ali sve riječi u jednom popisu."""
+    return [w for ws in prepoznaj_dijelove(rec, audio, dijelovi, skupina, tijek, pomak, izjednaci) for w in ws]
+
+
+# --- M7.5b: je li dio hrvatski? ---------------------------------------------------------------------------
+# Parakeet ne prima jezik: hrvatsku rečenicu zna napisati kao češku, slovačku, slovensku ili poljsku
+# (FLEURS hr: „singapulský zamenut premiéra … na konce", „vključujuće … pacienta"). Takav dio u hibridu ide
+# whisperu s jezikom hr. Provjera je samo na tekstu (bez modela): slova kojih hrvatski nema, riječi koje
+# hrvatski nema, slabi znakovi (q w x y, „ch", „th", -ou, „ie" bez j), niska vjerojatnost i premalo riječi.
+HR_SLOVA = frozenset("abcdefghijklmnoprstuvzčćđšž")
+SLABA_SLOVA = frozenset("qwxy")          # strane riječi i imena (Windows, New York) — samo slab znak
+# Česte riječi drugih jezika kojih u hrvatskom nema — ni u kajkavskom (Moslavina: „kaj", „tak", „vse", „še",
+# „če", „zdaj", „bil", „so", „jih", „naj", „sem", „kot" ne idu ovamo), ni u srpskom/bosanskom („pre", „sa"),
+# ni kao hrvatska riječ drugog značenja („nebo", „som", „ste", „smo"). S kvačicama ionako hvata slovo.
+# Kajkavski „v" i „z" (v Zagrebu, z njim) ipak ostaju: Parakeet ih piše kad sklizne u slovenski/češki, a
+# kajkavski dio koji ode whisperu (s jezikom hr) samo traje dulje, ne postaje netočniji.
+STRANE_RIJECI = frozenset("""
+in ki tudi zelo lahko ker torej morda ampak
+jsem jsi jsou jste jsme není také však jen už když který která které pro ale co ve ze mezi
+sú alebo ktorý ktorá ktoré keď tiež veľmi
+się nie jest że czy bardzo tylko oraz przez dla
+the and of is you that with this are was have what
+v z
+""".split())
+STRANI_POCETCI = ("vklju", "vključ")   # slovenski „vključno" (hrv. uključ-)
+SLABI_PAROVI = ("ch", "th", "cz", "sz")  # češki/slovački/poljski/engleski; hrvatski ih nema (osim imena)
+P_PRAG = 0.6           # prosječna vjerojatnost riječi u dijelu ispod toga → whisper (podesiti po mjerenju)
+RIJECI_U_S = 0.6       # dio ≥ 4 s s manje od 0,6 riječi u sekundi: Parakeet je preskočio govor → whisper
+SLABIH_BAREM = 2
+
+
+def _cisto(rijec):
+    return "".join(c for c in rijec.lower() if c.isalpha())
+
+
+def znak_rijeci(rijec):
+    """"jaka" (slovo ili riječ kojih hrvatski nema), "slaba" (q w x y, ch th cz sz, -ou, ie bez j) ili None."""
+    r = _cisto(rijec)
+    if not r:
+        return None
+    if any(c not in HR_SLOVA and c not in SLABA_SLOVA for c in r):
+        return "jaka"
+    if r in STRANE_RIJECI or r.startswith(STRANI_POCETCI):
+        return "jaka"
+    if any(c in SLABA_SLOVA for c in r) or any(x in r for x in SLABI_PAROVI) or r.endswith("ou") \
+            or any(r[i:i + 2] == "ie" and (i == 0 or r[i - 1] != "j") for i in range(len(r) - 1)):
+        return "slaba"
+    return None
+
+
+def ocijeni_dio(words, trajanje, p_prag=P_PRAG, rijeci_u_s=RIJECI_U_S, slabih=SLABIH_BAREM, znakovi=True,
+                rijeci=True):
+    """Riječi jednog dijela → razlog da ga prepozna whisper ili None (Parakeet je dobar).
+    Razlozi redom: "prazno", "slova" (slovo kojeg hrvatski nema), "rijeci" (riječ drugog jezika),
+    "slabo" (≥ 2 slaba znaka), "vjerojatnost" (prosjek < p_prag), "malo" (premalo riječi za trajanje).
+    Pragovi 0/None isključuju taj znak (mjerenje uspoređuje pravila, tests/mjerenje_transkripcije.py)."""
+    if not words:
+        return "prazno" if trajanje >= 1.0 else None
+    if znakovi:
+        jaki_slova = jaki_rijeci = slabi = 0
+        for w in words:
+            z = znak_rijeci(w["w"])
+            if z == "jaka":
+                if any(c not in HR_SLOVA and c not in SLABA_SLOVA for c in _cisto(w["w"])):
+                    jaki_slova += 1
+                else:
+                    jaki_rijeci += 1
+            elif z == "slaba":
+                slabi += 1
+        if jaki_slova:
+            return "slova"
+        if jaki_rijeci and rijeci:
+            return "rijeci"
+        if slabih and slabi >= slabih:
+            return "slabo"
+    ps = [w["p"] for w in words if w.get("p") is not None]
+    if p_prag and ps and sum(ps) / len(ps) < p_prag:
+        return "vjerojatnost"
+    if rijeci_u_s and trajanje >= 4.0 and len(words) / trajanje < rijeci_u_s:
+        return "malo"
+    return None
+
+
+def prosjek_p(words):
+    ps = [w["p"] for w in words if w.get("p") is not None]
+    return round(sum(ps) / len(ps), 3) if ps else None
+
+
+def transkribiraj(audio, govor, niti, mapa=None, tijek=None, ispis=print, najvise=DIO_NAJVISE, izjednaci=True,
+                  po_dijelovima=False):
+    """Cijela snimka: govor [(od, do)] iz VAD-a → (words, podaci o obradi). `po_dijelovima`: words je popis
+    (dio (od, do), riječi dijela) — za hibrid (M7.5b)."""
     trajanje = len(audio) / SR
     t0 = time.perf_counter()
     rec = ucitaj(mapa or ensure_model(ispis=ispis), niti)
     ucitano = time.perf_counter() - t0
-    dijelovi = dijelovi_govora(govor, trajanje)
+    dijelovi = dijelovi_govora(govor, trajanje, najvise=najvise)
     t1 = time.perf_counter()
-    words = prepoznaj(rec, audio, dijelovi, tijek=tijek)
-    return words, {"dijelova_modela": len(dijelovi), "ucitavanje_s": round(ucitano, 1),
-                   "prepoznavanje_s": round(time.perf_counter() - t1, 1),
-                   "govor_s": round(sum(b - a for a, b in dijelovi), 1)}
+    po_dijelu = prepoznaj_dijelove(rec, audio, dijelovi, tijek=tijek, izjednaci=izjednaci)
+    info = {"dijelova_modela": len(dijelovi), "ucitavanje_s": round(ucitano, 1),
+            "prepoznavanje_s": round(time.perf_counter() - t1, 1),
+            "govor_s": round(sum(b - a for a, b in dijelovi), 1),
+            # za mjerenje (M7.5b): granice dijelova, razlog za whisper i prosječna vjerojatnost
+            "dijelovi": [[a, b, ocijeni_dio(ws, b - a), prosjek_p(ws)] for (a, b), ws in zip(dijelovi, po_dijelu)]}
+    if po_dijelovima:
+        return list(zip(dijelovi, po_dijelu)), info
+    return [w for ws in po_dijelu for w in ws], info

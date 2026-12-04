@@ -28,6 +28,10 @@ ovom procesoru, inače izbor CTranslate2. Procesor i biblioteka su u `transcript
 Motor (M7.5a, pokus): `--motor parakeet` = NVIDIA Parakeet TDT 0.6B v3 kroz sherpa-onnx (parakeet.py) umjesto
 whispera — na procesoru nekoliko puta brži, ali ne prima jezik ni rječnik. Zadano ostaje whisper dok mjerenje na
 pravom hrvatskom govoru ne pokaže da je jednako točan (ODLUKE.md).
+
+Hibrid (M7.5b, pokus): `--motor hibrid` = Parakeet na cijeloj snimci, a svaki dio (≤ 20 s) koji ne izgleda
+hrvatski (slova/riječi drugih jezika, niska vjerojatnost, premalo riječi; parakeet.ocijeni_dio) ponovno
+prepozna whisper s jezikom hr i rječnikom. Brzina Parakeeta tamo gdje je dobar, točnost whispera gdje nije.
 """
 import argparse
 import hashlib
@@ -48,7 +52,7 @@ NACINI = ("auto", "serijski", "skupno")
 SKUPNO_OD = 300.0      # auto: skupna obrada za snimke od 5 min naviše (reel ostaje kao prije)
 DUGA_OD = 300.0        # od te duljine ispisuje se tijek umjesto teksta svake rečenice
 TIJEK_SVAKIH = 120.0   # ispis tijeka: svakih 10 % ili 2 min (sat od 60 min = ~10–30 redaka)
-MOTORI = ("whisper", "parakeet")
+MOTORI = ("whisper", "parakeet", "hibrid")
 SKUPINA_CPU_NAJVISE = 4  # M7.1c/d: na procesoru skupina nije brža od serijskog, samo troši RAM (+0,2 GB/dio)
 
 
@@ -430,12 +434,13 @@ def main_parakeet(a, proj, src):
         print("Napomena: Parakeet ne prima upit (--prompt); imena popravlja rječnik u titlovima.")
     duga = trajanje >= DUGA_OD
     tv = time.perf_counter()
-    govor = govor_vad(audio, najdulje_s=parakeet.DIO_NAJVISE)
+    govor = govor_vad(audio, najdulje_s=a.pk_dio)
     vad_sekundi = time.perf_counter() - tv
     print(f"Motor {parakeet.IME} (pokus). Snimka {fmt_time(trajanje)[:-3]} · procesor "
           f"{cpu.get('naziv') or '?'}, {niti} niti · govor {sum(b - x for x, b in govor) / 60:.1f} min.", flush=True)
     tijek = Tijek(trajanje) if duga else None
-    words, info = parakeet.transkribiraj(audio, govor, niti, mapa=mapa, tijek=tijek)
+    words, info = parakeet.transkribiraj(audio, govor, niti, mapa=mapa, tijek=tijek, najvise=a.pk_dio,
+                                         izjednaci=not a.pk_bez_glasnoce)
     if tijek:
         tijek.javi(trajanje)
     sekundi = vad_sekundi + info["prepoznavanje_s"]
@@ -444,11 +449,143 @@ def main_parakeet(a, proj, src):
               "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
               "brzina": round(brzina, 2) if brzina else None, "popravak": None, "dijelova": 1, "nastavljeno": 0,
               "dijelova_modela": info["dijelova_modela"], "ucitavanje_s": info["ucitavanje_s"],
+              "dio_najvise": a.pk_dio, "izjednacena_glasnoca": not a.pk_bez_glasnoce,
+              "dijelovi_modela_popis": info["dijelovi"],
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
     save_json(proj / "transcript.json", {"language": a.jezik if a.jezik != "auto" else None,
                                          "model": parakeet.IME, "words": words, "obrada": obrada})
     brz = f", {brzina:.1f}× brže od stvarnog vremena" if brzina else ""
     print(f"\n{len(words)} riječi za {fmt_trajanje(time.time() - t0)} (transkripcija {fmt_trajanje(sekundi)}{brz})"
+          f" → {proj / 'transcript.json'}")
+    if brzina and duga:
+        print(f"Procjena za epizodu od 60 min na ovom računalu: transkripcija ~{fmt_trajanje(3600 / brzina)}.")
+    print(f"Sljedeće: python plan.py {proj}")
+
+
+def whisper_za_dijelove(model, audio, dijelovi, opcije, skupina):
+    """Whisper (jezik i rječnik iz `opcije`) samo na zadanim dijelovima [(od, do)] ≤ 30 s → {i: riječi}.
+    Skupno (BatchedInferencePipeline s clip_timestamps: svaki dio je svoj prozor) po `skupina`; dio bez ijedne
+    riječi još jednom serijski (skupno zna rano stati, M7.1d), a ako ni tada nema riječi, dio ostaje prazan
+    (whisper ga smatra tišinom ili glazbom)."""
+    from faster_whisper import BatchedInferencePipeline
+    opc = {k: v for k, v in opcije.items() if k not in ("vad_filter", "vad_parameters", "condition_on_previous_text")}
+    rez = {i: [] for i in range(len(dijelovi))}
+    if not dijelovi:
+        return rez
+    segs, _ = BatchedInferencePipeline(model=model).transcribe(
+        audio, batch_size=max(1, skupina), vad_filter=False,
+        clip_timestamps=[{"start": float(a), "end": float(b)} for a, b in dijelovi], **opc)
+    for sg in segs:
+        for w in sg.words or []:
+            txt = w.word.strip()
+            if not txt:
+                continue
+            sred = (w.start + w.end) / 2
+            i = next((k for k, (a, b) in enumerate(dijelovi) if a - 0.05 <= sred <= b + 0.05), None)
+            if i is not None:
+                rez[i].append({"w": txt, "s": round(w.start, 3), "e": round(w.end, 3), "p": round(w.probability, 2)})
+    for i, (a, b) in enumerate(dijelovi):
+        if rez[i]:
+            continue
+        isj = audio[int(round(a * SAMPLE_RATE)):int(round(b * SAMPLE_RATE))]
+        segs, _ = model.transcribe(isj, vad_filter=False, **{k: v for k, v in opcije.items()
+                                                              if k not in ("vad_filter", "vad_parameters")})
+        for sg in segs:
+            if getattr(sg, "no_speech_prob", 0) > 0.6 and getattr(sg, "avg_logprob", 0) < -1.0:
+                continue
+            for w in sg.words or []:
+                txt = w.word.strip()
+                if txt:
+                    rez[i].append({"w": txt, "s": round(w.start + a, 3), "e": round(w.end + a, 3),
+                                   "p": round(w.probability, 2)})
+    return rez
+
+
+def spoji_hibrid(po_dijelu, razlozi, whisper):
+    """Konačne riječi: Parakeet za dobre dijelove, whisper za dijelove s razlogom. → (words, {razlog: broj})."""
+    words, broj = [], {}
+    for i, ((_od, _do), ws) in enumerate(po_dijelu):
+        r = razlozi[i]
+        if r is None:
+            words += ws
+        else:
+            broj[r] = broj.get(r, 0) + 1
+            words += whisper.get(i, [])
+    words.sort(key=lambda w: (w["s"], w["e"]))
+    return words, broj
+
+
+def main_hibrid(a, proj, src):
+    """M7.5b: Parakeet na cijeloj snimci, dijelovi koji ne izgledaju hrvatski → whisper s jezikom hr."""
+    import parakeet
+    cpu = procesor.podaci()
+    biblioteka, bib_razlog = procesor.postavi(a.biblioteka, cpu)
+    try:
+        import faster_whisper  # noqa: F401
+    except ImportError:
+        die("faster-whisper nije instaliran. Pokreni: python doctor.py --popravi")
+    t0 = time.time()
+    mapa = parakeet.ensure_model()
+    audio = load_audio(src)
+    trajanje = len(audio) / SAMPLE_RATE
+    niti = a.niti if a.niti and a.niti > 0 else broj_niti()
+    duga = trajanje >= DUGA_OD
+    tv = time.perf_counter()
+    govor = govor_vad(audio, najdulje_s=a.pk_dio)
+    vad_sekundi = time.perf_counter() - tv
+    print(f"Hibrid (pokus): {parakeet.IME} + whisper {a.model} za dijelove koji ne izgledaju hrvatski. Snimka "
+          f"{fmt_time(trajanje)[:-3]} · procesor {cpu.get('naziv') or '?'}, {niti} niti · "
+          f"govor {sum(b - x for x, b in govor) / 60:.1f} min.", flush=True)
+    tijek = Tijek(trajanje) if duga else None
+    po_dijelu, info = parakeet.transkribiraj(audio, govor, niti, mapa=mapa, tijek=tijek, najvise=a.pk_dio,
+                                             izjednaci=not a.pk_bez_glasnoce, po_dijelovima=True)
+    razlozi = [d[2] for d in info["dijelovi"]]
+    za_whisper = [i for i, r in enumerate(razlozi) if r is not None]
+    sek_w = sum(po_dijelu[i][0][1] - po_dijelu[i][0][0] for i in za_whisper)
+    print(f"Parakeet: {len(po_dijelu)} dijelova za {fmt_trajanje(info['prepoznavanje_s'])}; whisperu ide "
+          f"{len(za_whisper)} ({sek_w / 60:.1f} min govora).", flush=True)
+    whisper, w_info = {}, {"ucitavanje_s": 0.0, "sekundi": 0.0, "skupina": None}
+    if za_whisper:
+        t1 = time.perf_counter()
+        model, dev = load_model(a.model, a.device, niti)
+        w_info["ucitavanje_s"] = round(time.perf_counter() - t1, 1)
+        _n, skupina = odaberi_nacin("serijski" if a.nacin == "serijski" else "skupno", trajanje, dev,
+                                    slobodni_ram_gb())
+        if a.skupina:
+            skupina = max(1, a.skupina)
+        if a.nacin == "serijski":
+            skupina = 1
+        opcije = dict(language=None if a.jezik == "auto" else a.jezik, word_timestamps=True,
+                      condition_on_previous_text=False, initial_prompt=a.prompt or vocabulary_prompt(model),
+                      beam_size=5)
+        t2 = time.perf_counter()
+        dijelovi_w = [po_dijelu[i][0] for i in za_whisper]
+        rez = whisper_za_dijelove(model, audio, dijelovi_w, opcije, skupina)
+        whisper = {i: rez[k] for k, i in enumerate(za_whisper)}
+        w_info.update({"sekundi": round(time.perf_counter() - t2, 1), "skupina": skupina, "uredaj": dev})
+    words, broj = spoji_hibrid(po_dijelu, razlozi, whisper)
+    if tijek:
+        tijek.javi(trajanje)
+    sekundi = vad_sekundi + info["prepoznavanje_s"] + w_info["ucitavanje_s"] + w_info["sekundi"]
+    brzina = trajanje / sekundi if sekundi > 0 else None
+    obrada = {"motor": "hibrid", "nacin": "skupno", "skupina": w_info["skupina"], "uredaj": "cpu", "niti": niti,
+              "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
+              "brzina": round(brzina, 2) if brzina else None, "popravak": None, "dijelova": 1, "nastavljeno": 0,
+              "dijelova_modela": info["dijelova_modela"], "ucitavanje_s": info["ucitavanje_s"],
+              "dio_najvise": a.pk_dio, "izjednacena_glasnoca": not a.pk_bez_glasnoce,
+              "dijelovi_modela_popis": info["dijelovi"],
+              "hibrid": {"dijelova": len(po_dijelu), "whisperu": len(za_whisper), "whisperu_s": round(sek_w, 1),
+                         "govor_s": info["govor_s"], "razlozi": broj, "parakeet_s": info["prepoznavanje_s"],
+                         "whisper_s": w_info["sekundi"], "whisper_ucitavanje_s": w_info["ucitavanje_s"],
+                         "model": a.model},
+              "biblioteka": biblioteka, "biblioteka_razlog": bib_razlog,
+              "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
+    save_json(proj / "transcript.json", {"language": a.jezik if a.jezik != "auto" else None,
+                                         "model": f"{parakeet.IME}+{a.model}", "words": words, "obrada": obrada})
+    brz = f", {brzina:.1f}× brže od stvarnog vremena" if brzina else ""
+    raz = ", ".join(f"{k} {v}" for k, v in sorted(broj.items(), key=lambda x: -x[1]))
+    print(f"\n{len(words)} riječi za {fmt_trajanje(time.time() - t0)} (transkripcija {fmt_trajanje(sekundi)}{brz};"
+          f" whisper {len(za_whisper)} od {len(po_dijelu)} dijelova{': ' + raz if raz else ''})"
           f" → {proj / 'transcript.json'}")
     if brzina and duga:
         print(f"Procjena za epizodu od 60 min na ovom računalu: transkripcija ~{fmt_trajanje(3600 / brzina)}.")
@@ -471,7 +608,12 @@ def main():
     ap.add_argument("--bez-popravka", action="store_true",
                     help="ne transkribiraj ponovno dijelove govora koje je whisper preskočio")
     ap.add_argument("--motor", default="whisper", choices=MOTORI,
-                    help="whisper (zadano) | parakeet (pokus: brži na procesoru, bez rječnika; vidi ODLUKE.md)")
+                    help="whisper (zadano) | parakeet (pokus: brži na procesoru, bez rječnika) | hibrid (pokus: "
+                         "Parakeet, a dijelove koji ne izgledaju hrvatski whisper; vidi ODLUKE.md)")
+    ap.add_argument("--pk-dio", type=float, default=20.0,
+                    help="Parakeet/hibrid: najdulji dio za model u sekundama (pokus, zadano 20)")
+    ap.add_argument("--pk-bez-glasnoce", action="store_true",
+                    help="Parakeet/hibrid: ne izjednačuj glasnoću dijela (pokus)")
     ap.add_argument("--ispocetka", action="store_true",
                     help="zaboravi spremljene dijelove prekinute transkripcije i kreni od početka")
     a = ap.parse_args()
@@ -482,6 +624,8 @@ def main():
         die(f"nema {src}. Prvo pokreni prepare.py")
     if a.motor == "parakeet":
         return main_parakeet(a, proj, src)
+    if a.motor == "hibrid":
+        return main_hibrid(a, proj, src)
     # prije prvog uvoza ctranslate2 (CT2_USE_MKL se čita samo pri učitavanju)
     cpu = procesor.podaci()
     biblioteka, bib_razlog = procesor.postavi(a.biblioteka, cpu)
