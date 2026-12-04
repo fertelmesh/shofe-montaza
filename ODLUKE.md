@@ -17,6 +17,14 @@ Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na
 - Test bez pravog modela: `tests/make_lazni_tdt.py` napravi sićušni TDT u ONNX-u (koder = svaka 8. značajka, dekoder = jedno množenje) pa pravi onnx-asr prođe cijeli put (config, vocab, značajke, TDT dekodiranje s koracima) — i kroz cijeli `transcribe.py`.
 - Nove ovisnosti: **onnx-asr** (MIT) u proizvodu (requirements.txt; `doctor.py` ga prikaže kao neobavezan); u razvoju i **onnx** (Apache-2.0, samo za lažni model u testu) i onnxruntime (MIT, u proizvodu dolazi s faster-whisperom). Težine modela NVIDIA **CC BY 4.0** (kao int8), izvoz istupakov (bez dodatne licence; README modela upućuje na NVIDIJINU).
 - CI: posao `recenice` (M7.5b2/b3, ~60 min) više ne ide na svaki PR koji dira parakeet.py — samo ručno i tjedno; `motori` na PR-u mjeri whisper skupno / Parakeet fp32 / Parakeet int8 (ostali pokusi samo ručno).
+- **Mjerenje na PR-u #107** (`motori`, FLEURS hr 10,1 min, 4 vCPU, run 47314919754):
+  | | Linux (EPYC 7763) | Windows (EPYC 9V74) |
+  |---|---|---|
+  | whisper turbo skupno | 14,5 % · 2,23× · 60 min ≈ 27 min · 2,7 GB | 14,6 % · 3,21× · 19 min · 1,9 GB |
+  | **Parakeet fp32** | **17,3 %** · **8,55×** · **7 min** · **2,9 GB** | **16,9 %** · **8,28×** · **7 min** · **2,6 GB** |
+  | Parakeet int8 | 24,8 % · 10,19× · 6 min · 1,3 GB | 24,2 % · 8,27× · 7 min · 1,0 GB |
+  | fp32 prema whisperu | 3,8× brži, WER +2,8 boda | 2,6× brži, WER +2,3 boda |
+  Pravilo za zadano: brzina (≥ 2×) i RAM (≤ 4 GB) ispunjeni na oba sustava, **WER za dlaku ne** (+2,3–2,8 > 2). fp32 radi na oba sustava (skidanje, učitavanje, vremena riječi 99,8 %, 0 ispuštenih rečenica). Na Windowsu int8 nije brži od fp32. Na dugoj snimci fp32 gubi ~1 bod više nego po rečenici (16,2 % u M7.5b3) → M7.5b4b traži gdje (duljina dijelova, imena/brojke) prije odluke. Whisper ostaje zadan.
 - Izvori: https://github.com/istupakov/onnx-asr (MIT; `load_model(..., quantization=None)`, `with_timestamps()`), https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/tree/main (datoteke i commit 8f23f0c), https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3 (CC BY 4.0) (sherpa-onnx za v3 samo int8: vidi M7.5b3 ispod)
 
 ## 2026-12-04 — Parakeet: kriva je int8 kvantizacija, fp32 je točan gotovo kao whisper (M7.5b3)
