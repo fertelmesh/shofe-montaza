@@ -2,7 +2,7 @@
 
   python tests/make_epizoda_dugo.py sve RAD --minuta 60
   python tests/mjerenje_lanca.py RAD [--model large-v3-turbo | --model referenca] [--do render]
-  python tests/mjerenje_lanca.py RAD --motor parakeet --usporedi whisper     # M7.5b4c3
+  python tests/mjerenje_lanca.py RAD --motor whisper --usporedi parakeet     # M7.5b4c3 (lanac.yml)
 
 Koraci su isti kao kod Marka (SKILL.md, podcast): sinkro.py → rezija.py (široki kadar) → transcribe.py →
 govornici.py → nastupi.py → rezija.py (kamera prati govornika, pjesma) → analyze.py → plan.py →
@@ -11,7 +11,7 @@ režije (`--pjesma-kadar 12`) — koliko traje kad se kodiraju samo promijenjeni
 u svom procesu; mjeri se ukupno vrijeme i najveća radna memorija procesa s djecom (ffmpeg). „--model referenca" preskoči whisper i upiše
 transkript iz referenca.json (za sandbox bez HuggingFacea; vrijeme transkripcije tada nije izmjereno).
 `--motor parakeet` transkribira Parakeetom (fp32), a `--usporedi whisper` prije toga na istom stroju izmjeri i
-whisper (dodatni korak, ne broji se u lanac) — brzina, RAM i točnost transkripta oba motora (WER i vremena riječi
+whisper (dodatni korak, ne broji se u lanac; njegov transkript se ocijeni, ali ne ruši posao) — brzina, RAM i točnost transkripta oba motora (WER i vremena riječi
 naspram reference) u tablici „Usporedba motora" i karta za 60 min s jednim i drugim (M7.5b4c3).
 
 Uz vrijeme provjeri i je li lanac na dugoj snimci i dalje točan: pomaci kamera (sinkro), govornik po rečenici
@@ -348,7 +348,8 @@ def tablica(rez):
                   f"({s['ram_korak']}).", ""]
     redci += tablica_motora(rez)
     redci += ["| provjera točnosti | | |", "|---|---|---|"]
-    redci += [f"| {p['provjera']} | {'✅' if p['ok'] else '❌'} | {p['opis']} |" for p in rez["provjere"]]
+    redci += [f"| {p['provjera']} | {'✅' if p['ok'] else '⚠️' if p.get('informativno') else '❌'} | {p['opis']}"
+              f"{' (usporedba, ne ruši posao)' if p.get('informativno') else ''} |" for p in rez["provjere"]]
     return "\n".join(redci)
 
 
@@ -444,7 +445,12 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
             rez["provjere"].append({"provjera": f"transkript {m}", "ok": False, "opis": f"greška: {type(e).__name__}: {e}"})
             continue
         ocjene[m] = o
-        rez["provjere"].append(provjera_transkripta(f"transkript {m}", o))
+        pr = provjera_transkripta(f"transkript {m}", o)
+        if m != motor:
+            # transkript usporedbe ne ide dalje u lanac: zapiše se, ali ne ruši posao (Parakeet na sintetskom
+            # espeak glasu ispušta pola rečenica — M7.5b4c3a; točnost na pravom govoru presuđuje FLEURS)
+            pr["informativno"] = True
+        rez["provjere"].append(pr)
     for treba, fn in (("sinkro", lambda: provjera_sinkro(proj)),
                       ("govornici", lambda: provjera_govornici(ref, proj)),
                       ("rezija_2", lambda: provjera_rezija(proj, mapa)),
@@ -469,7 +475,7 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
                       "ukupno_60": round(sum(k["sekundi"] for k in mj if not je_dodatno(k["korak"])) * 3600 / ep, 1),
                       "ram_vrh": vrh["ram_gb"], "ram_korak": vrh["korak"]}
     rez["sazetak"].update(usporedba_motora(rez, ocjene, motor, ep))
-    rez["ok"] = all(k["ok"] for k in rez["koraci"]) and all(p["ok"] for p in rez["provjere"])
+    rez["ok"] = all(k["ok"] for k in rez["koraci"]) and all(p["ok"] for p in rez["provjere"] if not p.get("informativno"))
     (rad / "lanac.json").write_text(json.dumps(rez, ensure_ascii=False, indent=1), encoding="utf-8")
     return rez
 

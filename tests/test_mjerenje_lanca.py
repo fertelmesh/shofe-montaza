@@ -395,9 +395,41 @@ def test_pripremi_modele_parakeet(monkeypatch):
 
 
 def test_lanac_yml_parakeet():
-    """M7.5b4c3: lanac s Parakeetom i whisperom za usporedbu; Parakeet fp32 ima svoju predmemoriju."""
+    """M7.5b4c3: lanac s whisperom, Parakeet na istom stroju za usporedbu; Parakeet fp32 ima svoju predmemoriju."""
     from pathlib import Path
     yml = (Path(ML.__file__).resolve().parent.parent / ".github" / "workflows" / "lanac.yml").read_text(encoding="utf-8")
-    assert yml.count("--motor ${{ inputs.motor || 'parakeet' }}") == 2
-    assert yml.count("--usporedi ${{ inputs.usporedi || 'whisper' }}") == 2
-    assert "shofe-modeli/parakeet-tdt-0.6b-v3-fp32" in yml and "transcript_whisper.json" in yml
+    assert yml.count("--motor ${{ inputs.motor || 'whisper' }}") == 2
+    assert yml.count("--usporedi ${{ inputs.usporedi || 'parakeet' }}") == 2
+    assert "shofe-modeli/parakeet-tdt-0.6b-v3-fp32" in yml and "transcript_parakeet.json" in yml
+
+
+def test_usporedba_ne_rusi_posao(tmp_path, monkeypatch):
+    """#112: Parakeet na sintetskom glasu ispusti pola rečenica — kao usporedba to se zapiše (⚠️), ali posao
+    pada samo zbog transkripta koji ide u lanac."""
+    rad = tmp_path / "ep"
+    (rad / "snimke").mkdir(parents=True)
+    ref = _ref(600.0)
+    (rad / "referenca.json").write_text(json.dumps(ref), encoding="utf-8")
+    proj = rad / "projekt"
+
+    def lazni(ime, args, log, ispis=print):
+        if ime == "rezija_1":
+            proj.mkdir(exist_ok=True)
+            (proj / "rezija.json").write_text(json.dumps({"pocetak": 0.0}), encoding="utf-8")
+        if ime.startswith("transkripcija"):
+            ML.transkript_iz_reference(ref, proj)
+            if ime == "transkripcija_parakeet":
+                (proj / "transcript.json").write_text(json.dumps({"words": []}), encoding="utf-8")
+        return {"korak": ime, "sekundi": 30.0 if ime == "transkripcija_parakeet" else 60.0, "ram_gb": 0.5,
+                "kod": 0, "ok": True, "kraj_ispisa": []}
+
+    monkeypatch.setattr(ML, "pokreni", lazni)
+    monkeypatch.setattr(ML, "pripremi_modele", lambda *a, **k: [])
+    monkeypatch.setattr(ML, "provjera_sinkro", lambda proj: [])
+    rez = ML.izmjeri(rad, ispis=lambda *a, **k: None, motor="whisper", usporedi="parakeet", do="transkripcija")
+    pr = {p["provjera"]: p for p in rez["provjere"]}
+    assert pr["transkript whisper"]["ok"] and not pr["transkript parakeet"]["ok"]
+    assert pr["transkript parakeet"]["informativno"] and "informativno" not in pr["transkript whisper"]
+    assert rez["ok"] and rez["sazetak"]["ubrzanje"] == 2.0
+    t = ML.tablica(rez)
+    assert "| transkript parakeet | ⚠️ |" in t and "ne ruši posao" in t

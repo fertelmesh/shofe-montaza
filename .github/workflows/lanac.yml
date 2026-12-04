@@ -8,8 +8,10 @@ name: mjerenje lanca podcasta
 # (15 min govora, ~45 min posla): provjerava da lanac prolazi, brojke za 60 min daje ručno/mjesečno pokretanje.
 # Svi modeli (govornici, glazba, whisper) skinu se na početku posla (M7.3d1: model govornika skinut tek nakon
 # 45 min → GitHub „HTTP 618 jwt:expired”).
-# M7.5b4c3: transkripcija u lancu je Parakeet fp32 (kandidat za zadano na dugoj snimci), a whisper se na istom
-# stroju izmjeri prije njega kao dodatni korak — brzina, RAM, točnost i karta za 60 min s jednim i drugim.
+# M7.5b4c3: na istom stroju izmjeri se i Parakeet fp32 (kandidat za zadano na dugoj snimci) kao dodatni korak —
+# brzina, RAM, točnost i karta za 60 min s jednim i drugim. Lanac i dalje ide s whisperom: Parakeet na sintetskom
+# espeak glasu ispušta pola rečenica (#112: dijelovi od 30 s bez ijedne riječi), pa provjere lanca na tom
+# transkriptu ne bi govorile ništa o pravom govoru (FLEURS: Parakeet 16,2 %, whisper 14,5 %).
 
 on:
   schedule:
@@ -23,11 +25,11 @@ on:
         description: "whisper model (large-v3-turbo, small) ili 'referenca' (bez whispera)"
         default: "large-v3-turbo"
       motor:
-        description: "motor transkripcije u lancu: parakeet ili whisper"
-        default: "parakeet"
-      usporedi:
-        description: "na istom stroju izmjeri i ovaj motor (whisper, parakeet ili nista)"
+        description: "motor transkripcije u lancu: whisper ili parakeet"
         default: "whisper"
+      usporedi:
+        description: "na istom stroju izmjeri i ovaj motor (parakeet, whisper ili nista)"
+        default: "parakeet"
   pull_request:
     paths:
       - tests/mjerenje_lanca.py
@@ -112,7 +114,7 @@ jobs:
           PYTHONUTF8: "1"
           SHOFE_MODELI: ${{ runner.temp }}/shofe-modeli
           HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
-        run: python tests/mjerenje_lanca.py --samo-modeli --model ${{ inputs.model || 'large-v3-turbo' }} --motor ${{ inputs.motor || 'parakeet' }} --usporedi ${{ inputs.usporedi || 'whisper' }}
+        run: python tests/mjerenje_lanca.py --samo-modeli --model ${{ inputs.model || 'large-v3-turbo' }} --motor ${{ inputs.motor || 'whisper' }} --usporedi ${{ inputs.usporedi || 'parakeet' }}
       - uses: actions/download-artifact@v4
         with:
           name: epizoda-zvuk
@@ -126,7 +128,7 @@ jobs:
           PYTHONUTF8: "1"
           SHOFE_MODELI: ${{ runner.temp }}/shofe-modeli
           HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
-        run: python tests/mjerenje_lanca.py ep --model ${{ inputs.model || 'large-v3-turbo' }} --motor ${{ inputs.motor || 'parakeet' }} --usporedi ${{ inputs.usporedi || 'whisper' }}
+        run: python tests/mjerenje_lanca.py ep --model ${{ inputs.model || 'large-v3-turbo' }} --motor ${{ inputs.motor || 'whisper' }} --usporedi ${{ inputs.usporedi || 'parakeet' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -140,5 +142,5 @@ jobs:
             ep/projekt/sinkro.txt
             ep/projekt/transcript.txt
             ep/projekt/transcript.json
-            ep/projekt/transcript_whisper.json
+            ep/projekt/transcript_parakeet.json
           retention-days: 90
