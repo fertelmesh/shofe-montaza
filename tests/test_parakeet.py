@@ -222,7 +222,13 @@ def test_mjerenje_parakeet_samo_na_zahtjev_i_kao_upozorenje():
 
 # ---------------------------------------------------------------- FLEURS
 
-def _wav(sekundi, f=200.0):
+def _wav(sekundi, f=200.0, float32=False):
+    if float32:   # FLEURS: IEEE float (format 3), koji `wave` ne čita
+        import struct
+        x = (0.2 * np.sin(2 * np.pi * f * np.arange(int(sekundi * 16000)) / 16000)).astype("<f4").tobytes()
+        fmt = struct.pack("<HHIIHH", 3, 1, 16000, 64000, 4, 32)
+        return (b"RIFF" + struct.pack("<I", 4 + 8 + len(fmt) + 8 + len(x)) + b"WAVE" + b"fmt " + struct.pack("<I", len(fmt))
+                + fmt + b"data" + struct.pack("<I", len(x)) + x)
     b = io.BytesIO()
     x = (0.2 * np.sin(2 * np.pi * f * np.arange(int(sekundi * 16000)) / 16000) * 32767).astype(np.int16)
     with wave.open(b, "wb") as w:
@@ -244,8 +250,8 @@ def test_fleurs_govor_iz_lokalnog_izvora(tmp_path):
     tsv = "\n".join("\t".join([i, f, raw, norm, ch, str(int(s * 16000)), g]) for i, f, raw, norm, ch, s, g in redci)
     (izvor / "test.tsv").write_text(tsv + "\nloš redak\n", encoding="utf-8")
     with tarfile.open(izvor / "test.tar.gz", "w:gz") as t:
-        for _i, f, *_r, s, _g in redci:
-            b = _wav(s)
+        for k, (_i, f, *_r, s, _g) in enumerate(redci):
+            b = _wav(s, float32=k % 2 == 0)
             ti = tarfile.TarInfo(f"test/{f}")
             ti.size = len(b)
             t.addfile(ti, io.BytesIO(b))
@@ -264,3 +270,6 @@ def test_fleurs_govor_iz_lokalnog_izvora(tmp_path):
     # isto sjeme → isti redoslijed; kraće trajanje → manje rečenica
     assert mfg.napravi(tmp_path / "g2", minuta=10, izvor=izvor, sjeme=3)["recenice"] == rec
     assert len(mfg.napravi(tmp_path / "g3", minuta=0.03, izvor=izvor, sjeme=3)["recenice"]) == 1
+    x = mfg.wav_u_niz(_wav(1.0, float32=True))
+    assert len(x) == 16000 and abs(float(np.abs(x).max()) - 0.2) < 1e-3
+    assert np.allclose(mfg.wav_u_niz(_wav(1.0)), x, atol=1e-3)

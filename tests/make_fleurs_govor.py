@@ -84,15 +84,35 @@ def odaberi(redci, minuta, sjeme=7):
 
 
 def wav_u_niz(podaci):
-    with wave.open(io.BytesIO(podaci)) as w:
-        if w.getsampwidth() != 2:
-            raise ValueError("FLEURS wav nije 16-bitni")
-        x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768
-        if w.getnchannels() > 1:
-            x = x.reshape(-1, w.getnchannels()).mean(axis=1)
-        if w.getframerate() != SR:      # FLEURS je 16 kHz; za svaki slučaj linearno
-            n = int(len(x) * SR / w.getframerate())
-            x = np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x).astype(np.float32)
+    """WAV (16-bitni PCM ili 32-bitni float — FLEURS je float, a `wave` iz Pythona ga ne čita) → mono float32 16 kHz."""
+    import struct
+    if podaci[:4] != b"RIFF" or podaci[8:12] != b"WAVE":
+        raise ValueError("nije WAV")
+    pos, fmt, data = 12, None, None
+    while pos + 8 <= len(podaci):
+        ime, vel = podaci[pos:pos + 4], struct.unpack("<I", podaci[pos + 4:pos + 8])[0]
+        tijelo = podaci[pos + 8:pos + 8 + vel]
+        if ime == b"fmt ":
+            fmt = struct.unpack("<HHIIHH", tijelo[:16])
+            if fmt[0] == 0xFFFE and len(tijelo) >= 26:      # WAVE_FORMAT_EXTENSIBLE: pravi format u podformatu
+                fmt = (struct.unpack("<H", tijelo[24:26])[0],) + fmt[1:]
+        elif ime == b"data":
+            data = tijelo
+        pos += 8 + vel + (vel & 1)
+    if fmt is None or data is None:
+        raise ValueError("WAV bez fmt/data")
+    oznaka, kanala, sr, _bps, _blok, bitova = fmt
+    if oznaka == 3 and bitova == 32:
+        x = np.frombuffer(data[:len(data) // 4 * 4], dtype="<f4").astype(np.float32)
+    elif oznaka == 1 and bitova == 16:
+        x = np.frombuffer(data[:len(data) // 2 * 2], dtype="<i2").astype(np.float32) / 32768
+    else:
+        raise ValueError(f"nepoznat WAV: format {oznaka}, {bitova} bita")
+    if kanala > 1:
+        x = x[:len(x) // kanala * kanala].reshape(-1, kanala).mean(axis=1)
+    if sr != SR:      # FLEURS je 16 kHz; za svaki slučaj linearno
+        n = int(len(x) * SR / sr)
+        x = np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x).astype(np.float32)
     return x
 
 
