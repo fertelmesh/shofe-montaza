@@ -278,13 +278,15 @@ def vrste_pogresaka(recenice, words, dijelovi=None, rub=RUB_DIJELA):
                 return "rub" if t - a <= rub or b - t <= rub else "sredina"
         return "izvan"
 
-    po_polozaju = {}
+    po_polozaju, imena_krivo = {}, []
     for (op, i, j), t in zip(ops, vremena):
         greska = op in ("zam", "bri") and i not in preskoci
         if i is not None:
             v = po_vrsti[ref[i][1]]
             v["rijeci"] += 1
             v["pogresaka"] += greska
+            if greska and ref[i][1] == "imena" and len(imena_krivo) < 40:   # M7.5b4c2: što rječnik ne uhvati
+                imena_krivo.append(f"{ref[i][0]} → {hyp[j][0] if j is not None else '∅'}")
         else:
             umetnute += 1
         pol = polozaj(t)
@@ -295,7 +297,7 @@ def vrste_pogresaka(recenice, words, dijelovi=None, rub=RUB_DIJELA):
     for z in (*po_vrsti.values(), *po_polozaju.values()):
         z["udio"] = round(z["pogresaka"] / z["rijeci"], 4) if z["rijeci"] else None
     return {"po_vrsti": po_vrsti, "spojene": spojene, "rastavljene": rastavljene, "umetnute": umetnute,
-            "po_polozaju": po_polozaju, "rub_s": rub}
+            "po_polozaju": po_polozaju, "rub_s": rub, "imena_krivo": imena_krivo}
 
 
 def izmisljene(negovor, words, rub=RUB_NEGOVORA):
@@ -850,6 +852,10 @@ def tablica(rez):
                 red += ["", f"Zamjene ({p['poslije']}): " + "; ".join(z["primjeri"])]
             if z.get("pokvareni"):
                 red += ["", f"Pokvareno ({p['poslije']}): " + "; ".join(z["pokvareni"][:10])]
+        for k in ("parakeet+imena", "skupno-rjecnik"):
+            ik = ((rez["nacini"].get(k) or {}).get("vrste") or {}).get("imena_krivo")
+            if ik:
+                red += ["", f"Imena i dalje krivo ({k}, referenca → transkript): " + "; ".join(ik)]
         zr = rj.get("zadani_rjecnik")
         if zr:
             red += ["", f"Zadani rječnik (rjecnik.txt, {zr['imena']} imena) na ovoj snimci promijenio je "

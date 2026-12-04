@@ -222,3 +222,5 @@ def test_izmjeri_rjecnik(tmp_path, monkeypatch):
     assert "#### Rječnik imena (M7.5b4c2): 3 imena" in t
     assert "| parakeet → parakeet+imena | nakon transkripcije |" in t and "2 (2 / 0 / 0)" in t
     assert "Zadani rječnik (rjecnik.txt, 7 imena) na ovoj snimci promijenio je 0 riječi" in t
+    assert n["parakeet"]["vrste"]["imena_krivo"] == ["fertelmeš → fertelmes", "kutinu → kotinu"]
+    assert n["parakeet+imena"]["vrste"]["imena_krivo"] == []
