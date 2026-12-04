@@ -178,13 +178,14 @@ jobs:
         with:
           name: govor-fleurs
           path: govor-fleurs
-      # M7.5b4: parakeet = fp32 (kandidat za zadano), parakeet-int8 = stari „brzo"; hibrid i pripreme
-      # (10 s, bez glasnoće) su odgovoreni u M7.5b1–b3 → samo kad se mjerenje pokrene ručno
-      - name: Usporedba motora (whisper skupno / Parakeet fp32 / Parakeet int8)
+      # M7.5b4: parakeet = fp32 (kandidat za zadano), parakeet-int8 = stari „brzo"; hibrid i bez glasnoće su
+      # odgovoreni u M7.5b1–b3 → samo kad se mjerenje pokrene ručno.
+      # M7.5b4b: na PR-u pripreme fp32 (dijelovi 10/15/30 s, rub 0,5 s, rez u najdulju stanku) — što spušta WER
+      - name: Usporedba motora (whisper skupno / Parakeet fp32 i njegove pripreme)
         env:
           PYTHONUTF8: "1"
           HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
-        run: python tests/mjerenje_transkripcije.py rad-motori --govor govor-fleurs --model ${{ inputs.model || 'large-v3-turbo' }} --nacini ${{ github.event_name == 'workflow_dispatch' && 'skupno,parakeet,parakeet-int8,hibrid,parakeet-10s,parakeet-bez-glasnoce' || 'skupno,parakeet,parakeet-int8' }}
+        run: python tests/mjerenje_transkripcije.py rad-motori --govor govor-fleurs --model ${{ inputs.model || 'large-v3-turbo' }} --nacini ${{ github.event_name == 'workflow_dispatch' && 'skupno,parakeet,parakeet-int8,hibrid,parakeet-10s,parakeet-15s,parakeet-30s,parakeet-rub05,parakeet-tisina,parakeet-tisina-30s,parakeet-bez-glasnoce' || 'skupno,parakeet,parakeet-10s,parakeet-15s,parakeet-30s,parakeet-rub05,parakeet-tisina,parakeet-tisina-30s' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
