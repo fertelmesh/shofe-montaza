@@ -201,6 +201,7 @@ def test_transcribe_motor_parakeet_int8(tmp_path):
     assert t["model"] == "parakeet-tdt-0.6b-v3-int8" and t["language"] == "hr"
     ob = t["obrada"]
     assert ob["motor"] == "parakeet" and ob["kvantizacija"] == "int8" and ob["niti"] == 3 and ob["dijelova_modela"] == 2 and ob["brzina"]
+    assert ob["dijelova"] == 1 and ob["nastavljeno"] == 0 and not (proj / "_tmp").exists()   # kratko: bez nastavka
     # dijelovi: 1–6 s (spojeno) i 9–11 s, rub 0,15 s → riječi u vremenu snimke
     assert [w["w"] for w in t["words"]] == ["Dobar", "dan.", "Dobar", "dan."]
     assert t["words"][0]["s"] == pytest.approx(0.85 + 0.2) and t["words"][2]["s"] == pytest.approx(8.85 + 0.2)

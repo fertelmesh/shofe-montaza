@@ -411,16 +411,20 @@ def prosjek_p(words):
 
 
 def transkribiraj(audio, govor, niti, mapa=None, tijek=None, ispis=print, najvise=DIO_NAJVISE, izjednaci=True,
-                  po_dijelovima=False, kvant="int8", rub=RUB, rez=REZ):
-    """Cijela snimka: govor [(od, do)] iz VAD-a → (words, podaci o obradi). `po_dijelovima`: words je popis
-    (dio (od, do), riječi dijela) — za hibrid (M7.5b). `rub`, `rez`: priprema dijelova (dijelovi_govora)."""
+                  po_dijelovima=False, kvant="int8", rub=RUB, rez=REZ, rec=None, pomak=0.0):
+    """Snimka (ili jedan ~5-min dio duge snimke) : govor [(od, do)] iz VAD-a, u vremenu `audio` → (words,
+    podaci o obradi). `po_dijelovima`: words je popis (dio (od, do), riječi dijela) — za hibrid (M7.5b).
+    `rub`, `rez`: priprema dijelova (dijelovi_govora). `rec`: već učitan model (duga snimka u dijelovima
+    učita ga jednom, M7.5b4c1). `pomak`: gdje `audio` počinje u snimci — riječi i dijelovi su u vremenu snimke."""
     trajanje = len(audio) / SR
     t0 = time.perf_counter()
-    rec = ucitaj(mapa or ensure_model(ispis=ispis, kvant=kvant), niti, kvant)
+    if rec is None:
+        rec = ucitaj(mapa or ensure_model(ispis=ispis, kvant=kvant), niti, kvant)
     ucitano = time.perf_counter() - t0
     dijelovi = dijelovi_govora(govor, trajanje, najvise=najvise, rub=rub, rez=rez)
     t1 = time.perf_counter()
-    po_dijelu = prepoznaj_dijelove(rec, audio, dijelovi, tijek=tijek, izjednaci=izjednaci)
+    po_dijelu = prepoznaj_dijelove(rec, audio, dijelovi, tijek=tijek, pomak=pomak, izjednaci=izjednaci)
+    dijelovi = [(round(a + pomak, 3), round(b + pomak, 3)) for a, b in dijelovi]
     info = {"dijelova_modela": len(dijelovi), "ucitavanje_s": round(ucitano, 1),
             "prepoznavanje_s": round(time.perf_counter() - t1, 1),
             "govor_s": round(sum(b - a for a, b in dijelovi), 1),

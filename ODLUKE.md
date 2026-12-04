@@ -2,6 +2,12 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-04 — Parakeet: nastavak prekinute transkripcije istim mehanizmom kao whisper (M7.5b4c1)
+- Odluka: `--motor parakeet` na snimci > 7,5 min koristi isti nastavak kao whisper (M7.2): VAD jednom za cijelu snimku (s `max_speech_duration_s` = `--pk-dio`), granice ~5-min dijelova usred najdulje tišine (`podijeli`), svaki gotov dio odmah u `_tmp/transkript/dio_NNN.json`; unutar svakog ~5-min dijela Parakeet reže govor u dijelove ≤ 30 s kao dosad. Model se učita jednom (i nikako ako su svi dijelovi već spremljeni).
+- Otisak: snimka, ime modela (u njemu je kvantizacija: `parakeet-tdt-0.6b-v3` / `…-int8`), `motor`, `dio_najvise`, `rub_s`, `rez`, `izjednaci`; bez jezika i upita (Parakeet ih ne prima). Dijelovi whispera i Parakeeta tako se nikad ne miješaju (test).
+- Zašto ne vlastiti mehanizam ili spremanje po dijelu od 30 s: isti kod je već provjeren na whisperu (tvrdi prekid, Ctrl+C, druge postavke), a ~5 min je najviše ~1,5 min posla za izgubiti (Parakeet fp32 8× stvarnog vremena) uz malo datoteka. Rez ~5-min dijela je usred tišine, gdje bi i rez „u najdulju stanku" ionako najčešće pao, pa točnost ne bi trebala pasti — provjera: `motori` na ovom PR-u (FLEURS 10,1 min sad ide u 2 dijela).
+- Rječnik imena nakon transkripcije nije dio otiska: primijenit će se na spojene riječi na kraju (M7.5b4c2), pa spremljeni dijelovi ostaju valjani kad se rječnik promijeni.
+
 ## 2026-12-04 — Parakeet fp32: dijelovi do 30 s, rez u najdulju stanku (M7.5b4b1)
 - Pitanje: fp32 Parakeet na dugoj snimci (FLEURS hr, 10 min) bio je +2,3–2,8 boda WER-a od whispera skupno, a po rečenici samo +1,3. Gdje se gubi razlika — u duljini dijelova, rubu oko govora, mjestu reza ili u vrsti riječi?
 - Mjerenje (PR #108, `motori`, run na fd8b4fd; Linux Intel Xeon 6975P / MKL, Windows AMD EPYC 9V45, 4 vCPU): ista snimka, Parakeet fp32 u sedam priprema + whisper skupno; za svaki način nova tablica „Gdje su pogreške?" (`vrste_pogresaka`: Levenshtein s povratkom, riječi reference po vrsti, spojene/rastavljene, rub dijela ≤ 1 s).
