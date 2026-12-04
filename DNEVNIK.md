@@ -1063,6 +1063,6 @@ Jedan unos po krugu, najnoviji na dnu.
 - Mjerenje (`mjerenje.yml`, posao `motori` na FLEURS hr): `--nacini skupno,parakeet,hibrid,parakeet-10s,parakeet-bez-glasnoce` + `simulacija_hibrida` — WER/udio whispera/vrijeme za 12 pravila iz istih transkripata, „najbolje moguće", razlozi s WER-om oba motora, razredi vjerojatnosti, propušteni dijelovi. Odatle M7.5b2 bira pragove bez nagađanja.
 - Lokalno: Parakeet (pravi model) na 2,5 min espeak govora — svih 8 dijelova označeno (prazno 4, slabo 3, riječi 1); pravi whisper lokalno nije dostupan (HuggingFace blokiran) → stvarni hibrid samo u CI-ju. ODLUKE.md (M7.5b1: zašto tekst, a ne lingua-py 170 MB / whisper LID).
 - Testovi: novi `tests/test_hibrid.py` (9: znakovi riječi, sve hrvatske rečenice sintetskog govora prolaze, razlozi i isključivanje pragova, spajanje, cijeli transcribe.py hibrid s lažnim sherpa-onnx i faster-whisperom — skupno s clip_timestamps, jezik, rječnik, serijski za prazan dio; bez sumnjivih whisper se ne učita; simulacija pravila; tablica). Lokalno zeleni: hibrid, parakeet, mjerenje, transcribe_nacin/nastavak/smoke, verzija, procesor, brzina, rjecnik (111 + 3 preskočena).
-- Verzija 0.73.0. SKILL.md (`--motor hibrid`), README (pokus: hibrid).
+- PR #104. Verzija 0.73.0. SKILL.md (`--motor hibrid`), README (pokus: hibrid).
 - Za Marka: ništa.
 - Sljedeće: M7.5b2 — iz tablice `motori` (Linux + Windows) izabrati pravilo i odlučiti je li hibrid zadan za epizodu.
