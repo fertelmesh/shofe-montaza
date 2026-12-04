@@ -63,6 +63,70 @@ def test_ne_dira_obicne_rijeci(tekst):
     assert _popravi(tekst) == (tekst, [])
 
 
+# M7.5b4c2b: strana imena koja Parakeet piše po izgovoru (iz mjerenja na FLEURS-u, „Imena i dalje krivo")
+STRANA = ["Chandra Shekhar Solanki", "Badya", "Bumthang", "Casablanca", "Mitchell Gourley", "Lee Hsien Loong",
+          "Sundarbans", "Wong Kan Seng", "Sepulveda Boulevard", "Christchurch", "Philadelphia", "Washington",
+          "Thomas", "Sheffield", "Taipei", "Marko Fertelmeš", "Kutina"]
+
+
+@pytest.mark.parametrize("ulaz, izlaz", [
+    ("inspektor Chandra Šekar Solanki je", "inspektor Chandra Shekhar Solanki je"),   # š = sh, kh = k
+    ("inspektor Chandra Sheker Solanki je", "inspektor Chandra Shekhar Solanki je"),  # + jedan krivi glas
+    ("sela Badja i Buntang", "sela Badya i Bumthang"),                                 # y = j; th = t, m ~ n
+    ("grad Kazablanka i u Kazablanki", "grad Casablanca i u Casablanci"),             # c ispred a = k; padež
+    ("Kazablanka je grad.", "Casablanca je grad."),               # dugo ime: i na početku rečenice
+    ("u Kaza blanka gradu", "u Casablanca gradu"),                                     # rastavljeno
+    ("skijaš Michael Gourley je", "skijaš Mitchell Gourley je"),                       # tch ~ ch, ll = l
+    ("premijer Li Xian Long kaže", "premijer Li Xian Loong kaže"),                     # oo = o
+    ("Sundarban je šuma.", "Sundarbans je šuma."),                # dugo ime, 1 glas: i na početku rečenice
+    ("šuma sundarban je", "šuma sundarban je"),                   # … ali nikad malim slovom („bulevar")
+    ("Fertelmešovu kuću i Sundarbanski tigar", "Fertelmešovu kuću i Sundarbanski tigar"),   # izvedenice
+    ("grad Vašington i Filadelfija", "grad Washington i Philadelphia"),               # w = v, ph = f
+    ("iz Krajstčerča", "iz Krajstčerča"),                         # predaleko: ne nagađa
+    # malo slovo se ne mijenja ni kroz „spojeno": ime ne smije progutati susjednu riječ („i")
+    ("Chandra šekar Solanki i Mitchell", "Chandra šekar Solanki i Mitchell"),
+])
+def test_ispravlja_strana_imena_po_izgovoru(ulaz, izlaz):
+    assert _popravi(ulaz, STRANA)[0] == izlaz
+
+
+# običan hrvatski tekst (riječi blizu stranih imena po izgovoru: li, kan, von, toma, šef, kutija, badem…)
+HRVATSKI = """Je li to tako? Ne znam je li došao. Kan je vladar u staroj Aziji, a von je njemački predlog.
+Toma je otišao u šumu po drva. Šef je rekao da sutra radimo. Kutija je stajala na stolu kraj prozora.
+Badem i lješnjak su zdravi. Bum, pala je knjiga. Long je engleska riječ. Lijepo je, li-li-li pjeva ptica.
+Michaela nema, otišao je kući. Sunčani dani dolaze u svibnju kad se klima uređaji servisiraju.
+Marko i Mirko su otišli u Kutinu po inverter. Kazalište je bilo puno, a kazališna sezona tek počinje.
+Sundarbanski tigrovi žive u mangrovama. Vašingtonski dogovor potpisan je davno. Fertelmešovu kuću znam.
+Badija je otok kraj Korčule. Šekari su stari kovani novci. Tomas je pisao pjesme. Taj pei je bio vruć.
+Sepulveda je prezime, a bulevar je široka ulica. Krist je rođen u Betlehemu. Šefica je stigla rano.
+Kandidat je završio šesnaesti. Lijevo pa desno, onda ravno do kraja ulice. Sela su daleko od grada.
+Na planinskim prijevojima treba razmotriti mogućnost snijega i leda. Policija je došla na vrijeme.
+Inspektor je rekao da su optuženi došli na sud. Premijer je dočekao goste u palači.
+Gurali su auto do servisa. Vonjalo je na dim. Mičel je, kažu, nadimak. Lee je izgovorio kao li."""
+
+
+def test_strana_imena_ne_diraju_hrvatski_tekst():
+    """Usporedba po izgovoru ne smije pretvoriti nijednu običnu riječ u ime iz rječnika — ni malim slovima."""
+    for tekst in (HRVATSKI, HRVATSKI.lower()):
+        tekst = " ".join(tekst.split())
+        novo, zamjene = _popravi(tekst, STRANA)
+        assert zamjene == [], zamjene
+
+
+def test_zasto_ne():
+    assert rjecnik.zasto_ne("Shekhar", "Šekar") is None
+    assert rjecnik.zasto_ne("Shekhar", "šekar") == "malo slovo"
+    assert rjecnik.zasto_ne("Shekhar", "Šekar", pocetak=True) == "početak rečenice"
+    assert rjecnik.zasto_ne("Sundarbans", "Sundarban", pocetak=True) is None       # dugo ime
+    assert rjecnik.zasto_ne("Sundarbans", "sundarban") == "malo slovo"
+    assert rjecnik.zasto_ne("Sundarbans", "Sundarbanski") == "izvedenica"
+    assert rjecnik.zasto_ne("Hsien", "Xian") == "prvi glas"
+    assert rjecnik.zasto_ne("Gourley", "Gurri").startswith("predaleko (")
+    assert rjecnik.izgovor("shekhar") == {"sekar"} and rjecnik.izgovor("loong") == {"lung", "long"}
+    assert rjecnik.izgovor("mitchell") == {"micel"} and rjecnik.izgovor("casablanca") == {"kasablanka"}
+    assert rjecnik.razlika("badya", "badja") == 0 and rjecnik.razlika("kutina", "kutija") == 1
+
+
 def test_vremena_i_interpunkcija():
     words = [{"w": "„Fertel", "s": 1.0, "e": 1.4, "p": 0.7}, {"w": "meš“,", "s": 1.4, "e": 2.0, "p": 0.5},
              {"w": "Fertelmesa", "s": 3.0, "e": 3.5, "p": 0.6, "gov": 1}]
@@ -188,6 +252,8 @@ def test_izmjeri_rjecnik(tmp_path, monkeypatch):
     govor = tmp_path / "govor"
     govor.mkdir()
     (govor / "referenca.json").write_text(json.dumps({"trajanje": 12.0, "recenice": REC}), encoding="utf-8")
+    (govor / mj.TEKSTOVI_DATOTEKA).write_text(json.dumps([r["t"] for r in REC] + [
+        "Kutija je u Kutini.", "Marka i Marko Fertelmeš su tu."], ensure_ascii=False), encoding="utf-8")
     pozvano = {}
 
     def lazna(proj, model, nacin):
@@ -224,3 +290,27 @@ def test_izmjeri_rjecnik(tmp_path, monkeypatch):
     assert "Zadani rječnik (rjecnik.txt, 7 imena) na ovoj snimci promijenio je 0 riječi" in t
     assert n["parakeet"]["vrste"]["imena_krivo"] == ["fertelmeš → fertelmes", "kutinu → kotinu"]
     assert n["parakeet+imena"]["vrste"]["imena_krivo"] == []
+    # M7.5b4c2b: razlozi (ništa krivo ne ostaje) i lažne zamjene na točnom tekstu (0, i malim slovima)
+    assert rj["razlozi"] == {"parakeet+imena": [], "skupno+imena": []}
+    assert rj["lazne"]["recenica"] == 4 and rj["lazne"]["napisano"]["zamjena"] == 0
+    assert rj["lazne"]["mala_slova"]["zamjena"] == 0
+    assert "**Lažne zamjene na točnom tekstu** (svih 4 rečenica FLEURS hr testa, 3 imena u rječniku; mora " \
+           "biti 0): kako je napisano 0, sve malim slovima 0" in t
+
+
+def test_razlozi_imena_i_lazne_zamjene():
+    """M7.5b4c2b: mjerenje kaže zašto ime nije ispravljeno i broji lažne zamjene na točnom tekstu."""
+    rec = [{"t": "Inspektor Chandra Shekhar Solanki i Mitchell Gourley su došli.", "s": 0.0, "e": 6.0},
+           {"t": "Šuma Sundarbans je velika, a Hsien Loong premijer.", "s": 7.0, "e": 12.0}]
+    imena = mj.imena_iz_reference(rec)
+    t = "Inspektor Chandra šekar Solanki i Michael Gurri su došli. Šuma Sundarbanski je velika, a Xian premijer."
+    words, _ = rjecnik.popravi_imena(_words(t, 0.0, 12.0), imena)
+    r = {x["ref"]: (x["hyp"], x["razlog"]) for x in mj.razlozi_imena(rec, words, imena)}
+    assert r["Shekhar"] == ("šekar", "malo slovo")
+    assert r["Gourley"][1].startswith("predaleko (") and r["Loong"] == ("Xian", "prvi glas")
+    assert r["Hsien"] == (None, "ispušteno") and r["Sundarbans"][1] == "izvedenica"
+    assert "Mitchell" not in r                                    # Michael → Mitchell (izgovor) je ispravljeno
+    lz = mj.lazne_zamjene([HRVATSKI.replace("\n", " ")], STRANA)
+    assert lz["napisano"]["zamjena"] == 0 and lz["mala_slova"]["zamjena"] == 0 and lz["imena"] == len(STRANA)
+    lz = mj.lazne_zamjene(["Grad Kutija je lijep."], ["Kutina"])          # veliko slovo usred rečenice
+    assert lz["napisano"] == {"zamjena": 1, "primjeri": ["Kutija → Kutina"]} and lz["mala_slova"]["zamjena"] == 0

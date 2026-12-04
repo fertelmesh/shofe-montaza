@@ -383,6 +383,9 @@ def test_fleurs_govor_iz_lokalnog_izvora(tmp_path):
     with wave.open(str(tmp_path / "govor" / "govor.wav")) as w:
         assert w.getframerate() == 16000 and abs(w.getnframes() / 16000 - ref["trajanje"]) < 1e-3
     assert ref["negovor"] == [] and "FLEURS" in ref["izvor"]
+    # M7.5b4c2b: tekst svih rečenica testa (i prekratke), svaka jednom — za lažne zamjene rječnika
+    assert json.loads((tmp_path / "govor" / "tekstovi.json").read_text(encoding="utf-8")) == \
+        ["Prva rečenica, s točkom.", "Druga rečenica.", "Treća.", "Četvrta je ovdje."]
     # isto sjeme → isti redoslijed; kraće trajanje → manje rečenica
     assert mfg.napravi(tmp_path / "g2", minuta=10, izvor=izvor, sjeme=3)["recenice"] == rec
     assert len(mfg.napravi(tmp_path / "g3", minuta=0.03, izvor=izvor, sjeme=3)["recenice"]) == 1
