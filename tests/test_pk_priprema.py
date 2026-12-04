@@ -35,8 +35,8 @@ def _recenice_s_unutarnjim_stankama(n=6):
 
 def test_rez_u_tisini_reze_izmedju_recenica():
     kom, granice, kraj = _recenice_s_unutarnjim_stankama()
-    poh = parakeet.dijelovi_govora(kom, kraj, rez="pohlepno")
-    tis = parakeet.dijelovi_govora(kom, kraj, rez="tisina")
+    poh = parakeet.dijelovi_govora(kom, kraj, najvise=20.0, rez="pohlepno")
+    tis = parakeet.dijelovi_govora(kom, kraj, najvise=20.0, rez="tisina")
     # pohlepno: dio je pun pa se reže u prvu stanku koja se zatekne — 0,35 s usred rečenice
     assert any(abs(b - g) > 0.5 for (_a, b) in poh[:-1] for g in [min(granice, key=lambda x: abs(x - b))])
     # u tišini: svaki rez je u stanci od 1 s između rečenica (+ rub 0,15 s)
@@ -50,17 +50,18 @@ def test_rez_u_tisini_reze_izmedju_recenica():
 
 def test_rez_u_tisini_ne_mijenja_ono_sto_stane():
     govor = [(1.0, 4.0), (4.5, 9.0), (9.3, 15.0)]
-    assert parakeet.dijelovi_govora(govor, 20.0, rez="tisina") == parakeet.dijelovi_govora(govor, 20.0)
+    assert parakeet.dijelovi_govora(govor, 20.0, najvise=20.0) == parakeet.dijelovi_govora(govor, 20.0, najvise=20.0,
+                                                                                         rez="pohlepno")
     # daleki komadi (> 2 s) i dalje idu u zasebne dijelove; jedan predugi komad ostaje sam
     govor = [(0.0, 5.0), (8.0, 12.0), (12.5, 40.0)]
-    assert [round(a, 2) for a, _ in parakeet.dijelovi_govora(govor, 41.0, rez="tisina")] == [0.0, 7.85, 12.35]
+    assert [round(a, 2) for a, _ in parakeet.dijelovi_govora(govor, 41.0, najvise=20.0)] == [0.0, 7.85, 12.35]
     assert parakeet.dijelovi_govora([], 5.0, rez="tisina") == []
 
 
 def test_rez_u_tisini_drugi_dio_prozora():
     # najdulja stanka je odmah na početku (1,5 s iza 2 s govora) — prekratak dio, ne reže se tamo
     govor = [(0.0, 2.0), (3.5, 9.0), (9.4, 14.0), (14.9, 19.0), (19.3, 24.0)]
-    d = parakeet.dijelovi_govora(govor, 25.0, rub=0.0, rez="tisina")
+    d = parakeet.dijelovi_govora(govor, 25.0, najvise=20.0, rub=0.0)
     assert [(a, b) for a, b in d] == [(0.0, 14.0), (14.9, 24.0)]   # rez u 0,9 s stanku iza 14 s
 
 
@@ -124,9 +125,11 @@ def test_vrste_pogresaka_rub_i_bez_dijelova():
 
 
 def test_mjerenje_pripreme_su_pokusi_i_tablica():
-    for k, arg in {"parakeet-15s": ["--pk-dio", "15"], "parakeet-30s": ["--pk-dio", "30"],
-                   "parakeet-rub05": ["--pk-rub", "0.5"], "parakeet-tisina": ["--pk-rez", "tisina"],
-                   "parakeet-tisina-30s": ["--pk-rez", "tisina", "--pk-dio", "30"]}.items():
+    # zadano (M7.5b4b): dijelovi ≤ 30 s, rez u najdulju stanku
+    assert parakeet.DIO_NAJVISE == 30.0 and parakeet.REZ == "tisina"
+    for k, arg in {"parakeet-15s": ["--pk-dio", "15"], "parakeet-20s": ["--pk-dio", "20", "--pk-rez", "pohlepno"],
+                   "parakeet-45s": ["--pk-dio", "45"], "parakeet-60s": ["--pk-dio", "60"],
+                   "parakeet-pohlepno": ["--pk-rez", "pohlepno"], "parakeet-rub05": ["--pk-rub", "0.5"]}.items():
         assert k in mj.POKUSI and k not in mj.NACINI
         assert mj.argumenti(k) == ["--motor", "parakeet", *arg]
     wh = {"wer": 0.145, "wer_bez_kvacica": 0.14, "brzina": 2.3, "ram_gb": 2.5, "vremena": 0.99, "sekundi": 260,
@@ -138,13 +141,13 @@ def test_mjerenje_pripreme_su_pokusi_i_tablica():
         o["vrste"] = mj.vrste_pogresaka(REC, words, [[0.0, 6.0], [7.0, 12.0]])
     tis["dijelova_modela"] = 2
     rez = {"model": "large-v3-turbo", "snimka_s": 600, "sustav": "Linux", "jezgri": 4,
-           "nacini": {"skupno": wh, "parakeet": pk, "parakeet-tisina": tis}}
-    rez["pravilo_varijante"] = {"parakeet-tisina": mj.pravilo_zadano(rez["nacini"], "parakeet-tisina")}
+           "nacini": {"skupno": wh, "parakeet": pk, "parakeet-20s": tis}}
+    rez["pravilo_varijante"] = {"parakeet-20s": mj.pravilo_zadano(rez["nacini"], "parakeet-20s")}
     rez["presuda"] = mj.presuda(rez)
     t = mj.tablica(rez)
-    assert "parakeet-tisina **ispunjeno** (WER +1,5, 3,7×)" in t
+    assert "parakeet-20s **ispunjeno** (WER +1,5, 3,7×)" in t
     assert "#### Gdje su pogreške?" in t
-    assert "| parakeet-tisina | 2 | 0,0 % (0/2) | 0,0 % (0/1) |" in t
+    assert "| parakeet-20s | 2 | 0,0 % (0/2) | 0,0 % (0/1) |" in t
 
 
 def test_izmjeri_vrste_i_pravilo_varijanti(tmp_path, monkeypatch):
@@ -159,18 +162,18 @@ def test_izmjeri_vrste_i_pravilo_varijanti(tmp_path, monkeypatch):
         words = _words(REC[0]["t"], 0.0, 6.0) + _words(REC[1]["t"].replace("Chandra", "Šandra"), 7.0, 12.0)
         ob = {"brzina": 2.0 if nacin == "skupno" else 8.0, "sekundi": 10}
         if nacin.startswith("parakeet"):
-            ob["dijelovi_modela_popis"] = dij[:1] if nacin == "parakeet-30s" else dij
+            ob["dijelovi_modela_popis"] = dij[:1] if nacin == "parakeet-60s" else dij
         return {"words": words, "obrada": ob}, 11.0, 2.0
 
     monkeypatch.setattr(mj, "napravi_projekt", lambda g, p: p)   # bez ffmpega
     (tmp_path / "rad").mkdir()
-    rez = mj.izmjeri(govor, tmp_path / "rad", nacini=["skupno", "parakeet", "parakeet-30s"], transkribiraj=lazna,
+    rez = mj.izmjeri(govor, tmp_path / "rad", nacini=["skupno", "parakeet", "parakeet-60s"], transkribiraj=lazna,
                      ispis=lambda *a, **k: None)
     n = rez["nacini"]
     assert n["skupno"]["vrste"]["dijelovi"] == "parakeet" and n["parakeet"]["vrste"]["dijelovi"] == "vlastiti"
-    assert n["parakeet-30s"]["dijelova_modela"] == 1 and "izvan" in n["parakeet-30s"]["vrste"]["po_polozaju"]
+    assert n["parakeet-60s"]["dijelova_modela"] == 1 and "izvan" in n["parakeet-60s"]["vrste"]["po_polozaju"]
     assert n["parakeet"]["vrste"]["po_vrsti"]["imena"]["pogresaka"] == 1
-    assert set(rez["pravilo_varijante"]) == {"parakeet-30s"} and rez["pravilo_varijante"]["parakeet-30s"]["ok"]
+    assert set(rez["pravilo_varijante"]) == {"parakeet-60s"} and rez["pravilo_varijante"]["parakeet-60s"]["ok"]
 
 
 # --------------------------------------------------------------------------- cijeli transcribe.py
@@ -188,9 +191,9 @@ def test_transcribe_pk_rub_i_rez(tmp_path):
     env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(lazni), os.environ.get("PYTHONPATH", "")]),
                SHOFE_MODELI=str(modeli), LAZNI_VAD_LOG=str(tmp_path / "vad.json"), PYTHONUTF8="1")
     r = subprocess.run([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--motor", "parakeet",
-                        "--niti", "2", "--pk-rub", "0.5", "--pk-rez", "tisina"],
+                        "--niti", "2", "--pk-rub", "0.5"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
     assert r.returncode == 0, r.stdout + r.stderr
     ob = json.loads((proj / "transcript.json").read_text(encoding="utf-8"))["obrada"]
-    assert ob["rub_s"] == 0.5 and ob["rez"] == "tisina" and ob["dijelova_modela"] == 2
+    assert ob["rub_s"] == 0.5 and ob["rez"] == "tisina" and ob["dio_najvise"] == 30.0 and ob["dijelova_modela"] == 2
     assert ob["dijelovi_modela_popis"][0][0] == pytest.approx(0.5)   # lažni VAD: govor od 1,0 s

@@ -51,16 +51,18 @@ VARIJANTE = {
     "hibrid": ["--motor", "hibrid"],
     "parakeet-10s": ["--motor", "parakeet", "--pk-dio", "10"],
     "parakeet-bez-glasnoce": ["--motor", "parakeet", "--pk-bez-glasnoce"],
-    # M7.5b4b: fp32 na dugoj snimci gubi ~1 bod više nego po rečenici — priprema dijelova (duljina, rub, rez)
+    # M7.5b4b: fp32 na dugoj snimci gubi ~1 bod više nego po rečenici — priprema dijelova (duljina, rub, rez).
+    # Prvo mjerenje (#108): 30 s + rez u najdulju stanku je najbolje → zadano; ovo su usporedbe s njim.
     "parakeet-15s": ["--motor", "parakeet", "--pk-dio", "15"],
-    "parakeet-30s": ["--motor", "parakeet", "--pk-dio", "30"],
+    "parakeet-20s": ["--motor", "parakeet", "--pk-dio", "20", "--pk-rez", "pohlepno"],   # do M7.5b4b zadano
+    "parakeet-45s": ["--motor", "parakeet", "--pk-dio", "45"],
+    "parakeet-60s": ["--motor", "parakeet", "--pk-dio", "60"],
+    "parakeet-pohlepno": ["--motor", "parakeet", "--pk-rez", "pohlepno"],
     "parakeet-rub05": ["--motor", "parakeet", "--pk-rub", "0.5"],
-    "parakeet-tisina": ["--motor", "parakeet", "--pk-rez", "tisina"],
-    "parakeet-tisina-30s": ["--motor", "parakeet", "--pk-rez", "tisina", "--pk-dio", "30"],
 }
 # nije u zadanom popisu i ne ruši mjerenje (samo upozorenja)
 POKUSI = ("parakeet", "parakeet-int8", "hibrid", "parakeet-10s", "parakeet-bez-glasnoce", "parakeet-15s",
-          "parakeet-30s", "parakeet-rub05", "parakeet-tisina", "parakeet-tisina-30s")
+          "parakeet-20s", "parakeet-45s", "parakeet-60s", "parakeet-pohlepno", "parakeet-rub05")
 NACINI = tuple(k for k in VARIJANTE if k not in POKUSI)
 ZADANI = ("serijski", "skupno")
 SAT = 3600.0

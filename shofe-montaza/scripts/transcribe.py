@@ -629,16 +629,16 @@ def main():
     ap.add_argument("--motor", default="whisper", choices=MOTORI,
                     help="whisper (zadano) | parakeet (pokus: brži na procesoru, bez rječnika) | hibrid (pokus: "
                          "Parakeet, a dijelove koji ne izgledaju hrvatski whisper; vidi ODLUKE.md)")
-    ap.add_argument("--pk-dio", type=float, default=20.0,
-                    help="Parakeet/hibrid: najdulji dio za model u sekundama (pokus, zadano 20)")
+    ap.add_argument("--pk-dio", type=float, default=30.0,
+                    help="Parakeet/hibrid: najdulji dio za model u sekundama (pokus, zadano 30)")
     ap.add_argument("--pk-kvant", default="fp32", choices=("fp32", "int8"),
                     help="Parakeet/hibrid: fp32 (zadano: točniji, ~2,6 GB modela, onnx-asr) | int8 (brži, "
                          "manje RAM-a, ~6 bodova WER-a lošiji; sherpa-onnx)")
     ap.add_argument("--pk-rub", type=float, default=0.15,
                     help="Parakeet/hibrid: sekundi zvuka prije i poslije govora u svakom dijelu (pokus, zadano 0,15)")
-    ap.add_argument("--pk-rez", default="pohlepno", choices=("pohlepno", "tisina"),
-                    help="Parakeet/hibrid: gdje rezati dulji govor u dijelove — pohlepno (kad sljedeći komad ne "
-                         "stane) | tisina (u najdulju stanku u drugoj polovici dijela) (pokus)")
+    ap.add_argument("--pk-rez", default="tisina", choices=("pohlepno", "tisina"),
+                    help="Parakeet/hibrid: gdje rezati dulji govor u dijelove — tisina (zadano: u najdulju stanku u "
+                         "drugoj polovici dijela) | pohlepno (kad sljedeći komad ne stane) (pokus)")
     ap.add_argument("--pk-bez-glasnoce", action="store_true",
                     help="Parakeet/hibrid: ne izjednačuj glasnoću dijela (pokus)")
     ap.add_argument("--ispocetka", action="store_true",

@@ -30,7 +30,7 @@ import parakeet  # noqa: E402
 
 def test_dijelovi_govora_spaja_do_20_s_i_reze_u_tisini():
     govor = [(1.0, 4.0), (4.5, 9.0), (9.3, 15.0), (15.4, 22.0), (30.0, 31.0), (31.2, 55.0)]
-    d = parakeet.dijelovi_govora(govor, 60.0)
+    d = parakeet.dijelovi_govora(govor, 60.0, najvise=20.0, rez="pohlepno")
     # 1–15 stane (14 s), 15,4–22 bi s početkom 1 bilo 21 s → novi dio; 30 je > 2 s od 22 → novi;
     # 31,2–55 (VAD ga inače reže) ostaje sam, ne spaja se s 30–31 jer bi bio 25 s
     assert [(round(a, 2), round(b, 2)) for a, b in d] == [(0.85, 15.15), (15.25, 22.15), (29.85, 31.1), (31.1, 55.15)]
@@ -196,7 +196,7 @@ def test_transcribe_motor_parakeet_int8(tmp_path):
     kw = json.loads((tmp_path / "sherpa.json").read_text(encoding="utf-8"))
     assert kw["model_type"] == "nemo_transducer" and kw["num_threads"] == 3
     assert kw["encoder"].endswith("encoder.int8.onnx")
-    assert json.loads((tmp_path / "vad.json").read_text(encoding="utf-8"))["max_speech_duration_s"] == 20.0
+    assert json.loads((tmp_path / "vad.json").read_text(encoding="utf-8"))["max_speech_duration_s"] == 30.0   # M7.5b4b
     t = json.loads((proj / "transcript.json").read_text(encoding="utf-8"))
     assert t["model"] == "parakeet-tdt-0.6b-v3-int8" and t["language"] == "hr"
     ob = t["obrada"]
