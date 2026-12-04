@@ -64,11 +64,13 @@ VARIJANTE = {
     # „parakeet+imena", bez ponovne transkripcije — model je isti, mijenja se samo tekst nakon njega).
     "skupno-rjecnik": ["--nacin", "skupno", "--prompt", "{imena}"],
     "parakeet-bez-rjecnika": ["--motor", "parakeet", "--bez-rjecnika"],
+    # M7.5b4c3b: Parakeet bez sigurnosne mreže (dijelovi s govorom, a bez riječi, ostaju prazni) — usporedba
+    "parakeet-bez-mreze": ["--motor", "parakeet", "--bez-mreze"],
 }
 # nije u zadanom popisu i ne ruši mjerenje (samo upozorenja)
 POKUSI = ("parakeet", "parakeet-int8", "hibrid", "parakeet-10s", "parakeet-bez-glasnoce", "parakeet-15s",
           "parakeet-20s", "parakeet-45s", "parakeet-60s", "parakeet-pohlepno", "parakeet-rub05", "skupno-rjecnik",
-          "parakeet-bez-rjecnika")
+          "parakeet-bez-rjecnika", "parakeet-bez-mreze")
 IZVEDENE = {"parakeet": "parakeet+imena", "skupno": "skupno+imena"}   # M7.5b4c2: rječnik nakon transkripcije
 NACINI = tuple(k for k in VARIJANTE if k not in POKUSI)
 ZADANI = ("serijski", "skupno")
@@ -533,6 +535,8 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
                   "gemm": t.get("_gemm")})
         if ob.get("hibrid"):
             o["hibrid"] = ob["hibrid"]
+        if ob.get("mreza"):
+            o["mreza"] = {k: v for k, v in ob["mreza"].items() if k != "popis"}
         rez["nacini"][nacin] = o
         rijeci[nacin] = t["words"]
         transkripti[nacin] = t
@@ -830,6 +834,29 @@ def _br(x, dec=1):
     return "–" if x is None else f"{x:.{dec}f}".replace(".", ",")
 
 
+def tablica_mreze(rez):
+    """M7.5b4c3b: sigurnosna mreža Parakeeta — koliko dijelova je išlo whisperu, zašto, koliko vremena, i
+    usporedba s Parakeetom bez mreže (WER, ispuštene rečenice, brzina)."""
+    red = []
+    for k, o in rez["nacini"].items():
+        m = o.get("mreza")
+        if not m or o.get("izvedeno"):
+            continue
+        raz = ", ".join(f"{r} {n}" for r, n in sorted((m.get("razlozi") or {}).items(), key=lambda x: -x[1])) or "–"
+        red += ["", f"#### Sigurnosna mreža ({k})", "",
+                f"Whisperu {m['dijelova']} od {m['od']} dijelova ({raz}; {_br(m['govor_s'] / 60, 1)} min govora), "
+                f"dopunjeno {m['zamijenjeno']} ({m['rijeci_prije']} → {m['rijeci_poslije']} riječi); whisper "
+                f"{_br(m['whisper_s'], 0)} s + učitavanje {_br(m['ucitavanje_s'], 0)} s."
+                + (f" **Whisper se nije mogao učitati:** {m['greska'][:120]}" if m.get("greska") else "")]
+        bez = rez["nacini"].get(f"{k}-bez-mreze")
+        if bez:
+            red += ["", "| | WER | ispuštene rečenice | × stvarno |", "|---|---|---|---|",
+                    f"| {k} (s mrežom) | {_pc(o.get('wer'))} | {_pc(o.get('ispustene'))} | {_br(o.get('brzina'), 2)}× |",
+                    f"| {k}-bez-mreze | {_pc(bez.get('wer'))} | {_pc(bez.get('ispustene'))} | "
+                    f"{_br(bez.get('brzina'), 2)}× |"]
+    return red
+
+
 def tablica(rez):
     red = [f"### Transkripcija {rez['model']} · {rez['snimka_s'] / 60:.1f} min govora · {rez['sustav']}, "
            f"{rez['jezgri']} jezgri".replace(".", ",", 1) + (f" · {rez['procesor']}" if rez.get("procesor") else "")
@@ -961,6 +988,7 @@ def tablica(rez):
                         f"({_br(h['whisperu_s'] / max(1, h['govor_s']) * 100, 0)} % govora; {raz or '–'}); "
                         f"Parakeet {_br(h['parakeet_s'], 0)} s + whisper {_br(h['whisper_s'], 0)} s "
                         f"(+ učitavanje {_br(h['whisper_ucitavanje_s'], 0)} s)."]
+    red += tablica_mreze(rez)
     sim = rez.get("simulacija_hibrida")
     if sim:
         red += ["", f"#### Hibrid: koje dijelove dati whisperu? (procjena iz Parakeeta i whispera {sim['whisper']}, "
