@@ -24,6 +24,10 @@ samo za istu snimku, model, jezik i rječnik; `--ispocetka` sve briše. Na kraju
 Biblioteka (M7.4c): na procesoru CTranslate2 množi matrice kroz MKL (Intel) ili oneDNN (AMD i ostali).
 `--biblioteka mkl|onednn` je nadjača; zadano `auto` = ono što je `doctor.py --brzina` izmjerio kao brže na
 ovom procesoru, inače izbor CTranslate2. Procesor i biblioteka su u `transcript.json` → `obrada`.
+
+Motor (M7.5a, pokus): `--motor parakeet` = NVIDIA Parakeet TDT 0.6B v3 kroz sherpa-onnx (parakeet.py) umjesto
+whispera — na procesoru nekoliko puta brži, ali ne prima jezik ni rječnik. Zadano ostaje whisper dok mjerenje na
+pravom hrvatskom govoru ne pokaže da je jednako točan (ODLUKE.md).
 """
 import argparse
 import hashlib
@@ -44,6 +48,7 @@ NACINI = ("auto", "serijski", "skupno")
 SKUPNO_OD = 300.0      # auto: skupna obrada za snimke od 5 min naviše (reel ostaje kao prije)
 DUGA_OD = 300.0        # od te duljine ispisuje se tijek umjesto teksta svake rečenice
 TIJEK_SVAKIH = 120.0   # ispis tijeka: svakih 10 % ili 2 min (sat od 60 min = ~10–30 redaka)
+MOTORI = ("whisper", "parakeet")
 SKUPINA_CPU_NAJVISE = 4  # M7.1c/d: na procesoru skupina nije brža od serijskog, samo troši RAM (+0,2 GB/dio)
 
 
@@ -205,13 +210,17 @@ def nadji_rupe(govor, words, barem=RUPA_BAREM, rub=RUPA_RUB, spoji=RUPA_SPOJI):
     return [(round(a, 3), round(b, 3)) for a, b in _spoji(rupe, spoji) if b - a >= barem]
 
 
-def govor_vad(audio, min_tisina_ms=300):
-    """Govor po Sileru (isti VAD koji faster-whisper koristi) → [(od, do)] u sekundama; None bez VAD-a."""
+def govor_vad(audio, min_tisina_ms=300, najdulje_s=None):
+    """Govor po Sileru (isti VAD koji faster-whisper koristi) → [(od, do)] u sekundama; None bez VAD-a.
+    `najdulje_s`: dulji komad govora VAD reže na najtišem mjestu (za Parakeet, dijelovi ≤ 20 s)."""
     try:
         from faster_whisper.vad import VadOptions, get_speech_timestamps
     except ImportError:
         return None
-    ts = get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=min_tisina_ms))
+    opc = {"min_silence_duration_ms": min_tisina_ms}
+    if najdulje_s:
+        opc["max_speech_duration_s"] = najdulje_s
+    ts = get_speech_timestamps(audio, VadOptions(**opc))
     return [(t["start"] / SAMPLE_RATE, t["end"] / SAMPLE_RATE) for t in ts]
 
 
@@ -402,6 +411,50 @@ def zbroji_popravke(stats):
             "rijeci": sum(s["rijeci"] for s in stats)}
 
 
+def main_parakeet(a, proj, src):
+    """Transkripcija Parakeetom (parakeet.py): VAD → dijelovi ≤ 20 s → riječi; isti transcript.json kao whisper."""
+    import parakeet
+    try:
+        import faster_whisper  # noqa: F401  (VAD)
+    except ImportError:
+        die("faster-whisper nije instaliran (treba za VAD). Pokreni: python doctor.py --popravi")
+    cpu = procesor.podaci()
+    t0 = time.time()
+    mapa = parakeet.ensure_model()
+    audio = load_audio(src)
+    trajanje = len(audio) / SAMPLE_RATE
+    niti = a.niti if a.niti and a.niti > 0 else broj_niti()
+    if a.jezik not in ("hr", "auto"):
+        print(f"Napomena: Parakeet ne prima jezik (--jezik {a.jezik} se ne koristi) — sam ga prepozna.")
+    if a.prompt:
+        print("Napomena: Parakeet ne prima upit (--prompt); imena popravlja rječnik u titlovima.")
+    duga = trajanje >= DUGA_OD
+    tv = time.perf_counter()
+    govor = govor_vad(audio, najdulje_s=parakeet.DIO_NAJVISE)
+    vad_sekundi = time.perf_counter() - tv
+    print(f"Motor {parakeet.IME} (pokus). Snimka {fmt_time(trajanje)[:-3]} · procesor "
+          f"{cpu.get('naziv') or '?'}, {niti} niti · govor {sum(b - x for x, b in govor) / 60:.1f} min.", flush=True)
+    tijek = Tijek(trajanje) if duga else None
+    words, info = parakeet.transkribiraj(audio, govor, niti, mapa=mapa, tijek=tijek)
+    if tijek:
+        tijek.javi(trajanje)
+    sekundi = vad_sekundi + info["prepoznavanje_s"]
+    brzina = trajanje / sekundi if sekundi > 0 else None
+    obrada = {"motor": "parakeet", "nacin": "skupno", "skupina": parakeet.SKUPINA, "uredaj": "cpu", "niti": niti,
+              "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
+              "brzina": round(brzina, 2) if brzina else None, "popravak": None, "dijelova": 1, "nastavljeno": 0,
+              "dijelova_modela": info["dijelova_modela"], "ucitavanje_s": info["ucitavanje_s"],
+              "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
+    save_json(proj / "transcript.json", {"language": a.jezik if a.jezik != "auto" else None,
+                                         "model": parakeet.IME, "words": words, "obrada": obrada})
+    brz = f", {brzina:.1f}× brže od stvarnog vremena" if brzina else ""
+    print(f"\n{len(words)} riječi za {fmt_trajanje(time.time() - t0)} (transkripcija {fmt_trajanje(sekundi)}{brz})"
+          f" → {proj / 'transcript.json'}")
+    if brzina and duga:
+        print(f"Procjena za epizodu od 60 min na ovom računalu: transkripcija ~{fmt_trajanje(3600 / brzina)}.")
+    print(f"Sljedeće: python plan.py {proj}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("projekt")
@@ -417,6 +470,8 @@ def main():
                     help="množenje matrica na procesoru: auto (izmjereno brže / zadano) | mkl | onednn")
     ap.add_argument("--bez-popravka", action="store_true",
                     help="ne transkribiraj ponovno dijelove govora koje je whisper preskočio")
+    ap.add_argument("--motor", default="whisper", choices=MOTORI,
+                    help="whisper (zadano) | parakeet (pokus: brži na procesoru, bez rječnika; vidi ODLUKE.md)")
     ap.add_argument("--ispocetka", action="store_true",
                     help="zaboravi spremljene dijelove prekinute transkripcije i kreni od početka")
     a = ap.parse_args()
@@ -425,6 +480,8 @@ def main():
     src = proj / "source.mp4"
     if not src.exists():
         die(f"nema {src}. Prvo pokreni prepare.py")
+    if a.motor == "parakeet":
+        return main_parakeet(a, proj, src)
     # prije prvog uvoza ctranslate2 (CT2_USE_MKL se čita samo pri učitavanju)
     cpu = procesor.podaci()
     biblioteka, bib_razlog = procesor.postavi(a.biblioteka, cpu)
@@ -540,7 +597,7 @@ def main():
     zadnji = redom[-1]
     sekundi = vad_sekundi + sum(d["sekundi"] for d in redom)
     brzina = trajanje / sekundi if sekundi > 0 else None
-    obrada = {"nacin": zadnji["nacin"], "skupina": zadnji["skupina"], "uredaj": dev,
+    obrada = {"motor": "whisper", "nacin": zadnji["nacin"], "skupina": zadnji["skupina"], "uredaj": dev,
               "niti": niti if dev == "cpu" else None,
               "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
               "brzina": round(brzina, 2) if brzina else None,

@@ -31,6 +31,8 @@ Whisper ponekad tiho preskoči nekoliko rečenica zaredom. Zato Shofe nakon tran
 
 Ako se transkripcija duge snimke prekine (laptop zaspi, zatvoriš poklopac, nestane struje, Claude prekine naredbu), **ništa ne gubiš**: Shofe epizodu prepisuje u dijelovima od oko 5 minuta (rezanima u stanci, ne usred riječi) i svaki gotov dio odmah spremi. Reci Claudeu „nastavi transkripciju“ (ili pokreni istu naredbu) i ispiše npr. `Nastavljam prekinutu transkripciju: gotovo 7 od 12 dijelova (35:00 od 60:00)` pa nastavi odande. Ako želiš ipak sve ispočetka: „transkribiraj ispočetka“ (`--ispocetka`).
 
+**Pokus: brži motor transkripcije.** Uz whisper Shofe ima i drugi motor, NVIDIA Parakeet (`--motor parakeet`), koji na procesoru prepisuje 4–5 puta brže (sat govora za ~6 min na slabijem računalu) i troši manje memorije. Ali ne zna da pričaš hrvatski (sam pogađa jezik) i ne koristi rječnik imena: na pravom hrvatskom govoru griješi u otprilike svakoj drugoj riječi, a whisper u svakoj trećoj do četvrtoj, i zna hrvatsku rečenicu napisati kao češku ili slovačku. Zato zadano ostaje whisper; ako želiš probati, reci „brza gruba transkripcija epizode“. Prvi put skine ~490 MB.
+
 Ispravci se traže običnim riječima, novi render traje oko minutu:
 "povećaj titlove", "titlovi gore", "bez zumova", "toplije boje", "malo brže", "makni dio o cijeni", "promijeni naslov u ...", "plava boja", "glazba tiša", "probaj stil udarno".
 

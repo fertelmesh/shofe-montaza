@@ -44,8 +44,11 @@ VARIJANTE = {
     "serijski-bez-popravka": ["--nacin", "serijski", "--bez-popravka"],
     "skupno-bez-popravka": ["--nacin", "skupno", "--bez-popravka"],
     "skupno-druga-biblioteka": ["--nacin", "skupno", "--biblioteka", "{druga}"],
+    # M7.5a: drugi motor (Parakeet TDT 0.6B v3, sherpa-onnx); samo kad se izričito traži (--nacini …,parakeet)
+    "parakeet": ["--motor", "parakeet"],
 }
-NACINI = tuple(VARIJANTE)
+POKUSI = ("parakeet",)        # nije u zadanom popisu i ne ruši mjerenje (samo upozorenja)
+NACINI = tuple(k for k in VARIJANTE if k not in POKUSI)
 ZADANI = ("serijski", "skupno")
 SAT = 3600.0
 # Pragovi (izlazni kod 1 kad nisu ispunjeni)
@@ -251,7 +254,7 @@ def transkribiraj(proj, model, nacin, ispis=print):
     p.wait()
     vrh = ram.zaustavi()
     if p.returncode:
-        raise RuntimeError(f"transcribe.py --nacin {nacin} pao (kod {p.returncode}):\n" + "".join(zadnji))
+        raise RuntimeError(f"transcribe.py {nacin} pao (kod {p.returncode}):\n" + "".join(zadnji))
     t = json.loads((Path(proj) / "transcript.json").read_text(encoding="utf-8"))
     t["_gemm"] = gemm_iz_ispisa(sustav)
     return t, time.perf_counter() - t0, vrh
@@ -265,7 +268,8 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
            "sustav": f"{platform.system()} {platform.release()}", "procesor": cpu.get("naziv"),
            "proizvodjac": cpu.get("proizvodjac"), "biblioteka_zadana": procesor.zadana_biblioteka(cpu.get("proizvodjac")),
            "jezgri": os.cpu_count(), "python": platform.python_version(), "snimka_s": ref["trajanje"],
-           "rijeci_ref": sum(len(normaliziraj(r["t"])) for r in ref["recenice"]), "nacini": {}}
+           "rijeci_ref": sum(len(normaliziraj(r["t"])) for r in ref["recenice"]), "nacini": {},
+           "izvor": ref.get("izvor") or "espeak-ng (sintetski)"}
     try:
         import faster_whisper
         import ctranslate2
@@ -295,6 +299,9 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
         a = [w for w, _ in hyp_rijeci(rijeci["serijski"])]
         b = [w for w, _ in hyp_rijeci(rijeci["skupno"])]
         rez["skupno_prema_serijskom"] = round(wer(a, b), 4)
+    usp = usporedba_motora(rez["nacini"])
+    if usp:
+        rez["parakeet_prema_whisperu"] = usp
     zad, dr = (rez["nacini"].get(k) or {} for k in ("skupno", "skupno-druga-biblioteka"))
     if zad.get("brzina") and dr.get("brzina"):
         rez["druga_biblioteka"] = {"zadana": zad.get("biblioteka"), "druga": dr.get("biblioteka"),
@@ -303,12 +310,32 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
     return rez
 
 
+def usporedba_motora(nacini):
+    """Parakeet prema whisperu (skupno, inače serijski): koliko je brži i koliko točniji/netočniji (WER bodovi)."""
+    pk = nacini.get("parakeet")
+    wh = nacini.get("skupno") or nacini.get("serijski")
+    if not pk or not wh:
+        return None
+    return {"whisper": "skupno" if nacini.get("skupno") else "serijski",
+            "ubrzanje": round(pk["brzina"] / wh["brzina"], 2) if pk.get("brzina") and wh.get("brzina") else None,
+            "wer_razlika": round(pk["wer"] - wh["wer"], 4),
+            "wer_bez_kvacica_razlika": round(pk["wer_bez_kvacica"] - wh["wer_bez_kvacica"], 4)}
+
+
 def presuda(rez):
     """{ok, razlozi[], upozorenja[], preporuka}. Crveno samo za ono što je sigurno greška; ostalo upozorenje."""
     n = rez["nacini"]
     razlozi, upoz = [], []
     for k, o in n.items():
         zadani = k in ZADANI
+        if k in POKUSI:   # pokus drugog motora: sve samo kao upozorenje
+            if o["wer"] > WER_NAJVISE:
+                upoz.append(f"{k}: WER {o['wer']:.1%} > {WER_NAJVISE:.0%}")
+            if o["vremena"] < VREMENA_BAREM:
+                upoz.append(f"{k}: vremena riječi {o['vremena']:.1%} < {VREMENA_BAREM:.0%}")
+            if o.get("ispustene", 0) > ISPUSTENE_UPOZORI:
+                upoz.append(f"{k}: ispušteno {o['ispustene']:.1%} rečenica")
+            continue
         izm = sum(v for k2, v in (o.get("izmisljene") or {}).items() if k2 not in SAMO_PRIKAZ)
         if zadani and izm > IZMISLJENE_NAJVISE:
             razlozi.append(f"{k}: {izm} izmišljenih riječi u glazbi/šumu (> {IZMISLJENE_NAJVISE})")
@@ -350,7 +377,8 @@ def _br(x, dec=1):
 
 def tablica(rez):
     red = [f"### Transkripcija {rez['model']} · {rez['snimka_s'] / 60:.1f} min govora · {rez['sustav']}, "
-           f"{rez['jezgri']} jezgri".replace(".", ",", 1) + (f" · {rez['procesor']}" if rez.get("procesor") else ""),
+           f"{rez['jezgri']} jezgri".replace(".", ",", 1) + (f" · {rez['procesor']}" if rez.get("procesor") else "")
+           + (f" · govor: {rez['izvor']}" if rez.get("izvor") else ""),
            "",
            "| način | biblioteka | skupina | niti | transkripcija | × stvarno | 60 min ≈ | WER | WER bez kvačica | ispuštene rečenice "
            "| izmišljene (glazba + šum + mrmljanje) | popravak | preskočeni prozori | ponovna dekodiranja | vremena | RAM vrh |",
@@ -384,6 +412,14 @@ def tablica(rez):
         red += ["", f"Druga biblioteka: {procesor.NAZIV.get(d['druga'], d['druga'])} je "
                     f"{_br(x, 2)}× {'brža' if x >= 1 else 'sporija'} od zadane "
                     f"{procesor.NAZIV.get(d['zadana'], d['zadana'])} ({rez.get('proizvodjac') or '?'})."]
+    if rez.get("parakeet_prema_whisperu"):
+        u = rez["parakeet_prema_whisperu"]
+        x, dw = u.get("ubrzanje"), u["wer_razlika"]
+        red += ["", f"Parakeet prema whisperu ({u['whisper']}): " + (f"{_br(x, 1)}× {'brži' if x >= 1 else 'sporiji'}, "
+                                                                  if x else "")
+                + f"WER {'+' if dw >= 0 else '−'}{_br(abs(dw) * 100)} bodova "
+                + f"(bez kvačica {'+' if u['wer_bez_kvacica_razlika'] >= 0 else '−'}"
+                + f"{_br(abs(u['wer_bez_kvacica_razlika']) * 100)})."]
     for k, o in rez["nacini"].items():
         if o.get("wer_po_glasu"):
             red += ["", f"WER po glasu ({k}): " + ", ".join(f"glas {g} {_pc(x)}" for g, x in o["wer_po_glasu"].items())]
