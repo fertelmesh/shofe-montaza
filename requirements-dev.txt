@@ -9,3 +9,7 @@ opencv-python-headless>=4.8
 pillow>=10
 # provjera hrvatskih slova u fontovima (tests/test_stilovi.py), MIT
 fonttools
+# Parakeet fp32 (M7.5b4): onnx-asr MIT (i u proizvodu); onnx Apache-2.0 samo za sićušni lažni model u testu
+onnx-asr>=0.12,<0.13
+onnx
+onnxruntime  # MIT; u proizvodu dolazi s faster-whisperom

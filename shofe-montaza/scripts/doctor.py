@@ -46,6 +46,16 @@ def check_sherpa():
         return False, "sherpa-onnx nije instaliran (treba za prepoznavanje govornika)"
 
 
+def check_onnx_asr():
+    """Nije nužno: samo za `transcribe.py --motor parakeet` u punoj preciznosti (M7.5b4, pokus)."""
+    try:
+        import onnx_asr  # noqa: F401
+        from importlib.metadata import version as _v
+        return True, f"onnx-asr {_v('onnx-asr')} (Parakeet fp32, pokus)"
+    except Exception:  # noqa: BLE001
+        return False, "onnx-asr nije instaliran (samo za pokus --motor parakeet) — whisper radi i bez toga"
+
+
 def check_opencv():
     try:
         import cv2
@@ -101,13 +111,16 @@ def main():
     import grafika
     g_ok, g_msg = grafika.stanje()
     print(f"{OK if g_ok else '[--]'} grafika: {g_msg}" + ("" if g_ok else " — montaža radi i bez toga"))
+    pk_ok, pk_msg = check_onnx_asr()
+    print(f"{OK if pk_ok else '[--]'} parakeet: {pk_msg}")
     # model za izdvajanje osobe (tekst iza osobe): skine se sam pri prvom efektu
     import osoba
     o_ok, o_msg = osoba.stanje()
     print(f"{OK if o_ok else '[--]'} osoba: {o_msg}")
 
     if a.popravi:
-        if not (checks["whisper"][0] and checks["govornici"][0] and checks["lica"][0] and checks["slike"][0]):
+        if not (checks["whisper"][0] and checks["govornici"][0] and checks["lica"][0] and checks["slike"][0]
+                and pk_ok):
             print("\nInstaliram Python pakete...")
             subprocess.run([sys.executable, "-m", "pip", "install", "--upgrade", "-r", str(REQUIREMENTS)])
         if not g_ok and grafika.node()[1] and grafika.node()[1] >= grafika.NODE_MIN:

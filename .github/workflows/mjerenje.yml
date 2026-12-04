@@ -149,10 +149,11 @@ jobs:
         with:
           path: ~/.cache/huggingface
           key: hf-whisper-${{ inputs.model || 'large-v3-turbo' }}-${{ runner.os }}
+      # M7.5b4: Parakeet int8 (sherpa-onnx, ~0,5 GB) + fp32 (onnx-asr, ~2,6 GB) u mapi modela Shofea
       - uses: actions/cache@v5
         with:
           path: modeli-shofe
-          key: shofe-parakeet-v3-int8-${{ runner.os }}
+          key: shofe-parakeet-v3-int8-fp32-${{ runner.os }}
       - name: ffmpeg (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
@@ -177,11 +178,13 @@ jobs:
         with:
           name: govor-fleurs
           path: govor-fleurs
-      - name: Usporedba motora (whisper skupno / Parakeet / hibrid)
+      # M7.5b4: parakeet = fp32 (kandidat za zadano), parakeet-int8 = stari „brzo"; hibrid i pripreme
+      # (10 s, bez glasnoće) su odgovoreni u M7.5b1–b3 → samo kad se mjerenje pokrene ručno
+      - name: Usporedba motora (whisper skupno / Parakeet fp32 / Parakeet int8)
         env:
           PYTHONUTF8: "1"
           HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
-        run: python tests/mjerenje_transkripcije.py rad-motori --govor govor-fleurs --model ${{ inputs.model || 'large-v3-turbo' }} --nacini skupno,parakeet,hibrid,parakeet-10s,parakeet-bez-glasnoce
+        run: python tests/mjerenje_transkripcije.py rad-motori --govor govor-fleurs --model ${{ inputs.model || 'large-v3-turbo' }} --nacini ${{ github.event_name == 'workflow_dispatch' && 'skupno,parakeet,parakeet-int8,hibrid,parakeet-10s,parakeet-bez-glasnoce' || 'skupno,parakeet,parakeet-int8' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -194,8 +197,10 @@ jobs:
   # M7.5b2: iste FLEURS rečenice po jednoj (kao NVIDIA i HF) i na složenom govoru, Parakeet i whisper — koliko
   # WER-a dolazi od modela, a koliko od naše pripreme (spajanje rečenica u dijelove ≤ 20 s, glasnoća).
   # Točnost ne ovisi o sustavu → samo Linux.
+  # M7.5b4: odgovoreno (ODLUKE M7.5b2/b3) → ne na svakom PR-u, samo ručno ili tjedno
   recenice:
     needs: fleurs
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:

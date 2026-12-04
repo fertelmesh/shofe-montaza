@@ -185,13 +185,13 @@ def test_transcribe_motor_hibrid(tmp_path):
     env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(lazni), os.environ.get("PYTHONPATH", "")]),
                SHOFE_MODELI=str(modeli), LAZNI_FW_LOG=str(log), PYTHONUTF8="1",
                LOCALAPPDATA=str(tmp_path / "appdata"), XDG_CONFIG_HOME=str(tmp_path / "cfg"))
-    r = subprocess.run([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--motor", "hibrid",
+    r = subprocess.run([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--motor", "hibrid", "--pk-kvant", "int8",
                         "--niti", "2", "--prompt", "Sunčani4M", "--skupina", "3", "--device", "cpu"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "Hibrid (pokus)" in r.stdout and "whisperu ide 2" in r.stdout
     t = json.loads((proj / "transcript.json").read_text(encoding="utf-8"))
-    assert t["model"] == "parakeet-tdt-0.6b-v3+large-v3-turbo" and t["language"] == "hr"
+    assert t["model"] == "parakeet-tdt-0.6b-v3-int8+large-v3-turbo" and t["language"] == "hr"
     # dio 1 Parakeet, dio 2 whisper skupno (hrvatski umjesto „češkog"), dio 3 whisper serijski (skupno prazno)
     assert [w["w"] for w in t["words"]] == ["Dobar", "dan", "svima", "u", "Kutini.", "uključujući", "pacijenta",
                                             "kraj"]
@@ -224,7 +224,7 @@ def test_transcribe_hibrid_bez_sumnjivih_ne_ucitava_whisper(tmp_path):
     env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(lazni), os.environ.get("PYTHONPATH", "")]),
                SHOFE_MODELI=str(modeli), LAZNI_FW_LOG=str(log), PYTHONUTF8="1",
                LOCALAPPDATA=str(tmp_path / "appdata"), XDG_CONFIG_HOME=str(tmp_path / "cfg"))
-    r = subprocess.run([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--motor", "hibrid",
+    r = subprocess.run([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--motor", "hibrid", "--pk-kvant", "int8",
                         "--device", "cpu"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -242,7 +242,9 @@ def test_mjerenje_varijante_hibrida_su_pokusi():
     assert mj.argumenti("parakeet-10s") == ["--motor", "parakeet", "--pk-dio", "10"]
     assert mj.argumenti("parakeet-bez-glasnoce") == ["--motor", "parakeet", "--pk-bez-glasnoce"]
     wf = (ROOT / ".github" / "workflows" / "mjerenje.yml").read_text(encoding="utf-8")
-    assert "--nacini skupno,parakeet,hibrid,parakeet-10s,parakeet-bez-glasnoce" in wf
+    # M7.5b4: na PR-u samo whisper / fp32 / int8, sve pokuse kad se pokrene ručno
+    assert "'skupno,parakeet,parakeet-int8,hibrid,parakeet-10s,parakeet-bez-glasnoce'" in wf
+    assert "|| 'skupno,parakeet,parakeet-int8' }}" in wf
 
 
 def _ref_i_transkripti():

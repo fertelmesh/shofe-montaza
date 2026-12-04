@@ -2,6 +2,23 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-04 — Parakeet fp32 u Shofeu: onnx-asr + izvoz istupakov, int8 ostaje kao „brzo" (M7.5b4a)
+- Pitanje: kako fp32 Parakeet (M7.5b3: 16,2 % naspram int8 22–24 %, whisper 14,9 %) dati Marku kao motor, s riječima i vremenima kao whisper, bez novih teških ovisnosti?
+- Usporedba:
+  | put | fp32 za v3 | Windows | vremena tokena | ovisnosti |
+  |---|---|---|---|---|
+  | **onnx-asr** (istupakov, MIT) + istupakov/parakeet-tdt-0.6b-v3-onnx | da (2,44 GB težina) | da (čisti Python + onnxruntime) | početak + log-vjerojatnost; trajanje se ne vraća | numpy, onnxruntime (već tu s faster-whisperom), huggingface_hub (već tu) |
+  | sherpa-onnx (već ovisnost) | **ne** — za v3 objavljen samo int8; vlastiti izvoz traži NeMo + PyTorch | da | početak + trajanje + log-vjerojatnost | — |
+  | NeMo (PyTorch) | da | teško (PyTorch + NeMo ~5–10 GB, CUDA/CPU kotači) | sve | prevelike za laptop |
+- **Odluka**: onnx-asr 0.12 (zakucano `>=0.12,<0.13`, jer se oslanjamo na unutarnji `_decode`), model s HuggingFacea na **zakucanoj verziji** `8f23f0c` (isti kao u mjerenju M7.5b3) u mapu modela Shofea (`parakeet-tdt-0.6b-v3-fp32`), skidanje u `.dio` mapu (prekid → nastavak, provjera slobodnog diska ~3,1 GB). `parakeet.OnnxAsrRec` ima sučelje sherpa-onnxova prepoznavača, pa dijelovi ≤ 20 s, izjednačenje glasnoće i slaganje riječi ostaju isti kod za oba modela. Trajanje tokena (TDT „korak") čita omot oko `asr._decode` (bez njega riječ bi završavala 80 ms nakon početka zadnjeg tokena → rezovi bi grizli kraj riječi); ako se onnx-asr promijeni, riječi i dalje izlaze, samo s trajanjem jednog okvira (test).
+- `--motor parakeet` = fp32 (zadano za taj motor), `--pk-kvant int8` = stari sherpa-onnx (brži, ~0,5 GB, manje RAM-a). Hibrid koristi isti izbor. `transcript.json`: `model` `parakeet-tdt-0.6b-v3` / `…-int8`, `obrada.kvantizacija`.
+- Usput (M7.5b3): brojka odmah iza slova bez razmaka („je11", „obavijestio34") počinje novu riječ; „1990-ih", „11.000," i sl. ostaju zajedno.
+- Pravilo za zadano (whisper → Parakeet fp32 za dugu snimku) ostaje kao u M7.5b3 i sad se ispisuje u `mjerenje.yml` (`motori`, Linux i Windows): **≤ 2 boda WER-a od whispera skupno, ≥ 2× brže, vrh RAM-a ≤ 4 GB** — na oba sustava. Prebacivanje je M7.5b4b.
+- Test bez pravog modela: `tests/make_lazni_tdt.py` napravi sićušni TDT u ONNX-u (koder = svaka 8. značajka, dekoder = jedno množenje) pa pravi onnx-asr prođe cijeli put (config, vocab, značajke, TDT dekodiranje s koracima) — i kroz cijeli `transcribe.py`.
+- Nove ovisnosti: **onnx-asr** (MIT) u proizvodu (requirements.txt; `doctor.py` ga prikaže kao neobavezan); u razvoju i **onnx** (Apache-2.0, samo za lažni model u testu) i onnxruntime (MIT, u proizvodu dolazi s faster-whisperom). Težine modela NVIDIA **CC BY 4.0** (kao int8), izvoz istupakov (bez dodatne licence; README modela upućuje na NVIDIJINU).
+- CI: posao `recenice` (M7.5b2/b3, ~60 min) više ne ide na svaki PR koji dira parakeet.py — samo ručno i tjedno; `motori` na PR-u mjeri whisper skupno / Parakeet fp32 / Parakeet int8 (ostali pokusi samo ručno).
+- Izvori: https://github.com/istupakov/onnx-asr (MIT; `load_model(..., quantization=None)`, `with_timestamps()`), https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/tree/main (datoteke i commit 8f23f0c), https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3 (CC BY 4.0) (sherpa-onnx za v3 samo int8: vidi M7.5b3 ispod)
+
 ## 2026-12-04 — Parakeet: kriva je int8 kvantizacija, fp32 je točan gotovo kao whisper (M7.5b3)
 - Pitanje (iz M7.5b2): Parakeet po rečenici ~23–24 %, whisper 14,6 % na istih 57 FLEURS hr rečenica, a NVIDIA navodi 12,5 % (whisper turbo ~12,7 %). Je li ~9 bodova u int8 izvozu sherpa-onnxa, u njegovoj implementaciji (značajke, dekodiranje) ili u samom modelu?
 - Mjerenje: `tests/mjerenje_recenica.py`, posao `recenice` (Linux, 4 vCPU), tri nove varijante kroz **onnx-asr** (izvoz istupakov/parakeet-tdt-0.6b-v3-onnx, isti izvoz u fp32 i int8): `oa8-sirovo` (razlika prema `pk-sirovo` = implementacija), `oa32-sirovo` (razlika prema `oa8-sirovo` = samo kvantizacija), `oa32-granice` (fp32 na složenom govoru rezanom na granicama). Model se učita prije mjerenja vremena; stupac „RAM dosad" (najveći RAM procesa).

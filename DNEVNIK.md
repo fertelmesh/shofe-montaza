@@ -1087,3 +1087,11 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #106. Verzija bez promjene (proizvod isti). SKILL.md/README bez promjene.
 - Za Marka: ništa.
 - Sljedeće: M7.5b4 — Parakeet fp32 kao motor u `transcribe.py` + mjerenje `motori` (Linux i Windows, duga snimka); ako ≤ 2 boda od whispera i ≥ 2× brži, karta za 60 min pada ispod 20 min.
+
+## 2026-12-04 10:20 — M7.5b4a Parakeet fp32 kao motor u Shofeu (onnx-asr)
+- Živa specifikacija: Claude Docs alati nisu dostupni u ovom krugu → izvor je `SPEC.md`. Nema otvorenog PR-a agenta (#106 spojen; #36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- M7.5b4 podijeljen: b4a (motor + mjerenje s pravilom), b4b (zadano ako pravilo prođe na oba sustava).
+- Novo: `transcribe.py --motor parakeet` sad zadano u **fp32** kroz onnx-asr (MIT; izvoz istupakov na zakucanoj verziji, ~2,6 GB u mapu modela, prekinuto skidanje nastavlja, provjera diska); `--pk-kvant int8` = stari sherpa-onnx (i za hibrid). `parakeet.OnnxAsrRec` (sučelje kao sherpa) + trajanje tokena iz TDT koraka dekodera. Brojka iza slova je nova riječ („je11" → „je 11"). `transcript.json`: `model` `parakeet-tdt-0.6b-v3` / `…-int8`, `obrada.kvantizacija`. `doctor.py` prikaže onnx-asr (neobavezno; `--popravi` ga instalira). ODLUKE.md (zašto onnx-asr, a ne sherpa/NeMo).
+- Mjerenje: `motori` na PR-u = whisper skupno / Parakeet fp32 / int8 + redak „Pravilo za zadano" (≤ 2 boda WER-a, ≥ 2× brže, RAM ≤ 4 GB); `recenice` (60 min) više ne ide na PR, samo ručno/tjedno.
+- Testovi: `tests/make_lazni_tdt.py` (sićušni TDT u ONNX-u) → pravi onnx-asr kroz `OnnxAsrRec` i cijeli `transcribe.py` (fp32); skidanje fp32 (zakucana verzija, .cache obrisan, licenca, prekid → nastavak, nepotpuno → greška); brojke; pravilo za zadano; postojeći testovi int8/hibrida s `--pk-kvant int8`. Lokalno zeleni: parakeet (21), hibrid, mjerenje, mjerenje_recenica, transcribe_*, brzina, govornici, procesor, verzija, rjecnik.
+- Verzija 0.74.0. SKILL.md (fp32, `--pk-kvant int8`, 2,6 GB), README (pokus: puna preciznost).

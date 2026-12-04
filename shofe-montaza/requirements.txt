@@ -1,8 +1,9 @@
 # Python paketi koje Shofe treba (install.ps1 i doctor.py --popravi instaliraju iz ove datoteke).
 # Licence: faster-whisper MIT, numpy BSD-3-Clause, sherpa-onnx Apache-2.0, opencv-python-headless Apache-2.0,
-# Pillow MIT-CMU (HPND).
+# Pillow MIT-CMU (HPND), onnx-asr MIT (Parakeet fp32, M7.5b4; koristi onnxruntime iz faster-whispera).
 faster-whisper>=1.1,<2
 numpy>=1.24
 sherpa-onnx>=1.13.6,<3
 opencv-python-headless>=4.8
 pillow>=10
+onnx-asr>=0.12,<0.13

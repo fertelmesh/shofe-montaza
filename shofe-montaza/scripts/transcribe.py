@@ -25,9 +25,11 @@ Biblioteka (M7.4c): na procesoru CTranslate2 množi matrice kroz MKL (Intel) ili
 `--biblioteka mkl|onednn` je nadjača; zadano `auto` = ono što je `doctor.py --brzina` izmjerio kao brže na
 ovom procesoru, inače izbor CTranslate2. Procesor i biblioteka su u `transcript.json` → `obrada`.
 
-Motor (M7.5a, pokus): `--motor parakeet` = NVIDIA Parakeet TDT 0.6B v3 kroz sherpa-onnx (parakeet.py) umjesto
-whispera — na procesoru nekoliko puta brži, ali ne prima jezik ni rječnik. Zadano ostaje whisper dok mjerenje na
-pravom hrvatskom govoru ne pokaže da je jednako točan (ODLUKE.md).
+Motor (M7.5a, pokus): `--motor parakeet` = NVIDIA Parakeet TDT 0.6B v3 (parakeet.py) umjesto whispera — na
+procesoru nekoliko puta brži, ali ne prima jezik ni rječnik. Od M7.5b4 u punoj preciznosti (fp32, onnx-asr,
+~2,6 GB modela; na FLEURS hr ~1 bod WER-a od whispera); `--pk-kvant int8` = stari sherpa-onnx int8 (brži,
+manje RAM-a, ~6 bodova netočniji). Zadano ostaje whisper dok mjerenje na Linuxu i Windowsu ne pokaže
+≤ 2 boda WER-a, ≥ 2× brzinu i ≤ 4 GB RAM-a (ODLUKE.md).
 
 Hibrid (M7.5b, pokus): `--motor hibrid` = Parakeet na cijeloj snimci, a svaki dio (≤ 20 s) koji ne izgleda
 hrvatski (slova/riječi drugih jezika, niska vjerojatnost, premalo riječi; parakeet.ocijeni_dio) ponovno
@@ -415,6 +417,16 @@ def zbroji_popravke(stats):
             "rijeci": sum(s["rijeci"] for s in stats)}
 
 
+def provjeri_onnx_asr(kvant):
+    if kvant != "fp32":
+        return
+    try:
+        import onnx_asr  # noqa: F401
+    except ImportError:
+        die("onnx-asr nije instaliran (treba za Parakeet fp32). Pokreni: python doctor.py --popravi "
+            "— ili za sada --pk-kvant int8")
+
+
 def main_parakeet(a, proj, src):
     """Transkripcija Parakeetom (parakeet.py): VAD → dijelovi ≤ 20 s → riječi; isti transcript.json kao whisper."""
     import parakeet
@@ -422,9 +434,10 @@ def main_parakeet(a, proj, src):
         import faster_whisper  # noqa: F401  (VAD)
     except ImportError:
         die("faster-whisper nije instaliran (treba za VAD). Pokreni: python doctor.py --popravi")
+    provjeri_onnx_asr(a.pk_kvant)
     cpu = procesor.podaci()
     t0 = time.time()
-    mapa = parakeet.ensure_model()
+    mapa = parakeet.ensure_model(kvant=a.pk_kvant)
     audio = load_audio(src)
     trajanje = len(audio) / SAMPLE_RATE
     niti = a.niti if a.niti and a.niti > 0 else broj_niti()
@@ -436,11 +449,11 @@ def main_parakeet(a, proj, src):
     tv = time.perf_counter()
     govor = govor_vad(audio, najdulje_s=a.pk_dio)
     vad_sekundi = time.perf_counter() - tv
-    print(f"Motor {parakeet.IME} (pokus). Snimka {fmt_time(trajanje)[:-3]} · procesor "
+    print(f"Motor {parakeet.IME} ({a.pk_kvant}, pokus). Snimka {fmt_time(trajanje)[:-3]} · procesor "
           f"{cpu.get('naziv') or '?'}, {niti} niti · govor {sum(b - x for x, b in govor) / 60:.1f} min.", flush=True)
     tijek = Tijek(trajanje) if duga else None
     words, info = parakeet.transkribiraj(audio, govor, niti, mapa=mapa, tijek=tijek, najvise=a.pk_dio,
-                                         izjednaci=not a.pk_bez_glasnoce)
+                                         izjednaci=not a.pk_bez_glasnoce, kvant=a.pk_kvant)
     if tijek:
         tijek.javi(trajanje)
     sekundi = vad_sekundi + info["prepoznavanje_s"]
@@ -449,11 +462,12 @@ def main_parakeet(a, proj, src):
               "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
               "brzina": round(brzina, 2) if brzina else None, "popravak": None, "dijelova": 1, "nastavljeno": 0,
               "dijelova_modela": info["dijelova_modela"], "ucitavanje_s": info["ucitavanje_s"],
-              "dio_najvise": a.pk_dio, "izjednacena_glasnoca": not a.pk_bez_glasnoce,
+              "dio_najvise": a.pk_dio, "izjednacena_glasnoca": not a.pk_bez_glasnoce, "kvantizacija": a.pk_kvant,
               "dijelovi_modela_popis": info["dijelovi"],
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
     save_json(proj / "transcript.json", {"language": a.jezik if a.jezik != "auto" else None,
-                                         "model": parakeet.IME, "words": words, "obrada": obrada})
+                                         "model": parakeet.ime_modela(a.pk_kvant), "words": words,
+                                         "obrada": obrada})
     brz = f", {brzina:.1f}× brže od stvarnog vremena" if brzina else ""
     print(f"\n{len(words)} riječi za {fmt_trajanje(time.time() - t0)} (transkripcija {fmt_trajanje(sekundi)}{brz})"
           f" → {proj / 'transcript.json'}")
@@ -524,8 +538,9 @@ def main_hibrid(a, proj, src):
         import faster_whisper  # noqa: F401
     except ImportError:
         die("faster-whisper nije instaliran. Pokreni: python doctor.py --popravi")
+    provjeri_onnx_asr(a.pk_kvant)
     t0 = time.time()
-    mapa = parakeet.ensure_model()
+    mapa = parakeet.ensure_model(kvant=a.pk_kvant)
     audio = load_audio(src)
     trajanje = len(audio) / SAMPLE_RATE
     niti = a.niti if a.niti and a.niti > 0 else broj_niti()
@@ -533,12 +548,13 @@ def main_hibrid(a, proj, src):
     tv = time.perf_counter()
     govor = govor_vad(audio, najdulje_s=a.pk_dio)
     vad_sekundi = time.perf_counter() - tv
-    print(f"Hibrid (pokus): {parakeet.IME} + whisper {a.model} za dijelove koji ne izgledaju hrvatski. Snimka "
+    print(f"Hibrid (pokus): {parakeet.IME} ({a.pk_kvant}) + whisper {a.model} za dijelove koji ne izgledaju hrvatski. Snimka "
           f"{fmt_time(trajanje)[:-3]} · procesor {cpu.get('naziv') or '?'}, {niti} niti · "
           f"govor {sum(b - x for x, b in govor) / 60:.1f} min.", flush=True)
     tijek = Tijek(trajanje) if duga else None
     po_dijelu, info = parakeet.transkribiraj(audio, govor, niti, mapa=mapa, tijek=tijek, najvise=a.pk_dio,
-                                             izjednaci=not a.pk_bez_glasnoce, po_dijelovima=True)
+                                             izjednaci=not a.pk_bez_glasnoce, po_dijelovima=True,
+                                             kvant=a.pk_kvant)
     razlozi = [d[2] for d in info["dijelovi"]]
     za_whisper = [i for i, r in enumerate(razlozi) if r is not None]
     sek_w = sum(po_dijelu[i][0][1] - po_dijelu[i][0][0] for i in za_whisper)
@@ -572,7 +588,7 @@ def main_hibrid(a, proj, src):
               "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
               "brzina": round(brzina, 2) if brzina else None, "popravak": None, "dijelova": 1, "nastavljeno": 0,
               "dijelova_modela": info["dijelova_modela"], "ucitavanje_s": info["ucitavanje_s"],
-              "dio_najvise": a.pk_dio, "izjednacena_glasnoca": not a.pk_bez_glasnoce,
+              "dio_najvise": a.pk_dio, "izjednacena_glasnoca": not a.pk_bez_glasnoce, "kvantizacija": a.pk_kvant,
               "dijelovi_modela_popis": info["dijelovi"],
               "hibrid": {"dijelova": len(po_dijelu), "whisperu": len(za_whisper), "whisperu_s": round(sek_w, 1),
                          "govor_s": info["govor_s"], "razlozi": broj, "parakeet_s": info["prepoznavanje_s"],
@@ -581,7 +597,7 @@ def main_hibrid(a, proj, src):
               "biblioteka": biblioteka, "biblioteka_razlog": bib_razlog,
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
     save_json(proj / "transcript.json", {"language": a.jezik if a.jezik != "auto" else None,
-                                         "model": f"{parakeet.IME}+{a.model}", "words": words, "obrada": obrada})
+                                         "model": f"{parakeet.ime_modela(a.pk_kvant)}+{a.model}", "words": words, "obrada": obrada})
     brz = f", {brzina:.1f}× brže od stvarnog vremena" if brzina else ""
     raz = ", ".join(f"{k} {v}" for k, v in sorted(broj.items(), key=lambda x: -x[1]))
     print(f"\n{len(words)} riječi za {fmt_trajanje(time.time() - t0)} (transkripcija {fmt_trajanje(sekundi)}{brz};"
@@ -612,6 +628,9 @@ def main():
                          "Parakeet, a dijelove koji ne izgledaju hrvatski whisper; vidi ODLUKE.md)")
     ap.add_argument("--pk-dio", type=float, default=20.0,
                     help="Parakeet/hibrid: najdulji dio za model u sekundama (pokus, zadano 20)")
+    ap.add_argument("--pk-kvant", default="fp32", choices=("fp32", "int8"),
+                    help="Parakeet/hibrid: fp32 (zadano: točniji, ~2,6 GB modela, onnx-asr) | int8 (brži, "
+                         "manje RAM-a, ~6 bodova WER-a lošiji; sherpa-onnx)")
     ap.add_argument("--pk-bez-glasnoce", action="store_true",
                     help="Parakeet/hibrid: ne izjednačuj glasnoću dijela (pokus)")
     ap.add_argument("--ispocetka", action="store_true",
