@@ -1157,3 +1157,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `test_mjerenje_lanca.py` +6 (redoslijed, usporedba i ocjena oba transkripta, pala usporedba ne zaustavlja lanac, usporedba ne ruši posao, modeli, lanac.yml). Lokalno 21 zelen.
 - Za Marka: ništa.
 - Sljedeće: M7.5b4c3b — dio s govorom bez riječi (ili s premalo riječi) → whisper, mjerenje na sintetskom lancu i FLEURS-u.
+
+## 2026-12-04 22:25 — M7.5b4c3b Sigurnosna mreža za Parakeet
+- Živa specifikacija: Claude Docs alati nisu učitani u ovom krugu → izvor je `SPEC.md`. PR #113 (DNEVNIK, drugi prolaz lanca) bio otvoren → CI zelen → spojen. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Novo: `--motor parakeet` nakon svih dijelova pregleda svaki dio modela (≤ 30 s): ≥ 3 s govora po VAD-u, a bez riječi (`prazno`), < 1 riječ u sekundi govora (`malo`) ili ≥ 3 s govora bez riječi (`rupa`) → whisper (jezik hr, rječnik), riječi whispera ulaze samo ako ih je više. Parakeet se pusti iz memorije prije whispera; whisper se učita samo kad ima posla; ne može se učitati → upozorenje. Ctrl+C u mreži → ista naredba ponovi samo whisper. `obrada.mreza`, `--bez-mreze`, `model` = `…+large-v3-turbo` kad je whisper dopunio. Uzrok potvrđen i izvana (HF rasprava #42: Parakeet ispušta cijele rečenice i na čistom govoru). ODLUKE.md.
+- Mjerenje: `mjerenje.yml` → sintetski glas (`mjeri`) i FLEURS (`motori`) sad i `parakeet` / `parakeet-bez-mreze`, tablica „Sigurnosna mreža".
+- **Rezultat (#114):** FLEURS (pravi govor): **0 od 33 dijela whisperu** na Linuxu i Windowsu — WER 16,2 % i brzina isti (2,1× / 4,0× brži od whispera; Windows pravilo za zadano ispunjeno). Sintetski glas (Linux): whisperu 18 od 27 dijelova, **ispuštene rečenice 50 → 6 %**, WER 94 → 66 % (whisper 55 %), vrh RAM-a 3,7 GB (bez mreže 2,8). Preostalih 6 % su dijelovi na „poljskom" → M7.5b4c3b2.
+- Testovi: novi `tests/test_pk_mreza.py` (7: pravila, zamjena, cijeli transcribe.py s lažnim Parakeetom i whisperom — dopuna, bez mreže, bez posla, whisper se ne može učitati, Ctrl+C u mreži pa nastavak na 8 min, tablica). `test_hibrid` (workflow). Lokalno: pk_mreza, hibrid, mjerenje, rjecnik_imena, pk_priprema, pk_nastavak, parakeet — zeleni; cijeli paket u CI-ju.
+- Ručno pokrenut `lanac.yml` na grani s `--motor parakeet` (15 min) — brojke u sljedećem krugu (M7.5b4c3c ih koristi).
+- PR #114. Verzija 0.79.0. SKILL.md, README.
+- Za Marka: ništa.
+- Sljedeće: M7.5b4c3b2 (mreža i za dijelove na drugom jeziku) ili M7.5b4c3c (dugi pravi govor u lancu → odluka o zadanom).

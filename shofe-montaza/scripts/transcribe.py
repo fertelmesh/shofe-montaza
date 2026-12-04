@@ -33,6 +33,9 @@ transkripcije po sličnosti, s hrvatskim nastavkom (rjecnik.popravi_imena; `--be
 ~2,6 GB modela; na FLEURS hr ~1 bod WER-a od whispera); `--pk-kvant int8` = stari sherpa-onnx int8 (brži,
 manje RAM-a, ~6 bodova netočniji). Zadano ostaje whisper dok mjerenje na Linuxu i Windowsu ne pokaže
 ≤ 2 boda WER-a, ≥ 2× brzinu i ≤ 4 GB RAM-a (ODLUKE.md).
+Sigurnosna mreža (M7.5b4c3b): Parakeet na govoru koji ne prepozna šuti (dio od 30 s bez ijedne riječi); dio s
+govorom po VAD-u (≥ 3 s), a bez riječi, s < 1 riječi u sekundi govora ili s ≥ 3 s govora bez riječi, ponovno prepozna
+whisper (nakon što se Parakeet pusti iz memorije). `--bez-mreze` za usporedbu.
 
 Hibrid (M7.5b, pokus): `--motor hibrid` = Parakeet na cijeloj snimci, a svaki dio (≤ 20 s) koji ne izgleda
 hrvatski (slova/riječi drugih jezika, niska vjerojatnost, premalo riječi; parakeet.ocijeni_dio) ponovno
@@ -487,6 +490,127 @@ def imena_iz_rjecnika(a, words):
                    "zamjene": zamjene[:200]}
 
 
+# --- M7.5b4c3b: sigurnosna mreža za Parakeet ---------------------------------------------------------------
+# Parakeet na govoru koji ne prepozna (#112: sintetski espeak glas) ne griješi nego ŠUTI — dio od 30 s vrati bez
+# ijedne riječi, a render bi taj govor izrezao iz videa. Dio modela s govorom po VAD-u, a bez riječi, s premalo
+# riječi ili s duljim govorom bez riječi ponovno prepozna whisper (jezik hr, rječnik kao upit).
+MREZA_GOVOR_BAREM = 3.0   # s govora (VAD) u dijelu: kraći dio bez riječi je uzdah ili šum, ne ispuštena rečenica
+MREZA_RIJECI_U_S = 1.0    # riječi u sekundi govora; hrvatski razgovor ~2–3 (FLEURS hr ~2,5)
+MREZA_RUPA_S = 3.0        # s govora bez ijedne riječi unutar dijela (Parakeet stao usred dijela)
+
+
+def govor_s_u(govor, od, do):
+    """Govor (VAD) unutar [od, do], u vremenu snimke."""
+    return [(max(a, od), min(b, do)) for a, b in govor if b > od and a < do]
+
+
+def rijeci_po_dijelovima(words, dijelovi):
+    """Riječi → indeks dijela (po sredini riječi; dijelovi se ne preklapaju). Riječ izvan svih dijelova → None."""
+    out = []
+    for w in words:
+        sred = (w["s"] + w["e"]) / 2
+        out.append(next((i for i, (a, b) in enumerate(dijelovi) if a - 0.05 <= sred <= b + 0.05), None))
+    return out
+
+
+def mreza_razlog(words, govor, od, do, barem=MREZA_GOVOR_BAREM, rijeci_u_s=MREZA_RIJECI_U_S, rupa_s=MREZA_RUPA_S):
+    """Riječi jednog dijela modela [od, do] + govor (VAD) snimke → razlog da ga prepozna whisper ili None.
+    "prazno" (govor bez ijedne riječi), "malo" (< rijeci_u_s riječi u sekundi govora), "rupa" (≥ rupa_s s
+    govora koji ne pokriva nijedna riječ, kao popravak rupa kod whispera)."""
+    g = govor_s_u(govor, od, do)
+    govor_s = sum(b - a for a, b in g)
+    if govor_s < barem:
+        return None
+    if not words:
+        return "prazno"
+    if len(words) / govor_s < rijeci_u_s:
+        return "malo"
+    if sum(b - a for a, b in nadji_rupe(g, words)) >= rupa_s:
+        return "rupa"
+    return None
+
+
+def oznaci_za_mrezu(words, dijelovi, govor):
+    """→ [(i, razlog)] dijelova modela koje treba prepoznati whisperom."""
+    kome = rijeci_po_dijelovima(words, dijelovi)
+    po = {i: [] for i in range(len(dijelovi))}
+    for w, i in zip(words, kome):
+        if i is not None:
+            po[i].append(w)
+    out = []
+    for i, (a, b) in enumerate(dijelovi):
+        r = mreza_razlog(po[i], govor, a, b)
+        if r:
+            out.append((i, r))
+    return out
+
+
+def primijeni_mrezu(words, dijelovi, oznaceni, whisper):
+    """Whisperove riječi umjesto Parakeetovih u označenim dijelovima — samo ako je whisper našao VIŠE riječi
+    (na glazbi ili smijehu ni whisper ne nađe ništa, pa ostaje što je bilo). → (words, popis po dijelu)."""
+    kome = rijeci_po_dijelovima(words, dijelovi)
+    zamijeni, popis = set(), []
+    for i, r in oznaceni:
+        pk = sum(1 for k in kome if k == i)
+        wh = whisper.get(i) or []
+        uzeto = len(wh) > pk
+        if uzeto:
+            zamijeni.add(i)
+        popis.append([dijelovi[i][0], dijelovi[i][1], r, pk, len(wh), uzeto])
+    out = [w for w, k in zip(words, kome) if k not in zamijeni]
+    for i in zamijeni:
+        out += whisper[i]
+    out.sort(key=lambda w: (w["s"], w["e"]))
+    return out, popis
+
+
+def sigurnosna_mreza(a, audio, words, dijelovi, govor, niti, trajanje, ispis=print):
+    """M7.5b4c3b: označeni dijelovi (oznaci_za_mrezu) → whisper (učita se samo kad ima posla). Ako se whisper
+    ne može učitati (nema modela ni interneta), riječi ostaju Parakeetove uz upozorenje. → (words, info)."""
+    oznaceni = oznaci_za_mrezu(words, dijelovi, govor)
+    razlozi = {}
+    for _i, r in oznaceni:
+        razlozi[r] = razlozi.get(r, 0) + 1
+    govor_s = round(sum(b - x for i, _r in oznaceni for x, b in govor_s_u(govor, *dijelovi[i])), 1)
+    info = {"dijelova": len(oznaceni), "od": len(dijelovi), "govor_s": govor_s, "razlozi": razlozi,
+            "zamijenjeno": 0, "rijeci_prije": 0, "rijeci_poslije": 0, "ucitavanje_s": 0.0, "whisper_s": 0.0,
+            "model": a.model, "popis": []}
+    if not oznaceni:
+        return words, info
+    raz = ", ".join(f"{k} {v}" for k, v in sorted(razlozi.items(), key=lambda x: -x[1]))
+    ispis(f"Sigurnosna mreža: {len(oznaceni)} od {len(dijelovi)} dijelova ima govor, a Parakeet u njima nije "
+          f"napisao (dovoljno) riječi ({raz}; {govor_s / 60:.1f} min govora) — prepoznajem ih whisperom {a.model}...",
+          flush=True)
+    t1 = time.perf_counter()
+    try:
+        model, dev = load_model(a.model, a.device, niti)
+    except Exception as e:  # noqa: BLE001
+        ispis(f"Upozorenje: whisper se ne može učitati ({str(e)[:160]}). Tih {len(oznaceni)} dijelova ostaje kako ih "
+              f"je napisao Parakeet — provjeri transkript ili pokreni s --motor whisper.", flush=True)
+        info["greska"] = str(e)[:300]
+        return words, info
+    info["ucitavanje_s"] = round(time.perf_counter() - t1, 1)
+    _n, skupina = odaberi_nacin("serijski" if a.nacin == "serijski" else "skupno", trajanje, dev, slobodni_ram_gb())
+    if a.skupina:
+        skupina = max(1, a.skupina)
+    if a.nacin == "serijski":
+        skupina = 1
+    opcije = dict(language=None if a.jezik == "auto" else a.jezik, word_timestamps=True,
+                  condition_on_previous_text=False, initial_prompt=a.prompt or vocabulary_prompt(model), beam_size=5)
+    t2 = time.perf_counter()
+    rez = whisper_za_dijelove(model, audio, [dijelovi[i] for i, _r in oznaceni], opcije, skupina)
+    whisper = {i: rez[k] for k, (i, _r) in enumerate(oznaceni)}
+    info["whisper_s"] = round(time.perf_counter() - t2, 1)
+    novo, popis = primijeni_mrezu(words, dijelovi, oznaceni, whisper)
+    info.update({"zamijenjeno": sum(1 for p in popis if p[5]), "rijeci_prije": sum(p[3] for p in popis),
+                 "rijeci_poslije": sum(p[4] if p[5] else p[3] for p in popis), "popis": popis, "skupina": skupina,
+                 "uredaj": dev})
+    ispis(f"Sigurnosna mreža: whisper je dopunio {info['zamijenjeno']} od {len(oznaceni)} dijelova "
+          f"({info['rijeci_prije']} → {info['rijeci_poslije']} riječi) za {fmt_trajanje(info['whisper_s'])}.",
+          flush=True)
+    return novo, info
+
+
 def main_parakeet(a, proj, src):
     """Transkripcija Parakeetom (parakeet.py): VAD → dijelovi ≤ 30 s → riječi; isti transcript.json kao whisper.
     Duga snimka (> 7,5 min) ide u ~5-min dijelovima koji se spremaju usput, pa prekinuta transkripcija
@@ -561,9 +685,25 @@ def main_parakeet(a, proj, src):
         tijek.javi(trajanje)
     redom = [rezultati[i] for i in range(n)]
     words = sorted((w for d in redom for w in d["words"]), key=lambda w: (w["s"], w["e"]))
-    words, rj = imena_iz_rjecnika(a, words)
     dijelovi_modela = [x for d in redom for x in d["dijelovi_modela"]]
+    mr = None
+    if not a.bez_mreze and govor:
+        rec = None                 # Parakeet (~2,8 GB) se pusti prije whispera: oba odjednom bi prešla 4 GB
+        import gc
+        gc.collect()
+        try:
+            words, mr = sigurnosna_mreza(a, audio, words, [(d[0], d[1]) for d in dijelovi_modela], govor, niti,
+                                         trajanje)
+        except KeyboardInterrupt:
+            if n > 1:
+                print(f"\nPrekinuto u sigurnosnoj mreži. Svih {n} dijelova Parakeeta je spremljeno — ista naredba "
+                      f"nastavlja (ponovi se samo whisper na sumnjivim dijelovima).", flush=True)
+                sys.exit(130)
+            raise
+    words, rj = imena_iz_rjecnika(a, words)
     sekundi = vad_sekundi + sum(d["prepoznavanje_s"] for d in redom)
+    if mr:
+        sekundi += mr["ucitavanje_s"] + mr["whisper_s"]
     brzina = trajanje / sekundi if sekundi > 0 else None
     obrada = {"motor": "parakeet", "nacin": "skupno", "skupina": parakeet.SKUPINA, "uredaj": "cpu", "niti": niti,
               "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
@@ -571,18 +711,21 @@ def main_parakeet(a, proj, src):
               "nastavljeno": len(gotovi),
               "dijelova_modela": len(dijelovi_modela), "ucitavanje_s": ucitavanje_s,
               "dio_najvise": a.pk_dio, "izjednacena_glasnoca": not a.pk_bez_glasnoce, "kvantizacija": a.pk_kvant,
-              "rub_s": a.pk_rub, "rez": a.pk_rez, "rjecnik": rj,
+              "rub_s": a.pk_rub, "rez": a.pk_rez, "rjecnik": rj, "mreza": mr,
               "dijelovi_modela_popis": dijelovi_modela,
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
+    model_ime = parakeet.ime_modela(a.pk_kvant)
+    if mr and mr["zamijenjeno"]:
+        model_ime += f"+{a.model}"
     save_json(proj / "transcript.json", {"language": a.jezik if a.jezik != "auto" else None,
-                                         "model": parakeet.ime_modela(a.pk_kvant), "words": words,
-                                         "obrada": obrada})
+                                         "model": model_ime, "words": words, "obrada": obrada})
     if mapa.exists():
         shutil.rmtree(mapa, ignore_errors=True)
     brz = f", {brzina:.1f}× brže od stvarnog vremena" if brzina else ""
     nast = f"; {len(gotovi)} od {n} dijelova iz prekinutog pokretanja" if gotovi else ""
+    mre = f"; whisper dopunio {mr['zamijenjeno']} od {mr['od']} dijelova" if mr and mr["zamijenjeno"] else ""
     print(f"\n{len(words)} riječi za {fmt_trajanje(time.time() - t0)} (transkripcija {fmt_trajanje(sekundi)}{brz}"
-          f"{nast}) → {proj / 'transcript.json'}")
+          f"{nast}{mre}) → {proj / 'transcript.json'}")
     if brzina and duga:
         print(f"Procjena za epizodu od 60 min na ovom računalu: transkripcija ~{fmt_trajanje(3600 / brzina)}.")
     print(f"Sljedeće: python plan.py {proj}")
@@ -755,6 +898,8 @@ def main():
                     help="Parakeet/hibrid: ne izjednačuj glasnoću dijela (pokus)")
     ap.add_argument("--bez-rjecnika", action="store_true",
                     help="Parakeet/hibrid: ne popravljaj imena iz rječnika nakon transkripcije")
+    ap.add_argument("--bez-mreze", action="store_true",
+                    help="Parakeet: bez sigurnosne mreže (dijelove s govorom, a bez riječi, ne prepoznaje whisper)")
     ap.add_argument("--ispocetka", action="store_true",
                     help="zaboravi spremljene dijelove prekinute transkripcije i kreni od početka")
     a = ap.parse_args()

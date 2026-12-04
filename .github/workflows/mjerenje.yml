@@ -68,6 +68,11 @@ jobs:
         with:
           path: ~/.cache/huggingface
           key: hf-whisper-${{ inputs.model || 'large-v3-turbo' }}-${{ runner.os }}
+      # M7.5b4c3b: Parakeet fp32 i na sintetskom glasu (isti ključ kao u poslu `motori`) — sigurnosna mreža
+      - uses: actions/cache@v5
+        with:
+          path: modeli-shofe
+          key: shofe-parakeet-v3-int8-fp32-${{ runner.os }}
       - name: ffmpeg (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
@@ -93,11 +98,14 @@ jobs:
         with:
           name: govor
           path: govor
+      # M7.5b4c3b: + Parakeet s mrežom i bez nje — na sintetskom espeak glasu Parakeet ispušta pola rečenica (#112),
+      # mreža ih mora vratiti (ispuštene → ~0)
       - name: Mjerenje
         env:
           PYTHONUTF8: "1"
           HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
-        run: python tests/mjerenje_transkripcije.py rad --govor govor --model ${{ inputs.model || 'large-v3-turbo' }}
+          SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
+        run: python tests/mjerenje_transkripcije.py rad --govor govor --model ${{ inputs.model || 'large-v3-turbo' }} --nacini serijski,skupno,serijski-bez-popravka,skupno-bez-popravka,skupno-druga-biblioteka,parakeet,parakeet-bez-mreze
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -186,7 +194,8 @@ jobs:
         env:
           PYTHONUTF8: "1"
           HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
-        run: python tests/mjerenje_transkripcije.py rad-motori --govor govor-fleurs --model ${{ inputs.model || 'large-v3-turbo' }} --nacini ${{ github.event_name == 'workflow_dispatch' && 'skupno,parakeet,skupno-rjecnik,parakeet-int8,hibrid,parakeet-10s,parakeet-15s,parakeet-20s,parakeet-45s,parakeet-60s,parakeet-pohlepno,parakeet-rub05,parakeet-bez-glasnoce' || 'skupno,parakeet,skupno-rjecnik' }}
+        run: python tests/mjerenje_transkripcije.py rad-motori --govor govor-fleurs --model ${{ inputs.model || 'large-v3-turbo' }} --nacini ${{ github.event_name == 'workflow_dispatch' && 'skupno,parakeet,skupno-rjecnik,parakeet-int8,hibrid,parakeet-10s,parakeet-15s,parakeet-20s,parakeet-45s,parakeet-60s,parakeet-pohlepno,parakeet-rub05,parakeet-bez-glasnoce,parakeet-bez-mreze' || 'skupno,parakeet,skupno-rjecnik,parakeet-bez-mreze' }}
+      # M7.5b4c3b: + parakeet-bez-mreze (koliko mreža šalje whisperu na pravom govoru i što to košta)
       # M7.5b4c2: + skupno-rjecnik (whisper s imenima iz reference kao upit); „parakeet+imena" i „skupno+imena"
       # izračunaju se iz istih transkripata (rječnik nakon transkripcije), bez ponovne transkripcije
       - uses: actions/upload-artifact@v4
