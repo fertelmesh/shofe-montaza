@@ -1098,3 +1098,16 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Mjerenje `motori` na #107** (FLEURS hr 10,1 min, 4 vCPU): Linux whisper skupno 14,5 % / 2,23× (sat 27 min), **Parakeet fp32 17,3 % / 8,55× (sat 7 min) / 2,9 GB**, int8 24,8 % / 10,2×; Windows whisper 14,6 % / 3,21× (19 min), **fp32 16,9 % / 8,28× (7 min) / 2,6 GB**, int8 24,2 % / 8,3×. fp32 je 2,6–3,8× brži od whispera i staje u 3 GB, ali WER +2,3–2,8 boda → **pravilo za zadano za dlaku nije ispunjeno**; whisper ostaje zadan. ODLUKE.md (tablica).
 - Za Marka: ništa obavezno. Ako želiš probati: „brza transkripcija epizode Parakeetom" (prvi put skine ~2,6 GB).
 - Sljedeće: M7.5b4b — gdje fp32 na dugoj snimci gubi ~1 bod više nego po rečenici (dijelovi 10/15 s, imena/brojke); ako padne ispod 2 boda → zadan za duge epizode.
+
+## 2026-12-04 12:15 — M7.5b4b1 Parakeet fp32: gdje gubi na dugoj snimci → dijelovi do 30 s
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#107 spojen; #36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- M7.5b4b podijeljen: b4b1 (gdje se gubi + priprema) i b4c (prebacivanje duge snimke na Parakeet).
+- Novo: `--pk-rub S` i `--pk-rez pohlepno|tisina` (rez dugog govora u **najdulju stanku** u drugoj polovici dijela, ne u prvu stanku na granici — često 0,3 s usred rečenice); `obrada.rub_s`, `obrada.rez`. Mjerenje: varijante 10/15/20/30/45/60 s, rub 0,5 s, pohlepno; tablica **„Gdje su pogreške?"** (`vrste_pogresaka`: imena, brojke, kratke, ostale, spojene/rastavljene, umetnute, rub dijela ≤ 1 s prema sredini) i pravilo za zadano za svaku pripremu.
+- **Prvi prolaz (fd8b4fd)**: 10 s 18,9 / 18,5 %, 15 s 16,8 / 16,4 %, 20 s (staro) 17,3 / 16,9 %, rub 0,5 s 17,5 / 17,6 %, 20 s u stanku 16,9 / 16,5 %, **30 s 16,2 / 16,2 %** (Linux / Windows; whisper 14,5 / 14,6 %). Kraći dio = više rubova bez konteksta (na rubu 18–22 % pogrešnih riječi, u sredini 16–17 %); spojenih riječi samo 3–4. Imena: Parakeet 50–54 % pogrešno, whisper 41 %.
+- → **Zadano za `--motor parakeet` (i hibrid): dijelovi ≤ 30 s, rez u najdulju stanku.** Drugi prolaz (aa66a9a): zadano 16,2 % na oba sustava (+1,8 / +1,4 boda), 2,1× / 4,3× brži od whispera, 2,8 GB; 45 s 16,7 / 16,5 %, 60 s 16,8 / 16,8 % (lošije). **Pravilo za zadano prvi put ispunjeno na Linuxu i Windowsu.** ODLUKE.md (tablice).
+- Whisper ipak ostaje zadan dok Parakeet nema nastavak prekinute transkripcije i imena iz rječnika (M7.5b4c); margina je tanka (Linux 2,1× od praga 2×).
+- Testovi: novi `tests/test_pk_priprema.py` (10: rez u stanci između rečenica, isto kad sve stane, rez tek u drugoj polovici, rub, poravnanje = Levenshtein, vrste pogrešaka, rub/sredina i brisanja, varijante + tablica, `izmjeri` s vrstama i pravilom varijanti, cijeli transcribe.py s `--pk-rub` i zadanim 30 s / tisina kroz pravi onnx-asr). Lokalno cijeli paket: 784 zelena, 21 preskočen (1 pad bio je od izmjene usred pokretanja, popravljen i ponovno zelen).
+- Usput: prvi prolaz `motori` dobio je Linux **Intel Xeon 6975P** (MKL, whisper 4,49×) — korisno za M7.4c2 ako se ponovi u tjednom mjerenju.
+- PR #108. Verzija 0.75.0. SKILL.md (zadano 30 s, nove brojke, gumbi), README (pokus: Parakeet točniji).
+- Za Marka: ništa.
+- Sljedeće: M7.5b4c — nastavak prekinute transkripcije za Parakeet, imena iz rječnika nakon transkripcije, lanac 60 min; tek onda Parakeet zadan za dugu snimku.
