@@ -19,6 +19,8 @@ on:
   pull_request:
     paths:
       - shofe-montaza/scripts/transcribe.py
+      - shofe-montaza/scripts/parakeet.py
+      - tests/make_fleurs_govor.py
       - shofe-montaza/requirements.txt
       - tests/mjerenje_transkripcije.py
       - tests/make_dugi_govor.py
@@ -101,4 +103,89 @@ jobs:
           path: |
             rad/mjerenje.json
             rad/transcript_*.json
+          retention-days: 90
+
+  # M7.5a: usporedba motora na PRAVOM hrvatskom govoru (FLEURS hr_hr test, Google, CC BY 4.0; ne sprema se u
+  # repozitorij): whisper (skupno, zadano za dugu snimku) i Parakeet TDT 0.6B v3 (sherpa-onnx). espeak-ng
+  # gore nije pravi glas, a Parakeet jezik ne prima nego ga sam prepozna — točnost se vidi samo na pravom govoru.
+  fleurs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy
+      - uses: actions/cache@v5
+        with:
+          path: fleurs_izvor
+          key: fleurs-hr_hr-test-v1
+      - name: Pravi govor (FLEURS hr)
+        run: python tests/make_fleurs_govor.py govor-fleurs --minuta ${{ inputs.minuta || '10' }} --izvor fleurs_izvor
+      - uses: actions/upload-artifact@v4
+        with:
+          name: govor-fleurs
+          path: govor-fleurs
+          retention-days: 7
+
+  motori:
+    needs: fleurs
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/huggingface
+          key: hf-whisper-${{ inputs.model || 'large-v3-turbo' }}-${{ runner.os }}
+      - uses: actions/cache@v5
+        with:
+          path: modeli-shofe
+          key: shofe-parakeet-v3-int8-${{ runner.os }}
+      - name: ffmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "ffmpeg"
+          gh release download --repo GyanD/codexffmpeg --pattern "*-essentials_build.zip" --dir $dir
+          $zip = Get-ChildItem $dir -Filter "*-essentials_build.zip" | Select-Object -First 1
+          if ($zip) {
+            Expand-Archive $zip.FullName -DestinationPath $dir
+            $bin = Get-ChildItem $dir -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1
+            Add-Content $env:GITHUB_PATH $bin.DirectoryName
+          } else {
+            choco install ffmpeg -y --no-progress
+          }
+      - run: python -m pip install -r requirements-dev.txt -r requirements.txt psutil
+      - uses: actions/download-artifact@v4
+        with:
+          name: govor-fleurs
+          path: govor-fleurs
+      - name: Usporedba motora (whisper skupno / Parakeet)
+        env:
+          PYTHONUTF8: "1"
+          HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+        run: python tests/mjerenje_transkripcije.py rad-motori --govor govor-fleurs --model ${{ inputs.model || 'large-v3-turbo' }} --nacini skupno,parakeet
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: motori-${{ runner.os }}
+          path: |
+            rad-motori/mjerenje.json
+            rad-motori/transcript_*.json
           retention-days: 90
