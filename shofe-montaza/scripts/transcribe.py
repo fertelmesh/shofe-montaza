@@ -28,7 +28,8 @@ Biblioteka (M7.4c): na procesoru CTranslate2 množi matrice kroz MKL (Intel) ili
 ovom procesoru, inače izbor CTranslate2. Procesor i biblioteka su u `transcript.json` → `obrada`.
 
 Motor (M7.5a, pokus): `--motor parakeet` = NVIDIA Parakeet TDT 0.6B v3 (parakeet.py) umjesto whispera — na
-procesoru nekoliko puta brži, ali ne prima jezik ni rječnik. Od M7.5b4 u punoj preciznosti (fp32, onnx-asr,
+procesoru nekoliko puta brži, ali ne prima jezik ni upit. Imena iz rječnika (M7.5b4c2) poprave se nakon
+transkripcije po sličnosti, s hrvatskim nastavkom (rjecnik.popravi_imena; `--bez-rjecnika`). Od M7.5b4 u punoj preciznosti (fp32, onnx-asr,
 ~2,6 GB modela; na FLEURS hr ~1 bod WER-a od whispera); `--pk-kvant int8` = stari sherpa-onnx int8 (brži,
 manje RAM-a, ~6 bodova netočniji). Zadano ostaje whisper dok mjerenje na Linuxu i Windowsu ne pokaže
 ≤ 2 boda WER-a, ≥ 2× brzinu i ≤ 4 GB RAM-a (ODLUKE.md).
@@ -469,6 +470,23 @@ def postavke_parakeeta(a):
             "izjednaci": not a.pk_bez_glasnoce}
 
 
+def imena_iz_rjecnika(a, words):
+    """M7.5b4c2: Parakeet nema upit kao whisper — imena iz rječnika (rjecnik.txt + dodana + naučena, ili
+    --prompt) poprave se u gotovom transkriptu po sličnosti. → (riječi, podaci za obrada.rjecnik ili None)."""
+    if a.bez_rjecnika:
+        return words, None
+    import rjecnik
+    pojmovi = rjecnik.pojmovi_iz_upita(a.prompt) if a.prompt else rjecnik.prompt_terms()
+    imena = [p for p in pojmovi if rjecnik.je_ime(p)]
+    words, zamjene = rjecnik.popravi_imena(words, imena)
+    if zamjene:
+        primjeri = ", ".join(f"{z['iz']} → {z['u']}" for z in zamjene[:5])
+        print(f"Rječnik: {len(zamjene)} imena ispravljeno po sličnosti ({primjeri}"
+              f"{', …' if len(zamjene) > 5 else ''}).")
+    return words, {"izvor": "prompt" if a.prompt else "rjecnik", "imena": len(imena), "zamjena": len(zamjene),
+                   "zamjene": zamjene[:200]}
+
+
 def main_parakeet(a, proj, src):
     """Transkripcija Parakeetom (parakeet.py): VAD → dijelovi ≤ 30 s → riječi; isti transcript.json kao whisper.
     Duga snimka (> 7,5 min) ide u ~5-min dijelovima koji se spremaju usput, pa prekinuta transkripcija
@@ -487,8 +505,6 @@ def main_parakeet(a, proj, src):
     niti = a.niti if a.niti and a.niti > 0 else broj_niti()
     if a.jezik not in ("hr", "auto"):
         print(f"Napomena: Parakeet ne prima jezik (--jezik {a.jezik} se ne koristi) — sam ga prepozna.")
-    if a.prompt:
-        print("Napomena: Parakeet ne prima upit (--prompt); imena popravlja rječnik u titlovima.")
     duga = trajanje >= DUGA_OD
     mapa = proj / NASTAVAK_MAPA
     if a.ispocetka and mapa.exists():
@@ -545,6 +561,7 @@ def main_parakeet(a, proj, src):
         tijek.javi(trajanje)
     redom = [rezultati[i] for i in range(n)]
     words = sorted((w for d in redom for w in d["words"]), key=lambda w: (w["s"], w["e"]))
+    words, rj = imena_iz_rjecnika(a, words)
     dijelovi_modela = [x for d in redom for x in d["dijelovi_modela"]]
     sekundi = vad_sekundi + sum(d["prepoznavanje_s"] for d in redom)
     brzina = trajanje / sekundi if sekundi > 0 else None
@@ -554,7 +571,7 @@ def main_parakeet(a, proj, src):
               "nastavljeno": len(gotovi),
               "dijelova_modela": len(dijelovi_modela), "ucitavanje_s": ucitavanje_s,
               "dio_najvise": a.pk_dio, "izjednacena_glasnoca": not a.pk_bez_glasnoce, "kvantizacija": a.pk_kvant,
-              "rub_s": a.pk_rub, "rez": a.pk_rez,
+              "rub_s": a.pk_rub, "rez": a.pk_rez, "rjecnik": rj,
               "dijelovi_modela_popis": dijelovi_modela,
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
     save_json(proj / "transcript.json", {"language": a.jezik if a.jezik != "auto" else None,
@@ -675,6 +692,7 @@ def main_hibrid(a, proj, src):
         whisper = {i: rez[k] for k, i in enumerate(za_whisper)}
         w_info.update({"sekundi": round(time.perf_counter() - t2, 1), "skupina": skupina, "uredaj": dev})
     words, broj = spoji_hibrid(po_dijelu, razlozi, whisper)
+    words, rj = imena_iz_rjecnika(a, words)
     if tijek:
         tijek.javi(trajanje)
     sekundi = vad_sekundi + info["prepoznavanje_s"] + w_info["ucitavanje_s"] + w_info["sekundi"]
@@ -684,7 +702,7 @@ def main_hibrid(a, proj, src):
               "brzina": round(brzina, 2) if brzina else None, "popravak": None, "dijelova": 1, "nastavljeno": 0,
               "dijelova_modela": info["dijelova_modela"], "ucitavanje_s": info["ucitavanje_s"],
               "dio_najvise": a.pk_dio, "izjednacena_glasnoca": not a.pk_bez_glasnoce, "kvantizacija": a.pk_kvant,
-              "rub_s": a.pk_rub, "rez": a.pk_rez,
+              "rub_s": a.pk_rub, "rez": a.pk_rez, "rjecnik": rj,
               "dijelovi_modela_popis": info["dijelovi"],
               "hibrid": {"dijelova": len(po_dijelu), "whisperu": len(za_whisper), "whisperu_s": round(sek_w, 1),
                          "govor_s": info["govor_s"], "razlozi": broj, "parakeet_s": info["prepoznavanje_s"],
@@ -710,7 +728,8 @@ def main():
     ap.add_argument("--model", default="large-v3-turbo", help="large-v3-turbo | large-v3 | medium | small")
     ap.add_argument("--jezik", default="hr", help="hr | sr | bs | en ... ili auto")
     ap.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda"])
-    ap.add_argument("--prompt", default=None, help="imena i pojmovi za bolji pravopis (inače rječnik: rjecnik.txt + naučeno)")
+    ap.add_argument("--prompt", default=None, help="imena i pojmovi za bolji pravopis, odvojeni zarezom (inače rječnik: rjecnik.txt + naučeno); "
+                         "whisper ih dobije kao upit, Parakeet ih popravi u transkriptu")
     ap.add_argument("--nacin", default="auto", choices=NACINI,
                     help="auto (skupno za snimke ≥ 5 min) | serijski (najmanje RAM-a) | skupno")
     ap.add_argument("--skupina", type=int, default=None, help="koliko dijelova odjednom u skupnom načinu (zadano po RAM-u)")
@@ -720,7 +739,7 @@ def main():
     ap.add_argument("--bez-popravka", action="store_true",
                     help="ne transkribiraj ponovno dijelove govora koje je whisper preskočio")
     ap.add_argument("--motor", default="whisper", choices=MOTORI,
-                    help="whisper (zadano) | parakeet (pokus: brži na procesoru, bez rječnika) | hibrid (pokus: "
+                    help="whisper (zadano) | parakeet (pokus: brži na procesoru, imena iz rječnika nakon transkripcije) | hibrid (pokus: "
                          "Parakeet, a dijelove koji ne izgledaju hrvatski whisper; vidi ODLUKE.md)")
     ap.add_argument("--pk-dio", type=float, default=30.0,
                     help="Parakeet/hibrid: najdulji dio za model u sekundama (pokus, zadano 30)")
@@ -734,6 +753,8 @@ def main():
                          "drugoj polovici dijela) | pohlepno (kad sljedeći komad ne stane) (pokus)")
     ap.add_argument("--pk-bez-glasnoce", action="store_true",
                     help="Parakeet/hibrid: ne izjednačuj glasnoću dijela (pokus)")
+    ap.add_argument("--bez-rjecnika", action="store_true",
+                    help="Parakeet/hibrid: ne popravljaj imena iz rječnika nakon transkripcije")
     ap.add_argument("--ispocetka", action="store_true",
                     help="zaboravi spremljene dijelove prekinute transkripcije i kreni od početka")
     a = ap.parse_args()
