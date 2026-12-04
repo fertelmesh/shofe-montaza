@@ -2,6 +2,7 @@
 
   python tests/make_epizoda_dugo.py sve RAD --minuta 60
   python tests/mjerenje_lanca.py RAD [--model large-v3-turbo | --model referenca] [--do render]
+  python tests/mjerenje_lanca.py RAD --motor whisper --usporedi parakeet     # M7.5b4c3 (lanac.yml)
 
 Koraci su isti kao kod Marka (SKILL.md, podcast): sinkro.py → rezija.py (široki kadar) → transcribe.py →
 govornici.py → nastupi.py → rezija.py (kamera prati govornika, pjesma) → analyze.py → plan.py →
@@ -9,6 +10,9 @@ render.py (16:9, SRT, poglavlja, DaVinci) → epizoda.py mp3. Dodatno (ne broji 
 režije (`--pjesma-kadar 12`) — koliko traje kad se kodiraju samo promijenjeni kadrovi. Svaki korak je pravi alat
 u svom procesu; mjeri se ukupno vrijeme i najveća radna memorija procesa s djecom (ffmpeg). „--model referenca" preskoči whisper i upiše
 transkript iz referenca.json (za sandbox bez HuggingFacea; vrijeme transkripcije tada nije izmjereno).
+`--motor parakeet` transkribira Parakeetom (fp32), a `--usporedi whisper` prije toga na istom stroju izmjeri i
+whisper (dodatni korak, ne broji se u lanac; njegov transkript se ocijeni, ali ne ruši posao) — brzina, RAM i točnost transkripta oba motora (WER i vremena riječi
+naspram reference) u tablici „Usporedba motora" i karta za 60 min s jednim i drugim (M7.5b4c3).
 
 Uz vrijeme provjeri i je li lanac na dugoj snimci i dalje točan: pomaci kamera (sinkro), govornik po rečenici
 (SPEC: 9 od 10), uloge kamera (rezija), pjesma (nastupi), gotov video (slika = zvuk = plan rendera ≈ govor
@@ -38,15 +42,37 @@ DODATNO = ("rezija_izmjena", "render_ponovo")   # nisu dio lanca: Marko mijenja 
 GOVORNIK_CILJ = 0.9        # SPEC: govornik točan u 9 od 10 rečenica
 SINKRO_TOL = 0.1           # s
 PJESMA_PREKLOP = 0.9
+MOTORI = ("whisper", "parakeet")
+USPOREDBA = "transkripcija_"   # + motor: transkripcija drugim motorom na istom stroju (dodatno, M7.5b4c3)
+UBRZANJE_CILJ = 2.0            # ODLUKE M7.5b4a: Parakeet zadan samo ako je ≥ 2× brži od whispera
 
 
-def koraci(snim, proj, model):
+def je_dodatno(korak):
+    return korak in DODATNO or korak.startswith(USPOREDBA)
+
+
+def transkripcija(p, motor, model):
+    """(argumenti, opis) za transcribe.py; None = bez transkripcije (--model referenca)."""
+    if motor == "parakeet":
+        return ["transcribe.py", p, "--motor", "parakeet", "--device", "cpu"], "Parakeet TDT 0.6B v3 fp32"
+    if model == "referenca":
+        return None, "whisper referenca"
+    return ["transcribe.py", p, "--model", model, "--device", "cpu"], f"whisper {model}"
+
+
+def koraci(snim, proj, model, motor="whisper", usporedi=None):
     s, p = str(snim), str(proj)
-    t = ["transcribe.py", p, "--model", model, "--device", "cpu"] if model != "referenca" else None
+    t, t_opis = transkripcija(p, motor, model)
+    usp = []
+    if usporedi and usporedi != motor:
+        u, u_opis = transkripcija(p, usporedi, model)
+        if u:
+            usp = [(USPOREDBA + usporedi, u, f"{u_opis} — usporedba na istom stroju")]
     return [
         ("sinkro", ["sinkro.py", s, "--out", p], "uskladi 3 kamere i diktafon"),
         ("rezija_1", ["rezija.py", p], "source.mp4 iz širokog kadra"),
-        ("transkripcija", t, f"whisper {model}"),
+        *usp,
+        ("transkripcija", t, t_opis),
         ("govornici", ["govornici.py", p, "--broj", "2"], "tko govori"),
         ("nastupi", ["nastupi.py", p], "pjesme benda"),
         ("rezija_2", ["rezija.py", p], "kamera prati govornika, pjesma"),
@@ -126,6 +152,31 @@ def transkript_iz_reference(ref, proj):
 
 
 # ------------------------------------------------------------------ provjere točnosti
+def ocjena_transkripta(ref, proj, datoteka="transcript.json"):
+    """WER i vremena riječi naspram reference (isto kao mjerenje_transkripcije.py; vrijeme epizode = diktafon −
+    pocetak). Sintetski govor (espeak) nije pravi hrvatski — točnost motora presuđuje FLEURS u `motori`, ovdje
+    se vidi da transkript na dugoj snimci nije pokvaren (ispuštene rečenice, vremena za govornike i rezove)."""
+    import mjerenje_transkripcije as MT
+    poc = float(_load(proj / "rezija.json").get("pocetak", 0.0))
+    rec = [dict(r, s=r["s"] - poc, e=r["e"] - poc) for r in ref["recenice"]]
+    o = MT.ocijeni(rec, _load(proj / datoteka)["words"])
+    return {k: o[k] for k in ("wer", "wer_bez_kvacica", "vremena", "ispustene", "rijeci_ref", "rijeci")}
+
+
+def provjera_transkripta(ime, o):
+    import mjerenje_transkripcije as MT
+    greske = []
+    if o["wer"] > MT.WER_NAJVISE:
+        greske.append(f"WER iznad {MT.WER_NAJVISE:.0%}")
+    if o["vremena"] < MT.VREMENA_BAREM:
+        greske.append(f"vremena ispod {MT.VREMENA_BAREM:.0%}")
+    if o["ispustene"] > MT.ISPUSTENE_NAJVISE:
+        greske.append(f"ispuštenih rečenica iznad {MT.ISPUSTENE_NAJVISE:.0%}")
+    return {"provjera": ime, "ok": not greske,
+            "opis": f"WER {o['wer']:.1%}, vremena riječi {o['vremena']:.0%}, ispuštene rečenice {o['ispustene']:.1%}"
+                    + (f" — {'; '.join(greske)}" if greske else "")}
+
+
 def provjera_sinkro(proj):
     izv = {e["ime"]: e for e in _load(proj / "sinkro.json")["izvori"]}
     out = []
@@ -273,14 +324,14 @@ def tablica(rez):
     ep = rez["trajanje_epizode"]
     cpu = f" ({rez['procesor']})" if rez.get("procesor") else ""
     redci = [f"### Cijeli lanac podcasta — {rez['sustav']}, {rez['jezgre']} jezgri{cpu}, epizoda {ep / 60:.1f} min, "
-             f"whisper {rez['model']}", "",
+             f"{rez.get('motor_opis') or 'whisper ' + rez['model']}", "",
              "| korak | što | vrijeme | × stvarno vrijeme | za 60 min | RAM vrh |", "|---|---|---|---|---|---|"]
     for k in rez["koraci"]:
         if k.get("preskoceno"):
             redci.append(f"| {k['korak']} | {k['opis']} | (nije mjereno) | | | |")
             continue
         x = ep / k["sekundi"] if k["sekundi"] else 0
-        dod = " (dodatno)" if k["korak"] in DODATNO else ""
+        dod = " (dodatno)" if je_dodatno(k["korak"]) else ""
         redci.append(f"| {k['korak']}{'' if k['ok'] else ' ❌'} | {k['opis']}{dod} | {fmt_min(k['sekundi'])} | "
                      f"{x:.1f}× | {fmt_min(k['sekundi'] * 3600 / ep)} | "
                      f"{'–' if k['ram_gb'] is None else str(k['ram_gb']).replace('.', ',') + ' GB'} |")
@@ -294,21 +345,46 @@ def tablica(rez):
     redci += ["", f"**Karta** ({' + '.join(KARTA)}) za 60 min: **{fmt_min(s['karta_60'])}** "
                   f"(cilj {fmt_min(CILJ_KARTA)}{'' if s['karta_potpuna'] else ', bez transkripcije'}). "
                   f"**Cijeli lanac** za 60 min (bez dodatnih): {fmt_min(s['ukupno_60'])}. Najveći RAM: {s['ram_vrh']} GB "
-                  f"({s['ram_korak']}).", "",
-              "| provjera točnosti | | |", "|---|---|---|"]
-    redci += [f"| {p['provjera']} | {'✅' if p['ok'] else '❌'} | {p['opis']} |" for p in rez["provjere"]]
+                  f"({s['ram_korak']}).", ""]
+    redci += tablica_motora(rez)
+    redci += ["| provjera točnosti | | |", "|---|---|---|"]
+    redci += [f"| {p['provjera']} | {'✅' if p['ok'] else '⚠️' if p.get('informativno') else '❌'} | {p['opis']}"
+              f"{' (usporedba, ne ruši posao)' if p.get('informativno') else ''} |" for p in rez["provjere"]]
     return "\n".join(redci)
 
 
-def pripremi_modele(model="large-v3-turbo", ispis=print):
+def tablica_motora(rez):
+    """Usporedba motora na istom stroju (M7.5b4c3): samo kad je izmjeren i drugi motor."""
+    tr = rez["sazetak"].get("transkripcija") or {}
+    if len(tr) < 2:
+        return []
+    pc = lambda x: "–" if x is None else f"{100 * x:.1f} %".replace(".", ",")   # noqa: E731
+    redci = ["| motor | vrijeme | × stvarno vrijeme | za 60 min | RAM vrh | WER (sintetski govor) | vremena riječi "
+             "| karta za 60 min |", "|---|---|---|---|---|---|---|---|"]
+    for m, t in tr.items():
+        redci.append(f"| {m} | {fmt_min(t['sekundi'])} | {t['x']:.1f}× | {fmt_min(t['za_60'])} | "
+                     f"{'–' if t['ram_gb'] is None else str(t['ram_gb']).replace('.', ',') + ' GB'} | {pc(t.get('wer'))} | "
+                     f"{pc(t.get('vremena'))} | {fmt_min(t.get('karta_60'))} |")
+    s = rez["sazetak"]
+    if s.get("ubrzanje"):
+        da = s["ubrzanje"] >= UBRZANJE_CILJ
+        redci += ["", f"**Parakeet {s['ubrzanje']:.1f}× brži od whispera** na ovom stroju (pravilo za zadano ≥ "
+                      f"{UBRZANJE_CILJ:.0f}× — {'ispunjeno' if da else 'NIJE ispunjeno'}). Točnost na pravom hrvatskom "
+                      "govoru mjeri `motori` (FLEURS); ovdje WER sintetskog glasa samo pokazuje da duga snimka nije pokvarena."]
+    return ["#### Usporedba motora (isti stroj)", ""] + redci + [""]
+
+
+def pripremi_modele(model="large-v3-turbo", ispis=print, motori=("whisper",)):
     """Svi modeli lanca skinu se na početku, izvan mjerenja (M7.3d1): u lanac.yml se model govornika skidao
     tek nakon ~45 min posla i GitHub je vratio „HTTP 618 jwt:expired". Vrati popis grešaka (prazan = sve tu)."""
     greske = []
     sys.path.insert(0, str(SCRIPTS))
     for ime, fn in (("govornici", lambda: __import__("govornici").ensure_models()),
                     ("glazba", lambda: __import__("nastupi").ensure_model()),
-                    ("whisper", lambda: None if model == "referenca"
-                     else __import__("faster_whisper").download_model(model))):
+                    ("whisper", lambda: None if model == "referenca" or "whisper" not in motori
+                     else __import__("faster_whisper").download_model(model)),
+                    ("parakeet", lambda: __import__("parakeet").ensure_model(kvant="fp32", ispis=ispis)
+                     if "parakeet" in motori else None)):
         t0 = time.perf_counter()
         try:
             fn()
@@ -319,7 +395,7 @@ def pripremi_modele(model="large-v3-turbo", ispis=print):
     return greske
 
 
-def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print):
+def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", usporedi=None):
     rad = Path(rad)
     ref = _load(rad / "referenca.json")
     snim, proj = rad / "snimke", rad / "projekt"
@@ -327,12 +403,16 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print):
     # M7.4c: CI strojevi su Intel ili AMD, a transkripcija na njima koristi drugu biblioteku (MKL/oneDNN) —
     # bez procesora u naslovu brojke dvaju pokretanja nisu usporedive
     import procesor
+    koraci_ = koraci(snim, proj, model, motor, usporedi)
+    t_opis = next(o for i, _, o in koraci_ if i == "transkripcija")
     rez = {"sustav": f"{platform.system()} {platform.release()}", "jezgre": os.cpu_count(), "model": model,
+           "motor": motor, "motor_opis": t_opis, "usporedi": usporedi,
            "procesor": procesor.podaci().get("naziv"),
            "trajanje_epizode": ref["trajanje"], "koraci": [], "provjere": []}
     ispis("== modeli (ne broji se u vrijeme)", flush=True)
-    pripremi_modele(model, ispis)           # greška se ovdje samo ispiše; korak koji treba model javi je sam
-    for ime, args, opis in koraci(snim, proj, model):
+    motori = tuple(m for m in MOTORI if m in (motor, usporedi))
+    pripremi_modele(model, ispis, motori)   # greška se ovdje samo ispiše; korak koji treba model javi je sam
+    for ime, args, opis in koraci_:
         ispis(f"== {ime}: {opis}", flush=True)
         if args is None:
             transkript_iz_reference(ref, proj)
@@ -341,10 +421,36 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print):
         k = pokreni(ime, args, rad / "logovi" / f"{ime}.txt", ispis)
         k["opis"] = opis
         rez["koraci"].append(k)
+        if ime.startswith(USPOREDBA):
+            # transkript drugog motora sačuvaj za ocjenu; glavni korak napiše svoj transcript.json
+            t = proj / "transcript.json"
+            if t.exists():
+                t.replace(proj / f"transcript_{ime[len(USPOREDBA):]}.json")
+            if not k["ok"]:
+                continue                   # usporedba je dodatna: lanac ide dalje, ali posao je crven
         if not k["ok"] or ime == do:
             break
     gotovi = {k["korak"] for k in rez["koraci"] if k["ok"]}
     mapa = {}
+    ocjene = {}
+    for k in rez["koraci"]:
+        if k["korak"] == "transkripcija" and k["ok"] and not k.get("preskoceno"):
+            ocjene[motor] = "transcript.json"
+        elif k["korak"].startswith(USPOREDBA) and k["ok"]:
+            ocjene[k["korak"][len(USPOREDBA):]] = f"transcript_{k['korak'][len(USPOREDBA):]}.json"
+    for m, dat in ocjene.items():
+        try:
+            o = ocjena_transkripta(ref, proj, dat)
+        except (OSError, KeyError, ValueError, TypeError) as e:
+            rez["provjere"].append({"provjera": f"transkript {m}", "ok": False, "opis": f"greška: {type(e).__name__}: {e}"})
+            continue
+        ocjene[m] = o
+        pr = provjera_transkripta(f"transkript {m}", o)
+        if m != motor:
+            # transkript usporedbe ne ide dalje u lanac: zapiše se, ali ne ruši posao (Parakeet na sintetskom
+            # espeak glasu ispušta pola rečenica — M7.5b4c3a; točnost na pravom govoru presuđuje FLEURS)
+            pr["informativno"] = True
+        rez["provjere"].append(pr)
     for treba, fn in (("sinkro", lambda: provjera_sinkro(proj)),
                       ("govornici", lambda: provjera_govornici(ref, proj)),
                       ("rezija_2", lambda: provjera_rezija(proj, mapa)),
@@ -366,26 +472,52 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print):
     vrh = max(mj, key=lambda k: k["ram_gb"] or 0, default={"ram_gb": None, "korak": "–"})
     rez["sazetak"] = {"karta_60": round(sum(k["sekundi"] for k in karta) * 3600 / ep, 1),
                       "karta_potpuna": len(karta) == len(KARTA),
-                      "ukupno_60": round(sum(k["sekundi"] for k in mj if k["korak"] not in DODATNO) * 3600 / ep, 1),
+                      "ukupno_60": round(sum(k["sekundi"] for k in mj if not je_dodatno(k["korak"])) * 3600 / ep, 1),
                       "ram_vrh": vrh["ram_gb"], "ram_korak": vrh["korak"]}
-    rez["ok"] = all(k["ok"] for k in rez["koraci"]) and all(p["ok"] for p in rez["provjere"])
+    rez["sazetak"].update(usporedba_motora(rez, ocjene, motor, ep))
+    rez["ok"] = all(k["ok"] for k in rez["koraci"]) and all(p["ok"] for p in rez["provjere"] if not p.get("informativno"))
     (rad / "lanac.json").write_text(json.dumps(rez, ensure_ascii=False, indent=1), encoding="utf-8")
     return rez
+
+
+def usporedba_motora(rez, ocjene, motor, ep):
+    """Transkripcija svakim izmjerenim motorom: vrijeme, RAM, točnost i karta za 60 min s njim (ostali koraci
+    karte isti); ubrzanje Parakeeta naspram whispera na istom stroju."""
+    po = {k["korak"]: k for k in rez["koraci"] if not k.get("preskoceno") and k["ok"]}
+    ostalo = sum(po[k]["sekundi"] for k in KARTA if k != "transkripcija" and k in po)
+    out = {}
+    for m in MOTORI:
+        k = po.get("transkripcija" if m == motor else USPOREDBA + m)
+        if not k:
+            continue
+        o = ocjene.get(m) if isinstance(ocjene.get(m), dict) else {}
+        out[m] = {"sekundi": k["sekundi"], "x": round(ep / k["sekundi"], 2) if k["sekundi"] else 0,
+                  "za_60": round(k["sekundi"] * 3600 / ep, 1), "ram_gb": k["ram_gb"],
+                  "karta_60": round((k["sekundi"] + ostalo) * 3600 / ep, 1),
+                  **{x: o.get(x) for x in ("wer", "vremena", "ispustene")}}
+    r = {"transkripcija": out}
+    if "whisper" in out and "parakeet" in out and out["parakeet"]["sekundi"]:
+        r["ubrzanje"] = round(out["whisper"]["sekundi"] / out["parakeet"]["sekundi"], 2)
+    return r
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("rad", nargs="?", help="mapa iz make_epizoda_dugo.py (referenca.json + snimke/)")
     ap.add_argument("--model", default="large-v3-turbo", help="whisper model ili 'referenca' (bez whispera)")
+    ap.add_argument("--motor", default="whisper", choices=MOTORI, help="motor transkripcije u lancu")
+    ap.add_argument("--usporedi", default=None, choices=(*MOTORI, "nista"),
+                    help="prije transkripcije izmjeri i ovaj motor na istom stroju (dodatno, ne broji se u lanac)")
     ap.add_argument("--do", help="stani nakon ovog koraka (npr. rezija_2)")
     ap.add_argument("--samo-modeli", action="store_true",
                     help="samo skini modele (prvi korak posla u CI-ju, dok je veza svježa) i izađi")
     a = ap.parse_args(argv)
+    usporedi = None if a.usporedi in (None, "nista", a.motor) else a.usporedi
     if a.samo_modeli:
-        return 1 if pripremi_modele(a.model) else 0
+        return 1 if pripremi_modele(a.model, motori=tuple(m for m in MOTORI if m in (a.motor, usporedi))) else 0
     if not a.rad:
         ap.error("treba mapa RAD")
-    rez = izmjeri(a.rad, a.model, a.do)
+    rez = izmjeri(a.rad, a.model, a.do, motor=a.motor, usporedi=usporedi)
     t = tablica(rez)
     print("\n" + t)
     if os.environ.get("GITHUB_STEP_SUMMARY"):

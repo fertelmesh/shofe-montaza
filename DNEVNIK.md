@@ -1145,3 +1145,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #111. Verzija 0.78.0. SKILL.md, README.
 - Za Marka: ništa.
 - Sljedeće: M7.5b4c3 — lanac 60 min s Parakeetom i odluka o zadanom za dugu snimku (bez rječnika pravilo prolazi; s punim rječnikom imena iz snimke na granici, a Markov rječnik ima malo imena); M7.5b4c2c (preostali razlozi: uglavnom „prvi glas”) nakon toga.
+
+## 2026-12-04 21:30 — M7.5b4c3a Lanac: Parakeet uz whisper na istom stroju
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#111 spojen; #36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- M7.5b4c3 podijeljen: a (mjerenje u lancu), b (sigurnosna mreža za Parakeet), c (dugi pravi govor + odluka o zadanom).
+- Novo (samo mjerenje, proizvod nije mijenjan): `mjerenje_lanca.py --motor M --usporedi N` — drugi motor na istom stroju prije transkripcije lanca (dodatno); za oba vrijeme, RAM, WER / vremena riječi / ispuštene rečenice naspram reference, karta za 60 min, ubrzanje; tablica „Usporedba motora". `lanac.yml`: predmemorija Parakeeta fp32, transkripti u artefaktu. ODLUKE.md.
+- **Prvi prolaz (1175ce8, lanac s Parakeetom, 17,7 min, oba runnera AMD EPYC 7763, Linux / Windows):** Parakeet **3,6× / 4,3× brži** od whispera, transkripcija za 60 min 7,1 / 6,9 min (whisper 25,3 / 29,3), **karta za 60 min 12,6 / 12,9 min** (whisper 30,8 / 35,4; cilj 20), RAM 2,9 / 2,8 GB. Ali na sintetskom espeak glasu Parakeet **ispusti 56 / 53 % rečenica** (WER 93 %; whisper 55–56 %, 0 ispuštenih) → gotov video 8,4–8,7 min umjesto ~15,6. Govornici (100 %), kamere, pjesma, sinkro točni.
+- Uzrok (lokalno s int8 modelom na istom generatoru): VAD nađe sav govor, ali Parakeet za 8 od 11 dijelova od 20–30 s vrati prazan tekst, ostalo klizi u poljski/engleski; robotski glas je izvan njegova učenja (FLEURS pravi govor: 16,2 %). Za proizvod znak da Parakeet na nepoznatom govoru **šuti** → render bi govor izrezao → prije zadanog treba sigurnosna mreža (M7.5b4c3b).
+- Drugi prolaz: `lanac.yml` lanac whisperom, Parakeet kao usporedba (ocjena s ⚠️, ne ruši posao) — vidi PR #112.
+- Testovi: `test_mjerenje_lanca.py` +6 (redoslijed, usporedba i ocjena oba transkripta, pala usporedba ne zaustavlja lanac, usporedba ne ruši posao, modeli, lanac.yml). Lokalno 21 zelen.
+- Za Marka: ništa.
+- Sljedeće: M7.5b4c3b — dio s govorom bez riječi (ili s premalo riječi) → whisper, mjerenje na sintetskom lancu i FLEURS-u.
