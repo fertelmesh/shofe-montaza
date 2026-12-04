@@ -2,6 +2,30 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-04 — Točnost po rečenici: 44–47 % je bilo do naših testnih podataka, ne do Shofea (M7.5b2)
+- Pitanje: NVIDIA za Parakeet TDT 0.6B v3 navodi FLEURS hr **12,5 %**, osnovni whisper large-v3-turbo na istom skupu ima **12,7 %** (model card GoranS/whisper-large-v3-turbo-hr-parla), a naše mjerenje (`motori`, 10 min FLEURS rečenica složenih jedna za drugom) davalo je Parakeet 44–47 %, whisper 28–29 % — oba ~2× lošije od objavljenog.
+- Mjerenje: `tests/mjerenje_recenica.py`, novi posao `recenice` u `mjerenje.yml` (Linux): istih 57 rečenica (1028 riječi, 9,4 min govora) prepoznato na šest načina, od „kao NVIDIA" (svaka rečenica zasebno iz izvorne snimke) do „kao Shofe" (VAD → spojeni dijelovi ≤ 20 s); zbirni WER kao NVIDIA/HF (bez interpunkcije i velikih slova), i prema FLEURS-ovu normaliziranom tekstu, bez kvačica, bez rečenica s brojkama; WER po glasnoći snimke.
+- **Prvi prolaz (d6345f9)**: Parakeet po rečenici 24,4 %, ali na složenom govoru **rezanom točno na granicama istih rečenica 43,5 %** (+19 bodova, iako je rez isti), VAD 48 %; whisper po rečenici 14,9 %. Tablica po glasnoći otkrila je uzrok: **dvije trećine FLEURS hr snimki su na −55 do −65 dBFS** (RMS govora), a `make_fleurs_govor.py` je pod složeni govor stavljao „vrlo tihi" šum od −70 dBFS → za te rečenice samo ~10 dB iznad šuma. U najglasnijoj trećini (−25 do −55 dBFS) složeni govor = sirovo (31 / 35 %), u tišim dvjema 18–23 % → 48 %. Pokvaren je bio testni govor, ne priprema u Shofeu.
+- **Odluka**: `make_fleurs_govor.py` svaku rečenicu prije slaganja izjednači na razinu govora **−26 dBFS** (kao normalno snimljen govor; vrh ≤ 0,95), šum ostaje −70 dBFS (44 dB ispod govora); izvorna razina u `referenca.json` (`razina_izvorna_db`); `--izvorna-glasnoca` = staro.
+- **Drugi prolaz (d180605, izjednačeno)**:
+  | varijanta | WER |
+  |---|---|
+  | Parakeet, rečenica zasebno, izvorna snimka (kao NVIDIA) | 23,4 % |
+  | isto, s izjednačenjem glasnoće (kao Shofe) | 24,7 % |
+  | Parakeet, složeni govor rezan na granicama | 22,7 % |
+  | Parakeet kao Shofe (VAD, spojeni dijelovi ≤ 20 s) | 26,5 % |
+  | Parakeet, VAD bez spajanja | 25,2 % |
+  | whisper turbo, rečenica zasebno | 14,6 % |
+  `motori` na istom (izjednačenom) govoru: **whisper skupno 14,5 % (Linux) / 14,9 % (Windows)** — duga snimka u Shofeu je točna kao rečenica po rečenica; popravak rupa sad nađe 1 rupu od 4 s (prije 18 rupa, 127 s — i to je bio šum testa). Parakeet 26,2 / 25,8 %, dijelovi ≤ 10 s 24,6 / 24,4 %, hibrid 25,4 / 25,1 %, bez izjednačenja glasnoće 25,4 / 25,9 %; Parakeet 3,5–4,5× brži od whispera.
+- Zaključci:
+  1. **Whisper u Shofeu radi kako treba** (14,5–14,9 % na dugoj snimci, po rečenici 14,6 %; naš uzorak je ~2 boda teži od cijelog FLEURS testa). M7.5c (rupe i 29 %) je odgovoren — to je bio šum testnog govora.
+  2. Naša priprema Parakeetu dodaje samo ~2–3 boda (spajanje rečenica u dijelove ≤ 20 s; ≤ 10 s dio toga vrati). Izjednačenje glasnoće na čistom govoru ne mijenja ništa (pomagalo je samo kad je govor bio blizu šuma).
+  3. **Parakeet i po rečenici ~23–24 %** naspram whisperovih 14,6 % na istim rečenicama; ako je uzorak ~2 boda teži, NVIDIJINIH 12,5 % značilo bi ~14–15 % ovdje → ~9 bodova razlike je u modelu kako ga mi pokrećemo (int8 izvoz sherpa-onnxa ili dekodiranje), ne u rezanju. Sljedeće (M7.5b3): isti test s **fp32** izvozom (onnx-asr / istupakov, CC BY 4.0 težine) — ako fp32 da ~15 %, Parakeet bi bio jednako točan i 3–4× brži.
+  4. Ranije brojke u M7.5a i M7.5b1 (Parakeet 44–47 %, whisper 28–29 %, hibrid 43–44 %) su s pretihog testnog govora; omjeri brzine vrijede. Hibrid i s ispravnim podacima ne vrijedi (25 % naspram Parakeeta 26 %).
+- Alternative: mjeriti na cijelom FLEURS hr testu (~3 h) umjesto 10 min — sporo za whisper u CI-ju (~2,5 h); razlike ovdje (9–30 bodova) su daleko iznad šuma uzorka od 1000 riječi. Izjednačenje na −23 LUFS (ebur128) — za kratke rečenice RMS govora je dovoljan i bez ffmpega.
+- Bez nove ovisnosti.
+- Izvori: https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3 (FLEURS hr 12,46 %, WER bez interpunkcije i velikih slova), https://huggingface.co/GoranS/whisper-large-v3-turbo-hr-parla (osnovni turbo FLEURS hr test 12,73 %), https://csukuangfj.github.io/sherpa/onnx/pretrained_models/offline-transducer/nemo-transducer-models.html (za v3 samo int8 izvoz), https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx (fp32 i int8 ONNX za onnx-asr)
+
 ## 2026-12-04 — Hibrid „brzo pa provjeri": Parakeet + whisper za dijelove koji ne izgledaju hrvatski (M7.5b1)
 - Problem: M7.5a — Parakeet TDT 0.6B v3 je 6,5–8× brži od whispera, ali na FLEURS hr WER 47 % naspram 29 %, jer hrvatske rečenice zna napisati kao češke/slovačke/slovenske/poljske. Parakeet **ne prima jezik**: NeMo nema načina da se jezik zada (rasprava NVIDIA-NeMo #14620 — `forced_decoder_ids` je whisperov API, model nema ulaz za jezik; maskiranje tokena drugih pisama ne razlikuje jezike istog pisma i kvari čisti govor; preporuka korisnika: za takve dijelove whisper s izričitim jezikom).
 - Odluka: `transcribe.py --motor hibrid` (pokus; zadano ostaje whisper):
