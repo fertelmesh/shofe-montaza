@@ -61,8 +61,8 @@ def citaj_tsv(tekst):
             n = int(p[5])
         except ValueError:
             continue
-        redci.append({"id": p[0], "datoteka": p[1], "tekst": p[2].strip(), "uzoraka": n,
-                      "govornik": SPOL.get(p[6].strip().upper(), 3)})
+        redci.append({"id": p[0], "datoteka": p[1], "tekst": p[2].strip(), "normalizirano": p[3].strip(),
+                      "uzoraka": n, "govornik": SPOL.get(p[6].strip().upper(), 3)})
     return redci
 
 
@@ -126,11 +126,24 @@ def slozi(odabrane, snimke, sjeme=7):
             continue
         stanka = np.zeros(int(rnd.uniform(0.3, 1.2) * SR), np.float32)
         dijelovi += [x, stanka]
-        recenice.append({"t": r["tekst"], "s": round(t, 3), "e": round(t + len(x) / SR, 3), "govornik": r["govornik"]})
+        # id, datoteka i FLEURS-ov normalizirani tekst: mjerenje po rečenici (tests/mjerenje_recenica.py, M7.5b2)
+        recenice.append({"t": r["tekst"], "s": round(t, 3), "e": round(t + len(x) / SR, 3), "govornik": r["govornik"],
+                         "id": r["id"], "datoteka": Path(r["datoteka"]).name, "fleurs": r.get("normalizirano", "")})
         t += (len(x) + len(stanka)) / SR
     zvuk = np.concatenate(dijelovi) if dijelovi else np.zeros(SR, np.float32)
     zvuk = zvuk + np.random.default_rng(sjeme).normal(0, 3e-4, len(zvuk)).astype(np.float32)
     return zvuk, recenice
+
+
+def ucitaj_snimke(izvor, imena):
+    """{ime datoteke: float32 16 kHz} iz izvor/test.tar.gz, samo za tražena imena."""
+    out = {}
+    with tarfile.open(Path(izvor) / "test.tar.gz", "r:gz") as t:
+        for m in t:
+            ime = Path(m.name).name
+            if m.isfile() and ime in imena:
+                out[ime] = wav_u_niz(t.extractfile(m).read())
+    return out
 
 
 def napravi(izlaz, minuta=10.0, izvor=None, sjeme=7):
@@ -138,13 +151,7 @@ def napravi(izlaz, minuta=10.0, izvor=None, sjeme=7):
     izvor = preuzmi(Path(izvor) if izvor else izlaz.parent / "fleurs_izvor")   # skine samo što nedostaje
     redci = citaj_tsv((izvor / "test.tsv").read_text(encoding="utf-8"))
     odabrane = odaberi(redci, minuta, sjeme)
-    trebaju = {Path(r["datoteka"]).name for r in odabrane}
-    snimke = {}
-    with tarfile.open(izvor / "test.tar.gz", "r:gz") as t:
-        for m in t:
-            ime = Path(m.name).name
-            if m.isfile() and ime in trebaju:
-                snimke[ime] = wav_u_niz(t.extractfile(m).read())
+    snimke = ucitaj_snimke(izvor, {Path(r["datoteka"]).name for r in odabrane})
     zvuk, recenice = slozi(odabrane, snimke, sjeme)
     izlaz.mkdir(parents=True, exist_ok=True)
     with wave.open(str(izlaz / "govor.wav"), "wb") as w:
