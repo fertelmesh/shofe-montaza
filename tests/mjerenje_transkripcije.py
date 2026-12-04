@@ -370,6 +370,7 @@ def argumenti(nacin, cpu=None, imena=None):
 
 
 IMENA_DATOTEKA = "imena_reference.json"
+TEKSTOVI_DATOTEKA = "tekstovi.json"     # make_fleurs_govor.py: sve rečenice FLEURS hr testa (lažne zamjene)
 
 
 def imena_iz_reference(recenice):
@@ -388,6 +389,55 @@ def imena_iz_reference(recenice):
                 out.append(" ".join(skupina))
             skupina = []
     return list(dict.fromkeys(out))
+
+
+def razlozi_imena(recenice, words, imena, najvise=40):
+    """M7.5b4c2b: za svako ime reference koje je u transkriptu i dalje krivo — riječ transkripta kako ju je
+    model napisao (veliko slovo, početak rečenice) i zašto ju rječnik nije ispravio (`rjecnik.zasto_ne`).
+    → [{"ref", "hyp", "razlog"}]."""
+    ref = _ref_s_vrstom(recenice)
+    hyp, izvor = [], []
+    for k, x in enumerate(words):
+        for w in normaliziraj(x["w"]):
+            hyp.append(w)
+            izvor.append(k)
+    tokeni = {}
+    for ime in imena:
+        for t in ime.split():
+            for n in normaliziraj(t):
+                tokeni.setdefault(n, rjecnik.core(t))
+    out = []
+    for op, i, j in poravnaj([w for w, _ in ref], hyp):
+        if op not in ("zam", "bri") or ref[i][1] != "imena" or len(out) >= najvise:
+            continue
+        pojam = tokeni.get(ref[i][0], ref[i][0])
+        if j is None:
+            out.append({"ref": pojam, "hyp": None, "razlog": "ispušteno"})
+            continue
+        k = izvor[j]
+        orig = rjecnik.core(words[k]["w"])
+        razlog = rjecnik.zasto_ne(pojam, orig, rjecnik._pocetak(words, k)) or "više riječi / drugo"
+        out.append({"ref": pojam, "hyp": orig, "razlog": razlog})
+    return out
+
+
+def lazne_zamjene(tekstovi, imena, najvise=15):
+    """M7.5b4c2b: rječnik imena na TOČNOM tekstu (sve rečenice FLEURS hr testa) ne smije ništa mijenjati —
+    svaka zamjena je lažna. Dvaput: kako je napisano i sve malim slovima (model koji ime napiše malim slovom)."""
+    out = {"recenica": len(tekstovi), "imena": len(imena)}
+    for kljuc, f in (("napisano", lambda t: t), ("mala_slova", str.lower)):
+        zam, velika = [], 0
+        for t in tekstovi:
+            words = [{"w": x, "s": float(k), "e": k + 0.5} for k, x in enumerate(f(t).split())]
+            for z in rjecnik.popravi_imena(words, imena)[1]:
+                # „tmz" → „TMZ", „eee pc" → „Eee PC": ista slova, samo veliko slovo kratice — riječ nije kriva
+                if z["iz"].lower() == z["u"].lower():
+                    velika += 1
+                else:
+                    zam.append(z)
+        out[kljuc] = {"zamjena": len(zam), "samo_velika": velika,
+                      "primjeri": [f"{z['iz']} → {z['u']}" for z in zam[:najvise]]}
+    return out
 
 
 def ocijeni_zamjene(recenice, zamjene):
@@ -540,6 +590,12 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
         rez["pravilo_varijante"] = pv
     rj = usporedba_rjecnika(rez["nacini"], transkripti, ref["recenice"], imena)
     if rj:
+        for k in ("parakeet+imena", "skupno+imena"):
+            if k in transkripti:
+                rj.setdefault("razlozi", {})[k] = razlozi_imena(ref["recenice"], transkripti[k]["words"], imena)
+        tekstovi_p = Path(govor_dir) / TEKSTOVI_DATOTEKA
+        if tekstovi_p.exists():
+            rj["lazne"] = lazne_zamjene(json.loads(tekstovi_p.read_text(encoding="utf-8")), imena)
         rez["rjecnik"] = rj
     rez["presuda"] = presuda(rez)
     return rez
@@ -852,10 +908,29 @@ def tablica(rez):
                 red += ["", f"Zamjene ({p['poslije']}): " + "; ".join(z["primjeri"])]
             if z.get("pokvareni"):
                 red += ["", f"Pokvareno ({p['poslije']}): " + "; ".join(z["pokvareni"][:10])]
-        for k in ("parakeet+imena", "skupno-rjecnik"):
+        razl = (rj.get("razlozi") or {}).get("parakeet+imena")
+        if razl:
+            po = {}
+            for x in razl:
+                po[x["razlog"].split(" (")[0]] = po.get(x["razlog"].split(" (")[0], 0) + 1
+            red += ["", "Imena i dalje krivo (parakeet+imena, referenca → riječ transkripta [zašto nije ispravljeno]): "
+                    + "; ".join(f"{x['ref']} → {x['hyp'] or '∅'} [{x['razlog']}]" for x in razl),
+                    "", "Zašto (parakeet+imena): " + ", ".join(f"{k} {v}" for k, v in
+                                                                 sorted(po.items(), key=lambda kv: -kv[1]))]
+        for k in ("skupno-rjecnik",) if razl else ("parakeet+imena", "skupno-rjecnik"):
             ik = ((rez["nacini"].get(k) or {}).get("vrste") or {}).get("imena_krivo")
             if ik:
                 red += ["", f"Imena i dalje krivo ({k}, referenca → transkript): " + "; ".join(ik)]
+        lz = rj.get("lazne")
+        if lz:
+            red += ["", f"**Lažne zamjene na točnom tekstu** (svih {lz['recenica']} rečenica FLEURS hr testa, "
+                        f"{lz['imena']} imena u rječniku; mora biti 0): kako je napisano "
+                        f"{lz['napisano']['zamjena']}, sve malim slovima {lz['mala_slova']['zamjena']} "
+                        f"(+ samo veliko slovo kratice: {lz['napisano'].get('samo_velika', 0)} / "
+                        f"{lz['mala_slova'].get('samo_velika', 0)})"]
+            for kljuc in ("napisano", "mala_slova"):
+                if lz[kljuc]["primjeri"]:
+                    red += ["", f"Lažne ({kljuc}): " + "; ".join(lz[kljuc]["primjeri"])]
         zr = rj.get("zadani_rjecnik")
         if zr:
             red += ["", f"Zadani rječnik (rjecnik.txt, {zr['imena']} imena) na ovoj snimci promijenio je "

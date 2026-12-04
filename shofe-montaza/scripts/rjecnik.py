@@ -346,6 +346,13 @@ def build_prompt(terms, count_tokens=None, limit=MAX_TOKENA):
 #   - krivo slovo (ne samo kvačica ili nastavak) ispravlja se samo u riječi koju je model sam napisao velikim
 #     slovom usred rečenice — „kutija" i „Kutija" na početku rečenice ne postaju „Kutina",
 #   - promjena samo velikog slova („marka" → „Marka") se ne radi, osim za pojmove s posebnim pisanjem („AJMO", „4M").
+# M7.5b4c2b: Parakeet strana imena piše po izgovoru („Shekhar" → „Šekar", „Badya" → „Badja", „Bumthang" →
+# „Buntang"), pa se osim slova uspoređuje i izgovor (`izgovor`: sh/ch/th/ph/kh, w, y, c ispred a/o/u, ee/oo,
+# udvojena slova) i uzme manja razlika. Promjena pisanja po izgovoru (bez ijednog krivog glasa) i dalje je
+# promjena slova: samo u riječi s velikim slovom usred rečenice. Iznimka: dugo ime (≥ 9 slova) s najviše jednim
+# krivim glasom ispravlja se i na početku rečenice („Kazablanka je…" → „Casablanca je…"), ali nikad riječ
+# napisana malim slovom („bulevar" ostaje, iako je na jedan glas od „Boulevard").
+# Riječ koja je ime + nastavak tvorbe („Sundarbanski", „Fertelmešovu") nije krivo napisano ime: ne dira se.
 NASTAVCI = ("", "a", "e", "i", "o", "u", "om", "em", "oj", "og", "ga", "ju", "ih", "im", "ima", "ama",
             "ome", "omu", "oga", "emu", "ega", "ovi", "ova", "ove", "ovima", "ovih")
 SAMOGLASNICI = "aeiou"
@@ -370,6 +377,74 @@ def lev(a, b):
     return pret[-1]
 
 
+# redom: dulje skupine prije kraćih; c ispred a/o/u/suglasnika i na kraju je k („Casablanca" ~ „Kazablanka"),
+# ispred e/i ostaje c (č i ć su nakon `fold` također c; ch → č)
+_IZGOVOR = (("sch", "s"), ("tch", "ç"), ("ch", "ç"), ("sh", "s"), ("zh", "z"), ("kh", "k"), ("ph", "f"),
+            ("th", "t"), ("gh", "g"), ("ck", "k"), ("qu", "kv"), ("q", "k"), ("x", "ks"), ("w", "v"))
+DUGO_IME = 9      # od toliko slova (bez kvačica) ime se ispravlja i na početku rečenice, uz najviše 1 krivi glas
+
+
+def izgovor(f):
+    """Ključevi izgovora riječi nakon `fold` (mala slova, bez kvačica): engleski ee/oo kao i/u ili samo jedno
+    slovo („Lee" ~ „Li", „Loong" ~ „Long") → skup od 1–2 ključa."""
+    for a, b in _IZGOVOR:
+        f = f.replace(a, b)
+    f = re.sub(r"y(?=[aeiou])", "j", f).replace("y", "i")
+    f = re.sub(r"c(?![eij])", "k", f).replace("ç", "c")     # ç = č iz ch/tch (ne postaje k)
+    kljucevi = set()
+    for g in (f.replace("ee", "i").replace("oo", "u").replace("ou", "u"), f):
+        kljucevi.add(re.sub(r"(.)\1+", r"\1", g))
+    return kljucevi
+
+
+def razlika(a, b):
+    """Krivih slova između dviju riječi (nakon `fold`): manje od razlike u slovima i u izgovoru."""
+    d = lev(a, b)
+    if d and min(len(a), len(b)) >= 4:        # kratke ne: „I" ~ „II", „li" ~ „Lee"
+        d = min(d, *(lev(x, y) for x in izgovor(a) for y in izgovor(b)))
+    return d
+
+
+# glasovne promjene na kraju osnove u padežima: Afrika → Africi, Riga → Rizi, Čeh → Česi
+_SIBILARIZACIJA = {"k": "c", "g": "z", "h": "s"}
+
+
+def _osnove(x):
+    """Moguće osnove riječi (mala slova, s kvačicama): bez nastavka iz popisa, osnova ≥ 4 slova; zadnji
+    suglasnik osnove i u obliku nakon sibilarizacije (k → c, g → z, h → s)."""
+    out = set()
+    for e in NASTAVCI:
+        if x.endswith(e) and len(x) - len(e) >= 4:
+            o = x[:len(x) - len(e)]
+            out.add(o)
+            if o[-1] in _SIBILARIZACIJA:
+                out.add(o[:-1] + _SIBILARIZACIJA[o[-1]])
+    return out
+
+
+def isti_oblik(t, w):
+    """Riječ transkripta je drugi padež iste riječi kao pojam („Francusku" ↔ „Francuskom", „Afrike" ↔ „Africi",
+    „Znanstvenike" ↔ „Znanstvenici") — s istim kvačicama, pa „Fertelmesu" ↔ „Fertelmeš" nije isti oblik."""
+    return bool(_osnove(t.lower()) & _osnove(w.lower()))
+
+
+def izvedenica(osnova_t, osnova_w):
+    """Osnova riječi = cijela osnova imena + još slova („sundarbansk" od „Sundarbans", „fertelmesov" od
+    „Fertelmeš"): pridjev ili posvojni oblik imena, ne krivo napisano ime."""
+    return any(len(y) > len(x) and y.startswith(x)
+               for x, y in ((osnova_t, osnova_w), *((a, b) for a in izgovor(osnova_t) for b in izgovor(osnova_w))))
+
+
+def prvi_glasovi(f):
+    """Prvo slovo i prvi glas(ovi) riječi nakon `fold` — za brzo traženje pojmova istog početka."""
+    return {f[:1]} | {k[:1] for k in izgovor(f)} if f else set()
+
+
+def isti_pocetak(a, b):
+    """Prvo slovo isto, ili prvi glas isti („Casablanca" ~ „Kazablanka", „Wong" ~ „Vong")."""
+    return a[:1] == b[:1] or bool({x[:1] for x in izgovor(a)} & {y[:1] for y in izgovor(b)})
+
+
 def dopusteno(duljina):
     """Koliko slova osnove smije biti krivo."""
     return 0 if duljina < 6 else 1 if duljina < 9 else 2 if duljina < 13 else 3
@@ -384,14 +459,17 @@ def posebno_pisanje(pojam):
     return any(any(c.isupper() or c.isdigit() for c in t[1:]) or t[:1].isdigit() for t in pojam.split())
 
 
-def _rijec_prema_pojmu(t, w):
+def _rijec_prema_pojmu(t, w, oblik=True):
     """Riječ transkripta `w` prema riječi pojma `t` (obje bez interpunkcije) → (razlika, nova riječ) ili None.
-    Nova riječ = osnova pojma + nastavak iz transkripta."""
+    Nova riječ = osnova pojma + nastavak iz transkripta. Razlika je u glasovima (`razlika`), pa je 0 i kad se
+    pisanje mijenja po izgovoru („Šekar" → „Shekhar") — to kaže `promjena_slova`."""
     tf, wf = fold(t), fold(w)
-    if not tf or not wf or tf[0] != wf[0]:
+    if not tf or not wf or not isti_pocetak(tf, wf):
         return None
     if not tf.isalpha() or not wf.isalpha():         # „4M", „Sunčani4M": samo točno (bez kvačica i velikih slova)
         return (0, t) if tf == wf else None
+    if oblik and isti_oblik(t, w):                    # pojam u drugom padežu: riječ je već točna
+        return (0, w)
     najbolje = None
     for k in (0, 1):
         if k and (t[-1:].lower() not in SAMOGLASNICI or len(tf) - k < 4):
@@ -402,9 +480,12 @@ def _rijec_prema_pojmu(t, w):
                 continue
             osnova_w = wf[:len(wf) - len(e)]
             smije = dopusteno(len(tf))           # po duljini cijelog imena, ne osnove
-            if abs(len(osnova_t) - len(osnova_w)) > smije:
+            if abs(len(osnova_t) - len(osnova_w)) > smije and \
+                    min(abs(len(x) - len(y)) for x in izgovor(osnova_t) for y in izgovor(osnova_w)) > smije:
                 continue
-            d = lev(osnova_t, osnova_w)
+            if izvedenica(osnova_t, osnova_w):
+                continue
+            d = razlika(osnova_t, osnova_w)
             if d > smije or (e and len(osnova_t) < 4):
                 continue
             kljuc = (d, k + len(e))
@@ -414,11 +495,17 @@ def _rijec_prema_pojmu(t, w):
     return (najbolje[0][0], najbolje[1]) if najbolje else None
 
 
+def promjena_slova(stara, nova):
+    """Mijenja li se pisanje više od kvačica i velikih slova („Kotine" → „Kutine", „Šekar" → „Shekhar")."""
+    return fold(stara) != fold(nova)
+
+
 def _po_rijecima(pojam_t, prozor):
-    """→ ([krivih slova po riječi], nove riječi) ili None."""
+    """→ ([krivih glasova po riječi], nove riječi) ili None. Jednorječni pojam u drugom padežu („Francuskom" ↔
+    „Francusku") je već točan; u višerječnom se nastavak pridjeva smije uskladiti („Južno Africi" → „Južnoj")."""
     nove, ds = [], []
     for t, w in zip(pojam_t, prozor):
-        r = _rijec_prema_pojmu(t, w)
+        r = _rijec_prema_pojmu(t, w, oblik=len(pojam_t) == 1)
         if r is None:
             return None
         ds.append(r[0])
@@ -429,9 +516,16 @@ def _po_rijecima(pojam_t, prozor):
 def _spojeno(pojam_t, prozor):
     """Pojam i prozor s različitim brojem riječi („Fertel meš" ↔ „Fertelmeš"): bez padeža, cijelo uspoređeno."""
     tf, wf = fold("".join(pojam_t)), fold("".join(prozor))
-    if not tf or not wf or tf[0] != wf[0] or len(tf) < 5:
+    if not tf or not wf or not isti_pocetak(tf, wf) or len(tf) < 5:
         return None
-    d = lev(tf, wf)
+    d = razlika(tf, wf)
+    # prozor s riječi više: zadnja riječ mora biti dio imena, a ne susjedna riječ koju je ime „progutalo"
+    # („Chandra šekar Solanki i" → „Chandra Shekhar Solanki" bez „i")
+    if len(prozor) > len(pojam_t) and razlika(tf, fold("".join(prozor[:-1]))) <= d:
+        return None
+    # prozor s riječi manje: riječ ne smije biti samo ime bez zadnje riječi („Mjesecu" ≠ „Mjesecu IT")
+    if len(prozor) < len(pojam_t) and razlika(fold("".join(pojam_t[:-1])), wf) <= d:
+        return None
     return ([d] + [0] * (len(prozor) - 1), list(pojam_t)) if d <= dopusteno(len(tf)) else None
 
 
@@ -448,6 +542,45 @@ def _pocetak(words, j):
     return j == 0 or bool(SENT_END.search(words[j - 1]["w"]))
 
 
+def smije_promijeniti(p, toks, prozor, r, words, i):
+    """Krivo slovo smije se ispraviti samo u riječi koju je model napisao kao ime (veliko slovo usred rečenice):
+    „kutija" i „Kutija." na početku rečenice nisu „Kutina". Dugo ime (≥ DUGO_IME slova) s najviše jednim krivim
+    glasom ispravlja se i na početku rečenice, ali nikad u riječi napisanoj malim slovom."""
+    ds, nove = r
+    if len(prozor) == len(nove):
+        promjene = [promjena_slova(a, b) for a, b in zip(prozor, nove)]
+    else:                                                 # spojeno / rastavljeno: cijeli prozor
+        promjene = [promjena_slova("".join(prozor), "".join(nove))] + [False] * (len(prozor) - 1)
+    if not any(promjene):
+        return True
+    dugo = len(fold("".join(toks))) >= DUGO_IME and sum(ds) <= 1
+    return all(not pr or (prozor[k][:1].isupper() and (dugo or not _pocetak(words, i + k)))
+               for k, pr in enumerate(promjene))
+
+
+def zasto_ne(pojam, rijec, pocetak=False):
+    """Za mjerenje (M7.5b4c2b): zašto riječ transkripta nije postala riječ pojma → kratki razlog ili None
+    (bila bi ispravljena). `pocetak` = riječ je prva u rečenici."""
+    t, w = core(pojam), core(rijec)
+    tf, wf = fold(t), fold(w)
+    if not tf or not wf:
+        return "prazno"
+    if not isti_pocetak(tf, wf):
+        return "prvi glas"
+    r = _rijec_prema_pojmu(t, w)
+    if r is None:
+        if any(izvedenica(tf[:len(tf) - k], wf[:len(wf) - e]) for k in (0, 1) for e in (0, 1, 2)):
+            return "izvedenica"
+        d = razlika(tf, wf)
+        return f"predaleko ({d} od {dopusteno(len(tf))})"
+    if promjena_slova(w, r[1]):
+        if not w[:1].isupper():
+            return "malo slovo"
+        if pocetak and not (len(tf) >= DUGO_IME and r[0] <= 1):
+            return "početak rečenice"
+    return None
+
+
 def popravi_imena(words, pojmovi):
     """Imena iz rječnika u transkriptu (riječi {w, s, e, p}) → (nove riječi, [{s, iz, u, pojam}]).
     Ulazni popis se ne mijenja."""
@@ -460,27 +593,29 @@ def popravi_imena(words, pojmovi):
                           key=lambda x: -len(x[1]))
     pripremljeni = [(p, toks) for p, toks in pripremljeni if toks]
     prvo = {}
-    for p, toks in pripremljeni:
-        prvo.setdefault(fold(toks[0])[:1], []).append((p, toks))
+    for n, (p, toks) in enumerate(pripremljeni):
+        for g in prvi_glasovi(fold(toks[0])):
+            prvo.setdefault(g, []).append(n)
     out, zamjene, i = [], [], 0
     while i < len(words):
         w0 = core(words[i]["w"])
         pogodak = None
-        for p, toks in prvo.get(fold(w0)[:1], []):
+        kandidati = sorted({n for g in prvi_glasovi(fold(w0)) for n in prvo.get(g, [])})   # dulji pojmovi prvi
+        for p, toks in (pripremljeni[n] for n in kandidati):
             n = len(toks)
             for m in (n, n - 1, n + 1):
                 if m < 1 or i + m > len(words):
                     continue
                 prozor = [core(x["w"]) for x in words[i:i + m]]
-                if not all(prozor):
+                if not all(prozor) or any("/" in x for x in prozor):          # „Jakar/Bumthang" je već točno
+                    continue
+                # spajanje ili rastavljanje riječi samo kad model prvu riječ piše kao ime („zemlji na" ≠ „Zemljina")
+                if m != n and not prozor[0][:1].isupper():
                     continue
                 r = _po_rijecima(toks, prozor) if m == n else _spojeno(toks, prozor)
                 if r is None:
                     continue
-                # krivo slovo smije se ispraviti samo u riječi koju je model napisao kao ime (veliko slovo
-                # usred rečenice): „kutija" i „Kutija." na početku rečenice nisu „Kutina"
-                if any(d and not (prozor[k][:1].isupper() and not _pocetak(words, i + k))
-                       for k, d in enumerate(r[0])):
+                if not smije_promijeniti(p, toks, prozor, r, words, i):
                     continue
                 nove = r[1]
                 if nove == prozor:

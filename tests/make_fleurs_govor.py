@@ -196,6 +196,9 @@ def napravi(izlaz, minuta=10.0, izvor=None, sjeme=7, cilj_db=CILJ_DB):
            "razina_db": cilj_db,
            "recenice": recenice, "negovor": []}
     (izlaz / "referenca.json").write_text(json.dumps(ref, ensure_ascii=False, indent=1), encoding="utf-8")
+    # M7.5b4c2b: tekst svih rečenica testa (jednom po id-u) — rječnik imena na točnom tekstu ne smije ništa mijenjati
+    tekstovi = list(dict.fromkeys(r["tekst"] for r in sorted(redci, key=lambda r: r["id"]) if r["tekst"]))
+    (izlaz / "tekstovi.json").write_text(json.dumps(tekstovi, ensure_ascii=False), encoding="utf-8")
     rijeci = sum(len(r["t"].split()) for r in recenice)
     print(f"{ref['trajanje'] / 60:.1f} min, {len(recenice)} rečenica, {rijeci} riječi, "
           f"{len({r['govornik'] for r in recenice})} vrste glasa → {izlaz}")
