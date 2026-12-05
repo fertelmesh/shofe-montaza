@@ -355,6 +355,8 @@ Kad u snimci govori više ljudi (podcast, intervju, gost u autu), Shofe prepozna
 
 Radi na procesoru, bez interneta (prvi put skine dva mala modela, ~36 MB), oko 7× brže od trajanja kratke snimke, a dugu snimku (epizodu) još 2–3 puta brže: za sat razgovora nekoliko minuta. Ako znaš koliko vas govori, reci Claudeu — tada je točnije. Vrlo kratki odgovori („Da.", „Točno.") ponekad dobiju krivog govornika.
 
+Izmjereno na pravim hrvatskim glasovima (zastupnici iz Europskog parlamenta, 10 minuta razgovora): dva muška glasa, muški i ženski, trojica, pa i dva muška glasa u buci auta — 98–100 % rečenica s pravim govornikom i gotovo uvijek točan broj govornika, i bez da kažeš koliko vas je. Kratki komadić nečijeg glasa (smijeh, kašalj, dvoje u isti glas) više ne postaje „novi govornik". Ako ipak vidiš govornika kojeg nema ili su dvojica spojena u jednog, reci Claudeu koliko vas je.
+
 ## Kadar prati govornika
 
 Kad od vodoravne snimke (podcast, intervju, dvoje u autu) radiš reel ili isječak 9:16, Shofe može sam pomicati kadar na onoga tko govori. Reci npr.:

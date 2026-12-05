@@ -35,7 +35,15 @@ MODELS = {
     "glas_campplus.onnx": (f"{REL}/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
                            "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5", "Apache-2.0 (3D-Speaker)"),
 }
-PRAG = 0.5          # prag sličnosti glasova kad broj govornika nije zadan (veći → manje govornika)
+PRAG = 0.5          # prag prvog (sitnog) grupiranja sherpa-onnxa (veći → manje grozdova)
+# Grupiranje glasova (M9.1b, ODLUKE.md): sherpa-onnx s pragom 0,5 daje čiste, ali sitne grozdove (jedan čovjek
+# u 2–5 grozdova). Shofe ih zatim spaja po prosječnom glasu (težina = trajanje): do --broj N ili dok su
+# prosječni glasovi sličniji od SPOJI. Grozd s premalo govora (komadić) nije govornik: njegovi odsječci idu
+# najbližem pravom grozdu.
+SPOJI = 0.6         # kosinusna sličnost prosječnih glasova iznad koje su dva grozda isti čovjek (bez --broj)
+KOMADIC_S = 3.0     # grozd s manje govora od max(KOMADIC_S, KOMADIC_UDIO × sav govor) …
+KOMADIC_UDIO = 0.02
+KOMADIC_MAX = 20.0  # … (ali najviše KOMADIC_MAX s) je komadić, ne govornik
 MIN_GOVOR = 0.3     # kraći komadi govora se zanemaruju (s)
 MIN_PAUZA = 0.5     # kraće pauze istog govornika se spajaju (s)
 # Pomak prozora segmentacije (prozor je 10 s; ODLUKE.md, M7.4a). Na kratkoj snimci 1 s kao pyannote,
@@ -127,29 +135,153 @@ def _seg_config(so, seg, korak):
         return so.OfflineSpeakerSegmentationPyannoteModelConfig(model=str(seg))
 
 
-def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None, do_refine=True, korak=None):
-    """samples: mono float32 16 kHz. Vrati [(od, do, indeks_govornika)] po vremenu.
-    korak: pomak prozora segmentacije u s (None = po duljini snimke, vidi korak_za)."""
+def _sherpa(samples, seg, emb, threads, korak, num_clusters=-1, threshold=PRAG):
     try:
         import sherpa_onnx as so
     except ImportError:
         die("sherpa-onnx nije instaliran. Pokreni: python doctor.py --popravi")
-    seg, emb = models or ensure_models()
-    threads = threads or max(1, min(8, (os.cpu_count() or 2)))
     cfg = so.OfflineSpeakerDiarizationConfig(
         segmentation=so.OfflineSpeakerSegmentationModelConfig(
             pyannote=_seg_config(so, seg, korak_za(len(samples) / SR, korak)), num_threads=threads),
         embedding=so.SpeakerEmbeddingExtractorConfig(model=str(emb), num_threads=threads),
-        clustering=so.FastClusteringConfig(num_clusters=n_speakers or -1, threshold=threshold),
+        clustering=so.FastClusteringConfig(num_clusters=num_clusters, threshold=threshold),
         min_duration_on=MIN_GOVOR, min_duration_off=MIN_PAUZA)
     if not cfg.validate():
         die("postavke za prepoznavanje govornika nisu ispravne (modeli oštećeni? obriši mapu modela)")
-    sd = so.OfflineSpeakerDiarization(cfg)
+    res = so.OfflineSpeakerDiarization(cfg).process(samples).sort_by_start_time()
+    return [(float(s.start), float(s.end), int(s.speaker)) for s in res]
+
+
+def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None, do_refine=True, korak=None,
+            spoji=SPOJI, info=None):
+    """samples: mono float32 16 kHz. Vrati [(od, do, indeks_govornika)] po vremenu.
+    korak: pomak prozora segmentacije u s (None = po duljini snimke, vidi korak_za).
+    Sherpa-onnx uvijek grupira sitno (prag `threshold`), pa grupiraj() spaja grozdove do `n_speakers` ili po
+    pragu `spoji`, i refine() prebaci krivo pripisane odsječke. do_refine=False: samo sherpa-onnx kao prije
+    M9.1b (s `n_speakers` u njegovom grupiranju). info (dict): ovdje se upiše kako su grozdovi spojeni."""
+    seg, emb = models or ensure_models()
+    threads = threads or max(1, min(8, (os.cpu_count() or 2)))
     if len(samples) < SR:  # kraće od 1 s: nema se što dijeliti
         return []
-    res = sd.process(samples).sort_by_start_time()
-    raw = [(float(s.start), float(s.end), int(s.speaker)) for s in res]
-    return refine(samples, raw, emb, threads) if do_refine else raw
+    if not do_refine:
+        return _sherpa(samples, seg, emb, threads, korak, n_speakers or -1, threshold)
+    raw = _sherpa(samples, seg, emb, threads, korak, -1, threshold)
+    if n_speakers and len(set(k for *_, k in raw)) < n_speakers:
+        # sitno grupiranje dalo manje grozdova nego ljudi (vrlo slični glasovi): sherpa-onnx s brojem
+        raw = _sherpa(samples, seg, emb, threads, korak, n_speakers, threshold)
+        if info is not None:
+            info["sherpa_s_brojem"] = True
+    if len(set(k for *_, k in raw)) < 2 and not n_speakers:
+        return raw
+    ex = _embedder(emb, threads)
+    embs = _segment_embeddings(ex, samples, raw)
+    if info is not None and os.environ.get("SHOFE_GOVORNICI_DIJAG"):  # za mjerenje (tests/mjerenje_govornika.py)
+        info["sitni_odsjecci"] = [[round(s, 2), round(e, 2), k] for s, e, k in raw]
+        info["slicnosti"] = slicnosti_grozdova(raw, embs)
+    raw = grupiraj(raw, embs, n=n_speakers, spoji=spoji, info=info)
+    return refine(samples, raw, emb, threads, embs=embs)
+
+
+def _segment_embeddings(ex, samples, raw, min_len=1.0):
+    return [(_embed(ex, samples, s, e) if e - s >= min_len else None) for s, e, _ in raw]
+
+
+def _unit(x):
+    import numpy as np
+    n = float(np.linalg.norm(x))
+    return x / n if n > 0 else x
+
+
+def slicnosti_grozdova(raw, embs):
+    """{"a-b": sličnost prosječnih glasova} za sve parove grozdova s glasom (dijagnostika)."""
+    vec = {}
+    for (s, e, k), v in zip(raw, embs):
+        if v is not None:
+            vec[k] = vec.get(k, 0) + v * (e - s)
+    ks = sorted(vec)
+    c = {k: _unit(vec[k]) for k in ks}
+    return {f"{a}-{b}": round(float(c[a] @ c[b]), 3) for i, a in enumerate(ks) for b in ks[i + 1:]}
+
+
+def grupiraj(raw, embs, n=None, spoji=SPOJI, info=None):
+    """Spoji sitne grozdove sherpa-onnxa u govornike (M9.1b).
+    1) komadić (grozd s < max(3 s, 2 % govora), najviše 20 s, ili bez ijednog odsječka ≥ 1 s) nije govornik:
+       svaki njegov odsječak ide pravom grozdu najbližeg glasa (bez glasa: najbližem odsječku po vremenu);
+       s --broj N i manje od N pravih grozdova najveći komadići s glasom postaju pravi;
+    2) pravi grozdovi spajaju se po prosječnom glasu (zbroj glasova odsječaka × trajanje), uvijek najsličniji
+       par: s n dok ih ne ostane n, bez n dok je najveća sličnost ≥ spoji.
+    raw [(od, do, k)], embs [vektor ili None] za svaki odsječak. Vrati [(od, do, k)]."""
+    import numpy as np
+    segs = [list(x) for x in raw]
+    dur, vec = {}, {}
+    for (s, e, k), v in zip(segs, embs):
+        dur[k] = dur.get(k, 0.0) + (e - s)
+        if v is not None:
+            vec[k] = vec.get(k, 0) + v * (e - s)
+    ukupno = sum(dur.values())
+    granica = min(KOMADIC_MAX, max(KOMADIC_S, KOMADIC_UDIO * ukupno))
+    pravi = [k for k in dur if k in vec and dur[k] >= granica]
+    if n:
+        for k in sorted((k for k in vec if k not in pravi), key=lambda k: -dur[k]):
+            if len(pravi) >= n:
+                break
+            pravi.append(k)
+    if not pravi:  # sve sami komadići (vrlo kratka snimka): ostavi kako je
+        return [tuple(x) for x in segs]
+    komadici = sorted(k for k in dur if k not in pravi)
+    cent = {k: _unit(vec[k]) for k in pravi}
+
+    def najblizi(v):
+        return max(pravi, key=lambda k: float(cent[k] @ v))
+
+    for i, ((s, e, k), v) in enumerate(zip(segs, embs)):
+        if k in pravi:
+            continue
+        if v is None and k in vec:
+            v = _unit(vec[k])
+        if v is not None:
+            segs[i][2] = najblizi(v)
+    for i, (s, e, k) in enumerate(segs):  # bez glasa: najbliži odsječak pravog grozda po vremenu
+        if k not in pravi:
+            mid = (s + e) / 2
+            j = min((j for j, x in enumerate(segs) if x[2] in pravi),
+                    key=lambda j: max(0.0, segs[j][0] - mid, mid - segs[j][1]))
+            segs[i][2] = segs[j][2]
+    # spajanje pravih grozdova
+    zbroj = {k: vec[k] for k in pravi}
+    for (s, e, k), v, (*_, k0) in zip(segs, embs, raw):  # odsječci komadića sad pripadaju pravima
+        if v is not None and k0 not in pravi:
+            zbroj[k] = zbroj[k] + v * (e - s)
+    spojeno = {k: k for k in pravi}
+    koraci = []
+    while len(zbroj) > 1:
+        ks = sorted(zbroj)
+        c = {k: _unit(zbroj[k]) for k in ks}
+        a, b, sim = max(((a, b, float(c[a] @ c[b])) for i, a in enumerate(ks) for b in ks[i + 1:]),
+                        key=lambda t: t[2])
+        if n:
+            if len(zbroj) <= n:
+                break
+        elif sim < spoji:
+            break
+        zbroj[a] = zbroj[a] + zbroj.pop(b)
+        for k, v in spojeno.items():
+            if v == b:
+                spojeno[k] = a
+        koraci.append({"grozdovi": [int(a), int(b)], "slicnost": round(sim, 3)})
+    out = [(s, e, spojeno[k]) for s, e, k in segs]
+    if info is not None:
+        ks = sorted(zbroj)
+        c = {k: _unit(zbroj[k]) for k in ks}
+        info.update({
+            "prag_spajanja": None if n else spoji, "granica_komadica_s": round(granica, 1),
+            "grozdovi": [{"grozd": int(k), "govori_s": round(dur[k], 1),
+                          "komadic": k in komadici, "u": int(spojeno[k]) if k in spojeno else None} for k in sorted(dur)],
+            "spajanja": koraci,
+            "slicnost_preostalih": round(max((float(c[a] @ c[b]) for i, a in enumerate(ks) for b in ks[i + 1:]),
+                                             default=0.0), 3),
+        })
+    return out
 
 
 def _embedder(model, threads):
@@ -171,16 +303,16 @@ def _embed(ex, samples, od, do, max_len=12.0):
     return e / n if n > 0 else e
 
 
-def refine(samples, raw, emb_model, threads=2, min_len=1.0, margin=0.05, rounds=2):
+def refine(samples, raw, emb_model, threads=2, min_len=1.0, margin=0.05, rounds=2, embs=None):
     """Druga provjera nakon brzog grupiranja sherpa-onnxa (vidi ODLUKE.md): svaki odsječak (≥ 1 s)
     uspoređuje se s prosječnim glasom svakog govornika (bez sebe samog) i prebacuje kad mu je drugi
     govornik jasno bliži. Tako kratko pitanje ne ostane pripisano prethodnom govorniku."""
     import numpy as np
     if len(set(k for *_, k in raw)) < 2:
         return raw
-    ex = _embedder(emb_model, threads)
     segs = [list(x) for x in raw]
-    embs = [(_embed(ex, samples, s, e) if e - s >= min_len else None) for s, e, _ in segs]
+    if embs is None:
+        embs = _segment_embeddings(_embedder(emb_model, threads), samples, raw, min_len)
     sums = {}  # zbroj glasova po govorniku, težina = trajanje
     for (s, e, k), v in zip(segs, embs):
         if v is not None:
@@ -336,8 +468,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("projekt")
     ap.add_argument("--broj", type=int, default=None, help="koliko ljudi govori (ako znaš)")
+    ap.add_argument("--spoji", type=float, default=SPOJI,
+                    help=f"koliko slični glasovi su isti čovjek kad broj nije zadan (zadano {SPOJI}; "
+                         f"manji → manje govornika, veći → više)")
     ap.add_argument("--prag", type=float, default=PRAG,
-                    help=f"sličnost glasova kad broj nije zadan (zadano {PRAG}; veći → manje govornika)")
+                    help=f"prag prvog, sitnog grupiranja (zadano {PRAG}; rijetko treba mijenjati)")
     ap.add_argument("--korak", type=float, default=None,
                     help=f"pomak prozora u sekundama (zadano {KORAK_KRATKO:g} s, od 5 min snimke "
                          f"{KORAK_DUGO:g} s; manji = sporije)")
@@ -367,7 +502,9 @@ def main():
     dur = len(samples) / SR
     print(f"Tražim govornike u {fmt_time(dur)} zvuka...")
     korak = korak_za(dur, a.korak)
-    raw = diarize(samples, n_speakers=a.broj, threshold=a.prag, models=models, korak=korak)
+    info = {}
+    raw = diarize(samples, n_speakers=a.broj, threshold=a.prag, models=models, korak=korak, spoji=a.spoji,
+                  info=info)
     segs = relabel(raw)
     old = {}
     if gp.exists():
@@ -381,12 +518,14 @@ def main():
         "shofe": version(),
         "napravljeno": _dt.datetime.now().isoformat(timespec="seconds"),
         "izvor": "source.mp4",
-        "postavke": {"broj": a.broj, "prag": a.prag, "min_govor": MIN_GOVOR, "min_pauza": MIN_PAUZA,
+        "postavke": {"broj": a.broj, "prag": a.prag, "spoji": a.spoji, "min_govor": MIN_GOVOR,
+                     "min_pauza": MIN_PAUZA,
                      "korak": korak,
                      "modeli": {k: v[2] for k, v in MODELS.items()}},
         "trajanje_s": round(took, 1),
         "govornici": speaker_stats(segs, imena),
         "odsjecci": segs,
+        "grupiranje": info,
     }
     save_json(gp, gov)
     words = load_words(proj) if (proj / "transcript.json").exists() else None
