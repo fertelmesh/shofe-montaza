@@ -45,6 +45,13 @@ PJESMA_PREKLOP = 0.9
 MOTORI = ("whisper", "parakeet")
 USPOREDBA = "transkripcija_"   # + motor: transkripcija drugim motorom na istom stroju (dodatno, M7.5b4c3)
 UBRZANJE_CILJ = 2.0            # ODLUKE M7.5b4a: Parakeet zadan samo ako je ≥ 2× brži od whispera
+# M7.5b4c3c: na pravom govoru (FLEURS) „glas" je spol, a ne jedna osoba (FLEURS nema oznaku govornika) — provjere
+# govornika i kamera po glasu se zapišu, ali ne ruše posao (Marko i Ivan su dvije osobe, ovdje je glas 10+ ljudi)
+NAPOMENA_FLEURS = "FLEURS: glas = spol, više ljudi po glasu — ne ruši posao"
+
+
+def je_fleurs(ref):
+    return ref.get("govor") == "fleurs"
 
 
 def je_dodatno(korak):
@@ -213,11 +220,14 @@ def govornik_po_recenici(ref, proj):
 
 def provjera_govornici(ref, proj):
     udio, mapa, n = govornik_po_recenici(ref, proj)
-    return [{"provjera": "govornici", "ok": udio >= GOVORNIK_CILJ and n == 2, "udio": round(udio, 3),
-             "opis": f"{n} govornika, točan u {udio:.0%} rečenica (cilj {GOVORNIK_CILJ:.0%})"}], mapa
+    p = {"provjera": "govornici", "ok": udio >= GOVORNIK_CILJ and n == 2, "udio": round(udio, 3),
+         "opis": f"{n} govornika, točan u {udio:.0%} rečenica (cilj {GOVORNIK_CILJ:.0%})"}
+    if je_fleurs(ref):
+        p.update(informativno=True, napomena=NAPOMENA_FLEURS)
+    return [p], mapa
 
 
-def provjera_rezija(proj, mapa):
+def provjera_rezija(proj, mapa, fleurs=False):
     """Uloge kamera: široka = siroki, MVI = krupni Marka (glas 1), mobitel = krupni Ivana (glas 2)."""
     uloge = {k["ime"]: k for k in _load(proj / "rezija.json").get("kamere", [])}
     ocek = {"GOPR0001.MP4": ("siroki", None), "MVI_0001.MP4": ("krupni", 1), "VID_ivan.mp4": ("krupni", 2)}
@@ -226,6 +236,8 @@ def provjera_rezija(proj, mapa):
         k = uloge.get(ime, {})
         ok = k.get("uloga") == uloga and (glas is None or mapa.get(k.get("govornik")) == glas)
         out.append({"provjera": f"rezija {ime}", "ok": ok, "opis": f"{k.get('uloga')} {k.get('govornik') or ''}".strip()})
+        if fleurs and glas is not None:      # krupni kadar „glasa" ovisi o govornicima (glas = spol na FLEURS-u)
+            out[-1].update(informativno=True, napomena=NAPOMENA_FLEURS)
     return out
 
 
@@ -349,7 +361,8 @@ def tablica(rez):
     redci += tablica_motora(rez)
     redci += ["| provjera točnosti | | |", "|---|---|---|"]
     redci += [f"| {p['provjera']} | {'✅' if p['ok'] else '⚠️' if p.get('informativno') else '❌'} | {p['opis']}"
-              f"{' (usporedba, ne ruši posao)' if p.get('informativno') else ''} |" for p in rez["provjere"]]
+              f"{' (' + p.get('napomena', 'usporedba, ne ruši posao') + ')' if p.get('informativno') else ''} |"
+              for p in rez["provjere"]]
     return "\n".join(redci)
 
 
@@ -359,18 +372,29 @@ def tablica_motora(rez):
     if len(tr) < 2:
         return []
     pc = lambda x: "–" if x is None else f"{100 * x:.1f} %".replace(".", ",")   # noqa: E731
-    redci = ["| motor | vrijeme | × stvarno vrijeme | za 60 min | RAM vrh | WER (sintetski govor) | vremena riječi "
-             "| karta za 60 min |", "|---|---|---|---|---|---|---|---|"]
+    fleurs = rez.get("govor") == "fleurs"
+    redci = [f"| motor | vrijeme | × stvarno vrijeme | za 60 min | RAM vrh | WER ({'pravi govor, FLEURS' if fleurs else 'sintetski govor'}) "
+             "| ispuštene rečenice | vremena riječi | karta za 60 min |", "|---|---|---|---|---|---|---|---|---|"]
     for m, t in tr.items():
         redci.append(f"| {m} | {fmt_min(t['sekundi'])} | {t['x']:.1f}× | {fmt_min(t['za_60'])} | "
                      f"{'–' if t['ram_gb'] is None else str(t['ram_gb']).replace('.', ',') + ' GB'} | {pc(t.get('wer'))} | "
-                     f"{pc(t.get('vremena'))} | {fmt_min(t.get('karta_60'))} |")
+                     f"{pc(t.get('ispustene'))} | {pc(t.get('vremena'))} | {fmt_min(t.get('karta_60'))} |")
     s = rez["sazetak"]
+    mr = (tr.get("parakeet") or {}).get("mreza")
+    if mr:
+        redci += ["", f"Sigurnosna mreža Parakeeta: whisperu {mr.get('dijelova', 0)} od {mr.get('od', 0)} dijelova"
+                      + (f" ({', '.join(f'{k} {v}' for k, v in mr['razlozi'].items())})" if mr.get("razlozi") else "")
+                      + f", dopunjeno {mr.get('zamijenjeno', 0)}"
+                      + (f"; popravak rupa {mr['popravak'].get('rupa', 0)}, +{mr['popravak'].get('rijeci', 0)} riječi"
+                         if mr.get("popravak") else "") + "."]
     if s.get("ubrzanje"):
         da = s["ubrzanje"] >= UBRZANJE_CILJ
         redci += ["", f"**Parakeet {s['ubrzanje']:.1f}× brži od whispera** na ovom stroju (pravilo za zadano ≥ "
-                      f"{UBRZANJE_CILJ:.0f}× — {'ispunjeno' if da else 'NIJE ispunjeno'}). Točnost na pravom hrvatskom "
-                      "govoru mjeri `motori` (FLEURS); ovdje WER sintetskog glasa samo pokazuje da duga snimka nije pokvarena."]
+                      f"{UBRZANJE_CILJ:.0f}× — {'ispunjeno' if da else 'NIJE ispunjeno'})."
+                      + (" Pravi hrvatski govor (FLEURS) složen u razgovor dvaju glasova: WER, ispuštene rečenice i "
+                         "brzina ovdje vrijede za odluku o zadanom motoru (M7.5b4c3c)." if fleurs else
+                         " Točnost na pravom hrvatskom govoru mjeri `motori` (FLEURS); ovdje WER sintetskog glasa samo "
+                         "pokazuje da duga snimka nije pokvarena.")]
     return ["#### Usporedba motora (isti stroj)", ""] + redci + [""]
 
 
@@ -406,7 +430,7 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
     koraci_ = koraci(snim, proj, model, motor, usporedi)
     t_opis = next(o for i, _, o in koraci_ if i == "transkripcija")
     rez = {"sustav": f"{platform.system()} {platform.release()}", "jezgre": os.cpu_count(), "model": model,
-           "motor": motor, "motor_opis": t_opis, "usporedi": usporedi,
+           "govor": "fleurs" if je_fleurs(ref) else "espeak", "motor": motor, "motor_opis": t_opis, "usporedi": usporedi,
            "procesor": procesor.podaci().get("naziv"),
            "trajanje_epizode": ref["trajanje"], "koraci": [], "provjere": []}
     ispis("== modeli (ne broji se u vrijeme)", flush=True)
@@ -445,6 +469,7 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
             rez["provjere"].append({"provjera": f"transkript {m}", "ok": False, "opis": f"greška: {type(e).__name__}: {e}"})
             continue
         ocjene[m] = o
+        o["mreza"] = mreza_iz(proj / dat)
         pr = provjera_transkripta(f"transkript {m}", o)
         if m != motor:
             # transkript usporedbe ne ide dalje u lanac: zapiše se, ali ne ruši posao (Parakeet na sintetskom
@@ -453,7 +478,7 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
         rez["provjere"].append(pr)
     for treba, fn in (("sinkro", lambda: provjera_sinkro(proj)),
                       ("govornici", lambda: provjera_govornici(ref, proj)),
-                      ("rezija_2", lambda: provjera_rezija(proj, mapa)),
+                      ("rezija_2", lambda: provjera_rezija(proj, mapa, je_fleurs(ref))),
                       ("nastupi", lambda: provjera_nastupi(ref, proj)),
                       ("mp3", lambda: provjera_izlaz(proj, ref["trajanje"], ref))):
         if treba not in gotovi:
@@ -480,6 +505,15 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
     return rez
 
 
+def mreza_iz(path):
+    """obrada.mreza iz transcript.json (Parakeet: koliko dijelova je išlo whisperu, M7.5b4c3b) bez popisa; None."""
+    try:
+        m = (_load(path).get("obrada") or {}).get("mreza")
+    except (OSError, ValueError):
+        return None
+    return {k: v for k, v in m.items() if k != "popis"} if isinstance(m, dict) else None
+
+
 def usporedba_motora(rez, ocjene, motor, ep):
     """Transkripcija svakim izmjerenim motorom: vrijeme, RAM, točnost i karta za 60 min s njim (ostali koraci
     karte isti); ubrzanje Parakeeta naspram whispera na istom stroju."""
@@ -494,7 +528,7 @@ def usporedba_motora(rez, ocjene, motor, ep):
         out[m] = {"sekundi": k["sekundi"], "x": round(ep / k["sekundi"], 2) if k["sekundi"] else 0,
                   "za_60": round(k["sekundi"] * 3600 / ep, 1), "ram_gb": k["ram_gb"],
                   "karta_60": round((k["sekundi"] + ostalo) * 3600 / ep, 1),
-                  **{x: o.get(x) for x in ("wer", "vremena", "ispustene")}}
+                  **{x: o.get(x) for x in ("wer", "vremena", "ispustene", "mreza")}}
     r = {"transkripcija": out}
     if "whisper" in out and "parakeet" in out and out["parakeet"]["sekundi"]:
         r["ubrzanje"] = round(out["whisper"]["sekundi"] / out["parakeet"]["sekundi"], 2)

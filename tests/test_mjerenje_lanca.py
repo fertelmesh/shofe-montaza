@@ -398,8 +398,12 @@ def test_lanac_yml_parakeet():
     """M7.5b4c3: lanac s whisperom, Parakeet na istom stroju za usporedbu; Parakeet fp32 ima svoju predmemoriju."""
     from pathlib import Path
     yml = (Path(ML.__file__).resolve().parent.parent / ".github" / "workflows" / "lanac.yml").read_text(encoding="utf-8")
-    assert yml.count("--motor ${{ inputs.motor || 'whisper' }}") == 2
-    assert yml.count("--usporedi ${{ inputs.usporedi || 'parakeet' }}") == 2
+    assert yml.count("--motor ${{ env.MOTOR }}") == 2 and yml.count("--usporedi ${{ env.USPOREDI }}") == 2
+    # mjesečno: whisper + Parakeet kao usporedba na espeaku; PR (M7.5b4c3c): Parakeet u lancu, whisper usporedba, FLEURS
+    assert "MOTOR: ${{ inputs.motor || (github.event_name == 'pull_request' && 'parakeet' || 'whisper') }}" in yml
+    assert "USPOREDI: ${{ inputs.usporedi || (github.event_name == 'pull_request' && 'whisper' || 'parakeet') }}" in yml
+    assert "GOVOR: ${{ inputs.govor || (github.event_name == 'pull_request' && 'fleurs' || 'espeak') }}" in yml
+    assert "--govor ${{ env.GOVOR }} --izvor fleurs_izvor" in yml and "key: fleurs-hr_hr-test-v1" in yml
     assert "shofe-modeli/parakeet-tdt-0.6b-v3-fp32" in yml and "transcript_parakeet.json" in yml
 
 
@@ -433,3 +437,134 @@ def test_usporedba_ne_rusi_posao(tmp_path, monkeypatch):
     assert rez["ok"] and rez["sazetak"]["ubrzanje"] == 2.0
     t = ML.tablica(rez)
     assert "| transkript parakeet | ⚠️ |" in t and "ne ruši posao" in t
+
+
+# ------------------------------------------------------------------ M7.5b4c3c: pravi govor (FLEURS) u lancu
+def _fleurs_redci(n=40):
+    """Lažni FLEURS tsv: n rečenica, svaka s 1–3 snimke različitog spola (MALE/FEMALE, ponekad OTHER)."""
+    import make_fleurs_razgovor as FG
+    redci = []
+    for i in range(n):
+        for j in range(1 + i % 3):
+            spol = ("MALE", "FEMALE", "OTHER")[(i + j) % 3 if i % 7 == 0 else (i + j) % 2]
+            redci.append(f"{1000 + i}\t{1000 + i}_{j}.wav\tRečenica broj {i}.\trečenica broj {i}\tx\t"
+                         f"{FG.SR * (6 + i % 5)}\t{spol}")
+    return FG.citaj_tsv("\n".join(redci))
+
+
+def test_fleurs_dvoglasno_izmjena_glasova():
+    """Glas 1 / 2 se izmjenjuju u nizovima od 1–5 rečenica; svaka rečenica jednom dok ih ima; bez OTHER."""
+    import make_fleurs_razgovor as FG
+    redci = _fleurs_redci()
+    a = FG.odaberi_dvoglasno(redci, minuta=2, sjeme=3)
+    assert a == FG.odaberi_dvoglasno(redci, minuta=2, sjeme=3)          # isto sjeme = ista snimka
+    assert all(r["govornik"] in (1, 2) for r in a)
+    ids = [r["id"] for r in a]
+    assert len(ids) == len(set(ids))                                    # 2 min ne potroši 40 rečenica
+    nizovi, g, n = [], None, 0
+    for r in a:
+        if r["govornik"] != g:
+            if g is not None:
+                nizovi.append(n)
+            g, n = r["govornik"], 0
+        n += 1
+    assert len(nizovi) >= 3 and max(nizovi) <= 10
+    # traži više nego što ima jedinstvenih rečenica → druge snimke istih rečenica (drugi govornik)
+    sve = FG.odaberi_dvoglasno(redci, minuta=60, sjeme=3)
+    assert len({r["datoteka"] for r in sve}) == len(sve)
+    assert len(sve) > len({r["id"] for r in sve})
+    assert len(sve) == sum(1 for r in redci if r["govornik"] in (1, 2))
+
+
+def test_fleurs_obrezi_tisinu():
+    """Tišina oko rečenice → najviše 0,15 s; snimka bez tišine ostaje ista."""
+    import make_fleurs_razgovor as FG
+    sr = FG.SR
+    t = np.arange(sr) / sr
+    ton = (0.3 * np.sin(2 * np.pi * 200 * t)).astype(np.float32)
+    x = np.concatenate([np.zeros(sr), ton, np.zeros(2 * sr)]).astype(np.float32)
+    y = FG.obrezi(x)
+    assert 1.0 <= len(y) / sr <= 1.0 + 2 * 0.15 + 0.04
+    assert len(FG.obrezi(ton)) == len(ton)
+    sum_ = np.random.default_rng(1).normal(0, 0.3, 2 * sr).astype(np.float32)   # glasni šum: ništa se ne reže
+    assert len(FG.obrezi(sum_)) == len(sum_)
+
+
+def test_fleurs_epizoda_iz_lazne_arhive(tmp_path):
+    """napravi_epizodu: govor.wav + referenca.json (govor fleurs, rečenice u vremenu, glasovi 1/2) iz lažnog
+    test.tsv + test.tar.gz; make_epizoda_dugo.zvuk(--govor fleurs) doda pjesmu i diktafon 48 kHz."""
+    import io
+    import tarfile
+    import make_fleurs_razgovor as FG
+    izvor = tmp_path / "fleurs_izvor"
+    izvor.mkdir()
+    redci = []
+    with tarfile.open(izvor / "test.tar.gz", "w:gz") as tar:
+        for i in range(30):
+            for j, spol in enumerate(("MALE", "FEMALE")[: 1 + i % 2]):
+                ime = f"{2000 + i}_{j}.wav"
+                sek = 3 + i % 4
+                t = np.arange(int(sek * FG.SR)) / FG.SR
+                x = np.concatenate([np.zeros(FG.SR // 2), 0.05 * np.sin(2 * np.pi * (150 + 60 * j) * t)
+                                    * (np.sin(2 * np.pi * 3 * t) > -0.3), np.zeros(FG.SR // 2)]).astype(np.float32)
+                b = io.BytesIO()
+                with wave.open(b, "wb") as w:
+                    w.setnchannels(1)
+                    w.setsampwidth(2)
+                    w.setframerate(FG.SR)
+                    w.writeframes((x * 32767).astype("<i2").tobytes())
+                info = tarfile.TarInfo(f"test/{ime}")
+                info.size = len(b.getvalue())
+                tar.addfile(info, io.BytesIO(b.getvalue()))
+                redci.append(f"{2000 + i}\t{ime}\tRečenica {i} ide.\trečenica {i} ide\tx\t{len(x)}\t{spol}")
+    (izvor / "test.tsv").write_text("\n".join(redci) + "\n", encoding="utf-8")
+    ref = FG.napravi_epizodu(tmp_path / "g", minuta=1.0, izvor=izvor, sjeme=5)
+    assert ref["govor"] == "fleurs" and ref["recenice"]
+    assert 55 <= ref["trajanje"] <= 75
+    rec = ref["recenice"]
+    assert all(b["s"] >= a["e"] + 0.2 for a, b in zip(rec, rec[1:]))       # stanke među rečenicama
+    assert all(r["e"] - r["s"] < 3 + 3 + 0.35 for r in rec)                 # tišina oko snimke obrezana
+    assert {r["govornik"] for r in rec} == {1, 2}
+    if not shutil.which("ffmpeg"):
+        pytest.skip("nema ffmpega")
+    ep = ED.zvuk(tmp_path / "ep", minuta=1.0, sjeme=5, govor="fleurs", izvor=izvor)
+    assert ep["govor"] == "fleurs" and ep["pjesma"]["od"] > ep["recenice"][0]["e"]
+    with wave.open(str(tmp_path / "ep" / "snimke" / ED.GLAVNI)) as w:
+        assert w.getframerate() == 48000
+
+
+def test_fleurs_provjere_po_glasu_ne_ruse(tmp_path):
+    """Na FLEURS-u je glas = spol (više ljudi): govornici i krupni kadrovi po glasu su ⚠️, široka kamera i dalje
+    ruši; tablica motora kaže „pravi govor" i pokaže sigurnosnu mrežu."""
+    proj = tmp_path
+    ref = dict(_ref(), govor="fleurs")
+    (proj / "rezija.json").write_text(json.dumps({"pocetak": 0.0, "kamere": [
+        {"ime": "GOPR0001.MP4", "uloga": "krupni"}, {"ime": "MVI_0001.MP4", "uloga": "krupni", "govornik": "G2"},
+        {"ime": "VID_ivan.mp4", "uloga": "krupni", "govornik": "G1"}]}), encoding="utf-8")
+    (proj / "govornici.json").write_text(json.dumps({"govornici": [{"id": "G1"}, {"id": "G2"}], "odsjecci": [
+        {"od": 0.5, "do": 2.0, "govornik": "G1"}, {"od": 2.6, "do": 3.8, "govornik": "G1"},
+        {"od": 4.2, "do": 5.4, "govornik": "G2"}]}), encoding="utf-8")
+    [g], mapa = ML.provjera_govornici(ref, proj)
+    assert not g["ok"] and g["informativno"] and "FLEURS" in g["napomena"]
+    r = {p["provjera"]: p for p in ML.provjera_rezija(proj, mapa, fleurs=True)}
+    assert not r["rezija GOPR0001.MP4"]["ok"] and not r["rezija GOPR0001.MP4"].get("informativno")
+    assert r["rezija MVI_0001.MP4"]["informativno"] and r["rezija VID_ivan.mp4"]["informativno"]
+    [g2], _ = ML.provjera_govornici(_ref(), proj)                           # espeak: i dalje ruši
+    assert not g2.get("informativno")
+    tr = {"whisper": {"sekundi": 300, "x": 3.0, "za_60": 1200, "ram_gb": 2.0, "karta_60": 1500, "wer": 0.145},
+          "parakeet": {"sekundi": 100, "x": 9.0, "za_60": 400, "ram_gb": 3.0, "karta_60": 700, "wer": 0.16,
+                       "ispustene": 0.0, "mreza": {"dijelova": 1, "od": 33, "razlozi": {"rijeci": 1},
+                                                   "zamijenjeno": 1, "popravak": {"rupa": 0, "rijeci": 0}}}}
+    rez = {"govor": "fleurs", "sazetak": {"transkripcija": tr, "ubrzanje": 3.0}}
+    t = "\n".join(ML.tablica_motora(rez))
+    assert "pravi govor, FLEURS" in t and "whisperu 1 od 33 dijelova (rijeci 1)" in t and "ispunjeno" in t
+    assert "odluku o zadanom" in t
+
+
+def test_mreza_iz_transkripta(tmp_path):
+    f = tmp_path / "t.json"
+    f.write_text(json.dumps({"words": [], "obrada": {"mreza": {"dijelova": 2, "od": 9, "popis": [[1, 2]]}}}),
+                 encoding="utf-8")
+    assert ML.mreza_iz(f) == {"dijelova": 2, "od": 9}
+    f.write_text(json.dumps({"words": [], "obrada": {}}), encoding="utf-8")
+    assert ML.mreza_iz(f) is None and ML.mreza_iz(tmp_path / "nema.json") is None
