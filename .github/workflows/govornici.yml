@@ -6,6 +6,9 @@ name: govornici na pravim glasovima
 # tri glasa (gost), dva glasa svaki iz jednog dana snimanja (isti mikrofon, kao u autu), i dva muška u buci auta
 # (DEMAND TCAR 10 / 5 dB u govornom pojasu). Pravi govornici.py bez i sa `--broj`. Točnost ne ovisi o sustavu → samo Linux. Tablica u sažetku posla.
 # Ručno, prvog u mjesecu, i PR koji mijenja govornike ili ovo mjerenje.
+# M9.2 (posao `sat`): sat razgovora kao epizoda Sunčani4M — 2m, 3 glasa i 2m u buci auta 10 dB, po 60 min. U test
+# dijelu glasovi imaju najviše 12–22 min → glasovi iz test + dev + prvih `sat_mb` MB train dijela (parquet;
+# train je u konverziji 3 datoteke po ~2,2 GB, zadano 2500 MB = prva).
 
 on:
   schedule:
@@ -18,6 +21,12 @@ on:
       dio:
         description: "VoxPopuli dio (test / dev)"
         default: "test"
+      sat_minuta:
+        description: "minute razgovora po snimci u poslu sat"
+        default: "60"
+      sat_mb:
+        description: "koliko MB train dijela skinuti za posao sat"
+        default: "2500"
   pull_request:
     paths:
       - shofe-montaza/scripts/govornici.py
@@ -85,4 +94,57 @@ jobs:
             rad/*/govornici_mjerenje.json
             rad/*/govornici_*.json
             glas/*/referenca.json
+          retention-days: 90
+
+  sat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      PYTHONUTF8: "1"
+      SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
+      MINUTA: ${{ inputs.sat_minuta || '60' }}
+      SAT_MB: ${{ inputs.sat_mb || '2500' }}
+      DIJELOVI: test,dev,train
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt pyarrow
+      - uses: actions/cache@v5
+        with:
+          path: voxpopuli_izvor
+          key: voxpopuli-hr-sat-${{ inputs.sat_mb || '2500' }}-v1
+      - uses: actions/cache@v5
+        with:
+          path: demand_izvor
+          key: demand-tcar-16k-v1
+      - name: Datoteke skupa na HF-u
+        run: python tests/make_voxpopuli_razgovor.py datoteke --dio "$DIJELOVI"
+      - name: Glasovi u izvoru (test + dev + dio train)
+        run: python tests/make_voxpopuli_razgovor.py popis --izvor voxpopuli_izvor --dio "$DIJELOVI" --najvise-mb "$SAT_MB" | head -30
+      - name: Sat razgovora (2m, 3 glasa, 2m + buka auta 10 dB)
+        run: |
+          for v in 2m 3; do
+            python tests/make_voxpopuli_razgovor.py sat/${v}_sat --varijanta $v --minuta "$MINUTA" --izvor voxpopuli_izvor --dio "$DIJELOVI" --najvise-mb "$SAT_MB"
+          done
+          python tests/make_buka_auta.py napravi sat/2m_sat sat/2m_sat_buka10 --snr 10 --buka demand --izvor demand_izvor
+      - name: govornici.py bez i sa --broj
+        run: |
+          for v in 2m_sat 3_sat 2m_sat_buka10; do
+            python tests/mjerenje_govornika.py mjeri sat/$v rad/$v
+          done
+      - name: Tablica
+        if: always()
+        run: python tests/mjerenje_govornika.py tablica rad/2m_sat rad/3_sat rad/2m_sat_buka10 --json rad/tablica_sat.json --naslov "Govornici na satu razgovora (VoxPopuli hr, M9.2)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: govornici-sat
+          path: |
+            rad/tablica_sat.json
+            rad/*/govornici_mjerenje.json
+            rad/*/govornici_*.json
+            sat/*/referenca.json
           retention-days: 90

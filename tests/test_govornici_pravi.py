@@ -174,6 +174,104 @@ def test_buka_auta_cuva_oznake(izvor, tmp_path):
     assert ref["varijanta"] == "2m" and ref["glasovi"] and ref["buka"]["snr_govorni_pojas_db"] == pytest.approx(10, abs=0.2)
 
 
+# ---------------------------------------------------------------- M9.2: više dijelova, train do veličine
+
+def test_parquet_dijela_i_djelomicna_konverzija():
+    putevi = ["hr/test/0000.parquet", "hr/partial-train/0001.parquet", "hr/partial-train/0000.parquet",
+              "hr/validation/0000.parquet", "hr/train/x.txt"]
+    assert V.parquet_dijela(putevi, "test") == ["hr/test/0000.parquet"]
+    assert V.parquet_dijela(putevi, "train") == ["hr/partial-train/0000.parquet", "hr/partial-train/0001.parquet"]
+    assert V.parquet_dijela(putevi + ["hr/train/0000.parquet"], "train") == ["hr/train/0000.parquet"]
+    assert V.parquet_dijela(putevi, "dev") == ["hr/validation/0000.parquet"]  # dev se u konverziji zove validation
+    assert V.parquet_dijela(putevi, "nema") == []
+
+
+def test_do_velicine():
+    p = ["a", "b", "c"]
+    v = {"a": 400e6, "b": 500e6, "c": 600e6}
+    assert V.do_velicine(p, v, None) == p
+    assert V.do_velicine(p, v, 1000) == ["a", "b"]
+    assert V.do_velicine(p, v, 100) == ["a"]  # barem jedna
+    assert V.do_velicine(p, {}, 100) == p     # veličine nepoznate: sve
+
+
+def test_dijelovi():
+    assert V.dijelovi("test") == ["test"]
+    assert V.dijelovi("test, dev+train") == ["test", "dev", "train"]
+    assert V.dijelovi(["test", "dev"]) == ["test", "dev"]
+
+
+@pytest.fixture(scope="module")
+def parquet_izvor(tmp_path_factory):
+    """Lažni VoxPopuli u parquetu: `test` (spkA, spkB) i `train` (spkA i spkC; spkA je isti zastupnik)."""
+    pa = pytest.importorskip("pyarrow")
+    pq = pytest.importorskip("pyarrow.parquet")
+    mapa = tmp_path_factory.mktemp("voxpq")
+    ref, x = _razgovor()
+    opisi = []
+    for dio, glasovi in (("test", {"A": "spkA", "B": "spkB"}), ("train", {"A": "spkA", "C": "spkC"})):
+        redci = []
+        for k in range(2):
+            for i, r in enumerate(ref["recenice"]):
+                if r["g"] not in glasovi:
+                    continue
+                seg = x[int(r["od"] * 16000):int(r["do"] * 16000)]
+                redci.append({"audio_id": f"2019{dio[:2]}0{k}-0900-PLENARY-{i}-hr_{r['g']}_{k}",
+                              "language": 9, "audio": {"bytes": _wav_bajtovi(seg), "path": None},
+                              "raw_text": r["tekst"], "normalized_text": r["tekst"].lower(),
+                              "gender": GOVORNICI[r["g"]][1], "speaker_id": glasovi[r["g"]],
+                              "is_gold_transcript": True, "accent": "None"})
+        put = mapa / f"hr_{dio}_0000.parquet"
+        pq.write_table(pa.Table.from_pylist(redci), put)
+        opisi.append({"oblik": "parquet", "parquet": [str(put)]})
+    return opisi
+
+
+def test_parquet_vise_dijelova(parquet_izvor):
+    redci, snimke = V.ucitaj_vise(parquet_izvor)
+    assert snimke == {}
+    g = V.glasovi(redci)
+    assert g["spkA"]["snimki"] == 20 and g["spkB"]["snimki"] == 10 and g["spkC"]["snimki"] == 6
+    ids = {r["id"] for r in redci if r["govornik"] == "spkC"}
+    _, snimke = V.ucitaj_vise(parquet_izvor, ids)
+    assert set(snimke) == ids and all(len(v) > 8000 for v in snimke.values())
+    # samo test: spkA ima upola manje snimki
+    assert V.glasovi(V.ucitaj_vise(parquet_izvor[:1])[0])["spkA"]["snimki"] == 10
+
+
+def test_razgovor_iz_vise_dijelova(parquet_izvor, tmp_path):
+    ref = V.napravi(tmp_path / "2m", "2m", minuta=2, opis=parquet_izvor, dio="test,train")
+    assert ref["izvor"].endswith("test+train")
+    assert ref["glasovi"]["1"]["speaker_id"] == "spkA" and ref["glasovi"]["2"]["speaker_id"] == "spkC"
+    ids1 = {r["id"] for r in ref["recenice"] if r["govornik"] == 1}
+    assert any("2019te" in i for i in ids1) and any("2019tr" in i for i in ids1)  # glas iz oba dijela
+
+
+def test_preuzmi_train_do_velicine(tmp_path, monkeypatch):
+    """train: samo parquet (izvorni tar 404) i samo prve datoteke do --najvise-mb; test bez ograničenja."""
+    skinuto = []
+    stabla = {"main": {"data/hr/asr_test.tsv": 10, "data/hr/test/test_part_0.tar.gz": 10},
+              "refs/convert/parquet": {f"hr/partial-train/000{i}.parquet": 400_000_000 for i in range(4)}}
+    monkeypatch.setattr(V, "stablo", lambda revizija="main", put=None: stabla[revizija])
+
+    def skini(url, cilj):
+        if url.endswith(".tar.gz") and "/train/" in url:
+            raise OSError("404")
+        skinuto.append(url)
+        Path(cilj).parent.mkdir(parents=True, exist_ok=True)
+        Path(cilj).write_bytes(b"x")
+        return Path(cilj)
+
+    monkeypatch.setattr(V, "_skini", skini)
+    opisi = V.preuzmi_vise(tmp_path, "test,train", najvise_mb=1000)
+    assert opisi[0]["oblik"] == "tar" and opisi[1]["oblik"] == "parquet"
+    assert [Path(p).name for p in opisi[1]["parquet"]] == ["hr_partial-train_0000.parquet",
+                                                           "hr_partial-train_0001.parquet"]
+    assert (tmp_path / "train_1000mb" / "izvor.json").exists() and (tmp_path / "test" / "izvor.json").exists()
+    n = len(skinuto)
+    assert V.preuzmi_vise(tmp_path, "test,train", najvise_mb=1000) == opisi and len(skinuto) == n  # predmemorija
+
+
 # ---------------------------------------------------------------- mjere
 
 REF = {"trajanje": 30, "recenice": [
@@ -230,10 +328,43 @@ def test_tablica_i_zakljucak():
     assert M.zakljucak(z) == "bez --broj: ne prolazi 2m; s --broj: sve snimke ✅"
 
 
+def test_po_trecinama():
+    rec = [{"s": s, "e": s + 1} for s in (0, 5, 10, 15, 20, 25)]
+    assert M.po_trecinama(rec, [True, True, True, False, False, False], 30) == [1.0, 0.5, 0.0]
+    assert M.po_trecinama([], [], None) == [None, None, None]
+    o = M.ocijeni(REF, _gov([(0, 4, "G1"), (5, 9, "G2"), (10, 11, "G2"), (12, 16, "G2"), (17, 21, "G1")]))
+    assert o["trecine"] == [1.0, pytest.approx(2 / 3, abs=1e-3), None]  # zadnja trećina (20–30 s) bez rečenica
+
+
+def test_grozdovi_u_ocjeni():
+    gov = _gov([(0, 21, "G1")])
+    gov["grupiranje"] = {"granica_komadica_s": 20.0, "grozdovi": [
+        {"grozd": 0, "govori_s": 900.0, "komadic": False}, {"grozd": 1, "govori_s": 12.5, "komadic": True},
+        {"grozd": 2, "govori_s": 35.0, "komadic": False}]}
+    g = M.ocijeni(REF, gov)["grozdovi"]
+    assert g == {"sitnih": 3, "komadica": 1, "pravih": 2, "granica_s": 20.0, "najveci_komadic_s": 12.5,
+                 "najmanji_pravi_s": 35.0}
+
+
+def test_ram_iz_ispisa():
+    assert M.ram_iz_ispisa("nešto\nSHOFE_RAM_MB=1234\n") == 1234.0
+    assert M.ram_iz_ispisa("") is None and M.ram_iz_ispisa("SHOFE_RAM_MB=x") is None
+
+
+def test_tablica_sat():
+    o = dict(M.ocijeni(REF, _gov([(0, 4, "G1"), (5, 9, "G2"), (10, 11, "G1"), (12, 16, "G2"), (17, 21, "G1")])),
+             broj="zadan", brzina=18.0, ram_mb=1536.0)
+    t = M.tablica([{"ime": "2m_sat", "minuta": 60.2, "buka": None, "rezultati": [o]}])
+    assert "| 100 / 100 / — |" in t and "1.5 GB" in t and "| 2m_sat | 60.2 |" in t
+
+
 def test_workflow():
     w = (ROOT / ".github" / "workflows" / "govornici.yml").read_text(encoding="utf-8")
     for v in ("2m mz 3", "2m_dan mz_dan", "--jedan-dan", "2m_buka10", "2m_buka5", "shofe-montaza/scripts/govornici.py", "GITHUB_STEP_SUMMARY",
               "voxpopuli-hr-"):
+        assert v in w
+    # M9.2: sat razgovora iz test + dev + dijela train
+    for v in ("sat:", "2m_sat", "3_sat", "2m_sat_buka10", "--najvise-mb", "test,dev,train", "pyarrow", "--naslov"):
         assert v in w
 
 
