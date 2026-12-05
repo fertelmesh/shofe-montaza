@@ -223,10 +223,10 @@ def test_napravi_zapisuje_procjenu_i_izbor(tmp_path):
     d, _, _ = _govor_dir(tmp_path, 40.0)
     bez = mb.napravi(d, tmp_path / "bez", None)
     pet = mb.napravi(d, tmp_path / "5", 5.0, buka="unutrasnjost")
-    deset = mb.napravi(d, tmp_path / "10", 10.0, buka="unutrasnjost")
+    deset = mb.napravi(d, tmp_path / "15", 15.0, buka="unutrasnjost")
     assert bez["auto_motor"] == "parakeet" and (bez["snr_procjena_db"] is None or bez["snr_procjena_db"] > 30)
-    assert pet["auto_motor"] == "whisper" and pet["snr_procjena_db"] < 7.5
-    assert deset["auto_motor"] == "parakeet" and deset["snr_procjena_db"] >= 7.5
+    assert pet["auto_motor"] == "whisper" and pet["snr_procjena_db"] < 9
+    assert deset["auto_motor"] == "parakeet" and deset["snr_procjena_db"] >= 9
     bk = json.loads((tmp_path / "5" / "buka.json").read_text(encoding="utf-8"))
     assert bk["auto_motor"] == "whisper" and bk["snr_procjena_db"] == pet["snr_procjena_db"]
 
@@ -241,9 +241,9 @@ def test_umjeri_procjenu(tmp_path, monkeypatch):
     assert [r["snr_db"] for r in redci] == [None, 15.0, 10.0, 5.0, 0.0]
     p = [r["procjena_db"] for r in redci[1:]]
     assert p == sorted(p, reverse=True)
-    assert [r["auto_motor"] for r in redci] == ["parakeet", "parakeet", "parakeet", "whisper", "whisper"]
+    assert [r["auto_motor"] for r in redci] == ["parakeet", "parakeet", "whisper", "whisper", "whisper"]
     tab = sazetak.read_text(encoding="utf-8")
-    assert "Procjena buke iz snimke" in tab and "| 5,0 dB | 4" in tab and "whisper |" in tab
+    assert "Procjena buke iz snimke" in tab and "| 5,0 dB | 3" in tab and "whisper |" in tab
 
 
 def _rez_auto(snr, wh, pk, procjena, motor):

@@ -54,9 +54,9 @@ napišu ništa (#121). Prije VAD-a i modela: kad su niski tonovi ≥ 15 dB jači
 filtar niskih (200 Hz, 24 dB/okt.); kad je snimka tiha (glasni dio < −35 dBFS), pojačanje na ~−23 dBFS. Čista
 snimka ostaje točno ista. Samo za prepoznavanje — zvuk videa se ne mijenja. `--bez-pripreme` = staro.
 
-Buka i motor (M7.5d3): nakon pripreme Parakeet je u buci auta na 10 dB jednak whisperu, a na 5 dB 2,7 boda lošiji
-(`buka.yml`). Zato `--motor auto` za dugu hrvatsku snimku prvo procijeni omjer govora i buke u govornom pojasu iz
-same snimke (`snr_procjena`: tihi okviri = buka, glasni = govor, ~1 s za 60 min) i ispod 7,5 dB bira whisper
+Buka i motor (M7.5d3): nakon pripreme Parakeet je u buci auta na 10 dB jednak whisperu, a na 7,5 i 5 dB ~3 boda
+lošiji (`buka.yml`). Zato `--motor auto` za dugu hrvatsku snimku prvo procijeni omjer govora i buke u govornom pojasu iz
+same snimke (`snr_procjena`: tihi okviri = buka, glasni = govor, ~1 s za 60 min) i ispod 9 dB bira whisper
 (sporiji, točniji u buci). Ispod 3 dB upozorenje da će tekst imati puno grešaka. Procjena je u
 `obrada.izbor.snr_db` i `obrada.priprema_zvuka.snr_db`.
 """
@@ -160,12 +160,14 @@ SNR_OKVIR = 512                 # 32 ms: stanke među riječima su dulje, pa tih
 SNR_OKVIRA_NAJVISE = 20000      # ravnomjerno kroz snimku (60 min: okvir svakih 0,18 s, ~1 s rada, < 100 MB)
 SNR_BUKA_PCT = 10               # razina buke: 10. percentil snage okvira u govornom pojasu (stanke, buka auta je stalna)
 SNR_GOVOR_PCT = 95              # govor (+ buka): 95. percentil
-SNR_KOREKCIJA_DB = 6.5          # 95. percentil je ~6,5 dB iznad prosjeka govora (razgovor.m4a gusto i sa stankama,
-                                # buka unutrašnjosti i sintetska, 0–20 dB: ±0,7 dB); FLEURS + DEMAND TCAR: buka.yml
+SNR_KOREKCIJA_DB = 7.9          # 95. percentil je ~7,9 dB iznad prosjeka govora na pravom govoru: FLEURS hr + DEMAND
+                                # TCAR (buka.yml, #123) 5–12,5 dB → ±0,3 dB; sintetski glasovi (razgovor.m4a) čitaju
+                                # se 1–2 dB niže (→ prije whisper, sporije, ne netočnije)
 SNR_RASPON_NAJMANJE_DB = 3.0    # glasni i tihi okviri jednaki (ton, šum bez govora): procjena nema smisla → None
 SNR_NAJVISE_DB = 60.0           # digitalna tišina u stankama → „čisto"
-BUCNO_SNR_DB = 7.5              # ispod ovoga `--motor auto` bira whisper: buka.yml (#122) — 10 dB Parakeet = whisper,
-                                # 5 dB Parakeet +2,7 boda lošiji
+BUCNO_SNR_DB = 9.0              # ispod ovoga `--motor auto` bira whisper: buka.yml (#123) — 10 dB Parakeet −0,1 boda,
+                                # 7,5 dB +3,0, 5 dB +2,7 → pravilo (≤ 2 boda) puca oko 8,3 dB; prag malo iznad, jer
+                                # krivi whisper košta samo vrijeme, a krivi Parakeet točnost
 VRLO_BUCNO_SNR_DB = 3.0         # ispod ovoga upozorenje: tekst će imati puno grešaka s bilo kojim motorom
 
 
@@ -1236,7 +1238,7 @@ def main():
                     help="ne transkribiraj ponovno dijelove govora koje je whisper preskočio")
     ap.add_argument("--motor", default="auto", choices=MOTORI,
                     help="auto (zadano: Parakeet za hrvatsku snimku ≥ 5 min na procesoru, inače whisper; whisper i za "
-                         "jako bučnu snimku (govor < 7,5 dB iznad buke); SHOFE_MOTOR "
+                         "jako bučnu snimku (govor < 9 dB iznad buke); SHOFE_MOTOR "
                          "nadjača) | whisper | parakeet (brži na procesoru, imena iz rječnika nakon transkripcije, "
                          "sigurnosna mreža whisperom) | hibrid (pokus; vidi ODLUKE.md)")
     ap.add_argument("--pk-dio", type=float, default=30.0,
