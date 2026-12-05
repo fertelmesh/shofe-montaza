@@ -6,8 +6,8 @@ name: mjerenje buke auta
 # mreža + rječnik, kao `--motor auto`) se usporede po pravilu točnosti za zadano (≤ 2 boda WER-a). SNR je u
 # govornom pojasu 300–3400 Hz (buka auta je većinom ispod njega; #121: širokopojasno 0 dB = 31 dB u pojasu).
 # Točnost ne ovisi o sustavu → samo Linux; razine usporedno. Tablica svih razina u sažetku posla `tablica`.
-# M7.5d3: `--motor auto` procijeni SNR iz snimke i ispod 7,5 dB bira whisper — buka.json svake razine nosi tu
-# procjenu i izbor (tablica: je li izbor dobar), a posao `govor` umjerava procjenu na 10 razina bez modela.
+# M7.5d3: Shofe procijeni SNR iz snimke (upozorenje ispod 6 dB) — buka.json svake razine nosi tu procjenu, a posao
+# `govor` umjerava procjenu na 10 razina bez modela. Razina 7,5 dB: tamo je whisper jedino bio dosljedno bolji.
 # Ručno, prvog u mjesecu, i PR koji mijenja ovo mjerenje.
 
 on:

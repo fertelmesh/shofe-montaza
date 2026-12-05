@@ -54,11 +54,11 @@ napišu ništa (#121). Prije VAD-a i modela: kad su niski tonovi ≥ 15 dB jači
 filtar niskih (200 Hz, 24 dB/okt.); kad je snimka tiha (glasni dio < −35 dBFS), pojačanje na ~−23 dBFS. Čista
 snimka ostaje točno ista. Samo za prepoznavanje — zvuk videa se ne mijenja. `--bez-pripreme` = staro.
 
-Buka i motor (M7.5d3): nakon pripreme Parakeet je u buci auta na 10 dB jednak whisperu, a na 7,5 i 5 dB ~3 boda
-lošiji (`buka.yml`). Zato `--motor auto` za dugu hrvatsku snimku prvo procijeni omjer govora i buke u govornom pojasu iz
-same snimke (`snr_procjena`: tihi okviri = buka, glasni = govor, ~1 s za 60 min) i ispod 9 dB bira whisper
-(sporiji, točniji u buci). Ispod 3 dB upozorenje da će tekst imati puno grešaka. Procjena je u
-`obrada.izbor.snr_db` i `obrada.priprema_zvuka.snr_db`.
+Buka (M7.5d3): priprema procijeni omjer govora i buke u govornom pojasu iz same snimke (`snr_procjena`: tihi
+okviri = buka, glasni = govor, ~1 s za 60 min; `obrada.priprema_zvuka.snr_db`) i ispod 6 dB upozori da će tekst
+imati puno grešaka. Motor se zbog buke ne mijenja: u `buka.yml` (FLEURS + DEMAND TCAR, više prolaza) whisper je
+u jakoj buci tek na 7,5 dB bio bolji (+2–3 boda), na 5 dB koleba ±4 boda po stroju i češće je lošiji, na 0 dB
+lošiji — a uvijek 2–4× sporiji (ODLUKE.md).
 """
 import argparse
 import hashlib
@@ -162,13 +162,12 @@ SNR_BUKA_PCT = 10               # razina buke: 10. percentil snage okvira u govo
 SNR_GOVOR_PCT = 95              # govor (+ buka): 95. percentil
 SNR_KOREKCIJA_DB = 7.9          # 95. percentil je ~7,9 dB iznad prosjeka govora na pravom govoru: FLEURS hr + DEMAND
                                 # TCAR (buka.yml, #123) 5–12,5 dB → ±0,3 dB; sintetski glasovi (razgovor.m4a) čitaju
-                                # se 1–2 dB niže (→ prije whisper, sporije, ne netočnije)
+                                # se 1–2,5 dB niže
 SNR_RASPON_NAJMANJE_DB = 3.0    # glasni i tihi okviri jednaki (ton, šum bez govora): procjena nema smisla → None
 SNR_NAJVISE_DB = 60.0           # digitalna tišina u stankama → „čisto"
-BUCNO_SNR_DB = 9.0              # ispod ovoga `--motor auto` bira whisper: buka.yml (#123) — 10 dB Parakeet −0,1 boda,
-                                # 7,5 dB +3,0, 5 dB +2,7 → pravilo (≤ 2 boda) puca oko 8,3 dB; prag malo iznad, jer
-                                # krivi whisper košta samo vrijeme, a krivi Parakeet točnost
-VRLO_BUCNO_SNR_DB = 3.0         # ispod ovoga upozorenje: tekst će imati puno grešaka s bilo kojim motorom
+VRLO_BUCNO_SNR_DB = 6.0         # ispod ovoga upozorenje: tekst će imati puno grešaka s bilo kojim motorom (buka.yml:
+                                # 5 dB ~40 % WER-a, 7,5 dB ~30 %, 10 dB ~24 %, bez buke ~15 %). Motor se zbog buke ne
+                                # mijenja: whisper u jakoj buci nije dosljedno bolji (ODLUKE M7.5d3)
 
 
 def snr_procjena(audio, sr=SAMPLE_RATE):
@@ -199,15 +198,15 @@ def filtar_niskih(hz=FILTAR_HZ):
     return f"highpass=f={hz}:p=2,highpass=f={hz}:p=2"
 
 
-def pripremi_zvuk(src, audio, ispis=print, ucitaj=None, snr=False):
+def pripremi_zvuk(src, audio, ispis=print, ucitaj=None):
     """Zvuk za VAD i modele (M7.5d2): filtar niskih kad tutnjava (motor, cesta) nadjača govor, pojačanje kad je
     snimka tiha. Čista snimka normalne glasnoće vraća se nepromijenjena (isti objekt). → (zvuk, podaci).
-    M7.5d3: zapisuje i procjenu SNR-a (`snr` = već izračunata u izboru motora) i upozori na vrlo bučnu snimku."""
+    M7.5d3: zapisuje i procjenu SNR-a u govornom pojasu i upozori na vrlo bučnu snimku."""
     import numpy as np
     t = time.perf_counter()
     ucitaj = ucitaj or load_audio
     tut = tutnjava_db(audio)
-    snr = snr_procjena(audio) if snr is False else snr
+    snr = snr_procjena(audio)
     podaci = {"tutnjava_db": tut, "snr_db": snr, "filtar_hz": None, "razina_dbfs": None, "pojacano_db": 0.0}
     poruke = []
     if tut is not None and tut >= TUTNJAVA_PRAG_DB:
@@ -244,14 +243,11 @@ def promjena_pripreme(podaci):
 
 
 def ucitaj_za_prepoznavanje(a, src):
-    """load_audio + priprema (osim s `--bez-pripreme`). → (zvuk, podaci pripreme ili None). Zvuk već učitan za
-    procjenu buke u izboru motora (`a._zvuk`, M7.5d3) se ne čita ponovno."""
-    audio = vars(a).pop("_zvuk", None)
-    if audio is None:
-        audio = load_audio(src)
+    """load_audio + priprema (osim s `--bez-pripreme`). → (zvuk, podaci pripreme ili None)."""
+    audio = load_audio(src)
     if getattr(a, "bez_pripreme", False):
         return audio, None
-    return pripremi_zvuk(src, audio, snr=vars(a).get("_snr", False))
+    return pripremi_zvuk(src, audio)
 
 
 def vocabulary_prompt(model=None):
@@ -1098,7 +1094,6 @@ RAZLOZI_MOTORA = {
     "onnx-asr": "nedostaje onnx-asr (Parakeet) — whisper; za ~3× bržu transkripciju epizode: python doctor.py --popravi",
     "model-parakeeta": "Parakeet se ne može pripremiti ({greska}) — whisper",
     "okolina": "SHOFE_MOTOR={motor}",
-    "bucno": "bučna snimka (govor ~{snr} dB iznad buke, ispod {prag} dB): u takvoj buci whisper je točniji",
 }
 
 
@@ -1123,19 +1118,8 @@ def odaberi_motor(trajanje, jezik="hr", model_zadan=False, cuda=False, onnx_asr=
 
 
 def opis_razloga(razlog, a, motor, greska=""):
-    snr = vars(a).get("_snr")
     return RAZLOZI_MOTORA.get(razlog, razlog).format(od=int(PARAKEET_OD // 60), jezik=a.jezik, model=a.model,
-                                                     greska=greska, motor=motor,
-                                                     snr="?" if snr is None else f"{snr:.0f}",
-                                                     prag=f"{BUCNO_SNR_DB:g}".replace(".", ","))
-
-
-def motor_po_buci(snr):
-    """M7.5d3: nakon pravila `odaberi_motor` → (motor, razlog) za dugu snimku po procjeni buke; None = ostaje
-    Parakeet (čisto, umjereno bučno ili se ne može procijeniti)."""
-    if snr is not None and snr < BUCNO_SNR_DB:
-        return "whisper", "bucno"
-    return None
+                                                     greska=greska, motor=motor)
 
 
 def trajanje_snimke(src):
@@ -1189,13 +1173,6 @@ def razrijesi_motor(a, src):
                                   cuda=False if kratko else ima_cuda(a.device),
                                   onnx_asr=True if kratko else ima_onnx_asr(a.pk_kvant), okolina=okolina)
     greska = ""
-    snr_procijenjen = False
-    if motor == "parakeet" and razlog == "duga":
-        # M7.5d3: buka iz snimke (zvuk se učita jednom i ostaje za transkripciju) — u jako bučnom autu whisper
-        a._zvuk = load_audio(src)
-        a._snr = snr_procjena(a._zvuk)
-        snr_procijenjen = True
-        motor, razlog = motor_po_buci(a._snr) or (motor, razlog)
     if motor == "parakeet" and razlog == "duga":
         # model se priprema ovdje (prvi put skida ~2,6 GB): ako ne ide (nema interneta ni diska), epizoda ide
         # whisperom umjesto da transkripcija stane
@@ -1210,12 +1187,9 @@ def razrijesi_motor(a, src):
             motor, razlog = "whisper", "model-parakeeta"
     a.motor = motor
     a.izbor_motora = {"zadano": "auto", "motor": motor, "razlog": razlog}
-    if snr_procijenjen:
-        a.izbor_motora["snr_db"] = a._snr
     ime = {"whisper": f"whisper {a.model}", "parakeet": f"Parakeet TDT 0.6B v3 ({a.pk_kvant})"}.get(motor, motor)
-    if motor == "parakeet" or razlog in ("onnx-asr", "model-parakeeta", "bucno"):
-        drugi = {"parakeet": " (whisper: --motor whisper)", "bucno": " (brži Parakeet: --motor parakeet)"}.get(
-            motor if motor == "parakeet" else razlog, "")
+    if motor == "parakeet" or razlog in ("onnx-asr", "model-parakeeta"):
+        drugi = " (whisper: --motor whisper)" if motor == "parakeet" else ""
         print(f"Motor: {ime} — {opis_razloga(razlog, a, motor, greska)}.{drugi}", flush=True)
 
 
@@ -1237,8 +1211,7 @@ def main():
     ap.add_argument("--bez-popravka", action="store_true",
                     help="ne transkribiraj ponovno dijelove govora koje je whisper preskočio")
     ap.add_argument("--motor", default="auto", choices=MOTORI,
-                    help="auto (zadano: Parakeet za hrvatsku snimku ≥ 5 min na procesoru, inače whisper; whisper i za "
-                         "jako bučnu snimku (govor < 9 dB iznad buke); SHOFE_MOTOR "
+                    help="auto (zadano: Parakeet za hrvatsku snimku ≥ 5 min na procesoru, inače whisper; SHOFE_MOTOR "
                          "nadjača) | whisper | parakeet (brži na procesoru, imena iz rječnika nakon transkripcije, "
                          "sigurnosna mreža whisperom) | hibrid (pokus; vidi ODLUKE.md)")
     ap.add_argument("--pk-dio", type=float, default=30.0,

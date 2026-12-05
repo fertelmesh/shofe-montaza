@@ -217,18 +217,18 @@ def test_workflow_razine_i_nacini():
     assert set(d["jobs"]) == {"govor", "mjeri", "tablica"}
 
 
-# ---------------------------------------------------------------- M7.5d3: procjena buke i `--motor auto`
+# ---------------------------------------------------------------- M7.5d3: procjena buke iz snimke
 
-def test_napravi_zapisuje_procjenu_i_izbor(tmp_path):
+def test_napravi_zapisuje_procjenu(tmp_path):
     d, _, _ = _govor_dir(tmp_path, 40.0)
     bez = mb.napravi(d, tmp_path / "bez", None)
-    pet = mb.napravi(d, tmp_path / "5", 5.0, buka="unutrasnjost")
-    deset = mb.napravi(d, tmp_path / "15", 15.0, buka="unutrasnjost")
-    assert bez["auto_motor"] == "parakeet" and (bez["snr_procjena_db"] is None or bez["snr_procjena_db"] > 30)
-    assert pet["auto_motor"] == "whisper" and pet["snr_procjena_db"] < 9
-    assert deset["auto_motor"] == "parakeet" and deset["snr_procjena_db"] >= 9
-    bk = json.loads((tmp_path / "5" / "buka.json").read_text(encoding="utf-8"))
-    assert bk["auto_motor"] == "whisper" and bk["snr_procjena_db"] == pet["snr_procjena_db"]
+    nula = mb.napravi(d, tmp_path / "0", 0.0, buka="unutrasnjost")
+    pet = mb.napravi(d, tmp_path / "15", 15.0, buka="unutrasnjost")
+    assert bez["upozorenje"] is False and (bez["snr_procjena_db"] is None or bez["snr_procjena_db"] > 30)
+    assert nula["upozorenje"] is True and nula["snr_procjena_db"] < 6
+    assert pet["upozorenje"] is False and pet["snr_procjena_db"] > nula["snr_procjena_db"] + 10
+    bk = json.loads((tmp_path / "0" / "buka.json").read_text(encoding="utf-8"))
+    assert bk["upozorenje"] is True and bk["snr_procjena_db"] == nula["snr_procjena_db"]
 
 
 def test_umjeri_procjenu(tmp_path, monkeypatch):
@@ -241,26 +241,24 @@ def test_umjeri_procjenu(tmp_path, monkeypatch):
     assert [r["snr_db"] for r in redci] == [None, 15.0, 10.0, 5.0, 0.0]
     p = [r["procjena_db"] for r in redci[1:]]
     assert p == sorted(p, reverse=True)
-    assert [r["auto_motor"] for r in redci] == ["parakeet", "parakeet", "whisper", "whisper", "whisper"]
+    assert [r["upozorenje"] for r in redci] == [False, False, False, True, True]
     tab = sazetak.read_text(encoding="utf-8")
-    assert "Procjena buke iz snimke" in tab and "| 5,0 dB | 3" in tab and "whisper |" in tab
+    assert "Procjena buke iz snimke" in tab and "| 5,0 dB | 3" in tab and "⚠️ |" in tab
 
 
-def _rez_auto(snr, wh, pk, procjena, motor):
+def _rez_proc(snr, wh, pk, procjena):
     r = _rez(snr, wh, pk)
-    r["_buka"].update({"snr_procjena_db": procjena, "auto_motor": motor})
+    r["_buka"].update({"snr_procjena_db": procjena, "upozorenje": procjena < 6})
     return r
 
 
-def test_tablica_ocjenjuje_izbor_motora():
-    # #122: 10 dB Parakeet = whisper (✅ → Parakeet je dobar izbor), 5 dB +2,7 boda (❌ → treba whisper), 0 dB oba ne
-    tab, redci, z = mb.tablica([_rez_auto(None, 0.144, 0.162, 45.0, "parakeet"),
-                                _rez_auto(10, 0.241, 0.241, 9.6, "parakeet"),
-                                _rez_auto(5, 0.374, 0.401, 4.8, "whisper"),
-                                _rez_auto(0, 0.72, 0.70, 0.5, "whisper")])
-    assert [mb.auto_ok(r) for r in redci] == [True, True, True, None]
-    assert z["auto_dobro"] == 3 and z["auto_ocijenjeno"] == 3
-    assert "4,8 dB → whisper ✅" in tab and "9,6 dB → parakeet ✅" in tab and "0,5 dB → whisper |" in tab
-    assert "`--motor auto` po procjeni buke iz snimke: 3 od 3 razina dobro" in tab
-    _, redci, z = mb.tablica([_rez_auto(5, 0.374, 0.401, 8.0, "parakeet")])
-    assert mb.auto_ok(redci[0]) is False and z["auto_dobro"] == 0
+def test_tablica_s_procjenom_i_7_5_db():
+    # #123 (756444a): 7,5 dB Parakeet +3,0 → „gubi pravilo na 7,5 dB", ali uz napomenu da whisper koleba
+    tab, redci, z = mb.tablica([_rez_proc(10, 0.242, 0.241, 9.9), _rez_proc(7.5, 0.277, 0.307, 7.5),
+                                _rez_proc(5, 0.414, 0.403, 5.3), _rez_proc(0, 0.727, 0.70, 1.3)])
+    assert z["pada_na_db"] == 7.5 and z["drzi_do_db"] == 10
+    assert "| 7,5 dB (" in tab and "gubi pravilo na 7,5 dB" in tab and "drži do 10 dB" in tab
+    assert "koleba ±2–4 boda" in tab
+    assert "| 9,9 dB |" in tab and "| 5,3 dB ⚠️ |" in tab and "| 1,3 dB ⚠️ |" in tab
+    _, redci, _ = mb.tablica([_rez(5, 0.15, 0.16)])               # stara mjerenja bez procjene
+    assert redci[0]["snr_procjena_db"] is None
