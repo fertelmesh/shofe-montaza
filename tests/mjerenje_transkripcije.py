@@ -871,6 +871,9 @@ def tablica_mreze(rez):
                 f"Whisperu {m['dijelova']} od {m['od']} dijelova ({raz}; {_br(m['govor_s'] / 60, 1)} min govora), "
                 f"dopunjeno {m['zamijenjeno']} ({m['rijeci_prije']} → {m['rijeci_poslije']} riječi); whisper "
                 f"{_br(m['whisper_s'], 0)} s + učitavanje {_br(m['ucitavanje_s'], 0)} s."
+                + (f" Popravak rupa nakon mreže (M7.5b4c3b3): {m['popravak']['rupa']} rupa, "
+                   f"{_br(m['popravak']['sekundi'], 0)} s govora, +{m['popravak']['rijeci']} riječi za "
+                   f"{_br(m.get('popravak_s') or 0, 0)} s." if m.get("popravak") else "")
                 + (f" **Whisper se nije mogao učitati:** {m['greska'][:120]}" if m.get("greska") else "")]
         usp = [(f"{k}-mreza-bez-jezika", "mreža bez drugog jezika"), (f"{k}-bez-mreze", "bez mreže")]
         usp = [(ime, opis, rez["nacini"][ime]) for ime, opis in usp if ime in rez["nacini"]]

@@ -37,7 +37,9 @@ Sigurnosna mreža (M7.5b4c3b): Parakeet na govoru koji ne prepozna šuti (dio od
 govorom po VAD-u (≥ 3 s), a bez riječi, s < 1 riječi u sekundi govora ili s ≥ 3 s govora bez riječi, ponovno prepozna
 whisper (nakon što se Parakeet pusti iz memorije). Od M7.5b4c3b2 i dio (≥ 1 s govora) koji je Parakeet napisao
 na drugom jeziku (slovo ili riječ kojih hrvatski nema: „się", „jsem", „the"). `--bez-mreze` za usporedbu,
-`--mreza-bez-jezika` = mreža samo za ispuštene riječi (mjerenje).
+`--mreza-bez-jezika` = mreža samo za ispuštene riječi (mjerenje). Od M7.5b4c3b3, kad je whisper za mrežu učitan,
+popravak rupa (kao kod samog whispera) ide preko cijele snimke: whisper u mreži zna stati usred dijela od 30 s
+(`--bez-popravka` isključuje).
 
 Hibrid (M7.5b, pokus): `--motor hibrid` = Parakeet na cijeloj snimci, a svaki dio (≤ 20 s) koji ne izgleda
 hrvatski (slova/riječi drugih jezika, niska vjerojatnost, premalo riječi; parakeet.ocijeni_dio) ponovno
@@ -527,11 +529,15 @@ def strani_jezik(words):
     się, jsem, the…) ili None. Isto kao jaki znakovi u parakeet.ocijeni_dio (hibrid)."""
     import parakeet
     slova = rijeci = 0
-    for w in words:
+    for k, w in enumerate(words):
         if parakeet.znak_rijeci(w["w"]) == "jaka":
             r = parakeet._cisto(w["w"])
             if any(c not in parakeet.HR_SLOVA and c not in parakeet.SLABA_SLOVA for c in r):
-                slova += 1
+                # M7.5b4c3b3: ime s velikim slovom usred rečenice (Erdoğan, Asunción, Müllerova) je strano ime u
+                # hrvatskoj rečenici, ne drugi jezik (FLEURS: 4 lažne uzbune). Na početku rečenice se broji.
+                if not (w["w"][:1].isupper() and k and not words[k - 1]["w"].rstrip("\"'»”)").endswith(
+                        (".", "?", "!", "…"))):
+                    slova += 1
             else:
                 rijeci += 1
     return "slova" if slova else "rijeci" if rijeci else None
@@ -646,6 +652,15 @@ def sigurnosna_mreza(a, audio, words, dijelovi, govor, niti, trajanje, ispis=pri
     ispis(f"Sigurnosna mreža: whisper je dopunio {info['zamijenjeno']} od {len(oznaceni)} dijelova "
           f"({info['rijeci_prije']} → {info['rijeci_poslije']} riječi) za {fmt_trajanje(info['whisper_s'])}.",
           flush=True)
+    # M7.5b4c3b3: whisper u mreži radi skupno, svaki dio je jedan prozor od ≤ 30 s, i zna stati usred prozora
+    # (M7.1d) — rečenice iza toga nestanu (#116: 6 % rečenica sintetskog glasa). Model je već učitan, pa popravak
+    # rupa kao kod samog whispera (nadji_rupe → svaka rupa ≥ 1,2 s ponovno, serijski) ide preko cijele snimke:
+    # hvata i rupe iza whispera i kraće rupe u Parakeetovim dijelovima koje mreža nije označila (< 3 s).
+    if not getattr(a, "bez_popravka", False):
+        t3 = time.perf_counter()
+        novo, stat = popravi_rupe(model, audio, novo, opcije, govor=govor, ispis=ispis)
+        info["popravak"] = stat
+        info["popravak_s"] = round(time.perf_counter() - t3, 1)
     return novo, info
 
 
@@ -741,11 +756,11 @@ def main_parakeet(a, proj, src):
     words, rj = imena_iz_rjecnika(a, words)
     sekundi = vad_sekundi + sum(d["prepoznavanje_s"] for d in redom)
     if mr:
-        sekundi += mr["ucitavanje_s"] + mr["whisper_s"]
+        sekundi += mr["ucitavanje_s"] + mr["whisper_s"] + mr.get("popravak_s", 0.0)
     brzina = trajanje / sekundi if sekundi > 0 else None
     obrada = {"motor": "parakeet", "nacin": "skupno", "skupina": parakeet.SKUPINA, "uredaj": "cpu", "niti": niti,
               "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
-              "brzina": round(brzina, 2) if brzina else None, "popravak": None, "dijelova": n,
+              "brzina": round(brzina, 2) if brzina else None, "popravak": (mr or {}).get("popravak"), "dijelova": n,
               "nastavljeno": len(gotovi),
               "dijelova_modela": len(dijelovi_modela), "ucitavanje_s": ucitavanje_s,
               "dio_najvise": a.pk_dio, "izjednacena_glasnoca": not a.pk_bez_glasnoce, "kvantizacija": a.pk_kvant,
@@ -753,7 +768,7 @@ def main_parakeet(a, proj, src):
               "dijelovi_modela_popis": dijelovi_modela,
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
     model_ime = parakeet.ime_modela(a.pk_kvant)
-    if mr and mr["zamijenjeno"]:
+    if mr and (mr["zamijenjeno"] or (mr.get("popravak") or {}).get("rijeci")):
         model_ime += f"+{a.model}"
     save_json(proj / "transcript.json", {"language": a.jezik if a.jezik != "auto" else None,
                                          "model": model_ime, "words": words, "obrada": obrada})
