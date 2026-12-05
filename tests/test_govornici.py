@@ -281,17 +281,19 @@ def test_pravi_model_duga_snimka_veci_korak_isti_govornici(tmp_path, monkeypatch
     assert len(x) / G.SR >= G.DUGA_SNIMKA
     assert G.korak_za(len(x) / G.SR) == G.KORAK_DUGO
     models = G.ensure_models()
-    t = time.perf_counter()
+    t = time.process_time()
     sporo = G.diarize(x, threads=2, models=models, korak=1.0)
-    t_sporo = time.perf_counter() - t
-    t = time.perf_counter()
+    t_sporo = time.process_time() - t
+    t = time.process_time()
     brzo = G.diarize(x, threads=2, models=models)  # zadano za dugu snimku = 2,5 s
-    t_brzo = time.perf_counter() - t
+    t_brzo = time.process_time() - t
     acc_s, n_s = _tocnost(sporo, rec)
     acc_b, n_b = _tocnost(brzo, rec)
     assert n_b == n_s == 3
     assert acc_b >= 0.9 and acc_b >= acc_s - 0.03, (acc_b, acc_s)
-    # sherpa-onnx stvarno uzme pomak (bez njega bi vremena bila ista); očekivano ~2,5× brže
+    # sherpa-onnx stvarno uzme pomak (bez njega bi vremena bila ista); očekivano ~2,5× brže.
+    # Procesorsko vrijeme ovog procesa, ne zidni sat: u CI-ju (pytest -n) drugi radnici otimaju jezgre pa
+    # zidni sat zna dati 30,5 / 29,6 s (Windows, #119) iako je posla upola manje.
     assert t_brzo < 0.8 * t_sporo, (t_brzo, t_sporo)
 
 
