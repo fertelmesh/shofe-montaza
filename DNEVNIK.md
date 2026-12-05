@@ -1271,3 +1271,16 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa.
 - Sljedeće: ROADMAP opet ima samo zadatke koji čekaju Marka; sljedeći krug neka iz SPEC-a izabere idući koristan zadatak (npr. modul 3 „9 od 10 naredbi" ili modul 7 provjera isječaka na FLEURS razgovoru).
 
+## 2026-12-05 19:12 — M9.1a Govornici na pravim glasovima (VoxPopuli hr)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Zašto: u ROADMAP-u su ostali samo zadaci koji čekaju Marka. SPEC modul 2 („govornik je točan u 9 od 10 rečenica") nikad nije provjeren na pravim ljudima — samo na espeak glasovima i na FLEURS-u (glas = spol). Nova prekretnica **M9 Analiza na pravom govoru**.
+- Novo (samo mjerenje, proizvod nepromijenjen): `tests/make_voxpopuli_razgovor.py` — razgovor pravih hrvatskih glasova iz VoxPopulija (Europski parlament, CC0; na HF-u postoji još samo parquet pretvorba — skida se ona): `2m`, `mz`, `3`, `--jedan-dan` (glas samo iz jednog dana snimanja, isti mikrofon), kratki upadi drugog glasa 0,6–1,6 s, svaka snimka −26 dBFS; `tests/mjerenje_govornika.py` — pravi `govornici.py` bez i sa `--broj`, točnost po rečenici jedan-na-jedan (glas viška se računa kao greška), kratke / duge, po većini, po vremenu, matrica G × glas; `govornici.yml` (ručno, mjesečno, i na svaki PR koji mijenja `govornici.py`), tablica u sažetku. ODLUKE.md.
+- **Rezultat (#125, 10 min po snimci):**
+  - bez `--broj`: 2m 7 / 2 govornika (61 %), mz 10 / 2 (70 %), 3 glasa 8 / 3 (91 %), `_dan` 3 / 2 (100 %, treći je komadić), buka 10 / 5 dB 5 / 2 i 9 / 2 — grozdovi su čisti (po većini 98–100 %), ali jedan čovjek razbijen na više G-ova.
+  - s `--broj` (put podcasta): 2m **100 %**, 3 glasa **98 %**, 2m + buka 10 dB **96 %**, 5 dB 89 %, mz_dan 100 %; ali **mz 52 %** i **2m_dan 69 %**: sve rečenice u G1, G2 je samo izdvojeni komadić. Kod Marka bi to značilo: cijela epizoda „jedan govornik" → režija kamera ne prati nikoga.
+  - Brzina 14–16× stvarno vrijeme (2 vCPU u CI-ju).
+- Testovi: novi `tests/test_govornici_pravi.py` (19: tsv i spol, raspored na HF-u, predmemorija bez interneta, wav/flac, odabir glasova, razgovor 2m/mz/3 (redoslijed, kratki upadi, razina −26 dBFS), jedan dan, rez u tišini, buka čuva oznake, mjere: sve točno / glas viška / kratki upad / bez odsječaka / najbolje pridruživanje, tablica, workflow, pravi model na lažnom izvoru). Lokalno zeleni; cijeli paket u CI-ju.
+- PR #125. Bez nove verzije.
+- Za Marka: ništa. (Do popravka: ako Shofe na epizodi pokaže jednog govornika za sve ili G3 kojeg nema, `--broj` pa ponovo, ili mi javi.)
+- Sljedeće: **M9.1b** — grupiranje glasova u `govornici.py`: komadići nisu govornici, `--broj N` spaja grozdove po prosječnom glasu; provjera na `govornici.yml`.
+
