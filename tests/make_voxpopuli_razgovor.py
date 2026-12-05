@@ -21,11 +21,18 @@ jedino promašivao. Svaka snimka izjednačena na −26 dBFS (kao FLEURS razgovor
 Ograničenje: svaki zastupnik govori svojim mikrofonom u dvorani (u autu su svi na istim mikrofonima) — buka auta
 (make_buka_auta.py napravi na izlazu) to djelomično prekrije.
 
+M9.2 (sat razgovora, kao epizoda): u test dijelu najjači glas ima ~22 min, muški 12–14 min — premalo za 60 min
+dva glasa. `--dio` zato prima više dijelova (`test,dev,train`); glasovi se biraju iz svih zajedno. Iz `train`
+(desetci sati, samo kao parquet) skida se samo prvih `--najvise-mb` MB datoteka (cijele datoteke redom).
+Parquet konverzija velikih dijelova na HF-u može biti djelomična (`partial-train/`) — i to se prepoznaje.
+
 Izlaz isti kao make_fleurs_razgovor: govor.wav (16 kHz mono) + referenca.json
 {trajanje, izvor, varijanta, glasovi, recenice: [{t, s, e, govornik, kratko, id}], negovor: []}.
 
-  python tests/make_voxpopuli_razgovor.py IZLAZ --varijanta 2m [--minuta 10] [--izvor MAPA] [--dio test]
-  python tests/make_voxpopuli_razgovor.py popis --izvor MAPA [--dio test]   # glasovi u izvoru (bez slaganja)
+  python tests/make_voxpopuli_razgovor.py IZLAZ --varijanta 2m [--minuta 10] [--izvor MAPA] [--dio test[,dev,...]]
+                                          [--najvise-mb MB]
+  python tests/make_voxpopuli_razgovor.py popis --izvor MAPA [--dio test] [--najvise-mb MB]  # glasovi u izvoru
+  python tests/make_voxpopuli_razgovor.py datoteke [--dio train]   # datoteke skupa na HF-u s veličinama
 """
 import argparse
 import csv
@@ -83,16 +90,40 @@ def _skini(url, cilj):
     return cilj
 
 
-def popis_datoteka(revizija="main", put=f"data/{JEZIK}"):
-    """Datoteke skupa na HuggingFaceu (API stabla). Prazno ako API nije dostupan."""
+def stablo(revizija="main", put=f"data/{JEZIK}"):
+    """Datoteke skupa na HuggingFaceu (API stabla) kao {put: veličina u bajtovima}. Prazno ako API nije dostupan."""
     rev = urllib.parse.quote(revizija, safe="")
     url = f"{HF}/api/datasets/{REPO}/tree/{rev}/{put}?recursive=true"
     try:
         with _get(url, 60) as r:
-            return [x["path"] for x in json.load(r) if x.get("type") == "file"]
+            return {x["path"]: int(x.get("size") or 0) for x in json.load(r) if x.get("type") == "file"}
     except Exception as e:  # noqa: BLE001
         print(f"napomena: popis {url} nije dostupan ({e})", flush=True)
-        return []
+        return {}
+
+
+def popis_datoteka(revizija="main", put=f"data/{JEZIK}"):
+    return list(stablo(revizija, put))
+
+
+def do_velicine(putevi, velicine, najvise_mb=None):
+    """Prve datoteke redom dok zbroj ne prijeđe `najvise_mb` (barem jedna; None = sve)."""
+    if not najvise_mb:
+        return list(putevi)
+    out, zbroj = [], 0
+    for p in putevi:
+        if out and zbroj + velicine.get(p, 0) > najvise_mb * 1e6:
+            break
+        out.append(p)
+        zbroj += velicine.get(p, 0)
+    return out
+
+
+def parquet_dijela(putevi, dio):
+    """Parquet datoteke dijela iz konverzije: `hr/<dio>/0000.parquet` ili djelomična `hr/partial-<dio>/…`.
+    Cijela konverzija ima prednost pred djelomičnom."""
+    cijele = sorted(p for p in putevi if f"/{dio}/" in p and p.endswith(".parquet"))
+    return cijele or sorted(p for p in putevi if f"/partial-{dio}/" in p and p.endswith(".parquet"))
 
 
 def odaberi_datoteke(putevi, dio="test", jezik=JEZIK):
@@ -105,26 +136,31 @@ def odaberi_datoteke(putevi, dio="test", jezik=JEZIK):
     return None
 
 
-def preuzmi(mapa, dio="test", jezik=JEZIK):
+def preuzmi(mapa, dio="test", jezik=JEZIK, najvise_mb=None):
     """Skine VoxPopuli `dio` u `mapa` (što postoji, ne skida ponovo). Vrati opis izvora:
-    {"oblik": "tar", "tsv": put, "tarovi": [...]} ili {"oblik": "parquet", "parquet": [...]}."""
-    mapa = Path(mapa) / dio
+    {"oblik": "tar", "tsv": put, "tarovi": [...]} ili {"oblik": "parquet", "parquet": [...]}.
+    najvise_mb: skini samo prve datoteke dijela do toliko MB (za `train`, koji ima desetke sati)."""
+    mapa = Path(mapa) / (dio if not najvise_mb else f"{dio}_{int(najvise_mb)}mb")
     gotovo = mapa / "izvor.json"
     if gotovo.exists():
         return json.loads(gotovo.read_text(encoding="utf-8"))
-    izbor = odaberi_datoteke(popis_datoteka(), dio, jezik)
+    velicine = stablo()
+    izbor = odaberi_datoteke(list(velicine), dio, jezik)
     if izbor is None:  # API ne radi: izvorni raspored po imenu (tsv + prvi dio)
         izbor = (f"data/{jezik}/asr_{dio}.tsv", [f"data/{jezik}/{dio}/{dio}_part_0.tar.gz"])
     tsv, tarovi = izbor
+    tarovi = do_velicine(tarovi, velicine, najvise_mb)
     try:
         opis = {"oblik": "tar", "tsv": str(_skini(f"{HF}/datasets/{REPO}/resolve/main/{tsv}", mapa / Path(tsv).name)),
                 "tarovi": [str(_skini(f"{HF}/datasets/{REPO}/resolve/main/{t}", mapa / Path(t).name))
                            for t in tarovi]}
     except Exception as e:  # noqa: BLE001 — skup pretvoren samo u parquet
         print(f"napomena: izvorni oblik nije dostupan ({e}) → parquet", flush=True)
-        putevi = [p for p in popis_datoteka("refs/convert/parquet", jezik) if f"/{dio}/" in p and p.endswith(".parquet")]
+        pv = stablo("refs/convert/parquet", jezik)
+        putevi = do_velicine(parquet_dijela(list(pv), dio), pv, najvise_mb)
         if not putevi:
             raise RuntimeError(f"VoxPopuli {jezik} {dio}: nema ni tar ni parquet datoteka") from e
+        print(f"parquet {dio}: {len(putevi)} datoteka, {sum(pv.get(p, 0) for p in putevi) / 1e6:.0f} MB", flush=True)
         rev = urllib.parse.quote("refs/convert/parquet", safe="")
         opis = {"oblik": "parquet", "parquet": [
             str(_skini(f"{HF}/datasets/{REPO}/resolve/{rev}/{p}", mapa / p.replace("/", "_"))) for p in sorted(putevi)]}
@@ -180,17 +216,49 @@ def ucitaj(opis, ids=None):
                         if stem in ids and stem not in snimke:
                             snimke[stem] = dekodiraj(tf.extractfile(m).read())
         return redci, snimke
-    import pyarrow.parquet as pq  # samo u CI-ju, kad je skup samo u parquetu
+    import pyarrow as pa  # samo u CI-ju, kad je skup samo u parquetu
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
     redci = []
     for p in opis["parquet"]:
-        t = pq.read_table(p)
-        stupci = [c for c in t.column_names if c != "audio"] + (["audio"] if ids else [])
-        for r in t.select(stupci).to_pylist():
+        imena = pq.read_schema(p).names
+        stupci = [c for c in imena if c != "audio"]
+        t = pq.read_table(p, columns=stupci)
+        idc = "audio_id" if "audio_id" in imena else "id"
+        if ids:  # zvuk samo traženih redaka (train datoteka ima ~GB zvuka)
+            t = pq.read_table(p, columns=stupci + ["audio"])
+            t = t.filter(pc.is_in(pc.cast(t[idc], pa.string()), value_set=pa.array(sorted(ids), pa.string())))
+        for r in t.to_pylist():
             rid = str(r.get("audio_id") or r.get("id"))
             redci.append({"id": rid, "tekst": (r.get("raw_text") or r.get("normalized_text") or "").strip(),
                           "govornik": str(r.get("speaker_id")), "spol": _spol(r.get("gender"))})
             if rid in ids and isinstance(r.get("audio"), dict) and r["audio"].get("bytes"):
                 snimke[rid] = dekodiraj(r["audio"]["bytes"])
+    return redci, snimke
+
+
+def dijelovi(dio):
+    """„test,dev" / „test+dev" / ["test", "dev"] → ["test", "dev"]."""
+    if isinstance(dio, (list, tuple)):
+        return [str(d) for d in dio]
+    return [d.strip() for d in str(dio).replace("+", ",").split(",") if d.strip()]
+
+
+def preuzmi_vise(mapa, dio="test", najvise_mb=None):
+    """Opisi izvora za svaki dio; `najvise_mb` vrijedi samo za `train` (test i dev su mali)."""
+    return [preuzmi(mapa, d, najvise_mb=najvise_mb if d == "train" else None) for d in dijelovi(dio)]
+
+
+def ucitaj_vise(opisi, ids=None):
+    """Kao ucitaj(), za više dijelova zajedno (isti zastupnik u više dijelova = isti glas)."""
+    if isinstance(opisi, dict):
+        return ucitaj(opisi, ids)
+    redci, snimke, vidjeni = [], {}, set()
+    for o in opisi:
+        r, s = ucitaj(o, ids)
+        redci += [x for x in r if x["id"] not in vidjeni]
+        vidjeni |= {x["id"] for x in r}
+        snimke.update({k: v for k, v in s.items() if k not in snimke})
     return redci, snimke
 
 
@@ -336,16 +404,16 @@ def pisi_wav(put, x):
 
 
 def napravi(izlaz, varijanta="2m", minuta=10.0, izvor=None, dio="test", sjeme=7, kratki=0.15, opis=None,
-            jedan_dan=False):
+            jedan_dan=False, najvise_mb=None):
     izlaz = Path(izlaz)
-    opis = opis or preuzmi(Path(izvor) if izvor else izlaz.parent / "voxpopuli_izvor", dio)
-    redci, _ = ucitaj(opis)
+    opis = opis or preuzmi_vise(Path(izvor) if izvor else izlaz.parent / "voxpopuli_izvor", dio, najvise_mb)
+    redci, _ = ucitaj_vise(opis)
     sv = glasovi(redci)
     odabrani = odaberi_glasove(redci, varijanta)
     if jedan_dan:
         redci = samo_jedan_dan(redci, odabrani)
     ids = {r["id"] for r in redci if r["govornik"] in odabrani}
-    _, snimke = ucitaj(opis, ids)
+    _, snimke = ucitaj_vise(opis, ids)
     zvuk, recenice = slozi(redci, snimke, odabrani, minuta, sjeme, kratki)
     izlaz.mkdir(parents=True, exist_ok=True)
     pisi_wav(izlaz / "govor.wav", zvuk)
@@ -357,7 +425,7 @@ def napravi(izlaz, varijanta="2m", minuta=10.0, izvor=None, dio="test", sjeme=7,
                        "dana": len({dan(r["id"]) for r in recenice if r["govornik"] == gi}),
                        "recenica": sum(1 for r in recenice if r["govornik"] == gi and not r["kratko"]),
                        "kratkih": sum(1 for r in recenice if r["govornik"] == gi and r["kratko"])}
-    ref = {"trajanje": round(len(zvuk) / SR, 3), "sjeme": sjeme, "izvor": f"{IZVOR_OPIS}, {dio}",
+    ref = {"trajanje": round(len(zvuk) / SR, 3), "sjeme": sjeme, "izvor": f"{IZVOR_OPIS}, {'+'.join(dijelovi(dio))}",
            "govor": "voxpopuli", "varijanta": varijanta, "opis": VARIJANTE[varijanta][1] + (", svaki glas iz jednog dana" if jedan_dan else ""),
            "jedan_dan": bool(jedan_dan), "razina_db": CILJ_DB, "glasovi": gl, "recenice": recenice, "negovor": []}
     (izlaz / "referenca.json").write_text(json.dumps(ref, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -373,13 +441,27 @@ def napravi(izlaz, varijanta="2m", minuta=10.0, izvor=None, dio="test", sjeme=7,
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "datoteke":
+        ap = argparse.ArgumentParser()
+        ap.add_argument("cmd")
+        ap.add_argument("--dio", default="test,dev,train")
+        a = ap.parse_args(argv)
+        izvorno, pq_ = stablo(), stablo("refs/convert/parquet", JEZIK)
+        for d in dijelovi(a.dio):
+            izbor = odaberi_datoteke(list(izvorno), d) or (None, [])
+            pqd = parquet_dijela(list(pq_), d)
+            print(f"{d}: izvorno {len(izbor[1])} tar ({sum(izvorno.get(p, 0) for p in izbor[1]) / 1e6:.0f} MB), "
+                  f"parquet {len(pqd)} ({sum(pq_.get(p, 0) for p in pqd) / 1e6:.0f} MB)"
+                  + "".join(f"\n  {p}\t{pq_.get(p, 0) / 1e6:.0f} MB" for p in pqd), flush=True)
+        return 0
     if argv and argv[0] == "popis":
         ap = argparse.ArgumentParser()
         ap.add_argument("cmd")
         ap.add_argument("--izvor", required=True)
         ap.add_argument("--dio", default="test")
+        ap.add_argument("--najvise-mb", type=float)
         a = ap.parse_args(argv)
-        redci, _ = ucitaj(preuzmi(a.izvor, a.dio))
+        redci, _ = ucitaj_vise(preuzmi_vise(a.izvor, a.dio, a.najvise_mb))
         for gid, g in glasovi(redci).items():
             print(f"{gid}\t{g['spol']}\t{g['snimki']}")
         return 0
@@ -388,13 +470,15 @@ def main(argv=None):
     ap.add_argument("--varijanta", choices=sorted(VARIJANTE), default="2m")
     ap.add_argument("--minuta", type=float, default=10.0)
     ap.add_argument("--izvor")
-    ap.add_argument("--dio", default="test")
+    ap.add_argument("--dio", default="test", help="dio ili više dijelova zarezom: test,dev,train")
+    ap.add_argument("--najvise-mb", type=float, help="iz train dijela skini samo prve datoteke do toliko MB")
     ap.add_argument("--sjeme", type=int, default=7)
     ap.add_argument("--kratki", type=float, default=0.15, help="udio izmjena s kratkim upadom drugog glasa")
     ap.add_argument("--jedan-dan", action="store_true",
                     help="svaki glas samo iz jednog dana snimanja (isti mikrofon, kao u autu)")
     a = ap.parse_args(argv)
-    napravi(a.izlaz, a.varijanta, a.minuta, a.izvor, a.dio, a.sjeme, a.kratki, jedan_dan=a.jedan_dan)
+    napravi(a.izlaz, a.varijanta, a.minuta, a.izvor, a.dio, a.sjeme, a.kratki, jedan_dan=a.jedan_dan,
+            najvise_mb=a.najvise_mb)
     return 0
 
 
