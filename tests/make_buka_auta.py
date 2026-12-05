@@ -11,13 +11,16 @@ Buka:
     mikrofon 1. Skida se samo u CI-ju u `--izvor`; ništa se ne sprema u repozitorij.
   - `sinteticka`: bez interneta (testovi) ili kad DEMAND nije dostupan — motor s 4 cilindra (osnovni ton
     80–120 Hz koji polako pluta, harmonici), šum ceste (smeđi, < 400 Hz) i vjetar (800–4000 Hz, tiše).
+  - `unutrasnjost` (M7.5d2): bez interneta, ali spektrom kao DEMAND TCAR — snaga pada ~1/f⁴ iznad 30 Hz, pa je
+    gotovo sva ispod 300 Hz (u govornom pojasu ~30 dB slabija nego ukupno). Na njoj se lokalno vidi isti kvar
+    kao u CI-ju s pravom bukom (5 / 0 dB u pojasu → VAD bez govora), a `sinteticka` ga ne pokazuje.
 Buka se ponavlja (s pretapanjem od 1 s) do duljine govora i ide i kroz stanke, kao u autu.
 
 SNR = razina govora (samo dok se govori, unutar rečenica reference) prema buci, zadano **u govornom pojasu
 300–3400 Hz** (`--mjera siroko` = širokopojasno). Buka auta je većinom ispod 300 Hz: prvo mjerenje (#121)
 širokopojasno je 0 dB bilo 31 dB u govornom pojasu i nijedan model nije ni primijetio buku. Zapisuju se oba.
 
-  python tests/make_buka_auta.py napravi GOVOR_DIR IZLAZ --snr 10 [--buka demand|sinteticka] [--izvor MAPA]
+  python tests/make_buka_auta.py napravi GOVOR_DIR IZLAZ --snr 10 [--buka demand|sinteticka|unutrasnjost] [--izvor MAPA]
   python tests/make_buka_auta.py tablica MAPA [MAPA ...]   # mjerenje.json + buka.json iz svake razine
 """
 import argparse
@@ -105,6 +108,17 @@ def buka_sinteticka(trajanje_s, sjeme=11):
     cesta = _norm(np.fft.irfft(X, n).astype(np.float32))
     vjetar = _norm(_pojas(rng.normal(0, 1, n).astype(np.float32), 800, 4000))
     return _norm(motor + 1.4 * cesta + 0.25 * vjetar)
+
+
+def buka_unutrasnjost(trajanje_s, sjeme=11):
+    """Unutrašnjost auta u vožnji spektrom kao DEMAND TCAR (M7.5d2): obojeni šum sa snagom ~1/f⁴ iznad 30 Hz
+    (tutnjava motora i ceste kroz karoseriju), ispod 15 Hz ništa. RMS = 1."""
+    n = int(trajanje_s * SR)
+    rng = np.random.default_rng(sjeme)
+    X = np.fft.rfft(rng.normal(0, 1, n))
+    f = np.fft.rfftfreq(n, 1 / SR)
+    X *= np.where(f >= 15, 1 / np.maximum(f, 30) ** 2, 0)
+    return _norm(np.fft.irfft(X, n).astype(np.float32))
 
 
 def preuzmi_demand(mapa):
@@ -230,6 +244,9 @@ def napravi(govor_dir, izlaz, snr_db, buka="demand", izvor=None, sjeme=11, mjera
         if buka == "sinteticka":
             b = buka_sinteticka(min(len(x) / SR, 300.0), sjeme)
             opis = "sintetska (motor 4 cilindra + cesta + vjetar)"
+        elif buka == "unutrasnjost":
+            b = buka_unutrasnjost(min(len(x) / SR, 300.0), sjeme)
+            opis = "sintetska unutrašnjost auta (spektar kao DEMAND TCAR)"
         zvuk, podaci = pomijesaj(x, ref["recenice"], razvuci(b, len(x), sjeme), snr_db, mjera)
         podaci.update({"buka": buka, "izvor_buke": opis, "datoteka": datoteka, "trazeni_snr_db": snr_db})
     pisi_wav(izlaz / "govor.wav", zvuk)
@@ -350,7 +367,7 @@ def main(argv=None):
     n.add_argument("govor")
     n.add_argument("izlaz")
     n.add_argument("--snr", required=True, help="dB (širokopojasno) ili „bez”")
-    n.add_argument("--buka", choices=("demand", "sinteticka"), default="demand")
+    n.add_argument("--buka", choices=("demand", "sinteticka", "unutrasnjost"), default="demand")
     n.add_argument("--izvor", help="mapa za TCAR_16k.zip (predmemorija)")
     n.add_argument("--sjeme", type=int, default=11)
     n.add_argument("--mjera", choices=MJERE, default="pojas",
