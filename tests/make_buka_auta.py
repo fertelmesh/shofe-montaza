@@ -1,0 +1,337 @@
+"""M7.5d: pravi hrvatski govor (FLEURS, make_fleurs_govor.py) s **bukom auta** — je li Parakeet (zadan za
+epizode od #119) i u Renaultu 4 dovoljno dobar, ili u buci zaostaje za whisperom više od 2 boda?
+
+Sunčani4M se snima u vožnji: motor, cesta, vjetar. FLEURS je čitan govor u tišini, a modeli se u buci
+ponašaju različito (NVIDIA za Parakeet v2 navodi engleski WER 6,3 % → 7,1 / 8,2 / 11,7 % na SNR 10 / 5 / 0 dB,
+whisper je učen na 680 000 h raznolikog zvuka). Ovdje se ista snimka izmjeri na više razina buke.
+
+Buka:
+  - `demand` (zadano): stvarna snimka unutrašnjosti osobnog auta u vožnji — DEMAND, set TCAR (Thiemann,
+    Ito, Vincent 2013; Zenodo 1227121, CC BY 4.0 / CC BY-SA 3.0; 16 kHz, 16 mikrofona, 5 min). Uzme se
+    mikrofon 1. Skida se samo u CI-ju u `--izvor`; ništa se ne sprema u repozitorij.
+  - `sinteticka`: bez interneta (testovi) ili kad DEMAND nije dostupan — motor s 4 cilindra (osnovni ton
+    80–120 Hz koji polako pluta, harmonici), šum ceste (smeđi, < 400 Hz) i vjetar (800–4000 Hz, tiše).
+Buka se ponavlja (s pretapanjem od 1 s) do duljine govora i ide i kroz stanke, kao u autu.
+
+SNR = razina govora (RMS samo dok se govori, unutar rečenica reference) prema RMS-u buke, širokopojasno.
+Buka auta je većinom ispod 300 Hz, pa je u govornom pojasu (300–3400 Hz) SNR viši — zapisuje se i on.
+
+  python tests/make_buka_auta.py napravi GOVOR_DIR IZLAZ --snr 10 [--buka demand|sinteticka] [--izvor MAPA]
+  python tests/make_buka_auta.py tablica MAPA [MAPA ...]   # mjerenje.json + buka.json iz svake razine
+"""
+import argparse
+import io
+import json
+import os
+import shutil
+import sys
+import urllib.request
+import wave
+import zipfile
+from pathlib import Path
+
+import numpy as np
+
+SR = 16000
+DEMAND_URL = "https://zenodo.org/records/1227121/files/TCAR_16k.zip?download=1"
+DEMAND_ZIP = "TCAR_16k.zip"
+DEMAND_IZVOR = "DEMAND TCAR (auto u vožnji, mikrofon 1; Zenodo 1227121, CC BY 4.0)"
+PRETAPANJE_S = 1.0
+GOVORNI_POJAS = (300.0, 3400.0)
+PRAVILO_WER_BODOVA = 0.02      # isto kao pravilo za zadano (mjerenje_transkripcije.PRAVILO_WER_BODOVA)
+
+
+# --- zvuk -------------------------------------------------------------------------------------------------
+def citaj_wav(put):
+    """16-bitni PCM WAV → float32 mono (16 kHz očekivano)."""
+    with wave.open(put if hasattr(put, "read") else str(put), "rb") as w:
+        sr, n, k, sirina = w.getframerate(), w.getnframes(), w.getnchannels(), w.getsampwidth()
+        b = w.readframes(n)
+    if sirina != 2:
+        raise ValueError(f"{put}: samo 16-bitni WAV")
+    x = np.frombuffer(b, dtype="<i2").astype(np.float32) / 32768
+    if k > 1:
+        x = x[:len(x) // k * k].reshape(-1, k).mean(axis=1)
+    if sr != SR:
+        m = int(len(x) * SR / sr)
+        x = np.interp(np.linspace(0, len(x) - 1, m), np.arange(len(x)), x).astype(np.float32)
+    return x
+
+
+def pisi_wav(put, x):
+    with wave.open(str(put), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes((np.clip(x, -1, 1) * 32767).astype(np.int16).tobytes())
+
+
+def _pojas(x, od, do):
+    """Filtar u frekvencijskoj domeni (cijeli niz odjednom; 10 min na 16 kHz je ~10 M uzoraka)."""
+    X = np.fft.rfft(x)
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    X[(f < od) | (f > do)] = 0
+    return np.fft.irfft(X, len(x)).astype(np.float32)
+
+
+def _rms(x):
+    return float(np.sqrt(np.mean(np.asarray(x, np.float64) ** 2))) if len(x) else 0.0
+
+
+def _norm(x):
+    r = _rms(x)
+    return (x / r).astype(np.float32) if r > 0 else x
+
+
+def buka_sinteticka(trajanje_s, sjeme=11):
+    """Auto u vožnji bez snimke: motor (4 cilindra, 4 takta → osnovni ton = 2 × okretaji/s, 2400–3600 o/min,
+    polako pluta), šum ceste (smeđi, 20–400 Hz) i vjetar (800–4000 Hz, −12 dB). RMS = 1."""
+    n = int(trajanje_s * SR)
+    rng = np.random.default_rng(sjeme)
+    # okretaji: nasumičan hod, uglađen na ~2 s, u 80–120 Hz
+    korak = SR // 10
+    tocke = np.cumsum(rng.normal(0, 1.5, n // korak + 2)) + 100
+    tocke = np.clip(np.convolve(np.pad(tocke, 10, mode="edge"), np.ones(20) / 20, mode="same")[10:-10], 80, 120)
+    f0 = np.interp(np.arange(n), np.arange(len(tocke)) * korak, tocke)
+    faza = 2 * np.pi * np.cumsum(f0) / SR
+    motor = sum(np.sin(k * faza + rng.uniform(0, 2 * np.pi)) / k for k in range(1, 9))
+    motor = _norm(motor * (1 + 0.15 * np.sin(2 * np.pi * 0.7 * np.arange(n) / SR)))
+    # smeđi šum oblikovan u spektru (1/f²), ne zbrojem bijelog — zbroj na rubovima daje skok glasnoće
+    X = np.fft.rfft(rng.normal(0, 1, n))
+    f = np.fft.rfftfreq(n, 1 / SR)
+    X *= np.where((f >= 20) & (f <= 400), 1 / np.maximum(f, 20), 0)
+    cesta = _norm(np.fft.irfft(X, n).astype(np.float32))
+    vjetar = _norm(_pojas(rng.normal(0, 1, n).astype(np.float32), 800, 4000))
+    return _norm(motor + 1.4 * cesta + 0.25 * vjetar)
+
+
+def preuzmi_demand(mapa):
+    """TCAR_16k.zip u `mapa` (preskoči ako već postoji — predmemorija CI-ja)."""
+    mapa = Path(mapa)
+    mapa.mkdir(parents=True, exist_ok=True)
+    cilj = mapa / DEMAND_ZIP
+    if cilj.exists() and cilj.stat().st_size:
+        return cilj
+    print(f"skidam {DEMAND_URL}", flush=True)
+    tmp = cilj.with_name(DEMAND_ZIP + ".dio")
+    with urllib.request.urlopen(urllib.request.Request(DEMAND_URL, headers={"User-Agent": "shofe-ci"}),
+                                timeout=300) as r, open(tmp, "wb") as f:
+        shutil.copyfileobj(r, f, 1 << 20)
+    tmp.replace(cilj)
+    return cilj
+
+
+def buka_demand(zip_put, kanal=1):
+    """Mikrofon `kanal` iz DEMAND zipa (…/ch01.wav), RMS = 1."""
+    with zipfile.ZipFile(zip_put) as z:
+        imena = [i for i in z.namelist() if i.lower().endswith(".wav")]
+        trazeno = f"ch{kanal:02d}.wav"
+        ime = next((i for i in imena if i.lower().endswith(trazeno)), None) or (sorted(imena) or [None])[0]
+        if not ime:
+            raise ValueError(f"{zip_put}: nema WAV-a")
+        x = citaj_wav(io.BytesIO(z.read(ime)))
+    x = x - float(np.mean(x))
+    return _norm(_pojas(x, 20, SR / 2)), ime
+
+
+def razvuci(buka, n, sjeme=11):
+    """Buka ponovljena do `n` uzoraka, od nasumičnog mjesta, s pretapanjem na spojevima (bez klika)."""
+    p = int(PRETAPANJE_S * SR)
+    if len(buka) <= 2 * p:
+        raise ValueError("buka je prekratka")
+    start = int(np.random.default_rng(sjeme).integers(0, len(buka) - p))
+    buka = np.concatenate([buka[start:], buka[:start]])
+    out = buka[:n].copy() if len(buka) >= n else buka.copy()
+    ulaz, izlaz = np.linspace(0, 1, p, dtype=np.float32), np.linspace(1, 0, p, dtype=np.float32)
+    while len(out) < n:
+        rep = out[-p:] * izlaz + buka[:p] * ulaz
+        out = np.concatenate([out[:-p], rep, buka[p:]])
+    return out[:n].astype(np.float32)
+
+
+def govor_aktivan(x, recenice):
+    """Uzorci govora unutar rečenica reference, samo iznad −40 dB od vrha rečenice (bez stanki u rečenici)."""
+    dijelovi = []
+    for r in recenice:
+        y = x[int(r["s"] * SR):int(r["e"] * SR)]
+        if len(y):
+            vrh = float(np.abs(y).max())
+            dijelovi.append(y[np.abs(y) > vrh * 10 ** (-40 / 20)] if vrh > 0 else y[:0])
+    return np.concatenate(dijelovi) if dijelovi else x[:0]
+
+
+def snr_pojas(govor, buka, od=GOVORNI_POJAS[0], do=GOVORNI_POJAS[1]):
+    """SNR (dB) samo u frekvencijskom pojasu od–do (snage iz spektra)."""
+    def snaga(x):
+        if not len(x):
+            return 0.0
+        X = np.abs(np.fft.rfft(np.asarray(x, np.float64))) ** 2
+        f = np.fft.rfftfreq(len(x), 1 / SR)
+        return float(X[(f >= od) & (f <= do)].sum() / len(x) ** 2)
+    g, b = snaga(govor), snaga(buka)
+    return round(float(10 * np.log10(g / b)), 1) if g > 0 and b > 0 else None
+
+
+def pomijesaj(govor, recenice, buka, snr_db):
+    """Govor + buka na zadanom SNR-u (širokopojasno, govor samo dok se govori). → (zvuk, podaci)."""
+    akt = govor_aktivan(govor, recenice)
+    g = _rms(akt)
+    b = buka * np.float32(g / 10 ** (snr_db / 20) / max(_rms(buka), 1e-12))
+    zvuk = govor + b
+    vrh = float(np.abs(zvuk).max())
+    poj = np.float32(0.95 / vrh) if vrh > 0.95 else np.float32(1)
+    stvarni = round(float(20 * np.log10(g / _rms(b))), 1) if g > 0 and _rms(b) > 0 else None
+    # govorni pojas: isti broj uzoraka buke kao aktivnog govora (iz sredine), da spektri budu usporedivi
+    s = max(0, len(b) // 2 - len(akt) // 2)
+    podaci = {"snr_db": stvarni, "snr_govorni_pojas_db": snr_pojas(akt, b[s:s + len(akt)]),
+              "govor_dbfs": round(float(20 * np.log10(g * poj)), 1) if g > 0 else None,
+              "buka_dbfs": round(float(20 * np.log10(_rms(b) * poj)), 1),
+              "smanjeno_db": round(float(-20 * np.log10(poj)), 1)}
+    return (zvuk * poj).astype(np.float32), podaci
+
+
+def napravi(govor_dir, izlaz, snr_db, buka="demand", izvor=None, sjeme=11):
+    """Kopija mape govora (referenca.json, tekstovi.json) s bukom u govor.wav i buka.json. `snr_db` None = bez
+    buke (ista mapa, za usporedbu u istom poslu)."""
+    govor_dir, izlaz = Path(govor_dir), Path(izlaz)
+    ref = json.loads((govor_dir / "referenca.json").read_text(encoding="utf-8"))
+    x = citaj_wav(govor_dir / "govor.wav")
+    izlaz.mkdir(parents=True, exist_ok=True)
+    for ime in ("tekstovi.json",):
+        if (govor_dir / ime).exists():
+            shutil.copyfile(govor_dir / ime, izlaz / ime)
+    if snr_db is None:
+        podaci = {"snr_db": None, "buka": "bez buke", "izvor_buke": None}
+        zvuk = x
+    else:
+        opis, datoteka = None, None
+        if buka == "demand":
+            try:
+                zp = preuzmi_demand(Path(izvor) if izvor else izlaz.parent / "demand_izvor")
+                b, datoteka = buka_demand(zp)
+                opis = DEMAND_IZVOR
+            except Exception as e:  # noqa: BLE001 — bez interneta / Zenodo ne radi → sintetska, ali zapisano
+                print(f"UPOZORENJE: DEMAND nije dostupan ({e}) → sintetska buka auta", flush=True)
+                buka = "sinteticka"
+        if buka == "sinteticka":
+            b = buka_sinteticka(min(len(x) / SR, 300.0), sjeme)
+            opis = "sintetska (motor 4 cilindra + cesta + vjetar)"
+        zvuk, podaci = pomijesaj(x, ref["recenice"], razvuci(b, len(x), sjeme), snr_db)
+        podaci.update({"buka": buka, "izvor_buke": opis, "datoteka": datoteka, "trazeni_snr_db": snr_db})
+    pisi_wav(izlaz / "govor.wav", zvuk)
+    ref = dict(ref, izvor=(ref.get("izvor") or "govor") + (f" + buka auta {podaci['snr_db']} dB" if snr_db is not None
+                                                            else ""), buka=podaci)
+    (izlaz / "referenca.json").write_text(json.dumps(ref, ensure_ascii=False, indent=1), encoding="utf-8")
+    (izlaz / "buka.json").write_text(json.dumps(podaci, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"{izlaz}: {podaci.get('izvor_buke') or 'bez buke'}, SNR {podaci.get('snr_db')} dB "
+          f"(govorni pojas {podaci.get('snr_govorni_pojas_db')} dB)")
+    return podaci
+
+
+# --- tablica iz više razina ---------------------------------------------------------------------------------
+def _pc(x):
+    return "–" if x is None else f"{x * 100:.1f} %".replace(".", ",")
+
+
+def _br(x, d=1):
+    return "–" if x is None else f"{x:.{d}f}".replace(".", ",")
+
+
+def _ucitaj(mapa):
+    """mjerenje.json + buka.json iz mape artefakta (traži i u podmapama)."""
+    mapa = Path(mapa)
+    m = next(iter(sorted(mapa.rglob("mjerenje.json"))), None)
+    b = next(iter(sorted(mapa.rglob("buka.json"))), None)
+    if not m:
+        return None
+    rez = json.loads(m.read_text(encoding="utf-8"))
+    rez["_buka"] = json.loads(b.read_text(encoding="utf-8")) if b else {}
+    return rez
+
+
+def redak(rez, whisper="skupno", motor="parakeet"):
+    n = rez.get("nacini", {})
+    wh, pk = n.get(whisper) or {}, n.get(motor) or {}
+    bk = rez.get("_buka", {})
+    raz = round(pk["wer"] - wh["wer"], 4) if pk.get("wer") is not None and wh.get("wer") is not None else None
+    ubrz = round(pk["brzina"] / wh["brzina"], 2) if pk.get("brzina") and wh.get("brzina") else None
+    m = pk.get("mreza") or {}
+    return {"snr_db": bk.get("snr_db"), "snr_pojas_db": bk.get("snr_govorni_pojas_db"), "buka": bk.get("izvor_buke"),
+            "wer_whisper": wh.get("wer"), "wer_parakeet": pk.get("wer"), "razlika": raz,
+            "ispustene_whisper": wh.get("ispustene"), "ispustene_parakeet": pk.get("ispustene"),
+            "mreza": f"{m.get('dijelova')} / {m.get('od')}" if m else None, "ubrzanje": ubrz,
+            "ram_gb": pk.get("ram_gb"), "procesor": rez.get("procesor"),
+            "ok": None if raz is None else (raz <= PRAVILO_WER_BODOVA and (ubrz or 0) >= 2.0)}
+
+
+def zakljucak(redci):
+    """Najniži SNR na kojem Parakeet još drži pravilo (≤ 2 boda od whispera) i prvi na kojem ga gubi."""
+    s_bukom = sorted((r for r in redci if r["razlika"] is not None and r["snr_db"] is not None),
+                     key=lambda r: -r["snr_db"])
+    bez = next((r for r in redci if r["snr_db"] is None and r["razlika"] is not None), None)
+    pada = next((r for r in s_bukom if r["razlika"] > PRAVILO_WER_BODOVA), None)
+    drzi = [r for r in s_bukom if r["razlika"] <= PRAVILO_WER_BODOVA and (not pada or r["snr_db"] > pada["snr_db"])]
+    return {"bez_buke": bez["razlika"] if bez else None, "drzi_do_db": drzi[-1]["snr_db"] if drzi else None,
+            "pada_na_db": pada["snr_db"] if pada else None,
+            "razlika_pada": pada["razlika"] if pada else None}
+
+
+def tablica(rezultati):
+    redci = sorted((redak(r) for r in rezultati if r), key=lambda r: -(r["snr_db"] if r["snr_db"] is not None else 1e9))
+    if not redci:
+        return "Nema mjerenja buke.", redci, {}
+    z = zakljucak(redci)
+    buka = next((r["buka"] for r in redci if r["buka"]), "–")
+    red = [f"### Buka auta: whisper (skupno) ↔ Parakeet (zadano za epizode) — {redci[0].get('procesor') or ''}", "",
+           f"FLEURS hr (pravi govor) + {buka}. SNR širokopojasno (u zagradi u govornom pojasu 300–3400 Hz). "
+           f"Pravilo za zadano: Parakeet najviše {_br(PRAVILO_WER_BODOVA * 100, 0)} boda lošiji i ≥ 2× brži.", "",
+           "| SNR | WER whisper | WER Parakeet | razlika | ispuštene (w / P) | mreža → whisper | ubrzanje | RAM P | pravilo |",
+           "|---|---|---|---|---|---|---|---|---|"]
+    for r in redci:
+        snr = "bez buke" if r["snr_db"] is None else f"{_br(r['snr_db'], 0)} dB ({_br(r['snr_pojas_db'], 0)} dB)"
+        red.append(f"| {snr} | {_pc(r['wer_whisper'])} | {_pc(r['wer_parakeet'])} | "
+                   f"{'–' if r['razlika'] is None else ('+' if r['razlika'] >= 0 else '') + _br(r['razlika'] * 100)} | "
+                   f"{_pc(r['ispustene_whisper'])} / {_pc(r['ispustene_parakeet'])} | {r['mreza'] or '–'} | "
+                   f"{_br(r['ubrzanje'], 1)}× | {_br(r['ram_gb'], 1)} GB | "
+                   f"{'–' if r['ok'] is None else ('✅' if r['ok'] else '❌')} |")
+    if z["pada_na_db"] is None:
+        red += ["", f"**Parakeet drži pravilo na svim razinama buke** (do {_br(z['drzi_do_db'], 0)} dB) → "
+                    "`--motor auto` ostaje Parakeet i za snimke iz auta."]
+    else:
+        red += ["", f"**Parakeet gubi pravilo na {_br(z['pada_na_db'], 0)} dB** (+{_br(z['razlika_pada'] * 100)} boda)"
+                + (f", drži do {_br(z['drzi_do_db'], 0)} dB" if z["drzi_do_db"] is not None else "")
+                + " → za bučnu snimku `--motor auto` treba birati whisper (procjena SNR-a iz snimke)."]
+    return "\n".join(red), redci, z
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    n = sub.add_parser("napravi")
+    n.add_argument("govor")
+    n.add_argument("izlaz")
+    n.add_argument("--snr", required=True, help="dB (širokopojasno) ili „bez”")
+    n.add_argument("--buka", choices=("demand", "sinteticka"), default="demand")
+    n.add_argument("--izvor", help="mapa za TCAR_16k.zip (predmemorija)")
+    n.add_argument("--sjeme", type=int, default=11)
+    t = sub.add_parser("tablica")
+    t.add_argument("mape", nargs="+")
+    t.add_argument("--json", help="spremi retke i zaključak")
+    a = ap.parse_args(argv)
+    if a.cmd == "napravi":
+        snr = None if a.snr.strip().lower() in ("bez", "none", "inf") else float(a.snr)
+        napravi(a.govor, a.izlaz, snr, a.buka, a.izvor, a.sjeme)
+        return 0
+    tab, redci, z = tablica([_ucitaj(m) for m in a.mape])
+    print(tab)
+    if a.json:
+        Path(a.json).write_text(json.dumps({"redci": redci, "zakljucak": z}, ensure_ascii=False, indent=1),
+                                encoding="utf-8")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write(tab + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

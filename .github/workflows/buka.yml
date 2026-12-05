@@ -1,0 +1,131 @@
+name: mjerenje buke auta
+
+# M7.5d: Parakeet je zadan za epizode (#119) na temelju FLEURS-a — čitanog govora u tišini. Sunčani4M se snima u
+# vožnji (Renault 4: motor, cesta, vjetar). Ovdje isti FLEURS hr govor dobije stvarnu buku auta (DEMAND TCAR,
+# CC BY 4.0, ne sprema se u repozitorij) na više razina (SNR širokopojasno), a whisper (skupno) i Parakeet (fp32 +
+# mreža + rječnik, kao `--motor auto`) se usporede po pravilu za zadano (≤ 2 boda WER-a, ≥ 2× brže).
+# Točnost ne ovisi o sustavu → samo Linux; razine usporedno. Tablica svih razina u sažetku posla `tablica`.
+# Ručno, prvog u mjesecu, i PR koji mijenja ovo mjerenje.
+
+on:
+  schedule:
+    - cron: "37 3 1 * *"
+  workflow_dispatch:
+    inputs:
+      minuta:
+        description: "minute govora"
+        default: "10"
+      buka:
+        description: "demand (snimka auta) ili sinteticka"
+        default: "demand"
+  pull_request:
+    paths:
+      - tests/make_buka_auta.py
+      - .github/workflows/buka.yml
+
+concurrency:
+  group: buka-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  govor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy
+      - uses: actions/cache@v5
+        with:
+          path: fleurs_izvor
+          key: fleurs-hr_hr-test-v1
+      - uses: actions/cache@v5
+        with:
+          path: demand_izvor
+          key: demand-tcar-16k-v1
+      - name: Pravi govor (FLEURS hr) + buka auta
+        run: |
+          python tests/make_fleurs_govor.py govor-fleurs --minuta ${{ inputs.minuta || '10' }} --izvor fleurs_izvor
+          for snr in bez 10 5 0; do
+            python tests/make_buka_auta.py napravi govor-fleurs buka/$snr --snr $snr --buka ${{ inputs.buka || 'demand' }} --izvor demand_izvor
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: govor-buka
+          path: buka
+          retention-days: 7
+
+  mjeri:
+    needs: govor
+    strategy:
+      fail-fast: false
+      matrix:
+        snr: ["bez", "10", "5", "0"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      # iste predmemorije kao `motori` u mjerenje.yml (whisper turbo, Parakeet fp32)
+      - uses: actions/cache/restore@v5
+        with:
+          path: ~/.cache/huggingface
+          key: hf-whisper-large-v3-turbo-${{ runner.os }}
+      - uses: actions/cache/restore@v5
+        with:
+          path: modeli-shofe
+          key: shofe-parakeet-v3-int8-fp32-${{ runner.os }}
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt -r requirements.txt psutil
+      - uses: actions/download-artifact@v4
+        with:
+          name: govor-buka
+          path: buka
+      - name: whisper skupno ↔ Parakeet (SNR ${{ matrix.snr }})
+        env:
+          PYTHONUTF8: "1"
+          HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+        # presuda mjerenja (izlazni kod) je za espeak/zadane pragove; ovdje odlučuje tablica svih razina
+        run: python tests/mjerenje_transkripcije.py rad --govor buka/${{ matrix.snr }} --nacini skupno,parakeet || true
+      - name: Rezultat postoji
+        run: test -f rad/mjerenje.json && cp buka/${{ matrix.snr }}/buka.json rad/buka.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: buka-${{ matrix.snr }}
+          path: |
+            rad/mjerenje.json
+            rad/buka.json
+            rad/transcript_*.json
+          retention-days: 90
+
+  tablica:
+    needs: mjeri
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: buka-*
+          path: rezultati
+      - name: Tablica svih razina buke
+        env:
+          PYTHONUTF8: "1"
+        run: python tests/make_buka_auta.py tablica rezultati/buka-bez rezultati/buka-10 rezultati/buka-5 rezultati/buka-0 --json rezultati/buka-sazetak.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buka-sazetak
+          path: rezultati/buka-sazetak.json
+          retention-days: 90

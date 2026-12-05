@@ -1225,3 +1225,9 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa.
 - Sljedeće: M7.5b5 (manje RAM-a za Parakeet) samo ako RAM postane problem (vrh 3,0 GB < 4 GB) — inače u ROADMAP-u ostaju samo zadaci koji čekaju Marka (#38 prave snimke, #81 brzina na laptopu); sljedeći krug neka razmotri M7.5b5 ili dodatnu provjeru `--motor auto` na Markovom tipu snimke (podcast u autu: buka motora).
 
+
+## 2026-12-05 11:15 — M7.5d1 Buka auta: Parakeet ↔ whisper u vožnji
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Zašto: `--motor auto` (#119) bira Parakeet za epizode na temelju FLEURS-a (čitan govor u tišini), a Sunčani4M se snima u Renaultu 4 u vožnji. Prije nego Marko dobije prvu epizodu Parakeetom, treba znati drži li pravilo za zadano (≤ 2 boda od whispera) i u buci. Novi zadatak M7.5d u ROADMAP-u (d1 mjerenje, d2 samo ako treba: procjena buke iz snimke → whisper).
+- Novo (samo mjerenje, proizvod nije mijenjan): `tests/make_buka_auta.py` — FLEURS hr govor + stvarna buka auta u vožnji (DEMAND TCAR, Zenodo, CC BY 4.0; bez interneta sintetska: motor 4 cilindra + cesta + vjetar) na zadanom SNR-u (širokopojasno, govor samo dok se govori; zapisuje i SNR u govornom pojasu), buka i kroz stanke; `tablica` spaja razine. `buka.yml`: SNR bez / 10 / 5 / 0 dB usporedno na Linuxu, whisper skupno ↔ Parakeet, tablica u sažetku posla `tablica`. ODLUKE.md.
+- Testovi: novi `tests/test_buka_auta.py` (12: SNR točan na 10/5/0 dB, govorni pojas viši, buka u stankama, bez rezanja, ponavljanje bez klika, DEMAND iz predmemorije i bez interneta → sintetska, tablica i zaključak, workflow). Sintetska buka pregledana na spektrogramu (motor s harmonicima do ~800 Hz, cesta < 400 Hz, vjetar).
