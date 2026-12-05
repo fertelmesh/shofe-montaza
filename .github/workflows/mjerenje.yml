@@ -58,7 +58,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # 8 varijanti (M7.5b4c3b2: + parakeet-mreza-bez-jezika): Windows ~61 min na #116 → prekinut u spremanju predmemorije
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -105,7 +106,7 @@ jobs:
           PYTHONUTF8: "1"
           HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
           SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
-        run: python tests/mjerenje_transkripcije.py rad --govor govor --model ${{ inputs.model || 'large-v3-turbo' }} --nacini serijski,skupno,serijski-bez-popravka,skupno-bez-popravka,skupno-druga-biblioteka,parakeet,parakeet-bez-mreze
+        run: python tests/mjerenje_transkripcije.py rad --govor govor --model ${{ inputs.model || 'large-v3-turbo' }} --nacini serijski,skupno,serijski-bez-popravka,skupno-bez-popravka,skupno-druga-biblioteka,parakeet,parakeet-bez-mreze,parakeet-mreza-bez-jezika
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -194,8 +195,9 @@ jobs:
         env:
           PYTHONUTF8: "1"
           HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
-        run: python tests/mjerenje_transkripcije.py rad-motori --govor govor-fleurs --model ${{ inputs.model || 'large-v3-turbo' }} --nacini ${{ github.event_name == 'workflow_dispatch' && 'skupno,parakeet,skupno-rjecnik,parakeet-int8,hibrid,parakeet-10s,parakeet-15s,parakeet-20s,parakeet-45s,parakeet-60s,parakeet-pohlepno,parakeet-rub05,parakeet-bez-glasnoce,parakeet-bez-mreze' || 'skupno,parakeet,skupno-rjecnik,parakeet-bez-mreze' }}
+        run: python tests/mjerenje_transkripcije.py rad-motori --govor govor-fleurs --model ${{ inputs.model || 'large-v3-turbo' }} --nacini ${{ github.event_name == 'workflow_dispatch' && 'skupno,parakeet,skupno-rjecnik,parakeet-int8,hibrid,parakeet-10s,parakeet-15s,parakeet-20s,parakeet-45s,parakeet-60s,parakeet-pohlepno,parakeet-rub05,parakeet-bez-glasnoce,parakeet-bez-mreze,parakeet-mreza-bez-jezika' || 'skupno,parakeet,skupno-rjecnik,parakeet-bez-mreze,parakeet-mreza-bez-jezika' }}
       # M7.5b4c3b: + parakeet-bez-mreze (koliko mreža šalje whisperu na pravom govoru i što to košta)
+      # M7.5b4c3b2: + parakeet-mreza-bez-jezika (mreža i za tekst na drugom jeziku: koliko dijelova više, WER, brzina)
       # M7.5b4c2: + skupno-rjecnik (whisper s imenima iz reference kao upit); „parakeet+imena" i „skupno+imena"
       # izračunaju se iz istih transkripata (rječnik nakon transkripcije), bez ponovne transkripcije
       - uses: actions/upload-artifact@v4

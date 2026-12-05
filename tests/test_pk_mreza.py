@@ -69,6 +69,70 @@ def test_oznaci_i_primijeni_mrezu():
     assert [p[5] for p in popis] == [False, True]
 
 
+# --------------------------------------------------------------------------- M7.5b4c3b2: drugi jezik
+
+POLJSKI = "dzisiaj jedziemy przez Moslawinę i rozmawiamy o wszystkim co nam przyjdzie do głowy"   # 14 riječi
+CESKI = "dnes jedeme po Moslavině a já jsem rád že jsme tady"
+SLOVENSKI = "danes se vozimo po Moslavini ker je zelo lepo"
+
+
+def test_mreza_razlog_drugi_jezik():
+    govor = [(10.0, 16.0), (16.5, 20.0)]
+    od, do = 9.8, 20.2
+    # dovoljno riječi, bez rupe — ali na drugom jeziku
+    assert transcribe.mreza_razlog(_w(POLJSKI + " " + POLJSKI, od=10.0, korak=0.35), govor, od, do) == "slova"
+    assert transcribe.mreza_razlog(_w(CESKI + " " + CESKI, od=10.0, korak=0.45), govor, od, do) == "slova"   # ě
+    assert transcribe.mreza_razlog(_w("dnes jedeme a jsem rad ze jsme tady " * 3, od=10.0, korak=0.4),
+                                   govor, od, do) == "rijeci"
+    assert transcribe.mreza_razlog(_w(SLOVENSKI + " " + SLOVENSKI, od=10.0, korak=0.5), govor, od, do) == "rijeci"
+    # isključeno (mjerenje: --mreza-bez-jezika) → kao prije
+    assert transcribe.mreza_razlog(_w(POLJSKI + " " + POLJSKI, od=10.0, korak=0.35), govor, od, do,
+                                   jezik=False) is None
+    # hrvatska rečenica sa stranim imenima (slabi znakovi: w, y, ch, th) → Parakeet ostaje
+    hr = "Mitchell je kupio Windows računalo u New Yorku pa smo ga Thomasu poslali u Kutinu sutra ujutro opet"
+    assert transcribe.mreza_razlog(_w(hr + " " + hr, od=10.0, korak=0.3), govor, od, do) is None
+    # kratak dio (1–3 s govora) na drugom jeziku: za prazninu premalo, za jezik dovoljno
+    assert transcribe.mreza_razlog(_w("się bardzo", od=10.0), [(10.0, 11.5)], od, do) == "slova"
+    assert transcribe.mreza_razlog([], [(10.0, 11.5)], od, do) is None
+    assert transcribe.mreza_razlog(_w("się", od=10.0), [(10.0, 10.6)], od, do) is None     # < 1 s govora
+    # kajkavski (Moslavina) nije drugi jezik
+    kaj = "kaj bumo delali denes tak je to bilo vse se zna še malo pa idemo doma"
+    assert transcribe.mreza_razlog(_w(kaj + " " + kaj, od=10.0, korak=0.3), govor, od, do) is None
+
+
+def test_strani_jezik_na_hrvatskom_tekstu():
+    """Obični hrvatski tekst (mock transkript, rječnik, imena) ne smije ići whisperu kao „drugi jezik"."""
+    words = json.loads((ROOT / "tests" / "fixtures" / "mock_words.json").read_text(encoding="utf-8"))
+    words = [w for ws in words.values() for w in ws] if isinstance(words, dict) else words
+    assert len(words) > 20 and transcribe.strani_jezik(words) is None
+    rj = (ROOT / "shofe-montaza" / "rjecnik.txt")
+    if rj.exists():
+        pojmovi = [x for x in rj.read_text(encoding="utf-8").split() if not x.startswith("#")]
+        assert transcribe.strani_jezik([{"w": x} for x in pojmovi]) is None, pojmovi
+    assert transcribe.strani_jezik(_w("Sunčani4M Fertelmeš Kutina Renault Instagram TikTok YouTube Shorts")) is None
+    # jaki znak = slovo kojeg hrvatski nema ili česta strana riječ; samo q/w/x/y je slabo
+    assert transcribe.strani_jezik(_w("Müller je došao")) == "slova"
+    assert transcribe.strani_jezik(_w("to je the end")) == "rijeci"
+    assert transcribe.strani_jezik(_w("Wi-Fi i Xbox")) is None
+
+
+def test_primijeni_mrezu_drugi_jezik():
+    dijelovi = [(0.0, 6.0), (8.0, 14.0)]
+    words = _w("dobar dan svima", od=0.6) + _w("dzisiaj jedziemy się bardzo szybko", od=8.5)
+    oz = [(1, "slova")]
+    # whisper (hr) napiše manje riječi, ali barem pola → zamijeni krivi jezik (ne treba VIŠE kao za prazninu)
+    novo, popis = transcribe.primijeni_mrezu(words, dijelovi, oz, {1: _w("danas vozimo vrlo brzo", od=8.5)})
+    assert [w["w"] for w in novo] == ["dobar", "dan", "svima", "danas", "vozimo", "vrlo", "brzo"]
+    assert popis == [[8.0, 14.0, "slova", 5, 4, True]]
+    # whisper napiše manje od pola (ispustio je govor) ili ništa → ostaje Parakeetov tekst (bolje nego rupa)
+    for wh in (_w("danas vozimo", od=8.5), []):
+        novo, popis = transcribe.primijeni_mrezu(words, dijelovi, oz, {1: wh})
+        assert novo == words and popis[0][5] is False
+    # praznina i dalje traži VIŠE riječi
+    novo, popis = transcribe.primijeni_mrezu(words, dijelovi, [(1, "rupa")], {1: _w("danas vozimo vrlo brzo", od=8.5)})
+    assert novo == words and popis[0][5] is False
+
+
 # --------------------------------------------------------------------------- cijeli transcribe.py
 
 LAZNI_SHERPA = '''
@@ -258,6 +322,32 @@ def test_parakeet_mreza_duga_snimka_ctrlc_pa_nastavak(lazni, tmp_path):
     assert not mapa.exists()
 
 
+def test_parakeet_mreza_drugi_jezik(lazni, tmp_path):
+    """Cijeli transcribe.py: prvi dio Parakeet napiše na poljskom → whisper; --mreza-bez-jezika ga ostavlja."""
+    (lazni / "sherpa_onnx.py").write_text(LAZNI_SHERPA.replace(
+        '[" Dobar", " dan", " svima", " u", " Kutini", " danas", " opet", "."]',
+        '[" Dzień", " dobry", " w", " Kutini", " się", "."]'), encoding="utf-8")
+    proj = _projekt(tmp_path, 30)
+    r, pozivi = _pokreni(lazni, proj)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Sigurnosna mreža: 3 od 3 dijelova" in r.stdout and "na drugom jeziku" in r.stdout
+    mr = _tr(proj)["obrada"]["mreza"]
+    assert mr["razlozi"] == {"slova": 1, "prazno": 1, "malo": 1} and mr["zamijenjeno"] == 3
+    assert [p[2] for p in mr["popis"]] == ["slova", "prazno", "malo"]
+    # lažni whisper napiše 3 hrvatske riječi umjesto 5 poljskih (≥ pola) → poljski tekst nestane
+    assert [w["w"] for w in _tr(proj)["words"]] == ["vozimo", "po", "Moslavini"] * 3
+    assert mr["popis"][0][3:] == [5, 3, True]
+    skupno = next(p for p in pozivi if "clips" in p)
+    assert len(skupno["clips"]) == 3 and skupno["language"] == "hr"
+
+    r, pozivi = _pokreni(lazni, proj, "--mreza-bez-jezika")
+    assert r.returncode == 0, r.stdout + r.stderr
+    t = _tr(proj)
+    mr = t["obrada"]["mreza"]
+    assert mr["razlozi"] == {"prazno": 1, "malo": 1} and "na drugom jeziku" not in r.stdout
+    assert [w["w"] for w in t["words"]][:5] == ["Dzień", "dobry", "w", "Kutini", "się."]
+
+
 # --------------------------------------------------------------------------- mjerenje
 
 def test_mjerenje_mreze():
@@ -265,8 +355,11 @@ def test_mjerenje_mreze():
         "--motor", "parakeet", "--bez-mreze"]
     wf = (ROOT / ".github" / "workflows" / "mjerenje.yml").read_text(encoding="utf-8")
     # FLEURS: Parakeet s mrežom i bez nje; sintetski glas: isto (ispuštene rečenice → ~0)
-    assert "|| 'skupno,parakeet,skupno-rjecnik,parakeet-bez-mreze' }}" in wf
-    assert "serijski,skupno,serijski-bez-popravka,skupno-bez-popravka,skupno-druga-biblioteka,parakeet,parakeet-bez-mreze" in wf
+    assert "|| 'skupno,parakeet,skupno-rjecnik,parakeet-bez-mreze,parakeet-mreza-bez-jezika' }}" in wf
+    assert ("serijski,skupno,serijski-bez-popravka,skupno-bez-popravka,skupno-druga-biblioteka,parakeet,"
+            "parakeet-bez-mreze,parakeet-mreza-bez-jezika\n") in wf
+    assert "parakeet-mreza-bez-jezika" in mj.POKUSI and mj.argumenti("parakeet-mreza-bez-jezika") == [
+        "--motor", "parakeet", "--mreza-bez-jezika"]
     rez = {"nacini": {"parakeet": {"wer": 0.2, "ispustene": 0.0, "brzina": 10.0,
                                    "mreza": {"dijelova": 4, "od": 40, "govor_s": 90.0, "razlozi": {"prazno": 3, "malo": 1},
                                              "zamijenjeno": 3, "rijeci_prije": 2, "rijeci_poslije": 40,
@@ -275,3 +368,15 @@ def test_mjerenje_mreze():
     tekst = "\n".join(mj.tablica_mreze(rez))
     assert "Sigurnosna mreža" in tekst and "4 od 40" in tekst and "prazno 3" in tekst
     assert "40,0 %" in tekst and "0,0 %" in tekst
+    # M7.5b4c3b2: + mreža bez drugog jezika i RAM; lažni „drugi jezik" na točnom tekstu
+    rez["nacini"]["parakeet"]["ram_gb"] = 3.7
+    rez["nacini"]["parakeet-mreza-bez-jezika"] = {"wer": 0.25, "ispustene": 0.06, "brzina": 11.0, "ram_gb": 3.6}
+    rez["mreza_tocno"] = mj.jezik_na_tocnom(["Danas vozimo po Moslavini.", "Mitchell ima Windows u New Yorku.",
+                                             "To je the end.", "Kaj bumo delali denes?", "Müller je došao."])
+    assert rez["mreza_tocno"]["oznaceno"] == 2 and rez["mreza_tocno"]["skupina_oznaceno"] == 2
+    assert rez["mreza_tocno"]["primjeri"] == ["the", "Müller"]
+    tekst = "\n".join(mj.tablica_mreze(rez))
+    assert "| parakeet-mreza-bez-jezika (mreža bez drugog jezika) | 25,0 % | 6,0 % | 11,00× | 3,6 GB |" in tekst
+    assert "| parakeet (puna mreža) | 20,0 % | 0,0 % | 10,00× | 3,7 GB |" in tekst
+    assert "| parakeet-bez-mreze (bez mreže) | 50,0 % | 40,0 % | 14,00× | – |" in tekst
+    assert "na točnom tekstu** (sve 5 rečenice" in tekst and "2 rečenica" in tekst and "Riječi: the; Müller" in tekst

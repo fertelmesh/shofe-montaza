@@ -35,7 +35,9 @@ manje RAM-a, ~6 bodova netočniji). Zadano ostaje whisper dok mjerenje na Linuxu
 ≤ 2 boda WER-a, ≥ 2× brzinu i ≤ 4 GB RAM-a (ODLUKE.md).
 Sigurnosna mreža (M7.5b4c3b): Parakeet na govoru koji ne prepozna šuti (dio od 30 s bez ijedne riječi); dio s
 govorom po VAD-u (≥ 3 s), a bez riječi, s < 1 riječi u sekundi govora ili s ≥ 3 s govora bez riječi, ponovno prepozna
-whisper (nakon što se Parakeet pusti iz memorije). `--bez-mreze` za usporedbu.
+whisper (nakon što se Parakeet pusti iz memorije). Od M7.5b4c3b2 i dio (≥ 1 s govora) koji je Parakeet napisao
+na drugom jeziku (slovo ili riječ kojih hrvatski nema: „się", „jsem", „the"). `--bez-mreze` za usporedbu,
+`--mreza-bez-jezika` = mreža samo za ispuštene riječi (mjerenje).
 
 Hibrid (M7.5b, pokus): `--motor hibrid` = Parakeet na cijeloj snimci, a svaki dio (≤ 20 s) koji ne izgleda
 hrvatski (slova/riječi drugih jezika, niska vjerojatnost, premalo riječi; parakeet.ocijeni_dio) ponovno
@@ -497,6 +499,13 @@ def imena_iz_rjecnika(a, words):
 MREZA_GOVOR_BAREM = 3.0   # s govora (VAD) u dijelu: kraći dio bez riječi je uzdah ili šum, ne ispuštena rečenica
 MREZA_RIJECI_U_S = 1.0    # riječi u sekundi govora; hrvatski razgovor ~2–3 (FLEURS hr ~2,5)
 MREZA_RUPA_S = 3.0        # s govora bez ijedne riječi unutar dijela (Parakeet stao usred dijela)
+# M7.5b4c3b2: Parakeet ne prima jezik — na nepoznatom glasu ili lošem zvuku hrvatsku rečenicu napiše kao poljsku,
+# češku ili slovensku (sintetski lanac #114: nakon mreže 6 % rečenica i dalje krivo, „na poljskom"). Jaki znakovi
+# iz hibrida (parakeet.znak_rijeci: slovo kojeg hrvatski nema, česta riječ drugog jezika) → whisper s jezikom hr.
+# Slabi znakovi (w/x/y, „ch", „-ou") ne: to su i strana imena u hrvatskoj rečenici (Windows, Mitchell).
+MREZA_JEZIK_BAREM = 1.0   # s govora: kratak dio na drugom jeziku je isto krivo napisan, a whisperu je jeftin
+MREZA_JEZIK_UDIO = 0.5    # whisper zamijeni tekst na drugom jeziku ako napiše barem pola toliko riječi
+RAZLOZI_JEZIK = ("slova", "rijeci")
 
 
 def govor_s_u(govor, od, do):
@@ -513,12 +522,33 @@ def rijeci_po_dijelovima(words, dijelovi):
     return out
 
 
-def mreza_razlog(words, govor, od, do, barem=MREZA_GOVOR_BAREM, rijeci_u_s=MREZA_RIJECI_U_S, rupa_s=MREZA_RUPA_S):
+def strani_jezik(words):
+    """M7.5b4c3b2: "slova" (riječ sa slovom kojeg hrvatski nema: ę, ł, ř, ü…), "rijeci" (česta riječ drugog jezika:
+    się, jsem, the…) ili None. Isto kao jaki znakovi u parakeet.ocijeni_dio (hibrid)."""
+    import parakeet
+    slova = rijeci = 0
+    for w in words:
+        if parakeet.znak_rijeci(w["w"]) == "jaka":
+            r = parakeet._cisto(w["w"])
+            if any(c not in parakeet.HR_SLOVA and c not in parakeet.SLABA_SLOVA for c in r):
+                slova += 1
+            else:
+                rijeci += 1
+    return "slova" if slova else "rijeci" if rijeci else None
+
+
+def mreza_razlog(words, govor, od, do, barem=MREZA_GOVOR_BAREM, rijeci_u_s=MREZA_RIJECI_U_S, rupa_s=MREZA_RUPA_S,
+                 jezik=True):
     """Riječi jednog dijela modela [od, do] + govor (VAD) snimke → razlog da ga prepozna whisper ili None.
     "prazno" (govor bez ijedne riječi), "malo" (< rijeci_u_s riječi u sekundi govora), "rupa" (≥ rupa_s s
-    govora koji ne pokriva nijedna riječ, kao popravak rupa kod whispera)."""
+    govora koji ne pokriva nijedna riječ, kao popravak rupa kod whispera), "slova"/"rijeci" (tekst na drugom
+    jeziku, strani_jezik; `jezik=False` isključuje)."""
     g = govor_s_u(govor, od, do)
     govor_s = sum(b - a for a, b in g)
+    if jezik and words and govor_s >= MREZA_JEZIK_BAREM:
+        z = strani_jezik(words)
+        if z:
+            return z
     if govor_s < barem:
         return None
     if not words:
@@ -530,7 +560,7 @@ def mreza_razlog(words, govor, od, do, barem=MREZA_GOVOR_BAREM, rijeci_u_s=MREZA
     return None
 
 
-def oznaci_za_mrezu(words, dijelovi, govor):
+def oznaci_za_mrezu(words, dijelovi, govor, jezik=True):
     """→ [(i, razlog)] dijelova modela koje treba prepoznati whisperom."""
     kome = rijeci_po_dijelovima(words, dijelovi)
     po = {i: [] for i in range(len(dijelovi))}
@@ -539,7 +569,7 @@ def oznaci_za_mrezu(words, dijelovi, govor):
             po[i].append(w)
     out = []
     for i, (a, b) in enumerate(dijelovi):
-        r = mreza_razlog(po[i], govor, a, b)
+        r = mreza_razlog(po[i], govor, a, b, jezik=jezik)
         if r:
             out.append((i, r))
     return out
@@ -547,13 +577,18 @@ def oznaci_za_mrezu(words, dijelovi, govor):
 
 def primijeni_mrezu(words, dijelovi, oznaceni, whisper):
     """Whisperove riječi umjesto Parakeetovih u označenim dijelovima — samo ako je whisper našao VIŠE riječi
-    (na glazbi ili smijehu ni whisper ne nađe ništa, pa ostaje što je bilo). → (words, popis po dijelu)."""
+    (na glazbi ili smijehu ni whisper ne nađe ništa, pa ostaje što je bilo). Dio na drugom jeziku
+    ("slova"/"rijeci"): Parakeet je napisao riječi, ali krive — whisper vrijedi ako napiše barem pola toliko
+    (manje: whisper je ispustio govor, pa je i krivi tekst bolji od rupe u videu). → (words, popis po dijelu)."""
     kome = rijeci_po_dijelovima(words, dijelovi)
     zamijeni, popis = set(), []
     for i, r in oznaceni:
         pk = sum(1 for k in kome if k == i)
         wh = whisper.get(i) or []
-        uzeto = len(wh) > pk
+        if r in RAZLOZI_JEZIK:
+            uzeto = bool(wh) and len(wh) >= MREZA_JEZIK_UDIO * pk
+        else:
+            uzeto = len(wh) > pk
         if uzeto:
             zamijeni.add(i)
         popis.append([dijelovi[i][0], dijelovi[i][1], r, pk, len(wh), uzeto])
@@ -567,7 +602,7 @@ def primijeni_mrezu(words, dijelovi, oznaceni, whisper):
 def sigurnosna_mreza(a, audio, words, dijelovi, govor, niti, trajanje, ispis=print):
     """M7.5b4c3b: označeni dijelovi (oznaci_za_mrezu) → whisper (učita se samo kad ima posla). Ako se whisper
     ne može učitati (nema modela ni interneta), riječi ostaju Parakeetove uz upozorenje. → (words, info)."""
-    oznaceni = oznaci_za_mrezu(words, dijelovi, govor)
+    oznaceni = oznaci_za_mrezu(words, dijelovi, govor, jezik=not getattr(a, "mreza_bez_jezika", False))
     razlozi = {}
     for _i, r in oznaceni:
         razlozi[r] = razlozi.get(r, 0) + 1
@@ -578,9 +613,12 @@ def sigurnosna_mreza(a, audio, words, dijelovi, govor, niti, trajanje, ispis=pri
     if not oznaceni:
         return words, info
     raz = ", ".join(f"{k} {v}" for k, v in sorted(razlozi.items(), key=lambda x: -x[1]))
-    ispis(f"Sigurnosna mreža: {len(oznaceni)} od {len(dijelovi)} dijelova ima govor, a Parakeet u njima nije "
-          f"napisao (dovoljno) riječi ({raz}; {govor_s / 60:.1f} min govora) — prepoznajem ih whisperom {a.model}...",
-          flush=True)
+    jezik_n = sum(1 for _i, r in oznaceni if r in RAZLOZI_JEZIK)
+    sto = ("nije napisao (dovoljno) riječi" if not jezik_n else
+           "ih je napisao na drugom jeziku" if jezik_n == len(oznaceni) else
+           "nije napisao (dovoljno) riječi ili ih je napisao na drugom jeziku")
+    ispis(f"Sigurnosna mreža: {len(oznaceni)} od {len(dijelovi)} dijelova ima govor, a Parakeet u njima {sto} "
+          f"({raz}; {govor_s / 60:.1f} min govora) — prepoznajem ih whisperom {a.model}...", flush=True)
     t1 = time.perf_counter()
     try:
         model, dev = load_model(a.model, a.device, niti)
@@ -900,6 +938,8 @@ def main():
                     help="Parakeet/hibrid: ne popravljaj imena iz rječnika nakon transkripcije")
     ap.add_argument("--bez-mreze", action="store_true",
                     help="Parakeet: bez sigurnosne mreže (dijelove s govorom, a bez riječi, ne prepoznaje whisper)")
+    ap.add_argument("--mreza-bez-jezika", action="store_true",
+                    help="Parakeet: sigurnosna mreža samo za ispuštene riječi, ne i za tekst na drugom jeziku (mjerenje)")
     ap.add_argument("--ispocetka", action="store_true",
                     help="zaboravi spremljene dijelove prekinute transkripcije i kreni od početka")
     a = ap.parse_args()

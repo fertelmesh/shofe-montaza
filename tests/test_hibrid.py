@@ -243,10 +243,10 @@ def test_mjerenje_varijante_hibrida_su_pokusi():
     assert mj.argumenti("parakeet-bez-glasnoce") == ["--motor", "parakeet", "--pk-bez-glasnoce"]
     wf = (ROOT / ".github" / "workflows" / "mjerenje.yml").read_text(encoding="utf-8")
     # M7.5b4: na PR-u samo whisper / fp32 / int8, sve pokuse kad se pokrene ručno
-    assert "'skupno,parakeet,skupno-rjecnik,parakeet-int8,hibrid,parakeet-10s," in wf and "parakeet-bez-glasnoce,parakeet-bez-mreze'" in wf
+    assert "'skupno,parakeet,skupno-rjecnik,parakeet-int8,hibrid,parakeet-10s," in wf and "parakeet-bez-glasnoce,parakeet-bez-mreze,parakeet-mreza-bez-jezika'" in wf
     # M7.5b4c2: na PR-u whisper, fp32 i whisper s imenima kao upitom (pripreme fp32 su odgovorene u M7.5b4b)
     # M7.5b4c3b: + Parakeet bez sigurnosne mreže (usporedba)
-    assert "|| 'skupno,parakeet,skupno-rjecnik,parakeet-bez-mreze' }}" in wf
+    assert "|| 'skupno,parakeet,skupno-rjecnik,parakeet-bez-mreze,parakeet-mreza-bez-jezika' }}" in wf
 
 
 def _ref_i_transkripti():

@@ -66,11 +66,13 @@ VARIJANTE = {
     "parakeet-bez-rjecnika": ["--motor", "parakeet", "--bez-rjecnika"],
     # M7.5b4c3b: Parakeet bez sigurnosne mreže (dijelovi s govorom, a bez riječi, ostaju prazni) — usporedba
     "parakeet-bez-mreze": ["--motor", "parakeet", "--bez-mreze"],
+    # M7.5b4c3b2: mreža samo za ispuštene riječi (kao u #114), bez dijelova na drugom jeziku — usporedba
+    "parakeet-mreza-bez-jezika": ["--motor", "parakeet", "--mreza-bez-jezika"],
 }
 # nije u zadanom popisu i ne ruši mjerenje (samo upozorenja)
 POKUSI = ("parakeet", "parakeet-int8", "hibrid", "parakeet-10s", "parakeet-bez-glasnoce", "parakeet-15s",
           "parakeet-20s", "parakeet-45s", "parakeet-60s", "parakeet-pohlepno", "parakeet-rub05", "skupno-rjecnik",
-          "parakeet-bez-rjecnika", "parakeet-bez-mreze")
+          "parakeet-bez-rjecnika", "parakeet-bez-mreze", "parakeet-mreza-bez-jezika")
 IZVEDENE = {"parakeet": "parakeet+imena", "skupno": "skupno+imena"}   # M7.5b4c2: rječnik nakon transkripcije
 NACINI = tuple(k for k in VARIJANTE if k not in POKUSI)
 ZADANI = ("serijski", "skupno")
@@ -94,6 +96,7 @@ sys.path.insert(0, str(SCRIPTS))
 import parakeet  # noqa: E402
 import procesor  # noqa: E402
 import rjecnik  # noqa: E402
+import transcribe  # noqa: E402  (M7.5b4c3b2: strani_jezik)
 
 _KVACICE = str.maketrans({"č": "c", "ć": "c", "š": "s", "ž": "z", "đ": "d"})
 
@@ -442,6 +445,24 @@ def lazne_zamjene(tekstovi, imena, najvise=15):
     return out
 
 
+def jezik_na_tocnom(tekstovi, najvise=15, po=4):
+    """M7.5b4c3b2: mreža za „drugi jezik" (transcribe.strani_jezik) na TOČNOM hrvatskom tekstu (sve rečenice
+    FLEURS hr testa) — svaki označeni dio bi išao whisperu bez potrebe (samo vrijeme, ne točnost). Po rečenici
+    i po skupini od `po` rečenica (otprilike dio modela od 30 s)."""
+    oznacene, primjeri = 0, []
+    for t in tekstovi:
+        words = [{"w": x} for x in t.split()]
+        if transcribe.strani_jezik(words):
+            oznacene += 1
+            if len(primjeri) < najvise:
+                primjeri.append(" ".join(w["w"] for w in words
+                                         if transcribe.strani_jezik([w])))
+    skupine = [" ".join(tekstovi[i:i + po]) for i in range(0, len(tekstovi), po)]
+    sk = sum(1 for t in skupine if transcribe.strani_jezik([{"w": x} for x in t.split()]))
+    return {"recenica": len(tekstovi), "oznaceno": oznacene, "skupina": len(skupine), "skupina_oznaceno": sk,
+            "primjeri": primjeri}
+
+
 def ocijeni_zamjene(recenice, zamjene):
     """Je li zamjena rječnika popravila riječ? Za svaku zamjenu: rečenica reference po vremenu; „popravljeno"
     kad je novo u referenci, a staro nije, „pokvareno" obratno, inače „neodlučeno"."""
@@ -601,6 +622,9 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
         if tekstovi_p.exists():
             rj["lazne"] = lazne_zamjene(json.loads(tekstovi_p.read_text(encoding="utf-8")), imena)
         rez["rjecnik"] = rj
+    tekstovi_p = Path(govor_dir) / TEKSTOVI_DATOTEKA
+    if tekstovi_p.exists() and any(o.get("mreza") for o in rez["nacini"].values()):
+        rez["mreza_tocno"] = jezik_na_tocnom(json.loads(tekstovi_p.read_text(encoding="utf-8")))
     rez["presuda"] = presuda(rez)
     return rez
 
@@ -848,13 +872,31 @@ def tablica_mreze(rez):
                 f"dopunjeno {m['zamijenjeno']} ({m['rijeci_prije']} → {m['rijeci_poslije']} riječi); whisper "
                 f"{_br(m['whisper_s'], 0)} s + učitavanje {_br(m['ucitavanje_s'], 0)} s."
                 + (f" **Whisper se nije mogao učitati:** {m['greska'][:120]}" if m.get("greska") else "")]
-        bez = rez["nacini"].get(f"{k}-bez-mreze")
-        if bez:
-            red += ["", "| | WER | ispuštene rečenice | × stvarno |", "|---|---|---|---|",
-                    f"| {k} (s mrežom) | {_pc(o.get('wer'))} | {_pc(o.get('ispustene'))} | {_br(o.get('brzina'), 2)}× |",
-                    f"| {k}-bez-mreze | {_pc(bez.get('wer'))} | {_pc(bez.get('ispustene'))} | "
-                    f"{_br(bez.get('brzina'), 2)}× |"]
+        usp = [(f"{k}-mreza-bez-jezika", "mreža bez drugog jezika"), (f"{k}-bez-mreze", "bez mreže")]
+        usp = [(ime, opis, rez["nacini"][ime]) for ime, opis in usp if ime in rez["nacini"]]
+        if usp:
+            red += ["", "| | WER | ispuštene rečenice | × stvarno | RAM vrh |", "|---|---|---|---|---|",
+                    f"| {k} (puna mreža) | {_pc(o.get('wer'))} | {_pc(o.get('ispustene'))} | "
+                    f"{_br(o.get('brzina'), 2)}× | {_gb_txt(o)} |"]
+            for ime, opis, x in usp:
+                red.append(f"| {ime} ({opis}) | {_pc(x.get('wer'))} | {_pc(x.get('ispustene'))} | "
+                           f"{_br(x.get('brzina'), 2)}× | {_gb_txt(x)} |")
+    jt = rez.get("mreza_tocno")
+    if jt and red:
+        red += ["", f"**„Drugi jezik\" na točnom tekstu** (sve {jt['recenica']} rečenice FLEURS hr testa; svaka "
+                    f"označena bi bez potrebe išla whisperu): {jt['oznaceno']} rečenica, {jt['skupina_oznaceno']} od "
+                    f"{jt['skupina']} skupina po 4 rečenice (~ dio od 30 s)."
+                + (" Riječi: " + "; ".join(jt["primjeri"]) if jt["primjeri"] else "")]
     return red
+
+
+def _gb_txt(o):
+    """Vrh RAM-a varijante (mjerenje ga sprema kao ram_gb ili ram_mb, ovisno o poslu)."""
+    if o.get("ram_gb") is not None:
+        return f"{_br(o['ram_gb'], 1)} GB"
+    if o.get("ram_mb") is not None:
+        return f"{_br(o['ram_mb'] / 1024, 1)} GB"
+    return "–"
 
 
 def tablica(rez):
