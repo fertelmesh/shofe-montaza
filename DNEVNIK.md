@@ -1238,3 +1238,15 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #121. Proizvod nepromijenjen (bez nove verzije).
 - Za Marka: ništa. (Kad budu prave snimke iz auta (#38), na njima se vidi koliko je R4 stvarno bučan.)
 - Sljedeće: M7.5d2 — highpass + glasnoća prije VAD-a, provjera na `buka.yml` 5 / 0 dB.
+
+## 2026-12-05 12:10 — M7.5d2 Priprema zvuka u buci auta (filtar niskih + pojačanje)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- **Prvo dovršen PR #121** (mjerenje buke, prošli krug): ponovljeni `pipeline (windows-latest)` zelen, sve zeleno → **#121 spojen**.
+- Uzrok kvara iz #121 lokalno reproduciran: hrvatski govor (`fixtures/razgovor.m4a`) + nova sintetska buka spektrom kao TCAR (`make_buka_auta.py --buka unutrasnjost`, ~1/f⁴, gotovo sva < 250 Hz) → Silero VAD na 0 dB u pojasu 0 % govora; samo pojačanje ne pomaže, filtar 100 Hz pomaže do 0 dB, **200 Hz + pojačanje 100 % do −5 dB** bez lažnog govora. Stara sintetska buka kvar nije ni pokazivala.
+- Novo: `transcribe.pripremi_zvuk` prije VAD-a i modela (whisper, Parakeet, hibrid): niski tonovi ≥ 15 dB jači od govornog pojasa → filtar niskih 200 Hz (ffmpeg `highpass` 2 × 2-polni); glasni dio < −35 dBFS → pojačanje na −23 dBFS (vrhovi < 0 dBFS). Čista snimka ostaje isti niz. Samo ulaz prepoznavanja — zvuk videa nepromijenjen. Ispis `Zvuk za prepoznavanje: …`, `obrada.priprema_zvuka`, `--bez-pripreme`; otisak nastavka samo kad je priprema nešto promijenila. ODLUKE.md (zašto ne neuronsko čišćenje buke).
+- **Mjerenje `buka.yml` na grani (DEMAND TCAR, dva prolaza, isti rezultat):** bez buke 14,4 / 16,2 % (isto); **10 dB 33,5 / 32,7 → 24,1 / 24,1 %**; **5 dB 0 riječi → 37,4 / 40,1 %** (ispuštene 0 %); **0 dB 0 riječi → 72 / 70 %** (ispuštene 28 / 23 %). `motori` (čisti FLEURS, Linux / Windows): whisper 14,5 / 14,9 %, Parakeet 16,0 %, + imena 14,8 % — isto kao #120.
+- Zaključak: Parakeet drži pravilo na 10 dB (+0,0), na 5 dB zaostaje +2,7 / +2,8 boda → **M7.5d3** (procjena buke iz snimke → whisper za vrlo bučnu snimku).
+- Testovi: novi `tests/test_priprema_zvuka.py` (14: TCAR-slična buka, čist govor i glazba ispod praga, čista snimka ista, filtar na 10/5/0 dB, VAD bez pripreme < 20 % → s pripremom > 95 %, filtar −40 dB na 60 Hz i 1 kHz ±0,5 dB bez kašnjenja, pojačanje bez rezanja, `--bez-pripreme`, cijeli transcribe.py whisper i Parakeet s lažnim modelima, `--buka unutrasnjost`). Lokalno transkripcija, Parakeet, mreža, nastavak, buka — 119 zelenih, 4 preskočena; cijeli paket u CI-ju.
+- PR #122. Verzija 0.84.0. SKILL.md, README.
+- Za Marka: ništa. (Kad budu prave snimke iz Renaulta (#38), vidjet će se koliko je stvarno bučan.)
+- Sljedeće: M7.5d3 — procjena buke iz snimke → `--motor auto` bira whisper kad je snimka jako bučna.

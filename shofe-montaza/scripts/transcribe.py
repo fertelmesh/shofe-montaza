@@ -47,11 +47,18 @@ popravak rupa (kao kod samog whispera) ide preko cijele snimke: whisper u mreži
 Hibrid (M7.5b, pokus): `--motor hibrid` = Parakeet na cijeloj snimci, a svaki dio (≤ 20 s) koji ne izgleda
 hrvatski (slova/riječi drugih jezika, niska vjerojatnost, premalo riječi; parakeet.ocijeni_dio) ponovno
 prepozna whisper s jezikom hr i rječnikom. Brzina Parakeeta tamo gdje je dobar, točnost whispera gdje nije.
+
+Priprema zvuka (M7.5d2): u autu u vožnji (Sunčani4M) motor i cesta tutnje ispod ~250 Hz i do 30 dB jače od
+govora; snimač se stiša da ne reže pa je govor tih (~−45 dBFS) i VAD ga ne nađe — ni whisper ni Parakeet ne
+napišu ništa (#121). Prije VAD-a i modela: kad su niski tonovi ≥ 15 dB jači od govornog pojasa 300–3400 Hz,
+filtar niskih (200 Hz, 24 dB/okt.); kad je snimka tiha (glasni dio < −35 dBFS), pojačanje na ~−23 dBFS. Čista
+snimka ostaje točno ista. Samo za prepoznavanje — zvuk videa se ne mijenja. `--bez-pripreme` = staro.
 """
 import argparse
 import hashlib
 import json
 import logging
+import math
 import os
 import shutil
 import subprocess
@@ -74,21 +81,123 @@ JEZICI_AUTO_PARAKEET = ("hr",)  # sigurnosna mreža (strani_jezik, rječnik) je 
 SKUPINA_CPU_NAJVISE = 4  # M7.1c/d: na procesoru skupina nije brža od serijskog, samo troši RAM (+0,2 GB/dio)
 
 
-def load_audio(path, sr=SAMPLE_RATE):
+def load_audio(path, sr=SAMPLE_RATE, filtar=None):
     """Decode audio with our own ffmpeg to mono float32 at `sr` Hz.
 
     faster-whisper's own decoder uses PyAV, whose API changes between releases
     (av 17+ dropped `metadata_errors`, breaking faster-whisper 1.2.x). ffmpeg is
     already a hard requirement, so we decode here and pass a numpy array.
+    `filtar`: optional ffmpeg audio filter chain (-af), applied after resampling.
     """
     import numpy as np
 
     cmd = [ffmpeg(), "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(path),
-           "-map", "0:a:0", "-ac", "1", "-ar", str(sr), "-f", "s16le", "-acodec", "pcm_s16le", "-"]
+           "-map", "0:a:0", "-ac", "1", "-ar", str(sr)]
+    if filtar:
+        cmd += ["-af", filtar]
+    cmd += ["-f", "s16le", "-acodec", "pcm_s16le", "-"]
     r = subprocess.run(cmd, capture_output=True)
     if r.returncode != 0:
         die(f"ffmpeg ne može pročitati zvuk iz {path}: {r.stderr.decode('utf-8', 'replace').strip()[-300:]}")
     return np.frombuffer(r.stdout, np.int16).astype(np.float32) / 32768.0
+
+
+# --- M7.5d2: priprema zvuka za prepoznavanje (buka auta) ---------------------------------------------------
+TUTNJAVA_DO_HZ = 250.0          # motor, cesta, kotači: ispod ovoga
+GOVORNI_POJAS_HZ = (300.0, 3400.0)
+TUTNJAVA_PRAG_DB = 15.0         # niski tonovi toliko jači od govornog pojasa → filtar (čist govor: −11 do +5 dB,
+                                # auto u vožnji DEMAND TCAR: +26 do +31 dB)
+FILTAR_HZ = 200                 # filtar niskih: 2 × 2-polni (24 dB/okt.); govor ostaje (whisper zna i telefon)
+TIHO_DBFS = -35.0               # glasni dio snimke (95. percentil 30-ms okvira) ispod ovoga → pojačaj
+CILJ_DBFS = -23.0               # … na ovu razinu (FLEURS u mjerenjima je −26 dBFS RMS govora)
+OKVIR_ANALIZE = 1024            # uzorci po okviru spektra (64 ms)
+OKVIRA_NAJVISE = 3000           # okvira za procjenu spektra (ravnomjerno kroz snimku; 60 min ≈ 0,2 s rada)
+
+
+def _okviri(audio, n, najvise):
+    import numpy as np
+    if len(audio) < n:
+        return np.zeros((0, n), np.float32)
+    idx = np.linspace(0, len(audio) - n, min(najvise, len(audio) // n)).astype(np.int64)
+    return np.stack([audio[i:i + n] for i in idx])
+
+
+def tutnjava_db(audio, sr=SAMPLE_RATE):
+    """Snaga niskih tonova (20–250 Hz) prema govornom pojasu (300–3400 Hz) u dB, kroz cijelu snimku. None za
+    tišinu/prekratko. Čist govor je oko 0 dB ili manje, auto u vožnji +20 do +30 dB."""
+    import numpy as np
+    fr = _okviri(audio, OKVIR_ANALIZE, OKVIRA_NAJVISE)
+    if not len(fr):
+        return None
+    P = (np.abs(np.fft.rfft(fr * np.hanning(OKVIR_ANALIZE).astype(np.float32), axis=1)) ** 2).sum(axis=0)
+    f = np.fft.rfftfreq(OKVIR_ANALIZE, 1 / sr)
+    nisko = float(P[(f >= 20) & (f < TUTNJAVA_DO_HZ)].sum())
+    pojas = float(P[(f >= GOVORNI_POJAS_HZ[0]) & (f <= GOVORNI_POJAS_HZ[1])].sum())
+    if pojas <= 1e-12 or nisko <= 1e-12:
+        return None
+    return round(10 * math.log10(nisko / pojas), 1)
+
+
+def razina_dbfs(audio, sr=SAMPLE_RATE):
+    """Razina glasnog dijela snimke: 95. percentil RMS-a okvira od 30 ms (dBFS). None za tišinu."""
+    import numpy as np
+    n = int(sr * 0.03)
+    if len(audio) < n:
+        return None
+    fr = audio[:len(audio) // n * n].reshape(-1, n).astype(np.float64)
+    p = float(np.percentile(np.sqrt((fr ** 2).mean(axis=1)), 95))
+    return round(20 * math.log10(p), 1) if p > 1e-6 else None
+
+
+def filtar_niskih(hz=FILTAR_HZ):
+    """ffmpeg lanac: dva 2-polna Butterwortha = 24 dB po oktavi ispod `hz` (kašnjenje u govoru < 1 ms)."""
+    return f"highpass=f={hz}:p=2,highpass=f={hz}:p=2"
+
+
+def pripremi_zvuk(src, audio, ispis=print, ucitaj=None):
+    """Zvuk za VAD i modele (M7.5d2): filtar niskih kad tutnjava (motor, cesta) nadjača govor, pojačanje kad je
+    snimka tiha. Čista snimka normalne glasnoće vraća se nepromijenjena (isti objekt). → (zvuk, podaci)."""
+    import numpy as np
+    t = time.perf_counter()
+    ucitaj = ucitaj or load_audio
+    tut = tutnjava_db(audio)
+    podaci = {"tutnjava_db": tut, "filtar_hz": None, "razina_dbfs": None, "pojacano_db": 0.0}
+    poruke = []
+    if tut is not None and tut >= TUTNJAVA_PRAG_DB:
+        audio = ucitaj(src, SAMPLE_RATE, filtar_niskih())
+        podaci["filtar_hz"] = FILTAR_HZ
+        poruke.append(f"jaka tutnjava niskih tonova (motor, cesta: +{tut:.0f} dB iznad govora) → filtar niskih "
+                      f"{FILTAR_HZ} Hz")
+    raz = razina_dbfs(audio)
+    podaci["razina_dbfs"] = raz
+    if raz is not None and raz < TIHO_DBFS:
+        vrh = float(np.percentile(np.abs(audio), 99.99)) if len(audio) else 0.0
+        poj = CILJ_DBFS - raz
+        if vrh > 0:
+            poj = min(poj, 20 * math.log10(0.99 / vrh))   # vrhovi govora ne smiju preko 0 dBFS
+        if poj >= 1.0:
+            audio = np.clip(audio * np.float32(10 ** (poj / 20)), -1.0, 1.0).astype(np.float32)
+            podaci["pojacano_db"] = round(poj, 1)
+            poruke.append(f"tiho ({raz:.0f} dBFS) → pojačano +{poj:.0f} dB")
+    podaci["sekundi"] = round(time.perf_counter() - t, 2)
+    if poruke:
+        ispis("Zvuk za prepoznavanje: " + "; ".join(poruke) + " (zvuk videa ostaje isti).", flush=True)
+    return audio, podaci
+
+
+def promjena_pripreme(podaci):
+    """Za otisak nastavka: samo ako je priprema promijenila zvuk (inače stari spremljeni dijelovi vrijede)."""
+    if not podaci or (not podaci.get("filtar_hz") and not podaci.get("pojacano_db")):
+        return {}
+    return {"priprema": [podaci.get("filtar_hz"), podaci.get("pojacano_db")]}
+
+
+def ucitaj_za_prepoznavanje(a, src):
+    """load_audio + priprema (osim s `--bez-pripreme`). → (zvuk, podaci pripreme ili None)."""
+    audio = load_audio(src)
+    if getattr(a, "bez_pripreme", False):
+        return audio, None
+    return pripremi_zvuk(src, audio)
 
 
 def vocabulary_prompt(model=None):
@@ -683,7 +792,7 @@ def main_parakeet(a, proj, src):
     cpu = procesor.podaci()
     t0 = time.time()
     mapa_modela = parakeet.ensure_model(kvant=a.pk_kvant)
-    audio = load_audio(src)
+    audio, priprema = ucitaj_za_prepoznavanje(a, src)
     trajanje = len(audio) / SAMPLE_RATE
     niti = a.niti if a.niti and a.niti > 0 else broj_niti()
     if a.jezik not in ("hr", "auto"):
@@ -697,7 +806,7 @@ def main_parakeet(a, proj, src):
     gotovi = {}
     if trajanje > DIO_CILJ * 1.5:
         otisak = otisak_posla(src, parakeet.ime_modela(a.pk_kvant), None, None, False, trajanje,
-                              dodatno=postavke_parakeeta(a))
+                              dodatno={**postavke_parakeeta(a), **promjena_pripreme(priprema)})
         dijelovi, govor, gotovi, vad_sekundi, razlog = pripremi_nastavak(mapa, otisak, trajanje, vad)
         if razlog == "drugi":
             print("Spremljeni dijelovi prekinute transkripcije su od druge snimke ili postavki "
@@ -773,6 +882,7 @@ def main_parakeet(a, proj, src):
               "rub_s": a.pk_rub, "rez": a.pk_rez, "rjecnik": rj, "mreza": mr,
               "dijelovi_modela_popis": dijelovi_modela, "izbor": getattr(a, "izbor_motora", None),
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
+    obrada["priprema_zvuka"] = priprema
     model_ime = parakeet.ime_modela(a.pk_kvant)
     if mr and (mr["zamijenjeno"] or (mr.get("popravak") or {}).get("rijeci")):
         model_ime += f"+{a.model}"
@@ -855,7 +965,7 @@ def main_hibrid(a, proj, src):
     provjeri_onnx_asr(a.pk_kvant)
     t0 = time.time()
     mapa = parakeet.ensure_model(kvant=a.pk_kvant)
-    audio = load_audio(src)
+    audio, priprema = ucitaj_za_prepoznavanje(a, src)
     trajanje = len(audio) / SAMPLE_RATE
     niti = a.niti if a.niti and a.niti > 0 else broj_niti()
     duga = trajanje >= DUGA_OD
@@ -911,7 +1021,8 @@ def main_hibrid(a, proj, src):
                          "whisper_s": w_info["sekundi"], "whisper_ucitavanje_s": w_info["ucitavanje_s"],
                          "model": a.model},
               "biblioteka": biblioteka, "biblioteka_razlog": bib_razlog,
-              "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
+              "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")},
+              "priprema_zvuka": priprema}
     save_json(proj / "transcript.json", {"language": a.jezik if a.jezik != "auto" else None,
                                          "model": f"{parakeet.ime_modela(a.pk_kvant)}+{a.model}", "words": words, "obrada": obrada})
     brz = f", {brzina:.1f}× brže od stvarnog vremena" if brzina else ""
@@ -1071,6 +1182,8 @@ def main():
                     help="Parakeet: bez sigurnosne mreže (dijelove s govorom, a bez riječi, ne prepoznaje whisper)")
     ap.add_argument("--mreza-bez-jezika", action="store_true",
                     help="Parakeet: sigurnosna mreža samo za ispuštene riječi, ne i za tekst na drugom jeziku (mjerenje)")
+    ap.add_argument("--bez-pripreme", action="store_true",
+                    help="bez pripreme zvuka (filtar niskih kod buke auta, pojačanje tihe snimke) — staro, za usporedbu")
     ap.add_argument("--ispocetka", action="store_true",
                     help="zaboravi spremljene dijelove prekinute transkripcije i kreni od početka")
     a = ap.parse_args()
@@ -1093,7 +1206,7 @@ def main():
         die("faster-whisper nije instaliran. Pokreni: python doctor.py --popravi")
 
     t0 = time.time()
-    audio = load_audio(src)
+    audio, priprema = ucitaj_za_prepoznavanje(a, src)
     trajanje = len(audio) / SAMPLE_RATE
     niti = a.niti if a.niti and a.niti > 0 else broj_niti()
     model, dev = load_model(a.model, a.device, niti)
@@ -1127,7 +1240,8 @@ def main():
         shutil.rmtree(mapa, ignore_errors=True)
         print("Spremljeni dijelovi obrisani (--ispocetka).")
     if u_dijelovima:
-        otisak = otisak_posla(src, a.model, a.jezik, upit, popravak, trajanje)
+        otisak = otisak_posla(src, a.model, a.jezik, upit, popravak, trajanje,
+                              dodatno=promjena_pripreme(priprema) or None)
         dijelovi, govor, gotovi, vad_sekundi, razlog = pripremi_nastavak(mapa, otisak, trajanje,
                                                                          lambda: govor_vad(audio))
         if razlog == "drugi":
@@ -1191,6 +1305,7 @@ def main():
         obrada["biblioteka_razlog"] = bib_razlog
     if dijagnoza:
         obrada["dijagnoza"] = dijagnoza.broj
+    obrada["priprema_zvuka"] = priprema
     save_json(proj / "transcript.json", {"language": redom[0]["jezik"], "model": a.model, "words": words,
                                          "obrada": obrada})
     if mapa.exists():
