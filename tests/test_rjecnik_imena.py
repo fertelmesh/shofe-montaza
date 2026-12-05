@@ -77,7 +77,7 @@ STRANA = ["Chandra Shekhar Solanki", "Badya", "Bumthang", "Casablanca", "Mitchel
     ("Kazablanka je grad.", "Casablanca je grad."),               # dugo ime: i na početku rečenice
     ("u Kaza blanka gradu", "u Casablanca gradu"),                                     # rastavljeno
     ("skijaš Michael Gourley je", "skijaš Mitchell Gourley je"),                       # tch ~ ch, ll = l
-    ("premijer Li Xian Long kaže", "premijer Li Xian Loong kaže"),                     # oo = o
+    ("premijer Li Xian Long kaže", "premijer Lee Xian Loong kaže"),                    # oo = o; ee = i (M7.5b4c2c)
     ("Sundarban je šuma.", "Sundarbans je šuma."),                # dugo ime, 1 glas: i na početku rečenice
     ("šuma sundarban je", "šuma sundarban je"),                   # … ali nikad malim slovom („bulevar")
     ("Fertelmešovu kuću i Sundarbanski tigar", "Fertelmešovu kuću i Sundarbanski tigar"),   # izvedenice
@@ -376,3 +376,22 @@ def test_razlika_kratke_rijeci():
     assert rjecnik.glavni_izgovor("lee") == "li" and rjecnik.glavni_izgovor("cann") == "kan"
     assert rjecnik.zasto_ne("Kan", "Cann") is None and rjecnik.zasto_ne("Lee", "Li") is None
     assert rjecnik.zasto_ne("Wong", "Von").startswith("predaleko (")
+
+
+VISERJECNA = ["Lee Hsien Loong", "Wong Kan Seng", "Sunčano AJMO!", "SF klima", "Marko Fertelmeš"]
+
+
+@pytest.mark.parametrize("ulaz, izlaz", [
+    # #120 (motori): „Lee" / „Kan" su u rječniku samo kao dio višerječnog imena čiji je ostatak model čuo drukčije
+    ("premijer Li Xian Long kaže", "premijer Lee Xian Loong kaže"),
+    ("zamjenik premijera von Cann seng nak", "zamjenik premijera von Kan seng nak"),
+    ("ajmo, idemo. Ajmo! A Li je", "ajmo, idemo. Ajmo! A Lee je"),       # „AJMO" nije kratko ime: „ajmo" ostaje
+    ("Wong je stigao, a Kan isto", "Wong je stigao, a Kan isto"),
+])
+def test_kratka_rijec_visejecnog_imena(ulaz, izlaz):
+    assert _popravi(ulaz, VISERJECNA)[0] == izlaz
+
+
+def test_kratke_rijeci_visejecnih_imena_ne_diraju_hrvatski_tekst():
+    for tekst in (HRVATSKI, HRVATSKI.lower()):
+        assert _popravi(" ".join(tekst.split()), VISERJECNA + STRANA + POJMOVI)[1] == []

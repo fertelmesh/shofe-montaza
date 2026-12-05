@@ -607,6 +607,13 @@ def popravi_imena(words, pojmovi):
     # i svaka dulja riječ višerječnog imena zasebno („Fertelmešu" bez „Marko")
     pojmovi += [t for p in list(pojmovi) if " " in p for t in (core(x) for x in p.split())
                 if t[:1].isupper() and len(fold(t)) >= 5 and t not in pojmovi]
+    # M7.5b4c2c: i kratka riječ višerječnog imena (2–4 slova, „Lee" iz „Lee Hsien Loong", „Kan" iz „Wong Kan
+    # Seng") — kad je ostatak imena model čuo drukčije. Kratka smije samo kvačice ili posve isti izgovor
+    # (`razlika`), i to u riječi s velikim slovom usred rečenice. Ne kratice ni posebna pisanja („AJMO", „SF"):
+    # „ajmo" malim slovom je obična riječ.
+    pojmovi += [t for p in list(pojmovi) if " " in p for t in (core(x) for x in p.split())
+                if t[:1].isupper() and t.isalpha() and 2 <= len(fold(t)) < 5 and not posebno_pisanje(t)
+                and t not in pojmovi]
     pojmovi = list(dict.fromkeys(pojmovi))
     pripremljeni = sorted(((p, [core(t) for t in p.split() if core(t)]) for p in pojmovi),
                           key=lambda x: -len(x[1]))
