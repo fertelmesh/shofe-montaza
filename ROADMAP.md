@@ -181,3 +181,11 @@ Cilj iz SPEC-a (modul 2): karta videa za epizodu od 60 min gotova za najviše 20
     - [x] M7.5d2 Priprema zvuka za transkripciju u buci auta: `transcribe.pripremi_zvuk` — tutnjava (20–250 Hz) ≥ 15 dB jača od govornog pojasa → filtar niskih 200 Hz (24 dB/okt.), tiha snimka (< −35 dBFS) → pojačanje na −23 dBFS; čista snimka ista. `buka.yml` (DEMAND TCAR, 2 prolaza): **10 dB 33,5 / 32,7 → 24,1 / 24,1 %, 5 dB 0 riječi → 37,4 / 40,1 %, 0 dB 0 riječi → 72 / 70 %** (whisper / Parakeet); čisti FLEURS (`motori`) isti (14,5 / 16,0 %) (#122)
     - [x] M7.5d3 Parakeet nakon d2 zaostaje > 2 boda na 5 dB? — `transcribe.snr_procjena` (SNR u govornom pojasu iz snimke, umjereno na FLEURS + TCAR ±0,3 dB) + upozorenje ispod 6 dB; `buka.yml` + razina 7,5 dB i procjena po razini. Mjerenje (4 prolaza): whisper nije dosljedno bolji (7,5 dB +3,0 / +1,9 / −0,8, 5 dB +2,7 / −1,2 / −3,1 / +2,3 — koleba ±4 boda po stroju; 0 dB lošiji) → **motor se zbog buke ne mijenja** (Parakeet ostaje) (#123)
   - [x] M7.5c Whisper na pravom govoru: rupe od 114–130 s i WER 29 % bili su od pretihog testnog govora (M7.5b2) — na izjednačenom FLEURS-u skupno 14,5–14,9 % (po rečenici 14,6 %), 1 rupa od 4 s: zadano za dugu snimku je dobro (#105)
+
+## M8 Točniji hrvatski tekst (SPEC modul 4: „na testnom reelu Marko ispravlja najviše 2 riječi")
+
+Reel (< 5 min), whisper u sigurnosnoj mreži Parakeeta i `--motor whisper` idu whisperom large-v3-turbo: na FLEURS hr ~14,5 % WER-a, tj. desetak i više pogrešnih riječi u minuti čitanog govora — daleko od 2 ispravka po reelu.
+
+- M8.1 Hrvatski whisper: `GoranS/whisper-large-v3-turbo-hr-parla` (Apache-2.0, turbo dotreniran na ParlaSpeech-HR + ~400 h; autor: FLEURS hr 8,66 % naspram 12,73 % za turbo) (podijeljeno):
+  - [x] M8.1a Mjerenje u CI-ju (`hr_model.yml`, `tests/pretvori_hr_whisper.py` pretvorba samo u CI-ju, `tests/mjerenje_modela.py` mjere titla): FLEURS hr 10 min, turbo / hr — serijski 14,1 / 14,6 % (Linux), 14,4 / 13,1 % (Windows), skupno 14,5 / 19,8 % i 14,6 / 18,6 % (ispuštene 7–9 %), veliko slovo na početku rečenice 92 → 72 %, izmišljeno „Hvala.", 2× sporiji → **ne prolazi, turbo ostaje** (ODLUKE) (#124)
+  - M8.1b / M8.1c (model u proizvodu, epizoda) — otpadaju: model ne prolazi M8.1a. Isto mjerenje za novi hrvatski fine-tune: `hr_model.yml` ručno s `repo`.
