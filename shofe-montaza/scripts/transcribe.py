@@ -31,8 +31,11 @@ Motor (M7.5a, pokus): `--motor parakeet` = NVIDIA Parakeet TDT 0.6B v3 (parakeet
 procesoru nekoliko puta brži, ali ne prima jezik ni upit. Imena iz rječnika (M7.5b4c2) poprave se nakon
 transkripcije po sličnosti, s hrvatskim nastavkom (rjecnik.popravi_imena; `--bez-rjecnika`). Od M7.5b4 u punoj preciznosti (fp32, onnx-asr,
 ~2,6 GB modela; na FLEURS hr ~1 bod WER-a od whispera); `--pk-kvant int8` = stari sherpa-onnx int8 (brži,
-manje RAM-a, ~6 bodova netočniji). Zadano ostaje whisper dok mjerenje na Linuxu i Windowsu ne pokaže
-≤ 2 boda WER-a, ≥ 2× brzinu i ≤ 4 GB RAM-a (ODLUKE.md).
+manje RAM-a, ~6 bodova netočniji).
+Zadano (M7.5b4c3c2): `--motor auto` — hrvatska snimka ≥ 5 min na procesoru ide Parakeetom (lanac 60 min pravog
+govora na Linuxu i Windowsu: ≥ 2× brže, ≤ 2 boda WER-a, ≤ 4 GB RAM-a, sve provjere lanca iste; ODLUKE.md), sve
+ostalo (reel, drugi jezik, NVIDIA, zadan `--model`) whisperom. Bez onnx-asr ili kad se model Parakeeta ne može
+pripremiti → whisper. SHOFE_MOTOR=whisper|parakeet nadjača `auto`.
 Sigurnosna mreža (M7.5b4c3b): Parakeet na govoru koji ne prepozna šuti (dio od 30 s bez ijedne riječi); dio s
 govorom po VAD-u (≥ 3 s), a bez riječi, s < 1 riječi u sekundi govora ili s ≥ 3 s govora bez riječi, ponovno prepozna
 whisper (nakon što se Parakeet pusti iz memorije). Od M7.5b4c3b2 i dio (≥ 1 s govora) koji je Parakeet napisao
@@ -57,14 +60,17 @@ import time
 from pathlib import Path
 
 import procesor
-from common import die, ffmpeg, fmt_time, save_json, slobodni_ram_gb
+from common import die, ffmpeg, fmt_time, probe, save_json, slobodni_ram_gb
 
 SAMPLE_RATE = 16000
 NACINI = ("auto", "serijski", "skupno")
 SKUPNO_OD = 300.0      # auto: skupna obrada za snimke od 5 min naviše (reel ostaje kao prije)
 DUGA_OD = 300.0        # od te duljine ispisuje se tijek umjesto teksta svake rečenice
 TIJEK_SVAKIH = 120.0   # ispis tijeka: svakih 10 % ili 2 min (sat od 60 min = ~10–30 redaka)
-MOTORI = ("whisper", "parakeet", "hibrid")
+MOTORI = ("auto", "whisper", "parakeet", "hibrid")
+ZADANI_MODEL = "large-v3-turbo"
+PARAKEET_OD = 300.0    # M7.5b4c3c2: `--motor auto` (zadano) → Parakeet za snimku od 5 min naviše na procesoru
+JEZICI_AUTO_PARAKEET = ("hr",)  # sigurnosna mreža (strani_jezik, rječnik) je napravljena za hrvatski
 SKUPINA_CPU_NAJVISE = 4  # M7.1c/d: na procesoru skupina nije brža od serijskog, samo troši RAM (+0,2 GB/dio)
 
 
@@ -765,7 +771,7 @@ def main_parakeet(a, proj, src):
               "dijelova_modela": len(dijelovi_modela), "ucitavanje_s": ucitavanje_s,
               "dio_najvise": a.pk_dio, "izjednacena_glasnoca": not a.pk_bez_glasnoce, "kvantizacija": a.pk_kvant,
               "rub_s": a.pk_rub, "rez": a.pk_rez, "rjecnik": rj, "mreza": mr,
-              "dijelovi_modela_popis": dijelovi_modela,
+              "dijelovi_modela_popis": dijelovi_modela, "izbor": getattr(a, "izbor_motora", None),
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
     model_ime = parakeet.ime_modela(a.pk_kvant)
     if mr and (mr["zamijenjeno"] or (mr.get("popravak") or {}).get("rijeci")):
@@ -918,10 +924,119 @@ def main_hibrid(a, proj, src):
     print(f"Sljedeće: python plan.py {proj}")
 
 
+RAZLOZI_MOTORA = {
+    "duga": "snimka od {od} min naviše na procesoru — Parakeet je ~3× brži, a točnost ista (ODLUKE.md)",
+    "kratka": "snimka kraća od {od} min (reel) — whisper",
+    "jezik": "jezik {jezik} — Parakeet se zadano koristi samo za hrvatski",
+    "model": "zadan je whisper model (--model {model})",
+    "nvidia": "NVIDIA grafička — whisper je na njoj dovoljno brz",
+    "onnx-asr": "nedostaje onnx-asr (Parakeet) — whisper; za ~3× bržu transkripciju epizode: python doctor.py --popravi",
+    "model-parakeeta": "Parakeet se ne može pripremiti ({greska}) — whisper",
+    "okolina": "SHOFE_MOTOR={motor}",
+}
+
+
+def odaberi_motor(trajanje, jezik="hr", model_zadan=False, cuda=False, onnx_asr=True, okolina=None):
+    """`--motor auto` (M7.5b4c3c2) → (motor, razlog). Parakeet fp32 + sigurnosna mreža za dugu hrvatsku snimku
+    na procesoru (lanac 60 min, pravi govor: ~3× brži, WER +0,9 boda, sve provjere iste), inače whisper.
+    `okolina` = SHOFE_MOTOR (stalni izbor korisnika ili testova) ima prednost."""
+    okolina = (okolina or "").strip().lower()
+    if okolina in MOTORI and okolina != "auto":
+        return okolina, "okolina"
+    if model_zadan:
+        return "whisper", "model"
+    if trajanje < PARAKEET_OD:
+        return "whisper", "kratka"
+    if (jezik or "").lower() not in JEZICI_AUTO_PARAKEET:
+        return "whisper", "jezik"
+    if cuda:
+        return "whisper", "nvidia"
+    if not onnx_asr:
+        return "whisper", "onnx-asr"
+    return "parakeet", "duga"
+
+
+def opis_razloga(razlog, a, motor, greska=""):
+    return RAZLOZI_MOTORA.get(razlog, razlog).format(od=int(PARAKEET_OD // 60), jezik=a.jezik, model=a.model,
+                                                     greska=greska, motor=motor)
+
+
+def trajanje_snimke(src):
+    """Trajanje zvuka u sekundama (ffprobe), bez dekodiranja; None ako se ne može pročitati."""
+    try:
+        info = probe(src)
+    except (Exception, SystemExit):  # noqa: BLE001  (die() iz run)
+        return None
+    for st in info.get("streams", []):
+        if st.get("codec_type") == "audio" and st.get("duration") not in (None, "N/A"):
+            return float(st["duration"])
+    try:
+        return float(info.get("format", {}).get("duration"))
+    except (TypeError, ValueError):
+        return None
+
+
+def ima_cuda(device):
+    if device == "cuda":
+        return True
+    if device != "auto":
+        return False
+    try:
+        import ctranslate2
+        return ctranslate2.get_cuda_device_count() > 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def ima_onnx_asr(kvant):
+    if kvant != "fp32":
+        return True
+    try:
+        import onnx_asr  # noqa: F401
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def razrijesi_motor(a, src):
+    """Postavi a.motor (auto → whisper/parakeet), a.model i a.izbor_motora (za transcript.json → obrada.izbor)."""
+    model_zadan = a.model is not None
+    a.model = a.model or ZADANI_MODEL
+    if a.motor != "auto":
+        a.izbor_motora = None
+        return
+    trajanje = trajanje_snimke(src) or 0.0
+    okolina = os.environ.get("SHOFE_MOTOR")
+    kratko = model_zadan or trajanje < PARAKEET_OD or (a.jezik or "").lower() not in JEZICI_AUTO_PARAKEET
+    motor, razlog = odaberi_motor(trajanje, a.jezik, model_zadan,
+                                  cuda=False if kratko else ima_cuda(a.device),
+                                  onnx_asr=True if kratko else ima_onnx_asr(a.pk_kvant), okolina=okolina)
+    greska = ""
+    if motor == "parakeet" and razlog == "duga":
+        # model se priprema ovdje (prvi put skida ~2,6 GB): ako ne ide (nema interneta ni diska), epizoda ide
+        # whisperom umjesto da transkripcija stane
+        import parakeet
+        try:
+            parakeet.ensure_model(kvant=a.pk_kvant)
+        except SystemExit:      # die(): poruka je već ispisana
+            greska = "vidi poruku iznad"
+            motor, razlog = "whisper", "model-parakeeta"
+        except Exception as e:  # noqa: BLE001
+            greska = str(e)[:200]
+            motor, razlog = "whisper", "model-parakeeta"
+    a.motor = motor
+    a.izbor_motora = {"zadano": "auto", "motor": motor, "razlog": razlog}
+    ime = {"whisper": f"whisper {a.model}", "parakeet": f"Parakeet TDT 0.6B v3 ({a.pk_kvant})"}.get(motor, motor)
+    if motor == "parakeet" or razlog in ("onnx-asr", "model-parakeeta"):
+        drugi = " (whisper: --motor whisper)" if motor == "parakeet" else ""
+        print(f"Motor: {ime} — {opis_razloga(razlog, a, motor, greska)}.{drugi}", flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("projekt")
-    ap.add_argument("--model", default="large-v3-turbo", help="large-v3-turbo | large-v3 | medium | small")
+    ap.add_argument("--model", default=None, help="whisper model: large-v3-turbo (zadano) | large-v3 | medium | small "
+                         "(zadan model = whisper i za dugu snimku)")
     ap.add_argument("--jezik", default="hr", help="hr | sr | bs | en ... ili auto")
     ap.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda"])
     ap.add_argument("--prompt", default=None, help="imena i pojmovi za bolji pravopis, odvojeni zarezom (inače rječnik: rjecnik.txt + naučeno); "
@@ -934,9 +1049,10 @@ def main():
                     help="množenje matrica na procesoru: auto (izmjereno brže / zadano) | mkl | onednn")
     ap.add_argument("--bez-popravka", action="store_true",
                     help="ne transkribiraj ponovno dijelove govora koje je whisper preskočio")
-    ap.add_argument("--motor", default="whisper", choices=MOTORI,
-                    help="whisper (zadano) | parakeet (pokus: brži na procesoru, imena iz rječnika nakon transkripcije) | hibrid (pokus: "
-                         "Parakeet, a dijelove koji ne izgledaju hrvatski whisper; vidi ODLUKE.md)")
+    ap.add_argument("--motor", default="auto", choices=MOTORI,
+                    help="auto (zadano: Parakeet za hrvatsku snimku ≥ 5 min na procesoru, inače whisper; SHOFE_MOTOR "
+                         "nadjača) | whisper | parakeet (brži na procesoru, imena iz rječnika nakon transkripcije, "
+                         "sigurnosna mreža whisperom) | hibrid (pokus; vidi ODLUKE.md)")
     ap.add_argument("--pk-dio", type=float, default=30.0,
                     help="Parakeet/hibrid: najdulji dio za model u sekundama (pokus, zadano 30)")
     ap.add_argument("--pk-kvant", default="fp32", choices=("fp32", "int8"),
@@ -963,6 +1079,7 @@ def main():
     src = proj / "source.mp4"
     if not src.exists():
         die(f"nema {src}. Prvo pokreni prepare.py")
+    razrijesi_motor(a, src)
     if a.motor == "parakeet":
         return main_parakeet(a, proj, src)
     if a.motor == "hibrid":
@@ -1067,7 +1184,7 @@ def main():
               "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
               "brzina": round(brzina, 2) if brzina else None,
               "popravak": zbroji_popravke([d["popravak"] for d in redom]) if popravak else None,
-              "dijelova": n, "nastavljeno": len(gotovi),
+              "dijelova": n, "nastavljeno": len(gotovi), "izbor": getattr(a, "izbor_motora", None),
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
     if dev == "cpu":
         obrada["biblioteka"] = biblioteka

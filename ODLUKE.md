@@ -2,6 +2,36 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-05 — Parakeet zadan za epizode: `--motor auto` (M7.5b4c3c2)
+- Pitanje: smije li Parakeet TDT 0.6B v3 fp32 (+ sigurnosna mreža + rječnik imena) postati zadani motor za dugu snimku? Pravilo iz M7.5b3/M7.5b4: na Linuxu **i** Windowsu ≥ 2× brže od whispera, ≤ 2 boda WER-a, vrh RAM-a ≤ 4 GB — i (M7.5b4c3) da cijeli lanac podcasta na dugom pravom govoru prolazi iste provjere.
+- **Mjerenje: ručni `lanac.yml` na `main` (e70ae85, run 47484664555), 62,2 min epizode iz FLEURS hr razgovora dvaju glasova + pjesma, 3 kamere 1080p, Parakeet u lancu, whisper large-v3-turbo skupno na istom stroju:**
+
+  | | Linux (Xeon 6975P-C, 4 vCPU) | Windows (Xeon 6973P-C, 4 vCPU) |
+  |---|---|---|
+  | transkripcija za 60 min: Parakeet / whisper | 5,4 / 13,8 min → **2,5×** | 6,3 / 25,1 min → **4,0×** |
+  | WER Parakeet / whisper | 11,8 / 10,8 % (**+1,0**) | 11,7 / 10,8 % (**+0,9**) |
+  | ispuštene rečenice, vremena riječi | 0 % / 100 % (oba motora) | 0 % / 100 % (oba motora) |
+  | vrh RAM-a Parakeet (whisper) | 3,02 (3,33) GB | 2,90 (2,13) GB |
+  | sigurnosna mreža | 0 od 162 dijela whisperu | 0 od 162 |
+  | **karta za 60 min** Parakeet / whisper (cilj 20) | **9,0** / 17,4 min | **10,5** / 29,3 min |
+  | cijeli lanac za 60 min | 36,2 min | 40,3 min |
+  | provjere (sinkro, govornici 97 %, kamere, pjesma 99 %, gotov video 55,0 min = slika = zvuk = plan, MP3/SRT/FCPXML) | sve ✅ | sve ✅ |
+
+  Isto kao 15 min u #118 (2,7–2,8×, +0,9 boda), sad na satu i na drugim procesorima. Prvi put je karta za 60 min s pravim turbom/Parakeetom na Windows runneru ispod cilja od 20 min (s whisperom 29,3).
+- **Odluka:** `transcribe.py --motor auto` je zadano. Parakeet (fp32, mreža, rječnik) kad je snimka **≥ 5 min**, `--jezik hr` (zadano), uređaj **procesor** i **nije zadan `--model`**; inače whisper large-v3-turbo kao prije. Razlozi:
+  - < 5 min (reel): whisper je ondje i tako brz (sekunde do minuta), a točniji je za imena (M7.5b4c2: imena 41 vs 50 % krivo); sigurnosna mreža i nastavak su mjereni na dugoj snimci.
+  - drugi jezik (`sr`, `bs`, `en`, `auto`): mreža prepoznaje „drugi jezik" po hrvatskom (strani_jezik), a Parakeet v3 ne zna srpski ni bosanski → whisper.
+  - NVIDIA: whisper na GPU-u je ionako mnogo brži od cilja; Parakeet u Shofeu radi na procesoru (onnx-asr CPU).
+  - zadan `--model` (npr. `--model small` iz `doctor.py --brzina`): korisnik je tražio whisper model.
+  - nema onnx-asr ili se model Parakeeta ne može pripremiti (prvi put skida ~2,6 GB; nema interneta ili diska) → poruka i whisper, transkripcija ne staje.
+  - `SHOFE_MOTOR=whisper|parakeet` u okolini nadjača `auto` (trajni izbor; testovi koji provjeravaju whisper ga postave u `conftest.py`).
+  - Izbor je u `transcript.json` → `obrada.izbor` (`zadano`, `motor`, `razlog`). Nastavak prekinute transkripcije izabere isti motor (ista duljina), pa spremljeni dijelovi vrijede.
+- `doctor.py --brzina`: kad su onnx-asr i model Parakeeta već na laptopu, mjeri i Parakeet na uzorku i kartu za 60 min računa s njim (kao prava epizoda); whisper ostaje u tablici (za reel) i kao „samo whisperom ~X min". Model se ondje **ne skida** (2,6 GB nije za provjeru brzine) — tada piše da ga skine prva epizoda i da je procjena za whisper.
+- Alternative: (a) ostati na whisperu i nuditi Parakeet samo na traženje — karta za 60 min na sporijem stroju 29 min umjesto 10,5, a razlika u točnosti je ~1 bod; (b) Parakeet i za reel — malo vremena za uštedu, a imena su ondje važnija (titlovi); (c) prag 10 min umjesto 5 — 5 min je isti prag kao skupna obrada whispera i nastavak, pa je jednostavnije i već izmjereno na 15/60 min; (d) pitati Marka (issue) — mjerenje je jasno na oba sustava, a `--motor whisper` je uvijek dostupan; ako mu se na pravoj epizodi tekst ne sviđa, njegov odgovor u #46/#81 postaje novi zadatak.
+- Rizik koji ostaje: pravi Markov zvuk (auto, buka, glazba, kajkavski) nije izmjeren — za to postoji sigurnosna mreža (whisper za šutnju i drugi jezik) i `--motor whisper`. Imena: Parakeet + rječnik ~2 boda iza whispera s upitom (M7.5b4c2b) → M7.5b4c2c.
+- Nema novih ovisnosti (onnx-asr MIT je u requirements.txt od M7.5b4a).
+- Izvori: `lanac.yml` run 47484664555 (sažeci poslova `lanac (ubuntu-latest)` / `lanac (windows-latest)`, artefakti `lanac-Linux` / `lanac-Windows`); #118 (15 min); ODLUKE M7.5b4b1, M7.5b4c3b–b3; [NVIDIA parakeet-tdt-0.6b-v3 (jezici modela)](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3); [onnx-asr](https://github.com/istupakov/onnx-asr).
+
 ## 2026-12-05 — Lanac podcasta na pravom govoru: FLEURS složen u razgovor dvaju glasova (M7.5b4c3c1)
 - Pitanje: o Parakeetu kao zadanom motoru za dugu snimku (`auto`: Parakeet ≥ 5 min) treba odlučiti na **dugom pravom govoru u cijelom lancu** (sinkro → režija → transkripcija → govornici → render → MP3). Lanac je dosad imao samo sintetski espeak glas, na kojem Parakeet ništa ne razumije (mreža šalje whisperu 25 od 27 dijelova, pa brzina i točnost ondje ne govore ništa), a Markova prava epizoda (#38) još nije stigla.
 - Odluka: `make_epizoda_dugo.py zvuk --govor fleurs` → novi `tests/make_fleurs_razgovor.py`: rečenice FLEURS hr testa (isti izvor i predmemorija kao `motori`) složene u „razgovor" — glas 1 = muški, glas 2 = ženski, izmjena u nizovima od 1–5 rečenica (kao espeak lanac: govornik se mijenja otprilike svake tri rečenice), svaka rečenica jednom (pa druge snimke istih rečenica ako treba više minuta), **tišina oko svake snimke obrezana** na ≤ 0,15 s (FLEURS ima 0,5–2 s prije i poslije; bez obrezivanja bi referenca brojila tišinu koju render reže), razina −26 dBFS. Ostatak epizode isti (pjesma na polovici, 3 kamere s ustima po glasu). `make_fleurs_govor.py` nije diran (da se `motori` ne mijenja).
