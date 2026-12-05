@@ -1180,3 +1180,15 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #116. Verzija 0.80.0. SKILL.md, README.
 - Za Marka: ništa.
 - Sljedeće: M7.5b4c3b3 — preostalih 6 % ispuštenih rečenica s punom mrežom (whisper u mreži bez popravka rupa?), zatim M7.5b4c3c (dugi pravi govor u lancu → odluka o zadanom).
+
+## 2026-12-05 03:25 — M7.5b4c3b3 Popravak rupa i nakon sigurnosne mreže
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#116 spojen; #36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Uzrok preostalih 6,1 % (iz zapisnika `mjeri` na #116): ispuštene rečenice 18–20 i 53–55 su u dva dijela od 30 s u kojima je Parakeet napisao samo prvu rečenicu; mreža ih je dala whisperu, whisper je napisao više riječi (zamjena prihvaćena), ali u skupnom prozoru i on stane nakon prvih rečenica (isto kao M7.1d). Sam whisper to ne gubi jer nakon transkripcije ide popravak rupa — u mreži ga nije bilo.
+- Novo: kad je whisper učitan za mrežu, nakon zamjene **popravak rupa preko cijele snimke** (isto pravilo kao whisper: govor ≥ 1,2 s bez riječi → ponovno, serijski). `obrada.popravak`, `obrada.mreza.popravak` / `popravak_s`, ispis „Popravak: …", `--bez-popravka` isključuje; `model` dobije `+large-v3-turbo` i kad je samo popravak dodao riječi. Ako mreža ne označi ništa, whisper se ni dalje ne učitava.
+- Usput: strano ime s velikim slovom usred rečenice (Erdoğan, Asunción) više nije „drugi jezik".
+- **Mjerenje (#117, Linux / Windows):** sintetski glas s punom mrežom: **ispuštene rečenice 6,1 → 0,0 %** na oba (whisper skupno 0 / 1 %), WER 61,1 → **58,6 %** na oba (whisper 56,4 / 57,2 % → +2,2 / +1,3 boda), popravak 3 / 4 rupe, 32 / 34 s govora, +72 / +76 riječi za 16 / 51 s; vrh RAM-a 3,8 / 2,8 GB. FLEURS (pravi govor): mreža 1 od 33 dijela, **popravak 0 rupa**, WER 16,0 % isti, 6,9× stvarnog vremena = 3,3× / 2,2× brže od whispera — pravilo za zadano ispunjeno na oba. „Drugi jezik" na točnom FLEURS tekstu **4 → 1** rečenica (preostalo „élevé", malim slovom).
+- Testovi: `test_pk_mreza.py` +1 (lažni whisper stane usred dijela → popravak, `--bez-popravka`) + pravila imena + tablica. Lokalno cijeli paket: 855 zelenih, 23 preskočena (37 min); CI zelen na Linuxu i Windowsu.
+- PR #117. Verzija 0.81.0. SKILL.md, README, ODLUKE.md.
+- Napomena: Linux runner ovaj put s Intel MKL (vrh RAM-a 3,8 GB s mrežom na robotskom glasu — ispod granice 4 GB, ali blizu; na pravom govoru 2,9 GB).
+- Za Marka: ništa.
+- Sljedeće: M7.5b4c3c — dugi pravi govor (FLEURS ~60 min, dva govornika) u lancu s `--motor parakeet` → odluka o zadanom `auto`.
