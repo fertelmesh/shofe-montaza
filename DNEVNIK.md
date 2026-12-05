@@ -1192,3 +1192,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Napomena: Linux runner ovaj put s Intel MKL (vrh RAM-a 3,8 GB s mrežom na robotskom glasu — ispod granice 4 GB, ali blizu; na pravom govoru 2,9 GB).
 - Za Marka: ništa.
 - Sljedeće: M7.5b4c3c — dugi pravi govor (FLEURS ~60 min, dva govornika) u lancu s `--motor parakeet` → odluka o zadanom `auto`.
+
+## 2026-12-05 05:30 — M7.5b4c3c1 Lanac podcasta na pravom govoru (FLEURS razgovor)
+- Živa specifikacija: Claude Docs alati nisu učitani u ovom krugu → izvor je `SPEC.md`. Nema otvorenog PR-a agenta (#117 spojen; #36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- M7.5b4c3c podijeljen: c1 (pravi govor u lancu), c2 (60 min na oba sustava → odluka o zadanom `auto`).
+- Novo (samo mjerenje, proizvod nije mijenjan): `tests/make_fleurs_razgovor.py` — FLEURS hr test složen u razgovor dvaju glasova (muški / ženski, nizovi 1–5 rečenica, tišina oko snimki obrezana, −26 dBFS); `make_epizoda_dugo.py zvuk --govor fleurs`; `lanac.yml` ulaz `govor`, PR sad vrti 15 min FLEURS-a s **Parakeetom u lancu** i whisperom kao usporedbom (mjesečno ostaje espeak + whisper). Na FLEURS-u su provjere govornika i krupnih kadrova po glasu ⚠️ (glas = spol, više ljudi). Tablica motora: ispuštene rečenice, sigurnosna mreža. ODLUKE.md.
+- **Rezultat (#118, 17,3 min epizode, 87 rečenica, Linux Intel Xeon 8573C / Windows AMD EPYC 9V74):** Parakeet **2,7× / 2,8× brži od whispera** (9,7× / 8,6× stvarnog vremena; transkripcija za 60 min 6,2 / 7,0 min, whisper 16,8 / 19,6), **WER 11,7 % (whisper 10,8 %, +0,9 boda) na oba**, ispuštene rečenice 0 %, vremena riječi 100 %, mreža 0 od 42 dijela whisperu, RAM 2,8 GB. **Karta za 60 min 10,9 / 11,7 min** (s whisperom 21,5 / 24,4; cilj 20). Sve provjere ✅ na oba: sinkro, govornici 100 % (i na FLEURS glasovima), kamere, pjesma 99 %, gotov video 15,3 min (očekivano ~16,6 → 0,92×, donja granica 0,90), MP3/SRT/FCPXML. Cijeli lanac za 60 min 49,0 / 44,4 min.
+- Testovi: `test_mjerenje_lanca.py` +5 (izmjena glasova, obrezivanje, epizoda iz lažne FLEURS arhive + pjesma, provjere po glasu ⚠️, mreža iz transkripta), yml test. Lokalno mjerenje_lanca, mjerenje, parakeet — 51 zelen; CI zelen na Linuxu i Windowsu.
+- PR #118. Nakon spajanja pokrenut ručni `lanac.yml` 60 min FLEURS (Parakeet + whisper usporedba) na `main`.
+- Za Marka: ništa.
+- Sljedeće: M7.5b4c3c2 — brojke iz 60-minutnog lanca; ako ubrzanje ≥ 2× i sve prolazi na oba → `--motor auto` zadano (Parakeet ≥ 5 min).
