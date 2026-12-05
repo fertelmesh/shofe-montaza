@@ -53,6 +53,12 @@ govora; snimač se stiša da ne reže pa je govor tih (~−45 dBFS) i VAD ga ne 
 napišu ništa (#121). Prije VAD-a i modela: kad su niski tonovi ≥ 15 dB jači od govornog pojasa 300–3400 Hz,
 filtar niskih (200 Hz, 24 dB/okt.); kad je snimka tiha (glasni dio < −35 dBFS), pojačanje na ~−23 dBFS. Čista
 snimka ostaje točno ista. Samo za prepoznavanje — zvuk videa se ne mijenja. `--bez-pripreme` = staro.
+
+Buka (M7.5d3): priprema procijeni omjer govora i buke u govornom pojasu iz same snimke (`snr_procjena`: tihi
+okviri = buka, glasni = govor, ~1 s za 60 min; `obrada.priprema_zvuka.snr_db`) i ispod 6 dB upozori da će tekst
+imati puno grešaka. Motor se zbog buke ne mijenja: u `buka.yml` (FLEURS + DEMAND TCAR, više prolaza) whisper je
+u jakoj buci tek na 7,5 dB bio bolji (+2–3 boda), na 5 dB koleba ±4 boda po stroju i češće je lošiji, na 0 dB
+lošiji — a uvijek 2–4× sporiji (ODLUKE.md).
 """
 import argparse
 import hashlib
@@ -149,6 +155,44 @@ def razina_dbfs(audio, sr=SAMPLE_RATE):
     return round(20 * math.log10(p), 1) if p > 1e-6 else None
 
 
+# --- M7.5d3: procjena buke iz snimke → `--motor auto` ----------------------------------------------------------
+SNR_OKVIR = 512                 # 32 ms: stanke među riječima su dulje, pa tihi okviri nose samo buku
+SNR_OKVIRA_NAJVISE = 20000      # ravnomjerno kroz snimku (60 min: okvir svakih 0,18 s, ~1 s rada, < 100 MB)
+SNR_BUKA_PCT = 10               # razina buke: 10. percentil snage okvira u govornom pojasu (stanke, buka auta je stalna)
+SNR_GOVOR_PCT = 95              # govor (+ buka): 95. percentil
+SNR_KOREKCIJA_DB = 7.9          # 95. percentil je ~7,9 dB iznad prosjeka govora na pravom govoru: FLEURS hr + DEMAND
+                                # TCAR (buka.yml, #123) 5–12,5 dB → ±0,3 dB; sintetski glasovi (razgovor.m4a) čitaju
+                                # se 1–2,5 dB niže
+SNR_RASPON_NAJMANJE_DB = 3.0    # glasni i tihi okviri jednaki (ton, šum bez govora): procjena nema smisla → None
+SNR_NAJVISE_DB = 60.0           # digitalna tišina u stankama → „čisto"
+VRLO_BUCNO_SNR_DB = 6.0         # ispod ovoga upozorenje: tekst će imati puno grešaka s bilo kojim motorom (buka.yml:
+                                # 5 dB ~40 % WER-a, 7,5 dB ~30 %, 10 dB ~24 %, bez buke ~15 %). Motor se zbog buke ne
+                                # mijenja: whisper u jakoj buci nije dosljedno bolji (ODLUKE M7.5d3)
+
+
+def snr_procjena(audio, sr=SAMPLE_RATE):
+    """Procjena omjera govora i buke u govornom pojasu 300–3400 Hz (dB) iz same snimke, bez VAD-a: buka = tihi
+    okviri (stanke), govor = glasni okviri minus buka. Ista mjera kao `make_buka_auta` (govor dok se govori prema
+    buci u pojasu). None: prekratko, tišina ili nema ničega što se ističe iz pozadine (ton, šum bez govora)."""
+    import numpy as np
+    n = SNR_OKVIR
+    fr = _okviri(audio, n, SNR_OKVIRA_NAJVISE)
+    if len(fr) < 50:
+        return None
+    f = np.fft.rfftfreq(n, 1 / sr)
+    pojas = (f >= GOVORNI_POJAS_HZ[0]) & (f <= GOVORNI_POJAS_HZ[1])
+    prozor = np.hanning(n).astype(np.float32)
+    p = np.concatenate([(np.abs(np.fft.rfft(fr[i:i + 2000] * prozor, axis=1)[:, pojas]) ** 2).sum(axis=1)
+                        for i in range(0, len(fr), 2000)])
+    S = float(np.percentile(p, SNR_GOVOR_PCT))
+    if S <= 1e-12:
+        return None
+    N = max(float(np.percentile(p, SNR_BUKA_PCT)), S * 10 ** (-(SNR_NAJVISE_DB + SNR_KOREKCIJA_DB) / 10))
+    if 10 * math.log10(S / N) < SNR_RASPON_NAJMANJE_DB:
+        return None
+    return round(min(10 * math.log10((S - N) / N) - SNR_KOREKCIJA_DB, SNR_NAJVISE_DB), 1)
+
+
 def filtar_niskih(hz=FILTAR_HZ):
     """ffmpeg lanac: dva 2-polna Butterwortha = 24 dB po oktavi ispod `hz` (kašnjenje u govoru < 1 ms)."""
     return f"highpass=f={hz}:p=2,highpass=f={hz}:p=2"
@@ -156,12 +200,14 @@ def filtar_niskih(hz=FILTAR_HZ):
 
 def pripremi_zvuk(src, audio, ispis=print, ucitaj=None):
     """Zvuk za VAD i modele (M7.5d2): filtar niskih kad tutnjava (motor, cesta) nadjača govor, pojačanje kad je
-    snimka tiha. Čista snimka normalne glasnoće vraća se nepromijenjena (isti objekt). → (zvuk, podaci)."""
+    snimka tiha. Čista snimka normalne glasnoće vraća se nepromijenjena (isti objekt). → (zvuk, podaci).
+    M7.5d3: zapisuje i procjenu SNR-a u govornom pojasu i upozori na vrlo bučnu snimku."""
     import numpy as np
     t = time.perf_counter()
     ucitaj = ucitaj or load_audio
     tut = tutnjava_db(audio)
-    podaci = {"tutnjava_db": tut, "filtar_hz": None, "razina_dbfs": None, "pojacano_db": 0.0}
+    snr = snr_procjena(audio)
+    podaci = {"tutnjava_db": tut, "snr_db": snr, "filtar_hz": None, "razina_dbfs": None, "pojacano_db": 0.0}
     poruke = []
     if tut is not None and tut >= TUTNJAVA_PRAG_DB:
         audio = ucitaj(src, SAMPLE_RATE, filtar_niskih())
@@ -182,6 +228,10 @@ def pripremi_zvuk(src, audio, ispis=print, ucitaj=None):
     podaci["sekundi"] = round(time.perf_counter() - t, 2)
     if poruke:
         ispis("Zvuk za prepoznavanje: " + "; ".join(poruke) + " (zvuk videa ostaje isti).", flush=True)
+    if snr is not None and snr < VRLO_BUCNO_SNR_DB:
+        ispis(f"UPOZORENJE: snimka je vrlo bučna (govor tek ~{snr:.0f} dB iznad buke) — tekst će imati puno grešaka "
+              "s bilo kojim motorom. Idući put: mikrofon bliže ustima (bubica na reveru) ili zatvoreni prozori.",
+              flush=True)
     return audio, podaci
 
 
