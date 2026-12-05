@@ -114,6 +114,13 @@ def test_strani_jezik_na_hrvatskom_tekstu():
     assert transcribe.strani_jezik(_w("Müller je došao")) == "slova"
     assert transcribe.strani_jezik(_w("to je the end")) == "rijeci"
     assert transcribe.strani_jezik(_w("Wi-Fi i Xbox")) is None
+    # M7.5b4c3b3: strano ime s velikim slovom usred rečenice nije drugi jezik (FLEURS: Erdoğan, Asunción)
+    assert transcribe.strani_jezik(_w("Predsjednik Erdoğan je jučer stigao u Asunción i Łódź")) is None
+    assert transcribe.strani_jezik(_w("Bio je tu. Müller je došao")) == "slova"       # početak rečenice
+    assert transcribe.strani_jezik(_w("Erdoğan je došao")) == "slova"
+    assert transcribe.strani_jezik(_w("jedziemy do Łodzi bardzo szybko")) == "rijeci"  # poljski: riječ i dalje
+    assert transcribe.strani_jezik(_w("jedziemy do Łodzi, będę tam")) == "slova"       # malo slovo se broji
+    assert transcribe.mreza_razlog(_w((POLJSKI + " ") * 2, od=10.0, korak=0.35), [(10.0, 20.0)], 9.8, 20.2) == "slova"
 
 
 def test_primijeni_mrezu_drugi_jezik():
@@ -192,6 +199,10 @@ class WhisperModel:
         self.hf_tokenizer = None
     def transcribe(self, audio, **kw):
         _log({"serijski": round(len(audio) / 16000, 2)})
+        if os.environ.get("LAZNI_FW_RUPA"):      # M7.5b4c3b3: popravak rupa nađe riječi
+            w = [NS(word=" " + x, start=0.3 + 0.3 * i, end=0.5 + 0.3 * i, probability=0.8)
+                 for i, x in enumerate(["i", "onda", "dalje"])]
+            return iter([NS(words=w, no_speech_prob=0.1, avg_logprob=-0.3)]), NS(language="hr")
         return iter([]), NS(language="hr")
 
 class BatchedInferencePipeline:
@@ -273,6 +284,34 @@ def test_parakeet_mreza_dopuni_tihe_dijelove(lazni, tmp_path):
     assert skupno["clips"] == [{"start": 8.85, "end": 14.15}, {"start": 16.85, "end": 27.15}]
     assert skupno["batch"] == 2 and skupno["language"] == "hr" and skupno["prompt"] == "Sunčani4M"
     assert t["obrada"]["sekundi"] >= mr["whisper_s"]
+
+
+def test_parakeet_mreza_popravak_rupa(lazni, tmp_path):
+    """M7.5b4c3b3: whisper u mreži stane usred dijela (lažni: 3 riječi na početku prozora, a govor traje 5–10 s)
+    → popravak rupa ponovno prepozna svaku rupu ≥ 1,2 s, serijski; --bez-popravka ga isključuje."""
+    proj = _projekt(tmp_path, 30)
+    r, pozivi = _pokreni(lazni, proj, LAZNI_FW_RUPA="1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Popravak:" in r.stdout and "transkribiram ponovno" in r.stdout
+    t = _tr(proj)
+    mr, pop = t["obrada"]["mreza"], t["obrada"]["popravak"]
+    assert pop == mr["popravak"] and pop["rupa"] >= 2 and pop["rijeci"] == 3 * pop["rupa"]
+    assert mr["popravak_s"] >= 0 and t["obrada"]["sekundi"] >= mr["whisper_s"] + mr["popravak_s"]
+    assert t["model"] == "parakeet-tdt-0.6b-v3-int8+large-v3-turbo"
+    rijeci = [w["w"] for w in t["words"]]
+    assert rijeci.count("onda") == pop["rupa"] and len(rijeci) == 13 + pop["rijeci"]
+    # nove riječi su unutar govora, ne preklapaju se sa starima, redoslijed po vremenu
+    assert all(x["s"] < x["e"] <= y["s"] for x, y in zip(t["words"], t["words"][1:]))
+    assert sum(1 for p in pozivi if "serijski" in p) == pop["rupa"]
+    # rupa u dijelu kojeg mreža nije dala whisperu (Parakeet stao nakon ~3 s od 5 s) se isto popravi
+    prvi = [w for w in t["words"] if w["s"] < 7.0]
+    assert [w["w"] for w in prvi][:7] == ["Dobar", "dan", "svima", "u", "Kutini", "danas", "opet."]
+
+    r, pozivi = _pokreni(lazni, proj, "--bez-popravka", LAZNI_FW_RUPA="1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    t = _tr(proj)
+    assert t["obrada"]["popravak"] is None and "popravak" not in t["obrada"]["mreza"]
+    assert not any("serijski" in p for p in pozivi) and len(t["words"]) == 13
 
 
 def test_parakeet_bez_mreze_i_bez_posla(lazni, tmp_path):
@@ -379,4 +418,8 @@ def test_mjerenje_mreze():
     assert "| parakeet-mreza-bez-jezika (mreža bez drugog jezika) | 25,0 % | 6,0 % | 11,00× | 3,6 GB |" in tekst
     assert "| parakeet (puna mreža) | 20,0 % | 0,0 % | 10,00× | 3,7 GB |" in tekst
     assert "| parakeet-bez-mreze (bez mreže) | 50,0 % | 40,0 % | 14,00× | – |" in tekst
+    # M7.5b4c3b3: popravak rupa nakon mreže
+    rez["nacini"]["parakeet"]["mreza"].update(popravak={"rupa": 2, "sekundi": 7.4, "rijeci": 16}, popravak_s=9.0)
+    tekst = "\n".join(mj.tablica_mreze(rez))
+    assert "Popravak rupa nakon mreže (M7.5b4c3b3): 2 rupa, 7 s govora, +16 riječi za 9 s." in tekst
     assert "na točnom tekstu** (sve 5 rečenice" in tekst and "2 rečenica" in tekst and "Riječi: the; Müller" in tekst
