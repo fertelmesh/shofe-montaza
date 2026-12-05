@@ -58,7 +58,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # 8 varijanti (M7.5b4c3b2: + parakeet-mreza-bez-jezika): Windows ~61 min na #116 → prekinut u spremanju predmemorije
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
