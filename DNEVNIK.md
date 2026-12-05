@@ -1260,3 +1260,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #123 (sve provjere zelene na 79ed31b, spojen). Treći prolaz buke dopisan izravno na main (samo DNEVNIK/ODLUKE/ROADMAP, da se mjerenja ne vrte ponovno). Verzija 0.85.0. SKILL.md, README.
 - Za Marka: ništa. Kad budu prave snimke iz Renaulta (#38), `snr_db` u transkriptu pokaže koliko je stvarno bučan.
 - Sljedeće: u ROADMAP-u ostaju samo zadaci koji čekaju Marka (#38, #81) i uvjetni M7.5b5 (RAM nije problem) — sljedeći krug neka iz SPEC-a izabere idući koristan zadatak (npr. provjera „Gotovo kad" modula prema stvarnom stanju).
+
+## 2026-12-05 16:20 — M8.1a Hrvatski whisper za titlove (hr-parla ↔ turbo)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Zašto: u ROADMAP-u su ostali samo zadaci koji čekaju Marka. Iz SPEC-a: modul 4 („na reelu Marko ispravlja ≤ 2 riječi") je najdalje od cilja — reel ide turbom (~14,5 % WER-a na FLEURS hr). Nova prekretnica **M8 Točniji hrvatski tekst**; M8.1 hrvatski fine-tune `GoranS/whisper-large-v3-turbo-hr-parla` (Apache-2.0, autor: FLEURS 8,66 % naspram 12,73 %).
+- Novo (samo mjerenje, proizvod nepromijenjen): `tests/pretvori_hr_whisper.py` (HF → CTranslate2 int8 u CI-ju; tokenizator/mel/glave poravnanja iz turba kad ih nema), `tests/mjerenje_modela.py` (modeli × serijski/skupno kroz pravi transcribe.py; WER, WER s velikim slovima, krajevi rečenica, zarezi, veliko na početku, pogrešaka u minuti, ispuštene, vremena riječi, brzina, RAM, rečenice s najvećom razlikom; pravilo za zadani model reela), `hr_model.yml` (Linux + Windows).
+- **Rezultat (#124):** serijski 14,1 / 14,6 % (Linux), 14,4 / 13,1 % (Windows); skupno 14,5 / 19,8 % i 14,6 / 18,6 %, ispuštene 7–9 %; veliko slovo na početku rečenice 92 → 72 %; izmišljeno „Hvala." na kraju dijelova; 2,0–2,3× sporiji. Bolje piše neke hrvatske riječi („kršćanska", „dolasku"), ali to Claude ionako ispravlja u koraku 7. → **turbo ostaje**, M8.1b/c otpadaju (ODLUKE).
+- Testovi: novi `tests/test_mjerenje_modela.py` (18: mjere titla, pogreške u minuti, početci rečenica, razlike, pravilo prolazi/pada na 6 razloga, izmjeri s lažnim modelima, glave poravnanja, config, workflow). Cijeli paket u CI-ju.
+- PR #124. Bez nove verzije.
+- Za Marka: ništa.
+- Sljedeće: ROADMAP opet ima samo zadatke koji čekaju Marka; sljedeći krug neka iz SPEC-a izabere idući koristan zadatak (npr. modul 3 „9 od 10 naredbi" ili modul 7 provjera isječaka na FLEURS razgovoru).
+
