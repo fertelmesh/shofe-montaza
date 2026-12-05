@@ -1,0 +1,142 @@
+name: mjerenje hrvatskog whispera
+
+# M8.1a: SPEC modul 4 — „na testnom reelu Marko ispravlja najviše 2 riječi". Reel ide whisperom large-v3-turbo.
+# GoranS/whisper-large-v3-turbo-hr-parla (Apache-2.0) je turbo dotreniran na hrvatskom (autor: FLEURS hr
+# 8,66 % naspram 12,73 %). Ovdje: pretvorba u CTranslate2 (torch + transformers samo ovdje, ne u proizvodu),
+# pa isti FLEURS hr govor (10 min, CC BY 4.0, ne sprema se) kroz pravi transcribe.py s turbom i s hrvatskim
+# modelom, serijski (reel) i skupno (duga snimka), na Linuxu i Windowsu (učitavanje pretvorenog modela,
+# brzina). Tablica i pravilo za zadani model reela u sažetku posla.
+# Ručno, prvog u mjesecu i PR koji mijenja ovo mjerenje.
+
+on:
+  schedule:
+    - cron: "17 4 1 * *"
+  workflow_dispatch:
+    inputs:
+      minuta:
+        description: "minute govora"
+        default: "10"
+      repo:
+        description: "HF repozitorij fine-tunea (format transformersa)"
+        default: "GoranS/whisper-large-v3-turbo-hr-parla"
+  pull_request:
+    paths:
+      - tests/mjerenje_modela.py
+      - tests/pretvori_hr_whisper.py
+      - .github/workflows/hr_model.yml
+
+concurrency:
+  group: hr-model-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fleurs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy
+      - uses: actions/cache@v5
+        with:
+          path: fleurs_izvor
+          key: fleurs-hr_hr-test-v1
+      - name: Pravi govor (FLEURS hr)
+        run: python tests/make_fleurs_govor.py govor-fleurs --minuta ${{ inputs.minuta || '10' }} --izvor fleurs_izvor
+      - uses: actions/upload-artifact@v4
+        with:
+          name: govor-fleurs
+          path: govor-fleurs
+          retention-days: 7
+
+  pretvori:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v5
+        id: predmemorija
+        with:
+          path: hr-model
+          key: hr-whisper-ct2-int8-${{ inputs.repo || 'GoranS/whisper-large-v3-turbo-hr-parla' }}-v1
+      # torch (BSD-3) + transformers (Apache-2.0) samo za pretvorbu u CI-ju; proizvod ih ne treba
+      - name: Pretvorba u CTranslate2
+        if: steps.predmemorija.outputs.cache-hit != 'true'
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "transformers>=4.40,<5" huggingface_hub safetensors "ctranslate2>=4.4,<5"
+          python tests/pretvori_hr_whisper.py hr-model --repo ${{ inputs.repo || 'GoranS/whisper-large-v3-turbo-hr-parla' }}
+      - run: cat hr-model/pretvorba.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hr-model
+          path: hr-model
+          retention-days: 3
+
+  usporedi:
+    needs: [fleurs, pretvori]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/huggingface
+          key: hf-whisper-large-v3-turbo-${{ runner.os }}
+      - name: ffmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "ffmpeg"
+          gh release download --repo GyanD/codexffmpeg --pattern "*-essentials_build.zip" --dir $dir
+          $zip = Get-ChildItem $dir -Filter "*-essentials_build.zip" | Select-Object -First 1
+          if ($zip) {
+            Expand-Archive $zip.FullName -DestinationPath $dir
+            $bin = Get-ChildItem $dir -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1
+            Add-Content $env:GITHUB_PATH $bin.DirectoryName
+          } else {
+            choco install ffmpeg -y --no-progress
+          }
+      # psutil samo za vrh RAM-a u mjerenju (BSD-3), nije dio proizvoda
+      - run: python -m pip install -r requirements-dev.txt -r requirements.txt psutil
+      - uses: actions/download-artifact@v4
+        with:
+          name: govor-fleurs
+          path: govor-fleurs
+      - uses: actions/download-artifact@v4
+        with:
+          name: hr-model
+          path: hr-model
+      - name: Turbo ↔ hrvatski whisper (serijski = reel, skupno = duga snimka)
+        env:
+          PYTHONUTF8: "1"
+          HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+          SHOFE_MOTOR: whisper
+        run: python tests/mjerenje_modela.py rad-modeli --govor govor-fleurs --modeli turbo=large-v3-turbo,hr=hr-model --nacini serijski,skupno
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: modeli-${{ runner.os }}
+          path: |
+            rad-modeli/modeli.json
+            rad-modeli/transcript_*.json
+          retention-days: 90
