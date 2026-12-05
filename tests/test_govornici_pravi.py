@@ -143,6 +143,20 @@ def test_razgovor(izvor, tmp_path, varijanta, n):
         assert -28.5 < d < -23.5
 
 
+def test_jedan_dan_po_glasu(izvor, tmp_path):
+    assert V.dan("20180313-0900-PLENARY-15-hr_20180313-16:14:53_3") == "20180313"
+    assert V.dan("abc_1") == "abc"
+    redci, _ = V.ucitaj(V.preuzmi(izvor))
+    jd = V.samo_jedan_dan(redci, ["spkA", "spkB"])
+    assert {V.dan(r["id"]) for r in jd if r["govornik"] in ("spkA", "spkB")} == {"20180100"}
+    assert sum(r["govornik"] == "spkC" for r in jd) == 9  # neodabrani glas netaknut
+    ref = V.napravi(tmp_path / "mz_dan", "mz", minuta=3, izvor=izvor, jedan_dan=True)
+    assert ref["jedan_dan"] and all(g["dana"] == 1 for g in ref["glasovi"].values())
+    assert {V.dan(r["id"]) for r in ref["recenice"]} == {"20180100"}
+    ref = V.napravi(tmp_path / "mz", "mz", minuta=3, izvor=izvor)
+    assert not ref["jedan_dan"] and all(g["dana"] == 3 for g in ref["glasovi"].values())
+
+
 def test_dugu_snimku_reze_u_tisini():
     sr = 16000
     t = np.arange(40 * sr) / sr
@@ -185,6 +199,7 @@ def test_glas_viska_je_kriv_jedan_na_jedan():
     # najbolje pridruživanje: G3 → glas 1 (dvije rečenice), G1 ostaje bez glasa → njegova rečenica kriva
     assert o["tocno"] == pytest.approx(0.8) and not o["prolazi"] and o["pronadeno"] == 3
     assert [k["s"] for k in o["krive"]] == [0] and o["pridruzivanje"] == {"G2": 2, "G3": 1}
+    assert o["matrica"] == {"G1": {"1": 1}, "G2": {"2": 2}, "G3": {"1": 2}}
 
 
 def test_kratki_upad_pripisan_drugome():
@@ -217,7 +232,7 @@ def test_tablica_i_zakljucak():
 
 def test_workflow():
     w = (ROOT / ".github" / "workflows" / "govornici.yml").read_text(encoding="utf-8")
-    for v in ("2m mz 3", "2m_buka10", "2m_buka5", "shofe-montaza/scripts/govornici.py", "GITHUB_STEP_SUMMARY",
+    for v in ("2m mz 3", "2m_dan mz_dan", "--jedan-dan", "2m_buka10", "2m_buka5", "shofe-montaza/scripts/govornici.py", "GITHUB_STEP_SUMMARY",
               "voxpopuli-hr-"):
         assert v in w
 

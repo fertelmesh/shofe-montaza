@@ -131,6 +131,10 @@ def ocijeni(ref, gov):
     n_nad = len(gov.get("govornici", []))
     krive = [{"s": r["s"], "e": r["e"], "govornik": r["govornik"], "dobio": n, "kao": mapa.get(n),
               "kratko": bool(k)} for r, n, ok, k in zip(rec, nadjeni, tocne, kratke) if not ok]
+    matrica = {}
+    for v, n_ in zip(stvarni, nadjeni):
+        red = matrica.setdefault(n_ or "—", {})
+        red[str(v)] = red.get(str(v), 0) + 1
     out = {
         "recenica": len(rec), "kratkih": sum(kratke), "govornika": n_stv, "pronadeno": n_nad,
         "tocno": _udio(sum(tocne), len(rec)),
@@ -140,6 +144,7 @@ def ocijeni(ref, gov):
         "vrijeme": _udio(dobro_s, ukupno_s),
         "bez_govornika": sum(n is None for n in nadjeni),
         "pridruzivanje": {g: v for g, v in sorted(mapa.items())},
+        "matrica": {g: dict(sorted(r.items())) for g, r in sorted(matrica.items(), key=lambda kv: (len(kv[0]), kv[0]))},
         "krive": krive[:40],
     }
     out["prolazi"] = bool(out["tocno"] is not None and out["tocno"] >= CILJ and n_nad == n_stv)
@@ -163,6 +168,8 @@ def mjeri(govor_dir, rad, broj="oba", env=None):
               f"(duge {o['tocno_duge'] if o['tocno_duge'] is None else format(o['tocno_duge'], '.1%')}, kratke "
               f"{o['tocno_kratke'] if o['tocno_kratke'] is None else format(o['tocno_kratke'], '.1%')}), "
               f"vrijeme {o['vrijeme']:.1%}, {sek:.0f} s", flush=True)
+        print("   rečenice po G-u (glas×broj): " + "; ".join(
+            f"{g}: " + " ".join(f"{v}×{c}" for v, c in red.items()) for g, red in o["matrica"].items()), flush=True)
         rezultati.append(o)
     zapis = {"ime": govor_dir.name, "varijanta": ref.get("varijanta"), "opis": ref.get("opis"),
              "izvor": ref.get("izvor"), "minuta": round(ref["trajanje"] / 60, 2), "glasovi": ref.get("glasovi"),

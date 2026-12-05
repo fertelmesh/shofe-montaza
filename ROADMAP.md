@@ -189,3 +189,11 @@ Reel (< 5 min), whisper u sigurnosnoj mreži Parakeeta i `--motor whisper` idu w
 - M8.1 Hrvatski whisper: `GoranS/whisper-large-v3-turbo-hr-parla` (Apache-2.0, turbo dotreniran na ParlaSpeech-HR + ~400 h; autor: FLEURS hr 8,66 % naspram 12,73 % za turbo) (podijeljeno):
   - [x] M8.1a Mjerenje u CI-ju (`hr_model.yml`, `tests/pretvori_hr_whisper.py` pretvorba samo u CI-ju, `tests/mjerenje_modela.py` mjere titla): FLEURS hr 10 min, turbo / hr — serijski 14,1 / 14,6 % (Linux), 14,4 / 13,1 % (Windows), skupno 14,5 / 19,8 % i 14,6 / 18,6 % (ispuštene 7–9 %), veliko slovo na početku rečenice 92 → 72 %, izmišljeno „Hvala.", 2× sporiji → **ne prolazi, turbo ostaje** (ODLUKE) (#124)
   - M8.1b / M8.1c (model u proizvodu, epizoda) — otpadaju: model ne prolazi M8.1a. Isto mjerenje za novi hrvatski fine-tune: `hr_model.yml` ručno s `repo`.
+
+## M9 Analiza na pravom govoru (SPEC modul 2: „govornik je točan u 9 od 10 rečenica")
+
+Govornici su dosad provjereni samo na sintetskim glasovima (espeak) i na FLEURS-u (glas = spol, ne osoba).
+
+- M9.1 Govornici na pravim glasovima (podijeljeno):
+  - [ ] M9.1a Mjerenje: `tests/make_voxpopuli_razgovor.py` (VoxPopuli hr, CC0: dva muška glasa, muški + ženski, tri glasa, kratki upadi; + buka auta 10 / 5 dB) + `tests/mjerenje_govornika.py` (pravi `govornici.py` bez i sa `--broj`, točnost po rečenici jedan-na-jedan) + `govornici.yml`
+  - [ ] M9.1b Popravci u `govornici.py` ako M9.1a ne prolazi (≥ 90 % i točan broj govornika)

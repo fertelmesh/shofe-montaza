@@ -5,12 +5,15 @@ muška glasa, plus gost) treba znati kako govornici.py radi s pravim ljudima.
 
 Izvor: VoxPopuli (Meta, Wang i sur. 2021), hrvatski transkribirani dio — govori zastupnika u Europskom
 parlamentu, svaka snimka s oznakom govornika (`speaker_id`) i spola. Licenca CC0. Skida se samo u CI-ju s
-HuggingFacea (`facebook/voxpopuli`) u `--izvor`; ništa se ne sprema u repozitorij.
+HuggingFacea (`facebook/voxpopuli`) u `--izvor`; ništa se ne sprema u repozitorij. Izvorni raspored (tsv + tar.gz)
+na HF-u više ne postoji (404, prosinac 2026.) → skida se automatska parquet pretvorba (`refs/convert/parquet`).
 
 Varijante (glasovi se biraju po količini snimki u izvoru, uvijek isti uz isto `--sjeme`):
   - `2m`  — dva muška glasa (Marko i Ivan: najteži slučaj za Sunčani4M)
   - `mz`  — muški i ženski glas
   - `3`   — dva muška i jedan ženski (domaćini + gost)
+`--jedan-dan`: svaki glas samo iz dana s najviše njegovih snimki. Bez toga glas skuplja snimke s više sjednica
+(drugi mikrofon, drugo mjesto u dvorani) — teže nego u autu, gdje su oba čovjeka cijelu epizodu na istom mjestu.
 Razgovor: izmjena po 1–3 snimke (snimka obrezana na najviše 25 s u tišini), stanka 0,25–0,8 s unutar istog
 glasa i 0,3–1,0 s kad se glas promijeni; `--kratki` udio izmjena dobije kratki upad drugog glasa (0,6–1,6 s,
 „Da." / „Točno tako.", izrezan iz zasebnih snimki tog glasa u najtišem okviru) — ono što je espeak test
@@ -216,6 +219,25 @@ def odaberi_glasove(redci, varijanta):
     return out
 
 
+def dan(rid):
+    """Dan snimanja iz VoxPopuli id-a („20180313-0900-PLENARY-15-hr_20180313-16:14:53_3" → „20180313")."""
+    p = str(rid).split("-", 1)[0]
+    return p if len(p) == 8 and p.isdigit() else str(rid).split("_", 1)[0]
+
+
+def samo_jedan_dan(redci, odabrani):
+    """Svakom odabranom glasu ostavi samo snimke dana s najviše njegovih snimki (isti mikrofon i dvorana, kao
+    dva čovjeka u istom autu); ostali glasovi ostaju kakvi jesu."""
+    najbolji = {}
+    for gid in odabrani:
+        dani = {}
+        for r in redci:
+            if r["govornik"] == gid:
+                dani[dan(r["id"])] = dani.get(dan(r["id"]), 0) + 1
+        najbolji[gid] = max(sorted(dani), key=dani.get)
+    return [r for r in redci if r["govornik"] not in najbolji or dan(r["id"]) == najbolji[r["govornik"]]]
+
+
 def _tihi_rez(x, od_s, do_s, okvir=0.02):
     """Indeks najtišeg okvira od 20 ms između od_s i do_s (rez bez sredine riječi koliko god se može)."""
     n = int(okvir * SR)
@@ -313,31 +335,36 @@ def pisi_wav(put, x):
         w.writeframes((np.clip(x, -1, 1) * 32767).astype(np.int16).tobytes())
 
 
-def napravi(izlaz, varijanta="2m", minuta=10.0, izvor=None, dio="test", sjeme=7, kratki=0.15, opis=None):
+def napravi(izlaz, varijanta="2m", minuta=10.0, izvor=None, dio="test", sjeme=7, kratki=0.15, opis=None,
+            jedan_dan=False):
     izlaz = Path(izlaz)
     opis = opis or preuzmi(Path(izvor) if izvor else izlaz.parent / "voxpopuli_izvor", dio)
     redci, _ = ucitaj(opis)
+    sv = glasovi(redci)
     odabrani = odaberi_glasove(redci, varijanta)
+    if jedan_dan:
+        redci = samo_jedan_dan(redci, odabrani)
     ids = {r["id"] for r in redci if r["govornik"] in odabrani}
-    redci, snimke = ucitaj(opis, ids)
+    _, snimke = ucitaj(opis, ids)
     zvuk, recenice = slozi(redci, snimke, odabrani, minuta, sjeme, kratki)
     izlaz.mkdir(parents=True, exist_ok=True)
     pisi_wav(izlaz / "govor.wav", zvuk)
-    sv = glasovi(redci)
     gl = {}
     for gi, gid in enumerate(odabrani, 1):
         ukupno = sum(len(snimke[r["id"]]) for r in redci if r["govornik"] == gid and r["id"] in snimke) / SR
         gl[str(gi)] = {"speaker_id": gid, "spol": sv[gid]["spol"], "snimki_u_izvoru": sv[gid]["snimki"],
                        "minuta_u_izvoru": round(ukupno / 60, 1),
+                       "dana": len({dan(r["id"]) for r in recenice if r["govornik"] == gi}),
                        "recenica": sum(1 for r in recenice if r["govornik"] == gi and not r["kratko"]),
                        "kratkih": sum(1 for r in recenice if r["govornik"] == gi and r["kratko"])}
     ref = {"trajanje": round(len(zvuk) / SR, 3), "sjeme": sjeme, "izvor": f"{IZVOR_OPIS}, {dio}",
-           "govor": "voxpopuli", "varijanta": varijanta, "opis": VARIJANTE[varijanta][1], "razina_db": CILJ_DB,
-           "glasovi": gl, "recenice": recenice, "negovor": []}
+           "govor": "voxpopuli", "varijanta": varijanta, "opis": VARIJANTE[varijanta][1] + (", svaki glas iz jednog dana" if jedan_dan else ""),
+           "jedan_dan": bool(jedan_dan), "razina_db": CILJ_DB, "glasovi": gl, "recenice": recenice, "negovor": []}
     (izlaz / "referenca.json").write_text(json.dumps(ref, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{varijanta}: {ref['trajanje'] / 60:.1f} min, {len(recenice)} rečenica "
           f"({sum(r['kratko'] for r in recenice)} kratkih), glasovi "
-          + ", ".join(f"{k}={v['speaker_id']} ({v['spol']}, {v['minuta_u_izvoru']} min u izvoru)" for k, v in gl.items())
+          + ", ".join(f"{k}={v['speaker_id']} ({v['spol']}, {v['minuta_u_izvoru']} min, {v['dana']} dana)"
+                    for k, v in gl.items())
           + f" → {izlaz}", flush=True)
     if ref["trajanje"] < minuta * 60 * 0.8:
         print(f"napomena: odabrani glasovi imaju premalo snimki za {minuta:g} min", flush=True)
@@ -364,8 +391,10 @@ def main(argv=None):
     ap.add_argument("--dio", default="test")
     ap.add_argument("--sjeme", type=int, default=7)
     ap.add_argument("--kratki", type=float, default=0.15, help="udio izmjena s kratkim upadom drugog glasa")
+    ap.add_argument("--jedan-dan", action="store_true",
+                    help="svaki glas samo iz jednog dana snimanja (isti mikrofon, kao u autu)")
     a = ap.parse_args(argv)
-    napravi(a.izlaz, a.varijanta, a.minuta, a.izvor, a.dio, a.sjeme, a.kratki)
+    napravi(a.izlaz, a.varijanta, a.minuta, a.izvor, a.dio, a.sjeme, a.kratki, jedan_dan=a.jedan_dan)
     return 0
 
 

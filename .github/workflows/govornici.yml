@@ -3,8 +3,8 @@ name: govornici na pravim glasovima
 # M9.1a: SPEC modul 2 — „govornik je točan u 9 od 10 rečenica". govornici.py se dosad mjerio samo na sintetskim
 # espeak glasovima i na FLEURS-u (glas = spol, ne osoba). Ovdje razgovor pravih hrvatskih glasova s poznatim
 # govornikom (VoxPopuli hr, CC0, ne sprema se u repozitorij): dva muška glasa (Marko i Ivan), muški i ženski,
-# tri glasa (gost), i dva muška u buci auta (DEMAND TCAR 10 / 5 dB u govornom pojasu). Pravi govornici.py bez i
-# sa `--broj`. Točnost ne ovisi o sustavu → samo Linux. Tablica u sažetku posla.
+# tri glasa (gost), dva glasa svaki iz jednog dana snimanja (isti mikrofon, kao u autu), i dva muška u buci auta
+# (DEMAND TCAR 10 / 5 dB u govornom pojasu). Pravi govornici.py bez i sa `--broj`. Točnost ne ovisi o sustavu → samo Linux. Tablica u sažetku posla.
 # Ručno, prvog u mjesecu, i PR koji mijenja govornike ili ovo mjerenje.
 
 on:
@@ -61,17 +61,21 @@ jobs:
           for v in 2m mz 3; do
             python tests/make_voxpopuli_razgovor.py glas/$v --varijanta $v --minuta "$MINUTA" --izvor voxpopuli_izvor --dio "$DIO"
           done
+          # svaki glas iz jednog dana snimanja (isti mikrofon i mjesto, kao dva čovjeka u istom autu)
+          for v in 2m mz; do
+            python tests/make_voxpopuli_razgovor.py glas/${v}_dan --varijanta $v --minuta "$MINUTA" --izvor voxpopuli_izvor --dio "$DIO" --jedan-dan
+          done
           for snr in 10 5; do
             python tests/make_buka_auta.py napravi glas/2m glas/2m_buka$snr --snr $snr --buka demand --izvor demand_izvor
           done
       - name: govornici.py bez i sa --broj
         run: |
-          for v in 2m mz 3 2m_buka10 2m_buka5; do
+          for v in 2m mz 3 2m_dan mz_dan 2m_buka10 2m_buka5; do
             python tests/mjerenje_govornika.py mjeri glas/$v rad/$v
           done
       - name: Tablica
         if: always()
-        run: python tests/mjerenje_govornika.py tablica rad/2m rad/mz rad/3 rad/2m_buka10 rad/2m_buka5 --json rad/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python tests/mjerenje_govornika.py tablica rad/2m rad/mz rad/3 rad/2m_dan rad/mz_dan rad/2m_buka10 rad/2m_buka5 --json rad/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
