@@ -152,7 +152,7 @@ def test_tablica_i_zakljucak(tmp_path):
     tab, redci, z = mb.tablica([_rez(None, 0.145, 0.160), _rez(10, 0.15, 0.165), _rez(5, 0.17, 0.20),
                                 _rez(0, 0.25, 0.33)])
     assert [r["snr_db"] for r in redci] == [None, 10, 5, 0]
-    assert z == {"bez_buke": 0.015, "drzi_do_db": 10, "pada_na_db": 5, "razlika_pada": 0.03}
+    assert z == {"bez_buke": 0.015, "drzi_do_db": 10, "pada_na_db": 5, "razlika_pada": 0.03, "oba_ne_od_db": None}
     assert "gubi pravilo na 5 dB" in tab and "bez buke" in tab and "❌" in tab and "✅" in tab
     assert "u govornom pojasu 300–3400 Hz (u zagradi širokopojasno)" in tab
     assert "| 10 dB (-2 dB) |" in tab and "AMD EPYC 7763 64-Core |" in tab
@@ -163,6 +163,18 @@ def test_tablica_i_zakljucak(tmp_path):
     # pravilo ovdje je samo točnost: sporiji stroj (ubrzanje < 2×) nije pad zbog buke
     _, redci, _ = mb.tablica([_rez(5, 0.15, 0.16, brz_w=4.0, brz_p=7.0)])
     assert redci[0]["ok"] is True and redci[0]["ubrzanje"] == 1.75
+
+
+def test_oba_ne_cuju_nije_uspjeh():
+    # #121 (27d2cbf): na 5 i 0 dB u govornom pojasu VAD nije našao govor → oba 100 % — to nije „drži pravilo"
+    tab, redci, z = mb.tablica([_rez(None, 0.144, 0.162), _rez(10, 0.335, 0.327), _rez(5, 1.0, 1.0),
+                                _rez(0, 1.0, 1.0)])
+    assert [r["ok"] for r in redci] == [True, True, None, None]
+    assert z["oba_ne_od_db"] == 5 and z["drzi_do_db"] == 10 and z["pada_na_db"] is None
+    assert tab.count("⚠️ oba ne čuju") == 2 and "Na 5 dB i manje ni whisper ni Parakeet" in tab
+    assert "na kojima motori rade** (do 10 dB)" in tab
+    tab, _, z = mb.tablica([_rez(5, 1.0, 1.0)])
+    assert "Nema razine buke na kojoj oba motora rade" in tab
 
 
 def test_staro_sirokopojasno_mjerenje_i_bez_minus_nule():

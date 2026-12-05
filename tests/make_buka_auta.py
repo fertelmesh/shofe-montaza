@@ -40,6 +40,7 @@ DEMAND_IZVOR = "DEMAND TCAR (auto u vožnji, mikrofon 1; Zenodo 1227121, CC BY 4
 PRETAPANJE_S = 1.0
 GOVORNI_POJAS = (300.0, 3400.0)
 PRAVILO_WER_BODOVA = 0.02      # isto kao pravilo za zadano (mjerenje_transkripcije.PRAVILO_WER_BODOVA)
+OBA_NE_WER = 0.5               # oba motora iznad ovoga: snimka je neupotrebljiva za oba, usporedba ne vrijedi
 
 
 # --- zvuk -------------------------------------------------------------------------------------------------
@@ -283,19 +284,23 @@ def redak(rez, whisper="skupno", motor="parakeet"):
             "ram_gb": pk.get("ram_gb"), "procesor": rez.get("procesor"),
             # buka mijenja točnost; brzina ovisi o stroju (razine idu usporedno na različitim CI strojevima),
             # pa se pravilo brzine provjerava u `motori`/`lanac`, a ovdje samo WER
-            "ok": None if raz is None else raz <= PRAVILO_WER_BODOVA}
+            "oba_ne": raz is not None and min(wh["wer"], pk["wer"]) >= OBA_NE_WER,
+            "govor_s": (pk.get("mreza") or {}).get("govor_s"),
+            "ok": None if raz is None or min(wh["wer"], pk["wer"]) >= OBA_NE_WER else raz <= PRAVILO_WER_BODOVA}
 
 
 def zakljucak(redci):
     """Najniži SNR na kojem Parakeet još drži pravilo (≤ 2 boda od whispera) i prvi na kojem ga gubi."""
-    s_bukom = sorted((r for r in redci if r["razlika"] is not None and r["snr_db"] is not None),
-                     key=lambda r: -r["snr_db"])
+    s_bukom = sorted((r for r in redci if r["razlika"] is not None and r["snr_db"] is not None
+                      and not r.get("oba_ne")), key=lambda r: -r["snr_db"])
+    oba_ne = [r["snr_db"] for r in redci if r.get("oba_ne") and r["snr_db"] is not None]
     bez = next((r for r in redci if r["snr_db"] is None and r["razlika"] is not None), None)
     pada = next((r for r in s_bukom if r["razlika"] > PRAVILO_WER_BODOVA), None)
     drzi = [r for r in s_bukom if r["razlika"] <= PRAVILO_WER_BODOVA and (not pada or r["snr_db"] > pada["snr_db"])]
     return {"bez_buke": bez["razlika"] if bez else None, "drzi_do_db": drzi[-1]["snr_db"] if drzi else None,
             "pada_na_db": pada["snr_db"] if pada else None,
-            "razlika_pada": pada["razlika"] if pada else None}
+            "razlika_pada": pada["razlika"] if pada else None,
+            "oba_ne_od_db": max(oba_ne) if oba_ne else None}
 
 
 def tablica(rezultati):
@@ -321,14 +326,20 @@ def tablica(rezultati):
                    f"{'–' if r['razlika'] is None else ('+' if r['razlika'] >= 0 else '') + _br(r['razlika'] * 100)} | "
                    f"{_pc(r['ispustene_whisper'])} / {_pc(r['ispustene_parakeet'])} | {r['mreza'] or '–'} | "
                    f"{_br(r['ubrzanje'], 1)}× | {_br(r['ram_gb'], 1)} GB | {stroj} | "
-                   f"{'–' if r['ok'] is None else ('✅' if r['ok'] else '❌')} |")
-    if z["pada_na_db"] is None:
-        red += ["", f"**Parakeet drži pravilo točnosti na svim razinama buke** (do {_br(z['drzi_do_db'], 0)} dB) → "
-                    "`--motor auto` ostaje Parakeet i za snimke iz auta."]
+                   f"{'⚠️ oba ne čuju' if r.get('oba_ne') else '–' if r['ok'] is None else ('✅' if r['ok'] else '❌')} |")
+    if z["pada_na_db"] is None and z["drzi_do_db"] is None:
+        red += ["", "**Nema razine buke na kojoj oba motora rade** — usporedba ne vrijedi."]
+    elif z["pada_na_db"] is None:
+        red += ["", f"**Parakeet drži pravilo točnosti na svim razinama buke na kojima motori rade** "
+                    f"(do {_br(z['drzi_do_db'], 0)} dB) → `--motor auto` ostaje Parakeet i za snimke iz auta."]
     else:
         red += ["", f"**Parakeet gubi pravilo na {_br(z['pada_na_db'], 0)} dB** (+{_br(z['razlika_pada'] * 100)} boda)"
                 + (f", drži do {_br(z['drzi_do_db'], 0)} dB" if z["drzi_do_db"] is not None else "")
                 + " → za bučnu snimku `--motor auto` treba birati whisper (procjena SNR-a iz snimke)."]
+    if z["oba_ne_od_db"] is not None:
+        red += ["", f"**Na {_br(z['oba_ne_od_db'], 0)} dB i manje ni whisper ni Parakeet ne čuju govor** (WER ≥ "
+                    f"{_br(OBA_NE_WER * 100, 0)} %; 0 riječi = VAD nije našao govor) — tu ne odlučuje motor nego "
+                    "priprema zvuka prije VAD-a (niske frekvencije buke, glasnoća)."]
     return "\n".join(red), redci, z
 
 
