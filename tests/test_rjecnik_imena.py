@@ -338,3 +338,41 @@ def test_ne_dira_tocan_tekst_fleurs(tekst):
 
 def test_visrejecni_pojam_uskladi_padez():
     assert _popravi("u Južno Africi", LAZNE_FLEURS)[0] == "u Južnoj Africi"
+
+
+# M7.5b4c2c: kratka imena (< 4 slova) po izgovoru — samo posve isti glavni izgovor i obje riječi ≥ 2 slova
+KRATKA = ["Lee", "Kan", "Wong", "II", "Seng", "Li Peng"]
+
+
+@pytest.mark.parametrize("ulaz, izlaz", [
+    ("premijer Li je rekao", "premijer Lee je rekao"),                         # ee = i
+    ("zamjenik von Cann seng", "zamjenik von Kan seng"),                       # c ispred a = k, nn = n
+    ("dočekao ga je Li.", "dočekao ga je Lee."),
+])
+def test_kratka_imena_po_izgovoru(ulaz, izlaz):
+    assert _popravi(ulaz, KRATKA)[0] == izlaz
+
+
+@pytest.mark.parametrize("tekst", [
+    "Li je rekao da dolazi.",              # početak rečenice: veliko slovo ništa ne znači
+    "je li to tako i kan je vladar",       # malim slovom nikad
+    "Na Le Mansu je utrka.",               # „Le" ≁ „Lee" (samo ee = i, ne ee = e)
+    "Papa Ivan Pavao I je bio tu.",        # jedno slovo: „I" ≁ „II"
+    "raketa koju je Von Braun gradio",     # „Von" ≁ „Wong" (ng): predaleko
+    "sa Cannom i Lijem",                   # kratka osnova s nastavkom: ne nagađa
+])
+def test_kratka_imena_ne_diraju_ostalo(tekst):
+    assert _popravi(tekst, KRATKA) == (tekst, [])
+
+
+def test_kratka_imena_hrvatski_tekst():
+    for tekst in (HRVATSKI, HRVATSKI.lower()):
+        assert _popravi(" ".join(tekst.split()), KRATKA + STRANA)[1] == []
+
+
+def test_razlika_kratke_rijeci():
+    assert rjecnik.razlika("li", "lee") == 0 and rjecnik.razlika("cann", "kan") == 0
+    assert rjecnik.razlika("i", "ii") == 1 and rjecnik.razlika("le", "lee") == 1
+    assert rjecnik.glavni_izgovor("lee") == "li" and rjecnik.glavni_izgovor("cann") == "kan"
+    assert rjecnik.zasto_ne("Kan", "Cann") is None and rjecnik.zasto_ne("Lee", "Li") is None
+    assert rjecnik.zasto_ne("Wong", "Von").startswith("predaleko (")
