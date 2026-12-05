@@ -12,6 +12,10 @@ Cilj iz SPEC-a: ≤ 20 min. Kad cilj nije dostižan, preporuči model. Rezultat 
 M7.4c: na Intel/AMD procesoru skupna transkripcija se izmjeri i s drugom bibliotekom za množenje matrica
 (MKL ↔ oneDNN, vidi procesor.py). Ako je druga barem 10 % brža, zapamti se za ovaj procesor
 (%LOCALAPPDATA%/Shofe/transkripcija.json) i transcribe.py je odonda koristi sam.
+
+M7.5b4c3c2: epizoda (≥ 5 min) se zadano transkribira Parakeetom (`transcribe.py --motor auto`). Kad je Parakeet
+spreman (onnx-asr + skinut model), izmjeri se i on, a karta za 60 min računa se s njim (kao što će raditi
+epizoda); whisper ostaje u tablici za reel. Model Parakeeta (~2,6 GB) se ovdje ne skida — skine ga prva epizoda.
 """
 import datetime as _dt
 import os
@@ -40,6 +44,8 @@ KORACI = [  # (ključ, naziv za ispis, skripta, argumenti)
     ("skupno", "transkripcija skupno", "transcribe.py", ["--nacin", "skupno"]),
     # M7.4c: ista skupna transkripcija s drugom bibliotekom (MKL ↔ oneDNN); samo na Intel/AMD procesoru
     ("druga", "skupno, druga biblioteka", "transcribe.py", ["--nacin", "skupno"]),
+    # M7.5b4c3c2: zadani motor za epizodu (≥ 5 min); samo kad je model već skinut (parakeet_spreman)
+    ("parakeet", "transkripcija Parakeet", "transcribe.py", ["--motor", "parakeet", "--nacin", "skupno"]),
     # uzorak je kratak, a epizoda duga: govornici na uzorku rade s pomakom prozora kao na epizodi
     ("govornici", "govornici", "govornici.py", ["--korak", "2.5"]),
     # i analiza: slika bez B-sličica kao na snimci ≥ 5 min (M7.4b)
@@ -233,11 +239,27 @@ def biblioteke_za(cpu):
     return zad, procesor.druga(zad)
 
 
-def izmjeri(uzorak, model="large-v3-turbo", pokreni=pokreni, ispis=print, biblioteke=None):
+def parakeet_spreman():
+    """(spreman, razlog): Parakeet fp32 se mjeri samo kad su onnx-asr i model već tu (bez skidanja ~2,6 GB)."""
+    try:
+        import onnx_asr  # noqa: F401
+    except Exception:  # noqa: BLE001
+        return False, "onnx-asr"
+    try:
+        import parakeet
+        m = parakeet.mapa_modela(None, "fp32")
+        if all((m / f).exists() for f in parakeet.DATOTEKE_FP32):
+            return True, None
+    except Exception:  # noqa: BLE001
+        pass
+    return False, "model"
+
+
+def izmjeri(uzorak, model="large-v3-turbo", pokreni=pokreni, ispis=print, biblioteke=None, parakeet=False):
     """Pokreni sve korake na uzorku. {ključ: {sekundi, start, ok, greska, …}} — `start` je vrijeme
     pokretanja Pythona i učitavanja paketa (`skripta --help`), ne raste s duljinom snimke.
     `biblioteke` = (zadana, druga): serijski i skupno idu izričito sa zadanom (ne sa zapamćenom), „druga"
-    skupno s drugom; None = bez usporedbe biblioteka."""
+    skupno s drugom; None = bez usporedbe biblioteka. `parakeet` = izmjeri i Parakeet (na procesoru)."""
     rez = {}
     startovi = {}
     for kljuc, naziv, skripta, args in KORACI:
@@ -246,10 +268,13 @@ def izmjeri(uzorak, model="large-v3-turbo", pokreni=pokreni, ispis=print, biblio
                     or not (rez.get("skupno") or {}).get("ok"):
                 continue
             naziv = f"skupno, {procesor.NAZIV[biblioteke[1]]}"
+        if kljuc == "parakeet" and (not parakeet or (rez.get("skupno") or {}).get("uredaj") not in (None, "cpu")):
+            continue
         if skripta not in startovi:
             _rc, s, _o = pokreni(skripta, ["--help"])
             startovi[skripta] = s
         args = (["--model", model] + args) if skripta == "transcribe.py" else list(args)
+        # whisper redci: zadan --model = whisper i kad bi --motor auto inače izabrao Parakeet
         if skripta == "transcribe.py" and biblioteke:
             args += ["--biblioteka", biblioteke[1] if kljuc == "druga" else biblioteke[0]]
         ispis(f"  {naziv} ...", end="", flush=True)
@@ -272,7 +297,8 @@ def izmjeri(uzorak, model="large-v3-turbo", pokreni=pokreni, ispis=print, biblio
                     t = load_json(Path(uzorak) / "transcript.json")
                     o = t.get("obrada") or {}
                     m.update(transkripcija=o.get("sekundi"), uredaj=o.get("uredaj"), niti=o.get("niti"),
-                             biblioteka=o.get("biblioteka"),
+                             biblioteka=o.get("biblioteka"), motor=o.get("motor"),
+                             mreza=(o.get("mreza") or {}).get("dijelova"),
                              skupina=o.get("skupina"), nacin=o.get("nacin"), rijeci=len(t.get("words") or []),
                              govor=round(sum(max(0.0, w["e"] - w["s"]) for w in t.get("words") or []), 1))
                 except (ValueError, OSError, KeyError, TypeError):
@@ -293,6 +319,13 @@ def procjena(mjerenja, trajanje, sat=SAT):
     out = {"koraci": {}, "trajanje_uzorka": round(trajanje, 1)}
     trans = {}
     ucitavanje = None
+    pk = mjerenja.get("parakeet") or {}
+    if pk.get("ok") and pk.get("transkripcija") is not None:
+        # M7.5b4c3c2: epizoda ide Parakeetom (--motor auto) → karta s njim; učitavanje modela je njegovo
+        t = max(0.01, float(pk["transkripcija"]))
+        load = max(0.0, float(pk["sekundi"]) - t)
+        out["koraci"]["parakeet"] = {"sat": round(t * k + load, 1), "brzina": round(trajanje / t, 2)}
+        out["parakeet"] = {"nacin": "parakeet", "sat": out["koraci"]["parakeet"]["sat"], "ucitavanje": round(load, 1)}
     for kljuc in ("serijski", "skupno", "druga"):
         m = mjerenja.get(kljuc) or {}
         if not m.get("ok") or m.get("transkripcija") is None:
@@ -325,7 +358,13 @@ def procjena(mjerenja, trajanje, sat=SAT):
         out["koraci"][kljuc] = {"sat": round(s, 1), "brzina": round(trajanje / rad, 1) if rad > 0 else None}
         ostalo += s
     out["ostalo"] = round(ostalo, 1)
-    out["karta"] = round(out["transkripcija"]["sat"] + ostalo, 1) if trans else None
+    if "parakeet" in out:
+        if "transkripcija" in out:
+            out["whisper"] = out["transkripcija"]
+            out["karta_whisper"] = round(out["whisper"]["sat"] + ostalo, 1)
+            out["parakeet"]["ubrzanje"] = round(out["whisper"]["sat"] / max(0.1, out["parakeet"]["sat"]), 2)
+        out["transkripcija"] = out["parakeet"]
+    out["karta"] = round(out["transkripcija"]["sat"] + ostalo, 1) if "transkripcija" in out else None
     m = mjerenja.get("skupno") or mjerenja.get("serijski") or {}
     if m.get("govor") is not None:
         out["udio_govora"] = round(float(m["govor"]) / trajanje, 2)
@@ -343,6 +382,16 @@ def preporuka(pr, model="large-v3-turbo", uredaj="cpu", cilj=CILJ):
         redci.append("Skupna obrada je ovdje sporija od serijske: za duge snimke koristi "
                      "transcribe.py --nacin serijski.")
     mjereni = ODNOS.get(model, 1.0)
+    if t["nacin"] == "parakeet":
+        kw = pr.get("karta_whisper")
+        sw = f" (samo whisperom ~{fmt_min(kw)})" if kw else ""
+        if karta <= cilj:
+            redci.insert(0, f"Cilj (≤ {fmt_min(cilj)}) dostignut: epizoda ide Parakeetom (zadano za snimke ≥ 5 min), "
+                            f"karta za 60 min ~{fmt_min(karta)}{sw}. Reel ostaje na {model}.")
+            return "parakeet", redci
+        redci.insert(0, f"I s Parakeetom (zadano za snimke ≥ 5 min) karta za 60 min je ~{fmt_min(karta)}{sw} — "
+                        f"pusti epizodu u pozadini (npr. preko noći).")
+        return "pozadina", redci
     if karta <= cilj:
         if uredaj == "cuda":
             oznaka = "gpu"
@@ -393,7 +442,9 @@ def tablica(mjerenja, pr):
             continue
         p = pr["koraci"].get(kljuc) or {}
         uz = m.get("transkripcija") or m["sekundi"]
-        oznaka = "  ← brži" if kljuc == t.get("nacin") and len(set(pr["koraci"]) & {"serijski", "skupno", "druga"}) > 1 else ""
+        oznaka = ("  ← epizoda (zadano ≥ 5 min)" if kljuc == "parakeet" and t.get("nacin") == "parakeet" else
+                  "  ← brži" if kljuc == (pr.get("whisper") or t).get("nacin")
+                  and len(set(pr["koraci"]) & {"serijski", "skupno", "druga"}) > 1 else "")
         redci.append(f"  {naziv:<24}{fmt_min(uz):>11}{fmt_x(p.get('brzina')):>9}{'~' + fmt_min(p.get('sat', 0)):>14}"
                      f"{oznaka}")
     return redci
@@ -436,7 +487,7 @@ def odluci_biblioteku(mjerenja, pr, cpu, biblioteke, bolje=procesor.BOLJE_BAREM)
 
 
 def main(arg=None, model="large-v3-turbo", duljina=UZORAK, ispis=print, pokreni=pokreni, zadrzi=False,
-         biblioteke="auto"):
+         biblioteke="auto", parakeet="auto"):
     """doctor.py --brzina. Vrati rezultat (dict) ili digne Greska.
     `biblioteke`: "auto" = usporedi MKL/oneDNN na Intel/AMD procesoru, None = bez usporedbe, ili (zadana, druga)."""
     cpu = procesor.podaci()
@@ -455,7 +506,8 @@ def main(arg=None, model="large-v3-turbo", duljina=UZORAK, ispis=print, pokreni=
         uzorak = mapa / "uzorak"
         trajanje = napravi_uzorak(izvor, od, min(duljina, ukupno), uzorak, proj is not None)
         pripremi_modele(ispis)
-        mjerenja = izmjeri(uzorak, model, pokreni=pokreni, ispis=ispis, biblioteke=biblioteke)
+        pk_ok, pk_razlog = parakeet_spreman() if parakeet == "auto" else (bool(parakeet), None)
+        mjerenja = izmjeri(uzorak, model, pokreni=pokreni, ispis=ispis, biblioteke=biblioteke, parakeet=pk_ok)
     finally:
         if not zadrzi:
             shutil.rmtree(mapa, ignore_errors=True)
@@ -475,6 +527,11 @@ def main(arg=None, model="large-v3-turbo", duljina=UZORAK, ispis=print, pokreni=
         ispis(f"  {'karta za epizodu od 60 min':<44}{'~' + fmt_min(pr['karta']):>14}   (cilj ≤ {fmt_min(CILJ)})")
         ispis(f"  (transkripcija {t['nacin']} + učitavanje modela {fmt_min(t['ucitavanje'])}; "
               f"bez pripreme/sinkronizacije snimki i bez Claudeovih tema)")
+    if pk_razlog and uredaj == "cpu":
+        sto = ("nedostaje onnx-asr (python doctor.py --popravi)" if pk_razlog == "onnx-asr" else
+               "model još nije skinut — skine ga prva epizoda (~2,6 GB, jednom)")
+        ispis(f"  Parakeet (zadano za epizodu ≥ 5 min, obično 2–4× brža transkripcija) nije izmjeren: {sto}. "
+              f"Procjena je za whisper.")
     if pr.get("udio_govora") is not None and pr["udio_govora"] < MALO_GOVORA:
         ispis(f"  Pazi: u uzorku je samo {pr['udio_govora'] * 100:.0f} % govora — prava epizoda s više "
               f"razgovora transkribira se sporije. Za točniju procjenu daj snimku razgovora.")
@@ -486,7 +543,7 @@ def main(arg=None, model="large-v3-turbo", duljina=UZORAK, ispis=print, pokreni=
            "izvor": str(izvor), "od": od, "uredaj": uredaj, "niti": m.get("niti"), "mjerenja": mjerenja,
            "procjena": pr, "preporuka": oznaka,
            "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")},
-           "biblioteka": bib or (biblioteke[0] if biblioteke else None)}
+           "biblioteka": bib or (biblioteke[0] if biblioteke else None), "parakeet": pk_razlog or pk_ok}
     p = spremi(rez)
     if p:
         ispis(f"\nZapisano u {p}")

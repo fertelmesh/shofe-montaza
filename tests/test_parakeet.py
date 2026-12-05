@@ -313,7 +313,8 @@ def test_transcribe_motor_parakeet_fp32(tmp_path):
 
 def test_whisper_obrada_ima_motor():
     src = (SCRIPTS / "transcribe.py").read_text(encoding="utf-8")
-    assert '"motor": "whisper"' in src and 'default="whisper"' in src
+    # M7.5b4c3c2: zadano je `auto` (whisper za reel, Parakeet za epizodu — test_motor_auto.py)
+    assert '"motor": "whisper"' in src and 'ap.add_argument("--motor", default="auto"' in src
 
 
 # ---------------------------------------------------------------- mjerenje: usporedba motora
