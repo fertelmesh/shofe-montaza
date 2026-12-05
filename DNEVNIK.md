@@ -1284,3 +1284,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa. (Do popravka: ako Shofe na epizodi pokaže jednog govornika za sve ili G3 kojeg nema, `--broj` pa ponovo, ili mi javi.)
 - Sljedeće: **M9.1b** — grupiranje glasova u `govornici.py`: komadići nisu govornici, `--broj N` spaja grozdove po prosječnom glasu; provjera na `govornici.yml`.
 
+
+## 2026-12-05 21:30 — M9.1b Grupiranje glasova (komadići nisu govornici, spajanje po prosječnom glasu)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Novo: `govornici.grupiraj` — sherpa-onnx uvijek grupira sitno (prag 0,5), pa Shofe: (1) komadić (< max(3 s, 2 % govora), najviše 20 s) nije govornik, njegovi odsječci idu najbližem glasu; (2) spaja grozdove po prosječnom glasu (težina = trajanje) do `--broj N` ili dok je sličnost ≥ `--spoji` (zadano 0,6); (3) `refine` kao prije. Glasovi odsječaka računaju se jednom (grupiranje i refine dijele) → bez dodatnog vremena. `govornici.json` → `grupiranje`; `SHOFE_GOVORNICI_DIJAG=1` zapisuje i sitne grozdove i sve sličnosti; `mjerenje_govornika.py` iz njih ispisuje parove isti/različiti čovjek i prag s najmanje krivih parova. ODLUKE.md.
+- **Rezultat `govornici.yml` (#126, 10 min po snimci):** s `--broj` sve snimke ✅ — 2m 100 %, mz **52 → 100 %**, 3 glasa 98 %, 2m_dan **69 → 100 %**, mz_dan 100 %, buka 10 dB 100 %, buka 5 dB **89 → 98 %**. Bez `--broj` točan broj govornika na 2m, mz, 3, 2m_dan, buka 10 i 5 dB (prije 3–10 umjesto 2–3), točno 98–100 %; jedino mz_dan 3 / 2 (G3 od 7 s glasa koji ni ne zvuči kao taj zastupnik, rečenice 100 %). Spajanja istog čovjeka 0,77–0,95, najsličniji preostali različiti par ≤ 0,45 → SPOJI 0,6. Brzina 18–19× stvarno vrijeme.
+- Testovi: novi `tests/test_grupiranje_glasova.py` (10: čudan komadić s `--broj 2` ne postaje drugi čovjek, bez broja spaja iste a ne različite, komadić po glasu / bez glasa po vremenu, granica 2 % i 20 s, broj veći od pravih grozdova, sve sami komadići, težina = trajanje, diarize sitno pa spaja + ponovni sherpa s brojem + stari put, dijagnostika samo na zahtjev). espeak testovi s pravim modelom (`test_govornici.py`, i korak 2,5 s i duga snimka) 3 / 3 i ≥ 90 %. Lokalno govornici 43 zelenih; cijeli paket lokalno i u CI-ju.
+- PR #126. Verzija 0.86.0. SKILL.md (`--spoji` umjesto `--prag 0.4`), README.
+- Za Marka: ništa.
+- Sljedeće: M9.2 — govornici na satu razgovora (kao epizoda), pa iz SPEC-a idući modul bez provjere na pravom govoru.
