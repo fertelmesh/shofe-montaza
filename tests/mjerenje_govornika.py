@@ -1,0 +1,240 @@
+"""M9.1a: točnost govornika (SPEC modul 2: „govornik je točan u 9 od 10 rečenica") na razgovoru pravih glasova
+(make_voxpopuli_razgovor.py) — pravi govornici.py kao kod Marka, bez i sa `--broj`.
+
+Mjere (svaka rečenica reference dobije govornika s najvećim preklapanjem s odsječcima govornici.json):
+  - pronađeno govornika naspram stvarnog broja
+  - točno: udio rečenica s pravim govornikom uz **jedan-na-jedan** pridruživanje G-id → glas (najbolje moguće;
+    ako Shofe nađe glas viška, njegove rečenice su krive — kao kad Marko vidi G3 koji ne postoji)
+  - kratke (< 2 s, upadi „Da.") i duge zasebno; po većini (G-id → glas po većini, više G-ova smije na isti glas)
+  - vrijeme: udio govora (po vremenu) s pravim govornikom; brzina (× stvarno vrijeme)
+Cilj: točno ≥ 90 %, i broj govornika točan.
+
+  python tests/mjerenje_govornika.py mjeri GOVOR_DIR RAD [--broj auto|zadan|oba]   → RAD/govornici_mjerenje.json
+  python tests/mjerenje_govornika.py tablica RAD [RAD ...] [--json IZLAZ]          → markdown tablica
+"""
+import argparse
+import itertools
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "shofe-montaza" / "scripts"
+CILJ = 0.9
+KRATKO_S = 2.0
+
+
+def _load(p):
+    return json.loads(Path(p).read_text(encoding="utf-8"))
+
+
+def napravi_projekt(govor_dir, proj):
+    """Projekt sa source.mp4 (samo zvuk) iz govor.wav, kao nakon prepare.py."""
+    proj = Path(proj)
+    proj.mkdir(parents=True, exist_ok=True)
+    src = proj / "source.mp4"
+    if not src.exists():
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(Path(govor_dir) / "govor.wav"),
+                        "-c:a", "aac", "-b:a", "128k", str(src)], check=True)
+    return proj
+
+
+def pokreni(proj, broj=None, env=None):
+    """govornici.py kao kod Marka; vrati (govornici.json, sekunde rada)."""
+    gp = Path(proj) / "govornici.json"
+    if gp.exists():
+        gp.unlink()
+    cmd = [sys.executable, str(SCRIPTS / "govornici.py"), str(proj)] + (["--broj", str(broj)] if broj else [])
+    t0 = time.time()
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       env={**os.environ, "PYTHONUTF8": "1", **(env or {})})
+    sek = time.time() - t0
+    if r.returncode != 0:
+        raise RuntimeError(f"govornici.py pao ({r.returncode}):\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}")
+    return _load(gp), sek
+
+
+def oznake(recenice, odsjecci):
+    """Za svaku rečenicu G-id s najvećim preklapanjem (None ako nijedan odsječak ne dira rečenicu)."""
+    segs = sorted((float(s["od"]), float(s["do"]), s["govornik"]) for s in odsjecci)
+    out = []
+    for r in recenice:
+        a, b = float(r["s"]), float(r["e"])
+        ov = {}
+        for s0, s1, gid in segs:
+            if s0 >= b:
+                break
+            x = min(b, s1) - max(a, s0)
+            if x > 0:
+                ov[gid] = ov.get(gid, 0.0) + x
+        out.append(max(sorted(ov), key=ov.get) if ov else None)
+    return out
+
+
+def pridruzi(stvarni, nadjeni):
+    """Najbolje jedan-na-jedan pridruživanje {G-id: glas} po broju točnih rečenica."""
+    glasovi = sorted(set(stvarni), key=str)
+    gids = sorted({g for g in nadjeni if g}, key=str)
+    if not gids:
+        return {}
+    par = {}
+    for v, g in zip(stvarni, nadjeni):
+        if g:
+            par[(g, v)] = par.get((g, v), 0) + 1
+    if len(gids) > 9:  # previše za sve kombinacije: pohlepno po broju zajedničkih rečenica
+        mapa, zauzeti = {}, set()
+        for (g, v), _ in sorted(par.items(), key=lambda kv: -kv[1]):
+            if g not in mapa and v not in zauzeti:
+                mapa[g] = v
+                zauzeti.add(v)
+        return mapa
+    najbolje, mapa = -1, {}
+    izbor = gids + [None] * len(glasovi)
+    for perm in set(itertools.permutations(izbor, len(glasovi))):
+        bod = sum(par.get((g, v), 0) for g, v in zip(perm, glasovi) if g)
+        if bod > najbolje:
+            najbolje, mapa = bod, {g: v for g, v in zip(perm, glasovi) if g}
+    return mapa
+
+
+def po_vecini(stvarni, nadjeni):
+    mapa = {}
+    for g in {x for x in nadjeni if x}:
+        vs = [v for v, n in zip(stvarni, nadjeni) if n == g]
+        mapa[g] = max(sorted(set(vs), key=str), key=vs.count)
+    return mapa
+
+
+def _udio(dobro, ukupno):
+    return round(dobro / ukupno, 4) if ukupno else None
+
+
+def ocijeni(ref, gov):
+    rec = ref["recenice"]
+    stvarni = [r["govornik"] for r in rec]
+    nadjeni = oznake(rec, gov.get("odsjecci", []))
+    mapa = pridruzi(stvarni, nadjeni)
+    vecina = po_vecini(stvarni, nadjeni)
+    tocne = [n is not None and mapa.get(n) == v for v, n in zip(stvarni, nadjeni)]
+    kratke = [(r["e"] - r["s"]) < KRATKO_S for r in rec]
+    # po vremenu: za svaku rečenicu trajanje preklapanja s odsječcima pravog (pridruženog) govornika
+    dobro_s = 0.0
+    for r in rec:
+        for s in gov.get("odsjecci", []):
+            if mapa.get(s["govornik"]) == r["govornik"]:
+                dobro_s += max(0.0, min(r["e"], float(s["do"])) - max(r["s"], float(s["od"])))
+    ukupno_s = sum(r["e"] - r["s"] for r in rec)
+    n_stv = len(set(stvarni))
+    n_nad = len(gov.get("govornici", []))
+    krive = [{"s": r["s"], "e": r["e"], "govornik": r["govornik"], "dobio": n, "kao": mapa.get(n),
+              "kratko": bool(k)} for r, n, ok, k in zip(rec, nadjeni, tocne, kratke) if not ok]
+    matrica = {}
+    for v, n_ in zip(stvarni, nadjeni):
+        red = matrica.setdefault(n_ or "—", {})
+        red[str(v)] = red.get(str(v), 0) + 1
+    out = {
+        "recenica": len(rec), "kratkih": sum(kratke), "govornika": n_stv, "pronadeno": n_nad,
+        "tocno": _udio(sum(tocne), len(rec)),
+        "tocno_duge": _udio(sum(t for t, k in zip(tocne, kratke) if not k), len(rec) - sum(kratke)),
+        "tocno_kratke": _udio(sum(t for t, k in zip(tocne, kratke) if k), sum(kratke)),
+        "tocno_vecinom": _udio(sum(n is not None and vecina.get(n) == v for v, n in zip(stvarni, nadjeni)), len(rec)),
+        "vrijeme": _udio(dobro_s, ukupno_s),
+        "bez_govornika": sum(n is None for n in nadjeni),
+        "pridruzivanje": {g: v for g, v in sorted(mapa.items())},
+        "matrica": {g: dict(sorted(r.items())) for g, r in sorted(matrica.items(), key=lambda kv: (len(kv[0]), kv[0]))},
+        "krive": krive[:40],
+    }
+    out["prolazi"] = bool(out["tocno"] is not None and out["tocno"] >= CILJ and n_nad == n_stv)
+    return out
+
+
+def mjeri(govor_dir, rad, broj="oba", env=None):
+    govor_dir, rad = Path(govor_dir), Path(rad)
+    ref = _load(govor_dir / "referenca.json")
+    n = len({r["govornik"] for r in ref["recenice"]})
+    proj = napravi_projekt(govor_dir, rad / "projekt")
+    nacini = {"auto": [None], "zadan": [n], "oba": [None, n]}[broj]
+    rezultati = []
+    for b in nacini:
+        gov, sek = pokreni(proj, b, env)
+        o = ocijeni(ref, gov)
+        o.update({"broj": "zadan" if b else "auto", "sekundi": round(sek, 1),
+                  "brzina": round(ref["trajanje"] / max(sek, 0.01), 1), "korak": gov.get("postavke", {}).get("korak")})
+        (rad / f"govornici_{o['broj']}.json").write_text(json.dumps(gov, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"{govor_dir.name} [{o['broj']}]: {o['pronadeno']}/{o['govornika']} govornika, točno {o['tocno']:.1%} "
+              f"(duge {o['tocno_duge'] if o['tocno_duge'] is None else format(o['tocno_duge'], '.1%')}, kratke "
+              f"{o['tocno_kratke'] if o['tocno_kratke'] is None else format(o['tocno_kratke'], '.1%')}), "
+              f"vrijeme {o['vrijeme']:.1%}, {sek:.0f} s", flush=True)
+        print("   rečenice po G-u (glas×broj): " + "; ".join(
+            f"{g}: " + " ".join(f"{v}×{c}" for v, c in red.items()) for g, red in o["matrica"].items()), flush=True)
+        rezultati.append(o)
+    zapis = {"ime": govor_dir.name, "varijanta": ref.get("varijanta"), "opis": ref.get("opis"),
+             "izvor": ref.get("izvor"), "minuta": round(ref["trajanje"] / 60, 2), "glasovi": ref.get("glasovi"),
+             "buka": (ref.get("buka") or {}).get("snr_govorni_pojas_db") if ref.get("buka") else None,
+             "rezultati": rezultati}
+    rad.mkdir(parents=True, exist_ok=True)
+    (rad / "govornici_mjerenje.json").write_text(json.dumps(zapis, ensure_ascii=False, indent=1), encoding="utf-8")
+    return zapis
+
+
+def _pc(x):
+    return "—" if x is None else f"{x * 100:.0f} %"
+
+
+def tablica(zapisi):
+    redci = ["| snimka | min | broj | rečenica (kratkih) | pronađeno | točno | duge | kratke | po većini | vrijeme | "
+             "brzina | cilj 90 % |", "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for z in zapisi:
+        ime = z["ime"] + (f" + buka {z['buka']:g} dB" if z.get("buka") is not None and z["ime"].find("buka") < 0
+                          else "")
+        for o in z["rezultati"]:
+            redci.append(f"| {ime} | {z['minuta']:.1f} | {o['broj']} | {o['recenica']} ({o['kratkih']}) | "
+                         f"{o['pronadeno']} / {o['govornika']} | {_pc(o['tocno'])} | {_pc(o['tocno_duge'])} | "
+                         f"{_pc(o['tocno_kratke'])} | {_pc(o['tocno_vecinom'])} | {_pc(o['vrijeme'])} | "
+                         f"{o['brzina']:.0f}× | {'✅' if o['prolazi'] else '❌'} |")
+    return "\n".join(redci)
+
+
+def zakljucak(zapisi):
+    auto = [(z["ime"], o) for z in zapisi for o in z["rezultati"] if o["broj"] == "auto"]
+    zadan = [(z["ime"], o) for z in zapisi for o in z["rezultati"] if o["broj"] == "zadan"]
+    pa = [i for i, o in auto if not o["prolazi"]]
+    pz = [i for i, o in zadan if not o["prolazi"]]
+    dijelovi = []
+    if auto:
+        dijelovi.append("bez --broj: " + ("sve snimke ✅" if not pa else "ne prolazi " + ", ".join(pa)))
+    if zadan:
+        dijelovi.append("s --broj: " + ("sve snimke ✅" if not pz else "ne prolazi " + ", ".join(pz)))
+    return "; ".join(dijelovi) or "nema rezultata"
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    m = sub.add_parser("mjeri")
+    m.add_argument("govor")
+    m.add_argument("rad")
+    m.add_argument("--broj", choices=("auto", "zadan", "oba"), default="oba")
+    t = sub.add_parser("tablica")
+    t.add_argument("mape", nargs="+")
+    t.add_argument("--json")
+    a = ap.parse_args(argv)
+    if a.cmd == "mjeri":
+        mjeri(a.govor, a.rad, a.broj)
+        return 0
+    zapisi = [_load(Path(p) / "govornici_mjerenje.json") for p in a.mape
+              if (Path(p) / "govornici_mjerenje.json").exists()]
+    print("### Govornici na pravim glasovima (VoxPopuli hr)\n")
+    print(tablica(zapisi))
+    print(f"\n**Zaključak:** {zakljucak(zapisi)}")
+    if a.json:
+        Path(a.json).write_text(json.dumps({"zapisi": zapisi, "zakljucak": zakljucak(zapisi)}, ensure_ascii=False,
+                                           indent=1), encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
