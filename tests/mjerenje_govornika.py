@@ -50,7 +50,7 @@ def pokreni(proj, broj=None, env=None):
     cmd = [sys.executable, str(SCRIPTS / "govornici.py"), str(proj)] + (["--broj", str(broj)] if broj else [])
     t0 = time.time()
     r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                       env={**os.environ, "PYTHONUTF8": "1", **(env or {})})
+                       env={**os.environ, "PYTHONUTF8": "1", "SHOFE_GOVORNICI_DIJAG": "1", **(env or {})})
     sek = time.time() - t0
     if r.returncode != 0:
         raise RuntimeError(f"govornici.py pao ({r.returncode}):\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}")
@@ -151,6 +151,34 @@ def ocijeni(ref, gov):
     return out
 
 
+def kalibracija(ref, gov):
+    """M9.1b: sitni grozdovi sherpa-onnxa (prije spajanja) → glas po većini (vrijeme), i sličnosti prosječnih
+    glasova parova: isti čovjek / različiti ljudi. Iz toga se umjerava govornici.SPOJI."""
+    g = gov.get("grupiranje") or {}
+    sitni, sl = g.get("sitni_odsjecci"), g.get("slicnosti")
+    if not sitni or sl is None:
+        return None
+    po = {}
+    for s0, s1, k in sitni:
+        for r in ref["recenice"]:
+            x = min(s1, r["e"]) - max(s0, r["s"])
+            if x > 0:
+                d = po.setdefault(str(k), {})
+                d[r["govornik"]] = d.get(r["govornik"], 0.0) + x
+    glas = {k: max(sorted(d, key=str), key=d.get) for k, d in po.items()}
+    trajanje = {str(x["grozd"]): x["govori_s"] for x in g.get("grozdovi", [])}
+    komadic = {str(x["grozd"]) for x in g.get("grozdovi", []) if x.get("komadic")}
+    isti, razliciti = [], []
+    for par, v in sl.items():
+        a, b = par.split("-")
+        if a in glas and b in glas and a not in komadic and b not in komadic:
+            (isti if glas[a] == glas[b] else razliciti).append(v)
+    return {"grozdovi": {k: {"glas": glas.get(k), "govori_s": trajanje.get(k), "komadic": k in komadic}
+                         for k in sorted(trajanje, key=int)},
+            "isti": sorted(isti), "razliciti": sorted(razliciti),
+            "min_isti": min(isti) if isti else None, "max_razliciti": max(razliciti) if razliciti else None}
+
+
 def mjeri(govor_dir, rad, broj="oba", env=None):
     govor_dir, rad = Path(govor_dir), Path(rad)
     ref = _load(govor_dir / "referenca.json")
@@ -161,6 +189,12 @@ def mjeri(govor_dir, rad, broj="oba", env=None):
     for b in nacini:
         gov, sek = pokreni(proj, b, env)
         o = ocijeni(ref, gov)
+        kal = kalibracija(ref, gov)
+        if kal:
+            o["kalibracija"] = kal
+            print(f"   sitni grozdovi: " + ", ".join(f"{k}:{v['glas']}/{v['govori_s']}s{'*' if v['komadic'] else ''}"
+                                                  for k, v in kal["grozdovi"].items()), flush=True)
+            print(f"   sličnost glasova — isti čovjek: {kal['isti']}; različiti: {kal['razliciti']}", flush=True)
         o.update({"broj": "zadan" if b else "auto", "sekundi": round(sek, 1),
                   "brzina": round(ref["trajanje"] / max(sek, 0.01), 1), "korak": gov.get("postavke", {}).get("korak")})
         (rad / f"govornici_{o['broj']}.json").write_text(json.dumps(gov, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -198,6 +232,22 @@ def tablica(zapisi):
     return "\n".join(redci)
 
 
+def prag_iz_kalibracije(zapisi):
+    """Sažetak za SPOJI: najmanja sličnost istog čovjeka, najveća različitih, i prag s najmanje krivih parova."""
+    isti = [v for z in zapisi for o in z["rezultati"] if o.get("kalibracija") and o["broj"] == "auto"
+            for v in o["kalibracija"]["isti"]]
+    raz = [v for z in zapisi for o in z["rezultati"] if o.get("kalibracija") and o["broj"] == "auto"
+           for v in o["kalibracija"]["razliciti"]]
+    if not isti and not raz:
+        return None
+    kandidati = sorted(set([round(x / 100, 2) for x in range(10, 91)]))
+    def krivih(p):
+        return sum(v < p for v in isti) + sum(v >= p for v in raz)
+    najbolji = min(kandidati, key=lambda p: (krivih(p), abs(p - 0.45)))
+    return {"parova_isti": len(isti), "parova_razliciti": len(raz), "min_isti": min(isti) if isti else None,
+            "max_razliciti": max(raz) if raz else None, "prag": najbolji, "krivih_parova": krivih(najbolji)}
+
+
 def zakljucak(zapisi):
     auto = [(z["ime"], o) for z in zapisi for o in z["rezultati"] if o["broj"] == "auto"]
     zadan = [(z["ime"], o) for z in zapisi for o in z["rezultati"] if o["broj"] == "zadan"]
@@ -230,6 +280,11 @@ def main(argv=None):
     print("### Govornici na pravim glasovima (VoxPopuli hr)\n")
     print(tablica(zapisi))
     print(f"\n**Zaključak:** {zakljucak(zapisi)}")
+    kal = prag_iz_kalibracije(zapisi)
+    if kal:
+        print(f"\n**Spajanje grozdova (bez --broj):** parova istog čovjeka {kal['parova_isti']} (najmanja sličnost "
+              f"{kal['min_isti']}), različitih {kal['parova_razliciti']} (najveća {kal['max_razliciti']}); "
+              f"prag s najmanje krivih parova: {kal['prag']} ({kal['krivih_parova']} krivih)")
     if a.json:
         Path(a.json).write_text(json.dumps({"zapisi": zapisi, "zakljucak": zakljucak(zapisi)}, ensure_ascii=False,
                                            indent=1), encoding="utf-8")
