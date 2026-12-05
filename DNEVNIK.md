@@ -1213,3 +1213,15 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo — prva epizoda na laptopu jednom skine Parakeet (~2,6 GB); ako ti se tekst ne sviđa, „prepiši whisperom".
 - Sljedeće: M7.5b4c2c (preostala kriva imena) ili M7.5b5 (manje RAM-a) — po ROADMAP-u; M7 bez transkripcije čeka #81.
 
+## 2026-12-05 08:10 — M7.5b4c2c Preostala kriva imena (kratka imena po izgovoru)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- **Prvo dovršen PR #119** (`--motor auto`, prošli krug): `pipeline (windows-latest)` pao na nestabilnom testu govornika koji s PR-om nema veze (zidni sat pod `pytest -n`: 30,5 / 29,6 s) → test mjeri procesorsko vrijeme (`time.process_time`), lokalno zelen; CI zelen na oba → **#119 spojen** (verzija 0.82.0, Parakeet zadan za epizode).
+- Razvrstavanje 18 imena koja ostaju kriva (`motori` #119): prvi glas 9–10, predaleko 3, izvedenica 2, malo slovo 2, ispušteno 1. Ispravljiva bez rizika samo dva: kratka imena istog izgovora („Li" → „Lee", „Cann" → „Kan").
+- Novo: `rjecnik.razlika` — riječi < 4 slova su iste kad im je **glavni izgovor** posve isti i obje imaju ≥ 2 slova (`glavni_izgovor`; „I" ≠ „II", „Le" ≠ „Lee"). Prvi prolaz (2a6f9f2) nije ništa promijenio na FLEURS-u: „Lee"/„Kan" su u rječniku samo unutar „Lee Hsien Loong" / „Wong Kan Seng" → sad se zasebno dodaju i kratke riječi višerječnih imena (2–4 slova, veliko slovo, ne kratice ni posebno pisanje — „AJMO" ne). `zasto_ne` skraćuje ime kao proizvod. ODLUKE.md.
+- **Mjerenje (#120, d5bdac8, Linux / Windows):** Parakeet + imena: imena pogrešno **33,3 → 29,6 %** na oba (od 50 % bez rječnika), WER 15,0 → **14,8 %**, 12 zamjena, sve točne; **lažne zamjene na točnom tekstu cijelog FLEURS hr testa 0 / 0** (i malim slovima). Whisper s upitom 12,7 / 13,2 % → razlika +2,1 / +1,6 boda. Whisper + ista zamjena: 8 / 7 zamjena, sve točne („Li Xianlong" → „Lee Hsien Loong").
+- Zaključak: preostalih 16 krivih imena su pogreške modela (drugi prvi glas, ispušteno, broj umjesto rimskog broja) — zamjena nakon transkripcije je na stropu; dalje samo s hotwords u dekoderu ili Markovim snimkama.
+- Testovi: `test_rjecnik_imena.py` +15 (kratka imena, ne dira Le/I/kratke osnove, višerječna imena, „ajmo", hrvatski tekst s kratkim imenima). Lokalno rjecnik_imena, rjecnik, parakeet, mjerenje, motor_auto, hibrid, pk_mreza — zeleni; cijeli paket u CI-ju.
+- PR #120. Verzija 0.83.0. SKILL.md, README.
+- Za Marka: ništa.
+- Sljedeće: M7.5b5 (manje RAM-a za Parakeet) samo ako RAM postane problem (vrh 3,0 GB < 4 GB) — inače u ROADMAP-u ostaju samo zadaci koji čekaju Marka (#38 prave snimke, #81 brzina na laptopu); sljedeći krug neka razmotri M7.5b5 ili dodatnu provjeru `--motor auto` na Markovom tipu snimke (podcast u autu: buka motora).
+

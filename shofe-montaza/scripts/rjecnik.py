@@ -397,11 +397,29 @@ def izgovor(f):
     return kljucevi
 
 
+def glavni_izgovor(f):
+    """Jedan ključ izgovora (ee/oo/ou kao i/u, udvojena slova jednom): „lee" → „li", „cann" → „kan", „le" → „le"."""
+    for a, b in _IZGOVOR:
+        f = f.replace(a, b)
+    f = re.sub(r"y(?=[aeiou])", "j", f).replace("y", "i")
+    f = re.sub(r"c(?![eij])", "k", f).replace("ç", "c")
+    return re.sub(r"(.)\1+", r"\1", f.replace("ee", "i").replace("oo", "u").replace("ou", "u"))
+
+
+KRATKO_IME = 4    # ispod toliko slova izgovor vrijedi samo kad je posve isti (i ≥ 2 slova)
+
+
 def razlika(a, b):
-    """Krivih slova između dviju riječi (nakon `fold`): manje od razlike u slovima i u izgovoru."""
+    """Krivih slova između dviju riječi (nakon `fold`): manje od razlike u slovima i u izgovoru.
+    Kratke riječi (< KRATKO_IME slova) samo kad im je glavni izgovor isti i obje imaju ≥ 2 slova: „Li" ~ „Lee",
+    „Cann" ~ „Kan" (M7.5b4c2c), ali „I" ≁ „II" i „Le" ≁ „Lee"."""
     d = lev(a, b)
-    if d and min(len(a), len(b)) >= 4:        # kratke ne: „I" ~ „II", „li" ~ „Lee"
-        d = min(d, *(lev(x, y) for x in izgovor(a) for y in izgovor(b)))
+    if not d:
+        return 0
+    if min(len(a), len(b)) >= KRATKO_IME:
+        return min(d, *(lev(x, y) for x in izgovor(a) for y in izgovor(b)))
+    if min(len(a), len(b)) >= 2 and glavni_izgovor(a) == glavni_izgovor(b):
+        return 0
     return d
 
 
@@ -569,7 +587,8 @@ def zasto_ne(pojam, rijec, pocetak=False):
         return "prvi glas"
     r = _rijec_prema_pojmu(t, w)
     if r is None:
-        if any(izvedenica(tf[:len(tf) - k], wf[:len(wf) - e]) for k in (0, 1) for e in (0, 1, 2)):
+        ks = (0, 1) if tf[-1:] in SAMOGLASNICI and len(tf) > 4 else (0,)    # kao `_rijec_prema_pojmu`
+        if any(izvedenica(tf[:len(tf) - k], wf[:len(wf) - e]) for k in ks for e in (0, 1, 2)):
             return "izvedenica"
         d = razlika(tf, wf)
         return f"predaleko ({d} od {dopusteno(len(tf))})"
@@ -588,6 +607,13 @@ def popravi_imena(words, pojmovi):
     # i svaka dulja riječ višerječnog imena zasebno („Fertelmešu" bez „Marko")
     pojmovi += [t for p in list(pojmovi) if " " in p for t in (core(x) for x in p.split())
                 if t[:1].isupper() and len(fold(t)) >= 5 and t not in pojmovi]
+    # M7.5b4c2c: i kratka riječ višerječnog imena (2–4 slova, „Lee" iz „Lee Hsien Loong", „Kan" iz „Wong Kan
+    # Seng") — kad je ostatak imena model čuo drukčije. Kratka smije samo kvačice ili posve isti izgovor
+    # (`razlika`), i to u riječi s velikim slovom usred rečenice. Ne kratice ni posebna pisanja („AJMO", „SF"):
+    # „ajmo" malim slovom je obična riječ.
+    pojmovi += [t for p in list(pojmovi) if " " in p for t in (core(x) for x in p.split())
+                if t[:1].isupper() and t.isalpha() and 2 <= len(fold(t)) < 5 and not posebno_pisanje(t)
+                and t not in pojmovi]
     pojmovi = list(dict.fromkeys(pojmovi))
     pripremljeni = sorted(((p, [core(t) for t in p.split() if core(t)]) for p in pojmovi),
                           key=lambda x: -len(x[1]))
