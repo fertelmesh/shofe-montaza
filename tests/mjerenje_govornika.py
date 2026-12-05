@@ -195,6 +195,10 @@ def mjeri(govor_dir, rad, broj="oba", env=None):
             print(f"   sitni grozdovi: " + ", ".join(f"{k}:{v['glas']}/{v['govori_s']}s{'*' if v['komadic'] else ''}"
                                                   for k, v in kal["grozdovi"].items()), flush=True)
             print(f"   sličnost glasova — isti čovjek: {kal['isti']}; različiti: {kal['razliciti']}", flush=True)
+        gr = gov.get("grupiranje") or {}
+        if "spajanja" in gr:
+            print(f"   spajanja: {[s['slicnost'] for s in gr['spajanja']]}; najsličniji preostali: "
+                  f"{gr.get('slicnost_preostalih')}", flush=True)
         o.update({"broj": "zadan" if b else "auto", "sekundi": round(sek, 1),
                   "brzina": round(ref["trajanje"] / max(sek, 0.01), 1), "korak": gov.get("postavke", {}).get("korak")})
         (rad / f"govornici_{o['broj']}.json").write_text(json.dumps(gov, ensure_ascii=False, indent=1), encoding="utf-8")

@@ -40,7 +40,7 @@ PRAG = 0.5          # prag prvog (sitnog) grupiranja sherpa-onnxa (veći → man
 # u 2–5 grozdova). Shofe ih zatim spaja po prosječnom glasu (težina = trajanje): do --broj N ili dok su
 # prosječni glasovi sličniji od SPOJI. Grozd s premalo govora (komadić) nije govornik: njegovi odsječci idu
 # najbližem pravom grozdu.
-SPOJI = 0.45        # kosinusna sličnost prosječnih glasova iznad koje su dva grozda isti čovjek (bez --broj)
+SPOJI = 0.6         # kosinusna sličnost prosječnih glasova iznad koje su dva grozda isti čovjek (bez --broj)
 KOMADIC_S = 3.0     # grozd s manje govora od max(KOMADIC_S, KOMADIC_UDIO × sav govor) …
 KOMADIC_UDIO = 0.02
 KOMADIC_MAX = 20.0  # … (ali najviše KOMADIC_MAX s) je komadić, ne govornik
