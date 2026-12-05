@@ -51,21 +51,30 @@ def test_sinteticka_buka_je_niska_i_bez_tisine():
 
 
 @pytest.mark.parametrize("snr", [10.0, 5.0, 0.0])
-def test_snr_tocan_i_govorni_pojas_visi(tmp_path, snr):
+def test_snr_u_govornom_pojasu_tocan(tmp_path, snr):
     d, x, rec = _govor_dir(tmp_path)
     p = mb.napravi(d, tmp_path / f"snr{snr:g}", snr, buka="sinteticka")
-    assert p["snr_db"] == pytest.approx(snr, abs=0.15)
-    assert p["snr_govorni_pojas_db"] > snr + 5        # buka auta je ispod govornog pojasa
+    assert p["mjera"] == "pojas"
+    assert p["snr_db"] == pytest.approx(snr, abs=0.15) and p["snr_govorni_pojas_db"] == p["snr_db"]
+    assert p["snr_siroko_db"] < snr - 5               # buka auta je većinom ispod govornog pojasa
     y = mb.citaj_wav(tmp_path / f"snr{snr:g}" / "govor.wav")
     assert len(y) == len(x) and np.abs(y).max() <= 0.96
-    # stanka između rečenica sad ima buku
+    # stanka između rečenica sad ima buku (širokopojasno: govor − SNR, uz stišavanje cijele snimke)
     st = y[int((rec[0]["e"] + 0.3) * SR):int((rec[1]["s"] - 0.3) * SR)]
-    assert mb._rms(st) > 10 ** ((-26 - snr - 3) / 20)
+    assert 20 * np.log10(mb._rms(st)) > p["govor_dbfs"] - p["snr_siroko_db"] - 3
     ref = json.loads((tmp_path / f"snr{snr:g}" / "referenca.json").read_text(encoding="utf-8"))
     assert ref["recenice"] == rec and ref["buka"]["trazeni_snr_db"] == snr
     assert "buka auta" in ref["izvor"]
     assert (tmp_path / f"snr{snr:g}" / "tekstovi.json").exists()
     assert json.loads((tmp_path / f"snr{snr:g}" / "buka.json").read_text(encoding="utf-8"))["buka"] == "sinteticka"
+
+
+@pytest.mark.parametrize("snr", [10.0, 0.0])
+def test_snr_sirokopojasno(tmp_path, snr):
+    d, _, _ = _govor_dir(tmp_path)
+    p = mb.napravi(d, tmp_path / f"s{snr:g}", snr, buka="sinteticka", mjera="siroko")
+    assert p["mjera"] == "siroko" and p["snr_db"] == pytest.approx(snr, abs=0.15)
+    assert p["snr_govorni_pojas_db"] > snr + 5
 
 
 def test_bez_buke_je_ista_snimka(tmp_path):
@@ -131,7 +140,8 @@ def test_demand_nedostupan_pa_sinteticka(tmp_path, monkeypatch):
 
 
 def _rez(snr, wh, pk, brz_w=1.5, brz_p=6.0):
-    return {"procesor": "Test CPU", "_buka": {"snr_db": snr, "snr_govorni_pojas_db": None if snr is None else snr + 12,
+    return {"procesor": "AMD EPYC 7763 64-Core Processor",
+            "_buka": {"snr_db": snr, "mjera": "pojas", "snr_siroko_db": None if snr is None else snr - 12,
                                               "izvor_buke": "DEMAND TCAR"},
             "nacini": {"skupno": {"wer": wh, "ispustene": 0.0, "brzina": brz_w},
                        "parakeet": {"wer": pk, "ispustene": 0.01, "brzina": brz_p, "ram_gb": 3.0,
@@ -144,10 +154,23 @@ def test_tablica_i_zakljucak(tmp_path):
     assert [r["snr_db"] for r in redci] == [None, 10, 5, 0]
     assert z == {"bez_buke": 0.015, "drzi_do_db": 10, "pada_na_db": 5, "razlika_pada": 0.03}
     assert "gubi pravilo na 5 dB" in tab and "bez buke" in tab and "❌" in tab and "✅" in tab
+    assert "u govornom pojasu 300–3400 Hz (u zagradi širokopojasno)" in tab
+    assert "| 10 dB (-2 dB) |" in tab and "AMD EPYC 7763 64-Core |" in tab
     assert "2 / 30" in tab
     tab, _, z = mb.tablica([_rez(10, 0.15, 0.16), _rez(0, 0.25, 0.26)])
     assert z["pada_na_db"] is None and z["drzi_do_db"] == 0
-    assert "drži pravilo na svim razinama" in tab
+    assert "drži pravilo točnosti na svim razinama" in tab
+    # pravilo ovdje je samo točnost: sporiji stroj (ubrzanje < 2×) nije pad zbog buke
+    _, redci, _ = mb.tablica([_rez(5, 0.15, 0.16, brz_w=4.0, brz_p=7.0)])
+    assert redci[0]["ok"] is True and redci[0]["ubrzanje"] == 1.75
+
+
+def test_staro_sirokopojasno_mjerenje_i_bez_minus_nule():
+    r = _rez(-0.0, 0.148, 0.161)
+    r["_buka"] = {"snr_db": -0.0, "snr_govorni_pojas_db": 31.0, "izvor_buke": "DEMAND TCAR"}   # #121, 41d8bca
+    tab, redci, _ = mb.tablica([r])
+    assert redci[0]["mjera"] == "siroko" and "| 0 dB (31 dB) |" in tab and "-0" not in tab
+    assert "širokopojasno (u zagradi u govornom pojasu" in tab
 
 
 def test_glavni_tablica_iz_mapa(tmp_path, monkeypatch):

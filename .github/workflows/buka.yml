@@ -2,8 +2,9 @@ name: mjerenje buke auta
 
 # M7.5d: Parakeet je zadan za epizode (#119) na temelju FLEURS-a — čitanog govora u tišini. Sunčani4M se snima u
 # vožnji (Renault 4: motor, cesta, vjetar). Ovdje isti FLEURS hr govor dobije stvarnu buku auta (DEMAND TCAR,
-# CC BY 4.0, ne sprema se u repozitorij) na više razina (SNR širokopojasno), a whisper (skupno) i Parakeet (fp32 +
-# mreža + rječnik, kao `--motor auto`) se usporede po pravilu za zadano (≤ 2 boda WER-a, ≥ 2× brže).
+# CC BY 4.0, ne sprema se u repozitorij) na više razina, a whisper (skupno) i Parakeet (fp32 +
+# mreža + rječnik, kao `--motor auto`) se usporede po pravilu točnosti za zadano (≤ 2 boda WER-a). SNR je u
+# govornom pojasu 300–3400 Hz (buka auta je većinom ispod njega; #121: širokopojasno 0 dB = 31 dB u pojasu).
 # Točnost ne ovisi o sustavu → samo Linux; razine usporedno. Tablica svih razina u sažetku posla `tablica`.
 # Ručno, prvog u mjesecu, i PR koji mijenja ovo mjerenje.
 
