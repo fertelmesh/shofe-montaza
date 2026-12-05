@@ -2,6 +2,15 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-05 — Govornici na satu razgovora: glasovi iz test + dev + prve train datoteke VoxPopulija (M9.2)
+- Pitanje: SPEC modul 2 vrijedi za epizodu od 60 min; M9.1 je mjerio 10 min. Za sat razgovora dva muška glasa treba ~30 min govora po glasu, a u VoxPopuli hr test dijelu najviše ima 21,7 min (ženski), muški 14,1 i 11,7 min.
+- Opcije: (1) **test + dev + dio train** — isti skup (CC0), isti zastupnici kroz dijelove; train je u HF parquet konverziji 3 datoteke po ~2,2 GB, prva je dovoljna (glasovi 127 / 66 / 164 min); (2) ponavljanje istih snimki dok se ne skupi sat — umjetno lako (isti komad glasa više puta), ne mjeri pravo; (3) ParlaSpeech-HR (CC BY-SA, tisuće sati, sabor) — prevelik i bez potrebe kad VoxPopuli ima dovoljno. → (1), `--najvise-mb 2500` (samo prva train datoteka), u CI predmemoriji (~3,4 GB).
+- Napomena: zastupnik u train dijelu govori na 66–97 različitih dana (druga dvorana, mikrofon) — teže od auta, gdje su svi na istom mjestu cijelu epizodu.
+- Mjere za dugu snimku: točnost po trećinama (kvari li se kroz sat), komadići naspram pravih grozdova (granica 20 s), vrh RAM-a (`ru_maxrss` kroz runpy omot; Windows bez RAM-a).
+- **Rezultat (#127):** s `--broj` sve ✅ (2m 98 %, 3 glasa 95 %, buka 10 dB 96 %; trećine 93–98 %), bez `--broj` 3 glasa 4 / 3 (grozd ~20 s istog čovjeka, sličnost 0,52); 19× stvarno vrijeme, RAM 0,8–0,9 GB. Na satu je granica komadića (2 % govora, najviše 20 s) uvijek 20 s, a sitni grozdovi istog čovjeka od 15–23 s su česti (sličnost sa svojim glasom 0,48–0,53, tek malo iznad najsličnijih različitih ljudi) → M9.2b: mali grozd iznad 20 s ostaje govornik samo ako je glas jasno drugačiji.
+- Licence: bez promjena (VoxPopuli CC0 i pyarrow Apache-2.0 samo u CI-ju).
+- Izvori: https://huggingface.co/datasets/facebook/voxpopuli/tree/refs%2Fconvert%2Fparquet/hr , https://github.com/facebookresearch/voxpopuli
+
 ## 2026-12-05 — Grupiranje glasova: sitni grozdovi pa spajanje po prosječnom glasu (M9.1b)
 - Pitanje: M9.1a je pokazao da `govornici.py` na pravim glasovima ne prolazi: bez `--broj` 3–10 govornika umjesto 2–3 (grozdovi čisti, ali jedan čovjek razbijen), s `--broj` mz 52 % i 2m_dan 69 % (sherpa-onnx s `num_clusters=N` od izdvojenog komada napravi „drugog čovjeka", a sve rečenice stavi u G1).
 - Opcije: (1) **vlastito drugo grupiranje iznad sherpa-onnxa** — sherpa uvijek grupira sitno (prag 0,5, grozdovi čisti), Shofe spaja grozdove po prosječnom glasu; (2) drugi algoritam grupiranja u cijelosti (VBx / spektralno grupiranje s procjenom broja iz svojstvenih vrijednosti, kao pyannote 3.1 i NeMo) — više koda i novih ovisnosti (pyannote.audio je MIT, ali vuče torch), a mjerenje pokazuje da su sitni grozdovi već dobri; (3) samo podešavanje praga sherpa-onnxa — ne rješava izdvojenice s `--broj` (njegov `num_clusters` reže stablo grupiranja, gdje izdvojeni komad ostaje zadnji). → (1).

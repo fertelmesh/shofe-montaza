@@ -1293,3 +1293,17 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #126. Verzija 0.86.0. SKILL.md (`--spoji` umjesto `--prag 0.4`), README.
 - Za Marka: ništa.
 - Sljedeće: M9.2 — govornici na satu razgovora (kao epizoda), pa iz SPEC-a idući modul bez provjere na pravom govoru.
+
+## 2026-12-05 23:10 — M9.2 Govornici na satu razgovora (VoxPopuli hr, 60 min)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Zašto: SPEC modul 2 („govornik točan u 9 od 10 rečenica") je za epizodu od sat vremena, a M9.1 je mjerio 10 min.
+- Novo (samo mjerenje, proizvod nepromijenjen): `make_voxpopuli_razgovor.py` — više dijelova odjednom (`--dio test,dev,train`), `train` samo prve parquet datoteke do `--najvise-mb`, `dev` = `validation` u konverziji, djelomična konverzija (`partial-train`), naredba `datoteke` (što je na HF-u: test 405 MB, validation 786 MB, train 3 × 2,2 GB); `mjerenje_govornika.py` — točnost po trećinama snimke, komadići naspram pravih grozdova, vrh RAM-a (`--naslov` za tablicu); `govornici.yml` — novi posao **`sat`** (2m, 3 glasa, 2m + buka auta 10 dB, po 60 min; glasovi iz test + dev + prve train datoteke, jer u test dijelu glas ima najviše 12–22 min). ODLUKE.md.
+- **Rezultat (#127, 60 min po snimci, 360–370 rečenica):**
+  - s `--broj`: 2m **98 %**, 3 glasa **95 %**, 2m + buka 10 dB **96 %** — sve ✅; duge rečenice 98–100 %, kratki upadi („Da.") 60–81 %; po trećinama 93–98 % (ne kvari se kroz sat).
+  - bez `--broj`: 2m 2 / 2 (98 %), buka 2 / 2 (96 %), ali **3 glasa 4 / 3 ❌** — ostao je grozd od ~20 s istog čovjeka (sličnost 0,52 sa svojim glasom; granica komadića na satu je 20 s: najveći komadić 15–19 s, najmanji pravi grozd 20,2–20,5 s — sve na rubu).
+  - Brzina 19× stvarno vrijeme (60 min za ~3,2 min), RAM 0,8–0,9 GB.
+- Testovi: `tests/test_govornici_pravi.py` +10 (parquet dijela i djelomična konverzija, `dev` → `validation`, do veličine, dijelovi, lažni parquet test + train s istim zastupnikom, razgovor iz više dijelova, preuzimanje train do veličine i predmemorija, po trećinama, grozdovi u ocjeni, RAM iz ispisa, tablica, workflow). Pravi model na lažnom izvoru lokalno zelen (RAM omot). Cijeli paket lokalno i u CI-ju.
+- PR #127. Bez nove verzije.
+- Za Marka: ništa. (Za epizodu: `--broj` = broj ljudi u autu daje 95–98 %.)
+- Sljedeće: **M9.2b** — sitni „pravi" grozd na dugoj snimci postaje govornik samo ako je glas jasno drugačiji.
+
