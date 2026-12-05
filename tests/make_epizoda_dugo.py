@@ -1,10 +1,12 @@
 """M7.3: duga sintetska epizoda Sunčani4M (do 60 min): diktafon + 3 kamere, za mjerenje cijelog lanca.
 
   python tests/make_epizoda_dugo.py zvuk RAD --minuta 60      diktafon i referenca (treba espeak-ng, samo Linux)
+  python tests/make_epizoda_dugo.py zvuk RAD --govor fleurs --izvor fleurs_izvor   pravi govor (FLEURS hr)
   python tests/make_epizoda_dugo.py kamere RAD                 tri kamere iz diktafona (ffmpeg + OpenCV, svaki OS)
 
-Zvuk: dugi hrvatski govor dvaju glasova (make_dugi_govor: poznat tekst i vrijeme svake rečenice, dijelovi bez
-riječi — glazba, šum vožnje, mrmljanje), a na polovici bend odsvira pjesmu (~51 s + pljesak, make_nastup).
+Zvuk: dugi hrvatski govor dvaju glasova (make_dugi_govor; `--govor fleurs`: pravi govor, make_fleurs_razgovor):
+poznat tekst i vrijeme svake rečenice (kod espeaka i dijelovi bez riječi — glazba, šum vožnje, mrmljanje);
+na polovici bend odsvira pjesmu (~51 s + pljesak, make_nastup).
 Diktafon ZOOM0001.WAV (48 kHz) je glavni izvor; RAD/referenca.json ima rečenice, govornike i pjesmu u vremenu
 diktafona.
 
@@ -66,13 +68,22 @@ def _citaj(path):
 
 
 # ------------------------------------------------------------------ zvuk
-def zvuk(rad, minuta=60.0, sjeme=7):
-    """Diktafon (48 kHz) + referenca.json. Pjesma se umetne u stanku iza rečenice najbliže polovici."""
-    import make_dugi_govor as DG
+GOVOR = ("espeak", "fleurs")
+
+
+def zvuk(rad, minuta=60.0, sjeme=7, govor="espeak", izvor=None):
+    """Diktafon (48 kHz) + referenca.json. Pjesma se umetne u stanku iza rečenice najbliže polovici.
+    `govor` espeak = sintetski glas (make_dugi_govor, treba espeak-ng); fleurs = pravi hrvatski govor iz FLEURS-a
+    (make_fleurs_razgovor.napravi_epizodu, skida se s HuggingFacea u `izvor`; M7.5b4c3c)."""
     import make_nastup as MN
     rad = Path(rad)
     tmp = rad / "_govor"
-    ref = DG.napravi(tmp, minuta, sjeme)
+    if govor == "fleurs":
+        import make_fleurs_razgovor as FR
+        ref = FR.napravi_epizodu(tmp, minuta, izvor or rad.parent / "fleurs_izvor", sjeme)
+    else:
+        import make_dugi_govor as DG
+        ref = DG.napravi(tmp, minuta, sjeme)
     x = _citaj(tmp / "govor.wav")
     rec = ref["recenice"]
     k = min(range(len(rec) - 1), key=lambda i: abs(rec[i]["e"] - ref["trajanje"] / 2))
@@ -239,9 +250,12 @@ def main():
     ap.add_argument("--minuta", type=float, default=60.0, help="minute govora (pjesma i dijelovi bez riječi povrh)")
     ap.add_argument("--sjeme", type=int, default=7)
     ap.add_argument("--preset", default="veryfast", help="x264 preset kamera")
+    ap.add_argument("--govor", choices=GOVOR, default="espeak",
+                    help="espeak = sintetski glas; fleurs = pravi hrvatski govor (FLEURS, CC BY 4.0, M7.5b4c3c)")
+    ap.add_argument("--izvor", help="--govor fleurs: mapa s test.tsv i test.tar.gz (što nedostaje, skine se)")
     a = ap.parse_args()
     if a.sto in ("zvuk", "sve"):
-        ref = zvuk(a.rad, a.minuta, a.sjeme)
+        ref = zvuk(a.rad, a.minuta, a.sjeme, a.govor, a.izvor)
         print(f"diktafon {ref['trajanje'] / 60:.1f} min, {len(ref['recenice'])} rečenica, "
               f"pjesma {ref['pjesma']['od']:.0f}–{ref['pjesma']['do']:.0f} s → {a.rad}")
     if a.sto in ("kamere", "sve"):
