@@ -72,7 +72,8 @@ def test_auto_duga_snimka_parakeet(lazni, tmp_path):
     assert "(whisper: --motor whisper)" in r.stdout
     t = _tr(proj)
     assert t["obrada"]["motor"] == "parakeet"
-    assert t["obrada"]["izbor"] == {"zadano": "auto", "motor": "parakeet", "razlog": "duga"}
+    # ton od 220 Hz: nema govora koji se ističe iz pozadine → buka se ne može procijeniti, ostaje Parakeet
+    assert t["obrada"]["izbor"] == {"zadano": "auto", "motor": "parakeet", "razlog": "duga", "snr_db": None}
     # sigurnosna mreža radi kao kod --motor parakeet (lažni Parakeet: svaki 2. dio prazan) → whisper turbo
     assert t["model"] == "parakeet-tdt-0.6b-v3-int8+large-v3-turbo"
     assert pozivi[0] == {"model": "large-v3-turbo", "device": "cpu"}

@@ -6,6 +6,8 @@ name: mjerenje buke auta
 # mreža + rječnik, kao `--motor auto`) se usporede po pravilu točnosti za zadano (≤ 2 boda WER-a). SNR je u
 # govornom pojasu 300–3400 Hz (buka auta je većinom ispod njega; #121: širokopojasno 0 dB = 31 dB u pojasu).
 # Točnost ne ovisi o sustavu → samo Linux; razine usporedno. Tablica svih razina u sažetku posla `tablica`.
+# M7.5d3: `--motor auto` procijeni SNR iz snimke i ispod 7,5 dB bira whisper — buka.json svake razine nosi tu
+# procjenu i izbor (tablica: je li izbor dobar), a posao `govor` umjerava procjenu na 10 razina bez modela.
 # Ručno, prvog u mjesecu, i PR koji mijenja ovo mjerenje.
 
 on:
@@ -49,9 +51,13 @@ jobs:
       - name: Pravi govor (FLEURS hr) + buka auta
         run: |
           python tests/make_fleurs_govor.py govor-fleurs --minuta ${{ inputs.minuta || '10' }} --izvor fleurs_izvor
-          for snr in bez 10 5 0; do
+          for snr in bez 10 7.5 5 0; do
             python tests/make_buka_auta.py napravi govor-fleurs buka/$snr --snr $snr --buka ${{ inputs.buka || 'demand' }} --izvor demand_izvor
           done
+      - name: Procjena buke iz snimke (umjeravanje, bez modela)
+        env:
+          PYTHONUTF8: "1"
+        run: python tests/make_buka_auta.py procjena govor-fleurs --buka ${{ inputs.buka || 'demand' }} --izvor demand_izvor --json buka/procjena.json
       - uses: actions/upload-artifact@v4
         with:
           name: govor-buka
@@ -63,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        snr: ["bez", "10", "5", "0"]
+        snr: ["bez", "10", "7.5", "5", "0"]
     runs-on: ubuntu-latest
     timeout-minutes: 50
     env:
@@ -124,7 +130,7 @@ jobs:
       - name: Tablica svih razina buke
         env:
           PYTHONUTF8: "1"
-        run: python tests/make_buka_auta.py tablica rezultati/buka-bez rezultati/buka-10 rezultati/buka-5 rezultati/buka-0 --json rezultati/buka-sazetak.json
+        run: python tests/make_buka_auta.py tablica rezultati/buka-bez rezultati/buka-10 rezultati/buka-7.5 rezultati/buka-5 rezultati/buka-0 --json rezultati/buka-sazetak.json
       - uses: actions/upload-artifact@v4
         with:
           name: buka-sazetak

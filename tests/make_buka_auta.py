@@ -22,6 +22,11 @@ SNR = razina govora (samo dok se govori, unutar rečenica reference) prema buci,
 
   python tests/make_buka_auta.py napravi GOVOR_DIR IZLAZ --snr 10 [--buka demand|sinteticka|unutrasnjost] [--izvor MAPA]
   python tests/make_buka_auta.py tablica MAPA [MAPA ...]   # mjerenje.json + buka.json iz svake razine
+  python tests/make_buka_auta.py procjena GOVOR_DIR [--razine 20,15,10,7.5,5,0] [--buka ...] [--izvor MAPA]
+
+M7.5d3: `--motor auto` procijeni SNR iz same snimke (transcribe.snr_procjena) i ispod 7,5 dB bira whisper.
+`napravi` zapisuje tu procjenu i izbor u buka.json (tablica ih uspoređuje s točnošću), a `procjena` samo
+umjerava procjenu na više razina bez modela (brzo, u poslu `govor`).
 """
 import argparse
 import io
@@ -44,6 +49,22 @@ PRETAPANJE_S = 1.0
 GOVORNI_POJAS = (300.0, 3400.0)
 PRAVILO_WER_BODOVA = 0.02      # isto kao pravilo za zadano (mjerenje_transkripcije.PRAVILO_WER_BODOVA)
 OBA_NE_WER = 0.5               # oba motora iznad ovoga: snimka je neupotrebljiva za oba, usporedba ne vrijedi
+
+
+def _transcribe():
+    """Procjena buke iz proizvoda (shofe-montaza/scripts/transcribe.py; treba samo numpy)."""
+    skripte = str(Path(__file__).resolve().parent.parent / "shofe-montaza" / "scripts")
+    if skripte not in sys.path:
+        sys.path.insert(0, skripte)
+    import transcribe
+    return transcribe
+
+
+def procjena_auto(zvuk):
+    """→ (procjena SNR-a, motor koji bi `--motor auto` izabrao za dugu hrvatsku snimku)."""
+    T = _transcribe()
+    snr = T.snr_procjena(zvuk)
+    return snr, (T.motor_po_buci(snr) or ("parakeet", "duga"))[0]
 
 
 # --- zvuk -------------------------------------------------------------------------------------------------
@@ -249,6 +270,7 @@ def napravi(govor_dir, izlaz, snr_db, buka="demand", izvor=None, sjeme=11, mjera
             opis = "sintetska unutrašnjost auta (spektar kao DEMAND TCAR)"
         zvuk, podaci = pomijesaj(x, ref["recenice"], razvuci(b, len(x), sjeme), snr_db, mjera)
         podaci.update({"buka": buka, "izvor_buke": opis, "datoteka": datoteka, "trazeni_snr_db": snr_db})
+    podaci["snr_procjena_db"], podaci["auto_motor"] = procjena_auto(zvuk)
     pisi_wav(izlaz / "govor.wav", zvuk)
     ref = dict(ref, izvor=(ref.get("izvor") or "govor") + (f" + buka auta {podaci['snr_db']} dB" if snr_db is not None
                                                             else ""), buka=podaci)
@@ -256,8 +278,53 @@ def napravi(govor_dir, izlaz, snr_db, buka="demand", izvor=None, sjeme=11, mjera
     (izlaz / "buka.json").write_text(json.dumps(podaci, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{izlaz}: {podaci.get('izvor_buke') or 'bez buke'}, SNR u govornom pojasu "
           f"{podaci.get('snr_govorni_pojas_db')} dB, širokopojasno {podaci.get('snr_siroko_db')} dB, "
-          f"stišano {podaci.get('smanjeno_db')} dB")
+          f"stišano {podaci.get('smanjeno_db')} dB; procjena iz snimke {podaci['snr_procjena_db']} dB → "
+          f"auto: {podaci['auto_motor']}")
     return podaci
+
+
+def umjeri(govor_dir, razine, buka="demand", izvor=None, sjeme=11):
+    """Procjena SNR-a (transcribe.snr_procjena) na istom govoru s bukom na više razina — bez modela. → redci."""
+    govor_dir = Path(govor_dir)
+    ref = json.loads((govor_dir / "referenca.json").read_text(encoding="utf-8"))
+    x = citaj_wav(govor_dir / "govor.wav")
+    opis = None
+    if buka == "demand":
+        try:
+            b, _ = buka_demand(preuzmi_demand(Path(izvor) if izvor else govor_dir.parent / "demand_izvor"))
+            opis = DEMAND_IZVOR
+        except Exception as e:  # noqa: BLE001
+            print(f"UPOZORENJE: DEMAND nije dostupan ({e}) → sintetska buka auta", flush=True)
+            buka = "sinteticka"
+    if buka != "demand":
+        b = (buka_unutrasnjost if buka == "unutrasnjost" else buka_sinteticka)(min(len(x) / SR, 300.0), sjeme)
+        opis = buka
+    b = razvuci(b, len(x), sjeme)
+    redci = []
+    for snr in razine:
+        if snr is None:
+            zvuk, stvarni = x, None
+        else:
+            zvuk, pod = pomijesaj(x, ref["recenice"], b, snr)
+            stvarni = pod["snr_govorni_pojas_db"]
+        p, motor = procjena_auto(zvuk)
+        redci.append({"snr_db": stvarni, "procjena_db": p, "auto_motor": motor, "buka": opis,
+                      "razlika_db": None if p is None or stvarni is None else round(p - stvarni, 1)})
+    return redci
+
+
+def tablica_procjene(redci):
+    T = _transcribe()
+    red = ["### Procjena buke iz snimke (`--motor auto`)", "",
+           f"Isti govor + {next((r['buka'] for r in redci if r['buka']), '–')}. Prag: ispod "
+           f"{_br(T.BUCNO_SNR_DB)} dB procjene → whisper.", "",
+           "| SNR u pojasu | procjena | razlika | auto |", "|---|---|---|---|"]
+    for r in redci:
+        red.append(f"| {'bez buke' if r['snr_db'] is None else _br(r['snr_db']) + ' dB'} | "
+                   f"{'–' if r['procjena_db'] is None else _br(r['procjena_db']) + ' dB'} | "
+                   f"{'–' if r['razlika_db'] is None else ('+' if r['razlika_db'] >= 0 else '') + _br(r['razlika_db'])} | "
+                   f"{r['auto_motor']} |")
+    return "\n".join(red)
 
 
 # --- tablica iz više razina ---------------------------------------------------------------------------------
@@ -303,7 +370,16 @@ def redak(rez, whisper="skupno", motor="parakeet"):
             # pa se pravilo brzine provjerava u `motori`/`lanac`, a ovdje samo WER
             "oba_ne": raz is not None and min(wh["wer"], pk["wer"]) >= OBA_NE_WER,
             "govor_s": (pk.get("mreza") or {}).get("govor_s"),
+            "snr_procjena_db": bk.get("snr_procjena_db"), "auto_motor": bk.get("auto_motor"),
             "ok": None if raz is None or min(wh["wer"], pk["wer"]) >= OBA_NE_WER else raz <= PRAVILO_WER_BODOVA}
+
+
+def auto_ok(r):
+    """Je li `--motor auto` (procjena iz snimke) izabrao dobro: Parakeet gdje drži pravilo, whisper gdje ga gubi.
+    None: nema procjene u buka.json ili oba motora ne čuju (svejedno)."""
+    if not r.get("auto_motor") or r.get("ok") is None:
+        return None
+    return r["auto_motor"] == ("parakeet" if r["ok"] else "whisper")
 
 
 def zakljucak(redci):
@@ -334,8 +410,8 @@ def tablica(rezultati):
            + f"; buka i kroz stanke. Pravilo točnosti za zadano: Parakeet najviše {_br(PRAVILO_WER_BODOVA * 100, 0)} "
            "boda lošiji od whispera. Brzina ovisi o stroju (razine idu usporedno na različitim CI strojevima) — "
            "pravilo brzine (≥ 2×) provjeravaju `motori` i `lanac`.", "",
-           "| SNR | WER whisper | WER Parakeet | razlika | ispuštene (w / P) | mreža → whisper | ubrzanje | RAM P | stroj | WER ≤ 2 boda |",
-           "|---|---|---|---|---|---|---|---|---|---|"]
+           "| SNR | WER whisper | WER Parakeet | razlika | ispuštene (w / P) | mreža → whisper | ubrzanje | RAM P | stroj | WER ≤ 2 boda | procjena → auto |",
+           "|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in redci:
         snr = "bez buke" if r["snr_db"] is None else f"{_br(r['snr_db'], 0)} dB ({_br(r['snr_drugi_db'], 0)} dB)"
         stroj = (r.get("procesor") or "–").replace("(R)", "").replace("Processor", "").replace("  ", " ").strip()
@@ -343,7 +419,11 @@ def tablica(rezultati):
                    f"{'–' if r['razlika'] is None else ('+' if r['razlika'] >= 0 else '') + _br(r['razlika'] * 100)} | "
                    f"{_pc(r['ispustene_whisper'])} / {_pc(r['ispustene_parakeet'])} | {r['mreza'] or '–'} | "
                    f"{_br(r['ubrzanje'], 1)}× | {_br(r['ram_gb'], 1)} GB | {stroj} | "
-                   f"{'⚠️ oba ne čuju' if r.get('oba_ne') else '–' if r['ok'] is None else ('✅' if r['ok'] else '❌')} |")
+                   f"{'⚠️ oba ne čuju' if r.get('oba_ne') else '–' if r['ok'] is None else ('✅' if r['ok'] else '❌')} | "
+                   + ("–" if not r.get("auto_motor") else
+                      f"{'–' if r.get('snr_procjena_db') is None else _br(r['snr_procjena_db']) + ' dB'} → "
+                      f"{r['auto_motor']} {'' if auto_ok(r) is None else '✅' if auto_ok(r) else '❌'}".rstrip())
+                   + " |")
     if z["pada_na_db"] is None and z["drzi_do_db"] is None:
         red += ["", "**Nema razine buke na kojoj oba motora rade** — usporedba ne vrijedi."]
     elif z["pada_na_db"] is None:
@@ -357,6 +437,11 @@ def tablica(rezultati):
         red += ["", f"**Na {_br(z['oba_ne_od_db'], 0)} dB i manje ni whisper ni Parakeet ne čuju govor** (WER ≥ "
                     f"{_br(OBA_NE_WER * 100, 0)} %; 0 riječi = VAD nije našao govor) — tu ne odlučuje motor nego "
                     "priprema zvuka prije VAD-a (niske frekvencije buke, glasnoća)."]
+    ocj = [auto_ok(r) for r in redci if auto_ok(r) is not None]
+    if ocj:
+        z["auto_dobro"], z["auto_ocijenjeno"] = sum(ocj), len(ocj)
+        red += ["", f"**`--motor auto` po procjeni buke iz snimke: {sum(ocj)} od {len(ocj)} razina dobro** "
+                    "(Parakeet gdje drži pravilo, whisper gdje ga gubi)."]
     return "\n".join(red), redci, z
 
 
@@ -372,6 +457,12 @@ def main(argv=None):
     n.add_argument("--sjeme", type=int, default=11)
     n.add_argument("--mjera", choices=MJERE, default="pojas",
                    help="SNR u govornom pojasu 300–3400 Hz (zadano) ili širokopojasno")
+    u = sub.add_parser("procjena")
+    u.add_argument("govor")
+    u.add_argument("--razine", default="bez,20,15,12.5,10,7.5,5,2.5,0,-5")
+    u.add_argument("--buka", choices=("demand", "sinteticka", "unutrasnjost"), default="demand")
+    u.add_argument("--izvor")
+    u.add_argument("--json")
     t = sub.add_parser("tablica")
     t.add_argument("mape", nargs="+")
     t.add_argument("--json", help="spremi retke i zaključak")
@@ -380,7 +471,14 @@ def main(argv=None):
         snr = None if a.snr.strip().lower() in ("bez", "none", "inf") else float(a.snr)
         napravi(a.govor, a.izlaz, snr, a.buka, a.izvor, a.sjeme, a.mjera)
         return 0
-    tab, redci, z = tablica([_ucitaj(m) for m in a.mape])
+    if a.cmd == "procjena":
+        razine = [None if r.strip().lower() == "bez" else float(r) for r in a.razine.split(",") if r.strip()]
+        redci = umjeri(a.govor, razine, a.buka, a.izvor)
+        tab, z = tablica_procjene(redci), {}
+        if a.json:
+            Path(a.json).parent.mkdir(parents=True, exist_ok=True)
+    else:
+        tab, redci, z = tablica([_ucitaj(m) for m in a.mape])
     print(tab)
     if a.json:
         Path(a.json).write_text(json.dumps({"redci": redci, "zakljucak": z}, ensure_ascii=False, indent=1),

@@ -204,8 +204,9 @@ def test_glavni_tablica_iz_mapa(tmp_path, monkeypatch):
 
 def test_workflow_razine_i_nacini():
     yml = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "buka.yml").read_text(encoding="utf-8")
-    assert "for snr in bez 10 5 0" in yml and 'snr: ["bez", "10", "5", "0"]' in yml
-    assert "rezultati/buka-bez rezultati/buka-10 rezultati/buka-5 rezultati/buka-0" in yml
+    assert "for snr in bez 10 7.5 5 0" in yml and 'snr: ["bez", "10", "7.5", "5", "0"]' in yml
+    assert "rezultati/buka-bez rezultati/buka-10 rezultati/buka-7.5 rezultati/buka-5 rezultati/buka-0" in yml
+    assert "make_buka_auta.py procjena govor-fleurs" in yml            # M7.5d3: umjeravanje procjene
     assert "--nacini skupno,parakeet" in yml          # whisper skupno ↔ Parakeet kao `--motor auto`
     assert "tests/make_buka_auta.py" in yml.split("pull_request:")[1]
     try:
@@ -214,3 +215,52 @@ def test_workflow_razine_i_nacini():
         return
     d = yaml.safe_load(yml)
     assert set(d["jobs"]) == {"govor", "mjeri", "tablica"}
+
+
+# ---------------------------------------------------------------- M7.5d3: procjena buke i `--motor auto`
+
+def test_napravi_zapisuje_procjenu_i_izbor(tmp_path):
+    d, _, _ = _govor_dir(tmp_path, 40.0)
+    bez = mb.napravi(d, tmp_path / "bez", None)
+    pet = mb.napravi(d, tmp_path / "5", 5.0, buka="unutrasnjost")
+    deset = mb.napravi(d, tmp_path / "10", 10.0, buka="unutrasnjost")
+    assert bez["auto_motor"] == "parakeet" and (bez["snr_procjena_db"] is None or bez["snr_procjena_db"] > 30)
+    assert pet["auto_motor"] == "whisper" and pet["snr_procjena_db"] < 7.5
+    assert deset["auto_motor"] == "parakeet" and deset["snr_procjena_db"] >= 7.5
+    bk = json.loads((tmp_path / "5" / "buka.json").read_text(encoding="utf-8"))
+    assert bk["auto_motor"] == "whisper" and bk["snr_procjena_db"] == pet["snr_procjena_db"]
+
+
+def test_umjeri_procjenu(tmp_path, monkeypatch):
+    d, _, _ = _govor_dir(tmp_path, 40.0)
+    sazetak = tmp_path / "sazetak.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(sazetak))
+    assert mb.main(["procjena", str(d), "--buka", "unutrasnjost", "--razine", "bez,15,10,5,0",
+                    "--json", str(tmp_path / "out" / "procjena.json")]) == 0
+    redci = json.loads((tmp_path / "out" / "procjena.json").read_text(encoding="utf-8"))["redci"]
+    assert [r["snr_db"] for r in redci] == [None, 15.0, 10.0, 5.0, 0.0]
+    p = [r["procjena_db"] for r in redci[1:]]
+    assert p == sorted(p, reverse=True)
+    assert [r["auto_motor"] for r in redci] == ["parakeet", "parakeet", "parakeet", "whisper", "whisper"]
+    tab = sazetak.read_text(encoding="utf-8")
+    assert "Procjena buke iz snimke" in tab and "| 5,0 dB | 4" in tab and "whisper |" in tab
+
+
+def _rez_auto(snr, wh, pk, procjena, motor):
+    r = _rez(snr, wh, pk)
+    r["_buka"].update({"snr_procjena_db": procjena, "auto_motor": motor})
+    return r
+
+
+def test_tablica_ocjenjuje_izbor_motora():
+    # #122: 10 dB Parakeet = whisper (✅ → Parakeet je dobar izbor), 5 dB +2,7 boda (❌ → treba whisper), 0 dB oba ne
+    tab, redci, z = mb.tablica([_rez_auto(None, 0.144, 0.162, 45.0, "parakeet"),
+                                _rez_auto(10, 0.241, 0.241, 9.6, "parakeet"),
+                                _rez_auto(5, 0.374, 0.401, 4.8, "whisper"),
+                                _rez_auto(0, 0.72, 0.70, 0.5, "whisper")])
+    assert [mb.auto_ok(r) for r in redci] == [True, True, True, None]
+    assert z["auto_dobro"] == 3 and z["auto_ocijenjeno"] == 3
+    assert "4,8 dB → whisper ✅" in tab and "9,6 dB → parakeet ✅" in tab and "0,5 dB → whisper |" in tab
+    assert "`--motor auto` po procjeni buke iz snimke: 3 od 3 razina dobro" in tab
+    _, redci, z = mb.tablica([_rez_auto(5, 0.374, 0.401, 8.0, "parakeet")])
+    assert mb.auto_ok(redci[0]) is False and z["auto_dobro"] == 0
