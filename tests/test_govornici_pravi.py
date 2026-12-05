@@ -182,7 +182,8 @@ def test_parquet_dijela_i_djelomicna_konverzija():
     assert V.parquet_dijela(putevi, "test") == ["hr/test/0000.parquet"]
     assert V.parquet_dijela(putevi, "train") == ["hr/partial-train/0000.parquet", "hr/partial-train/0001.parquet"]
     assert V.parquet_dijela(putevi + ["hr/train/0000.parquet"], "train") == ["hr/train/0000.parquet"]
-    assert V.parquet_dijela(putevi, "dev") == []
+    assert V.parquet_dijela(putevi, "dev") == ["hr/validation/0000.parquet"]  # dev se u konverziji zove validation
+    assert V.parquet_dijela(putevi, "nema") == []
 
 
 def test_do_velicine():

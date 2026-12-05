@@ -7,7 +7,8 @@ name: govornici na pravim glasovima
 # (DEMAND TCAR 10 / 5 dB u govornom pojasu). Pravi govornici.py bez i sa `--broj`. Točnost ne ovisi o sustavu → samo Linux. Tablica u sažetku posla.
 # Ručno, prvog u mjesecu, i PR koji mijenja govornike ili ovo mjerenje.
 # M9.2 (posao `sat`): sat razgovora kao epizoda Sunčani4M — 2m, 3 glasa i 2m u buci auta 10 dB, po 60 min. U test
-# dijelu glasovi imaju najviše 12–22 min → glasovi iz test + dev + prvih `sat_mb` MB train dijela (parquet).
+# dijelu glasovi imaju najviše 12–22 min → glasovi iz test + dev + prvih `sat_mb` MB train dijela (parquet;
+# train je u konverziji 3 datoteke po ~2,2 GB, zadano 2500 MB = prva).
 
 on:
   schedule:
@@ -25,7 +26,7 @@ on:
         default: "60"
       sat_mb:
         description: "koliko MB train dijela skinuti za posao sat"
-        default: "2000"
+        default: "2500"
   pull_request:
     paths:
       - shofe-montaza/scripts/govornici.py
@@ -102,7 +103,7 @@ jobs:
       PYTHONUTF8: "1"
       SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
       MINUTA: ${{ inputs.sat_minuta || '60' }}
-      SAT_MB: ${{ inputs.sat_mb || '2000' }}
+      SAT_MB: ${{ inputs.sat_mb || '2500' }}
       DIJELOVI: test,dev,train
     steps:
       - uses: actions/checkout@v5
@@ -114,7 +115,7 @@ jobs:
       - uses: actions/cache@v5
         with:
           path: voxpopuli_izvor
-          key: voxpopuli-hr-sat-${{ inputs.sat_mb || '2000' }}-v1
+          key: voxpopuli-hr-sat-${{ inputs.sat_mb || '2500' }}-v1
       - uses: actions/cache@v5
         with:
           path: demand_izvor

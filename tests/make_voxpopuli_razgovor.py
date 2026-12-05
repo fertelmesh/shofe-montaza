@@ -121,9 +121,13 @@ def do_velicine(putevi, velicine, najvise_mb=None):
 
 def parquet_dijela(putevi, dio):
     """Parquet datoteke dijela iz konverzije: `hr/<dio>/0000.parquet` ili djelomična `hr/partial-<dio>/…`.
-    Cijela konverzija ima prednost pred djelomičnom."""
-    cijele = sorted(p for p in putevi if f"/{dio}/" in p and p.endswith(".parquet"))
-    return cijele or sorted(p for p in putevi if f"/partial-{dio}/" in p and p.endswith(".parquet"))
+    Cijela konverzija ima prednost pred djelomičnom. `dev` se u konverziji zove `validation`."""
+    for d in ([dio, "validation"] if dio == "dev" else [dio]):
+        cijele = sorted(p for p in putevi if f"/{d}/" in p and p.endswith(".parquet"))
+        out = cijele or sorted(p for p in putevi if f"/partial-{d}/" in p and p.endswith(".parquet"))
+        if out:
+            return out
+    return []
 
 
 def odaberi_datoteke(putevi, dio="test", jezik=JEZIK):
