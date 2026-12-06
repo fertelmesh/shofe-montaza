@@ -18,6 +18,8 @@ Dijagnoza (preskočeni „tihi" prozori, ponovna dekodiranja): okolina SHOFE_DIJ
 Skriveni govor (M10.1b): whisper rečenicu s lažnim početkom zapiše jednom, a ponovljeni dio „sakrije" u jednu
 predugu riječ (> 1,5 s). Nakon popravka rupa takva se riječ (zvuk od kraja prethodne do početka sljedeće riječi)
 transkribira ponovno, zasebno; ≥ 2 nove riječi je zamijene. `--bez-skrivenog` = staro.
+Ponovljeno bez trajanja (M10.4, svi motori): niz od ≥ 3 riječi po ≤ 30 ms koji ponavlja susjedni tekst je
+whisperova petlja (ponovni početak zapisan dvaput) — izbaci se prije spremanja (`obrada.bez_trajanja`).
 
 Nastavak (M7.2): snimka dulja od 7,5 min transkribira se u dijelovima od ~5 min, rezanima usred tišine (VAD).
 Svaki gotov dio (s popravkom rupa) odmah se spremi u `_tmp/transkript/`; kad se transkripcija prekine (laptop
@@ -456,6 +458,72 @@ SKRIVENO_UPITI = {
     "doslovno": "Ovaj, mi smo, mi smo išli... išli smo u, u grad. Pa, pa smo onda, onda smo se vratili.",
     "bez": None,
 }
+
+
+# --- M10.4: ponovljeni tekst bez trajanja ----------------------------------------------------------------------
+BEZ_TRAJANJA_S = 0.03     # riječ „bez trajanja": whisper vrijeme broji u koracima od 20 ms → 0 ili 1 korak
+BEZ_TRAJANJA_NIZ = 3      # toliko takvih riječi zaredom ne može biti izgovoreno…
+BEZ_TRAJANJA_SLICNO = 0.6  # …a ako barem ovoliko njih ponavlja susjedni tekst, to je whisperova petlja
+
+
+def _ista(a, b):
+    import difflib
+    return a == b or (min(len(a), len(b)) >= 4 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.75)
+
+
+def _lcs(x, y):
+    prev = [0] * (len(y) + 1)
+    for a in x:
+        cur = [0]
+        for k, b in enumerate(y):
+            cur.append(prev[k] + 1 if _ista(a, b) else max(prev[k + 1], cur[k]))
+        prev = cur
+    return prev[-1]
+
+
+def nizovi_bez_trajanja(words, do=BEZ_TRAJANJA_S, barem=BEZ_TRAJANJA_NIZ):
+    """[(i, j)]: riječi i..j-1 su ≥ `barem` riječi zaredom, svaka kraća od `do` s."""
+    out, i = [], 0
+    while i < len(words):
+        j = i
+        while j < len(words) and words[j]["e"] - words[j]["s"] <= do:
+            j += 1
+        if j - i >= barem:
+            out.append((i, j))
+        i = max(j, i + 1)
+    return out
+
+
+def izbaci_ponovljeno_bez_trajanja(words, do=BEZ_TRAJANJA_S, barem=BEZ_TRAJANJA_NIZ, slicno=BEZ_TRAJANJA_SLICNO):
+    """M10.4 (demo M10, #136): whisper zna ponovni početak zapisati dvaput — drugi put kao niz riječi bez
+    trajanja („moraju nositi hlače koje prikrasne slično muškarci", svih 7 na 14,43 s), a pravi govor već
+    pokrivaju susjedne riječi. plan.py taj „ponovljeni" tekst shvati kao novi početak, pa pravi početak
+    rečenice izbaci kao pokušaj. Niz od ≥ 3 riječi bez trajanja koji ponavlja tekst neposredno prije ili
+    poslije sebe nije izgovoren → van. Niz bez trajanja koji ništa ne ponavlja ostaje (možda je stvaran govor
+    kojem je whisper izgubio vrijeme). → (words, koliko riječi je izbačeno)"""
+    from common import norm_word
+    van = set()
+    for i, j in nizovi_bez_trajanja(words, do, barem):
+        niz = [x for x in (norm_word(w["w"]) for w in words[i:j]) if x]
+        if len(niz) < barem:
+            continue
+        k = len(niz) + 3
+        prije = [x for x in (norm_word(w["w"]) for w in words[max(0, i - k):i]) if x]
+        poslije = [x for x in (norm_word(w["w"]) for w in words[j:j + k]) if x]
+        if max(_lcs(niz, prije), _lcs(niz, poslije)) >= slicno * len(niz):
+            van.update(range(i, j))
+    if not van:
+        return words, 0
+    return [w for n, w in enumerate(words) if n not in van], len(van)
+
+
+def ocisti_bez_trajanja(words, obrada, ispis=print):
+    """Primijeni izbaci_ponovljeno_bez_trajanja na gotov transkript i zapiši broj u `obrada`."""
+    words, n = izbaci_ponovljeno_bez_trajanja(words)
+    if n:
+        obrada["bez_trajanja"] = n
+        ispis(f"Izbačeno {n} riječi bez trajanja koje ponavljaju susjedni tekst (whisperova petlja).")
+    return words
 
 
 def nadji_duge(words, od=SKRIVENO_OD):
@@ -1116,6 +1184,7 @@ def main_parakeet(a, proj, src):
               "dijelovi_modela_popis": dijelovi_modela, "izbor": getattr(a, "izbor_motora", None),
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
     obrada["priprema_zvuka"] = priprema
+    words = ocisti_bez_trajanja(words, obrada)
     model_ime = parakeet.ime_modela(a.pk_kvant)
     if mr and (mr["zamijenjeno"] or (mr.get("popravak") or {}).get("rijeci")):
         model_ime += f"+{a.model}"
@@ -1256,6 +1325,7 @@ def main_hibrid(a, proj, src):
               "biblioteka": biblioteka, "biblioteka_razlog": bib_razlog,
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")},
               "priprema_zvuka": priprema}
+    words = ocisti_bez_trajanja(words, obrada)
     save_json(proj / "transcript.json", {"language": a.jezik if a.jezik != "auto" else None,
                                          "model": f"{parakeet.ime_modela(a.pk_kvant)}+{a.model}", "words": words, "obrada": obrada})
     brz = f", {brzina:.1f}× brže od stvarnog vremena" if brzina else ""
@@ -1544,6 +1614,7 @@ def main():
     if dijagnoza:
         obrada["dijagnoza"] = dijagnoza.broj
     obrada["priprema_zvuka"] = priprema
+    words = ocisti_bez_trajanja(words, obrada)
     save_json(proj / "transcript.json", {"language": redom[0]["jezik"], "model": a.model, "words": words,
                                          "obrada": obrada})
     if mapa.exists():
