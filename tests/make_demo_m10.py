@@ -188,7 +188,7 @@ def paket_iz_loga(log, izlaz):
 # ============================================================================ 2) video (lokalno)
 W, H = 720, 1280
 MAX_MB = 8.0
-ENC = ["-c:v", "libx264", "-crf", "26", "-preset", "slow", "-pix_fmt", "yuv420p", "-r", "30",
+ENC = ["-c:v", "libx264", "-crf", "28", "-preset", "slow", "-pix_fmt", "yuv420p", "-r", "30",
        "-c:a", "aac", "-b:a", "96k", "-ar", "48000", "-ac", "2"]
 
 
@@ -233,8 +233,8 @@ def napravi_klip(paket, base):
     d = paket["referenca"]["trajanje"]
     src = f"gradients=s=1080x1920:r=30:d={d:.3f}:speed=0.012:c0=0x1b4965:c1=0x5fa8a0"
     vf = ("drawgrid=w=120:h=120:t=2:c=white@0.18,"
-          "drawtext=fontfile=f.ttf:text='SIROVA SNIMKA':x=(w-tw)/2:y=h*0.30:fontsize=84:fontcolor=white@0.8,"
-          "drawtext=fontfile=f.ttf:text='izvorno %{pts\\:hms}':x=(w-tw)/2:y=h*0.30+120:fontsize=60:"
+          "drawtext=fontfile=f.ttf:text='izvorna snimka':x=(w-tw)/2:y=h*0.36:fontsize=56:fontcolor=white@0.7,"
+          "drawtext=fontfile=f.ttf:text='%{pts\\:hms}':x=(w-tw)/2:y=h*0.36+80:fontsize=72:"
           "fontcolor=white:box=1:boxcolor=black@0.45:boxborderw=16")
     ff("-f", "lavfi", "-i", src, "-i", "govor.ogg", "-vf", vf, "-c:v", "libx264", "-preset", "veryfast",
        "-crf", "24", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-t", f"{d:.3f}",
@@ -294,15 +294,23 @@ def ostalo(rasponi, a, b):
     return sum(max(0.0, min(b, y) - max(a, x)) for x, y in rasponi) / max(1e-6, b - a)
 
 
-# Naredbe kao da ih je Marko rekao: (misao, opis teme) — opis se bira po tekstu rečenice u sceni (izmišljen za
-# demo, Claude u stvarnosti čita transcript.txt i nađe citat). Misli su iz SCENARIJ-a (redni broj od 1).
-MAKNI_MISAO = 5
-ZADRZI_OD, ZADRZI_DO = 6, 8
+# Naredbe kao da ih je Marko rekao. Misli su iz SCENARIJ-a (redni broj od 1): makni rečenicu rečenu dvaput
+# cijelu (citat je i u izbačenom prvom čitanju), zadrži dio preko dvaju lažnih početaka. Marko kaže temu, Claude
+# u transcript.txt nađe rečenicu i citira je doslovno. Teme po FLEURS id-u rečenice (scenarij uz SJEME = 10);
+# za drugu rečenicu (drugo sjeme / izvor) opis su njezine prve riječi.
+MAKNI_MISAO = 6
+ZADRZI_OD, ZADRZI_DO = 7, 9
+TEME = {"1879": "tipkovnici", "1887": "bolnici", "1700": "Mjesecu"}
 
 
 def opis(tekst, n=5):
     r = tekst.split()
-    return " ".join(r[:n]) + (" …" if len(r) > n else "")
+    return "„" + " ".join(r[:n]) + (" …" if len(r) > n else "") + "“"
+
+
+def tema(ref, misao):
+    u = next(x for x in ref["uzimanja"] if x["misao"] == misao and x["uloga"] == "zadrzi")
+    return TEME.get(u["id"]) or opis(u["recenica"])
 
 
 def koraci(proj, paket, pomak):
@@ -318,6 +326,7 @@ def koraci(proj, paket, pomak):
     k["pokusaja"] = len(pok)
     k["izbaceno"] = sum(ostalo(ras, u["s"], u["e"]) <= 0.25 for u in pok)
     k["krivo"] = sum(ostalo(ras, u["s"], u["e"]) < 0.5 for u in ref["uzimanja"] if u["uloga"] == "zadrzi")
+    k["nula_rijeci"] = sum(w["e"] - w["s"] < 0.01 for w in words)
     k["v1"] = render(proj)
     k["sirovo_dur"] = load(proj / "project.json")["duration"]
     k["v1_dur"] = dur(k["v1"])
@@ -326,6 +335,9 @@ def koraci(proj, paket, pomak):
     od, do = citat(words, idx, 4), citat(words, idx, 3, kraj=True)
     r = run("uredi.py", proj, "makni", "--od", od, "--do", do)
     k["makni"] = {"od": od, "do": do, "ispis": r.stdout, "tekst": " ".join(words[i]["w"] for i in idx)}
+    k["makni_u_pokusaju"] = any(od in " ".join(w["w"] for w in words if u["s"] - 0.05 <= (w["s"] + w["e"]) / 2
+                                               <= u["e"] + 0.05)
+                                for u in ref["uzimanja"] if u["uloga"] == "pokusaj" and u["misao"] == MAKNI_MISAO)
     k["v2_od"], k["v2_do"] = trajanje(r)
     k["v2"] = render(proj)
     k["v2_rez"] = rez_u_videu(proj, k["v2"], ref, MAKNI_MISAO)
@@ -374,13 +386,13 @@ def oznake_ass(ref, words, od, do, out):
           "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, "
           "Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
           "MarginL, MarginR, MarginV, Encoding\n"
-          "Style: Van,Montserrat ExtraBold,46,&H00FFFFFF,&H00FFFFFF,&H003D55C8,&H003D55C8,0,0,0,0,100,100,0,0,3,"
-          "14,0,8,40,40,150,1\n"
-          "Style: Ost,Montserrat ExtraBold,46,&H00FFFFFF,&H00FFFFFF,&H007AAF4C,&H007AAF4C,0,0,0,0,100,100,0,0,3,"
-          "14,0,8,40,40,150,1\n"
-          "Style: Txt,Montserrat SemiBold,34,&H00FFFFFF,&H00FFFFFF,&H00000000,&H99000000,0,0,0,0,100,100,0,0,3,"
+          "Style: Van,Montserrat ExtraBold,54,&H00FFFFFF,&H00FFFFFF,&H003D55C8,&H003D55C8,0,0,0,0,100,100,0,0,3,"
+          "16,0,8,40,40,140,1\n"
+          "Style: Ost,Montserrat ExtraBold,54,&H00FFFFFF,&H00FFFFFF,&H007AAF4C,&H007AAF4C,0,0,0,0,100,100,0,0,3,"
+          "16,0,8,40,40,140,1\n"
+          "Style: Txt,Montserrat SemiBold,38,&H00FFFFFF,&H00FFFFFF,&H00000000,&H99000000,0,0,0,0,100,100,0,0,3,"
           "10,0,2,50,50,170,1\n"
-          "Style: Gore,Montserrat ExtraBold,28,&H0059A2F4,&H00FFFFFF,&H00000000,&HAA000000,0,0,0,0,100,100,0,0,3,"
+          "Style: Gore,Montserrat ExtraBold,32,&H0059A2F4,&H00FFFFFF,&H00000000,&HAA000000,0,0,0,0,100,100,0,0,3,"
           "10,0,8,40,40,60,1\n\n"
           "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
     ev = [f"Dialogue: 0,{ass_vrijeme(0)},{ass_vrijeme(do - od)},Gore,,0,0,0,,PRIJE · SIROVA SNIMKA (zvuk uključen)"]
@@ -422,7 +434,7 @@ h1{font-size:58px;line-height:1.12;font-weight:900}
 .ln b{position:absolute;left:0;top:1px;width:34px;height:34px;border-radius:17px;text-align:center;
  font-weight:900;font-size:26px;line-height:34px}
 .van b{background:#c8553d;color:#fff}.plus b{background:#4caf7a;color:#fff}.i b{background:#3d5a80;color:#fff}
-q{quotes:none}.ln q{color:#fff}
+q{quotes:none}.ln q{color:#fff}.ln strong{color:#fff;font-weight:900}
 .dno{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;border-top:2px solid #26303b;
  padding-top:26px}
 .ver{font-size:30px;font-weight:900;color:#f4a259}
@@ -543,21 +555,25 @@ def demo_video(proj, k, rad):
                        "Pravi whisper (kao na tvom laptopu), pravi plan.py i uredi.py. Oznake „pokušaj“ na sirovoj "
                        "snimci su iz scenarija, ne iz Shofea."]),
         kartica("1 · AUTOMATSKI PLAN (plan.py)",
-                linije=[ln("van", f"izbačeno <b>{k['izbaceno']} od {k['pokusaja']}</b> pokušaja"),
-                        ln("plus", f"krivo izbačenih misli: <b>{k['krivo']}</b>"),
+                linije=[ln("van", f"izbačeno <strong>{k['izbaceno']} od {k['pokusaja']}</strong> pokušaja"),
+                        ln("plus" if not k["krivo"] else "i", f"krivo izbačenih misli: <strong>{k['krivo']}</strong>"
+                           + (" — whisper je ponovni početak zapisao dvaput u isti trenutak (riječi bez trajanja), "
+                              "pa je s pokušajem otišao i početak prave rečenice; popravak je sljedeći zadatak"
+                              if k["krivo"] and k["nula_rijeci"] else "")),
                         ln("i", "pokušaj se nađe po riječima i kad nema stanke: isti početak + sličan nastavak"),
                         ln("i", "whisper ponovljeni dio često „sakrije“ u jednu predugu riječ — Shofe taj dio "
                                 "prepiše ponovno")],
                 verzija="verzija 1", od_do=(mmss(k["sirovo_dur"]), mmss(k["v1_dur"]))),
-        kartica("2 · NAREDBA PO SADRŽAJU", naredba=f"Makni rečenicu „{opis(mk['tekst'])}“",
-                linije=[ln("i", f"Claude citira iz transkripta: --od {q(mk['od'])} --do {q(mk['do'])}"),
-                        ln("van", q(mk["tekst"], 12)),
-                        ln("i", "isti citat je i u izbačenom pokušaju — Shofe uzme onaj koji je u videu")],
+        kartica("2 · NAREDBA PO SADRŽAJU", naredba=f"Makni rečenicu o {tema(ref, MAKNI_MISAO)}.",
+                linije=[ln("i", f"Claude nađe rečenicu u transkriptu i citira: {q(mk['od'])} … {q(mk['do'])}"),
+                        ln("van", q(mk["tekst"], 12))]
+                + ([ln("i", "isti citat je i u izbačenom prvom pokušaju — Shofe sam uzme onaj koji je u videu")]
+                   if k["makni_u_pokusaju"] else []),
                 verzija="verzija 2", od_do=(k["v2_od"], k["v2_do"])),
-        kartica("3 · ZADRŽI SAMO DIO", naredba=f"Zadrži samo dio od „{opis(zd['prvi'], 4)}“ do „{opis(zd['zadnji'], 4)}“",
+        kartica("3 · ZADRŽI SAMO DIO", naredba=f"Zadrži samo dio od {tema(ref, ZADRZI_OD)} do {tema(ref, ZADRZI_DO)}.",
                 linije=[ln("plus", f"zadržane misli {ZADRZI_OD}–{ZADRZI_DO}, ostalo van"),
                         ln("van" if k["v3_pokusaji_van"] else "i",
-                           "ponovljeni početci unutar dijela <b>ostaju van</b>" if k["v3_pokusaji_van"]
+                           "ponovljeni početci unutar dijela <strong>ostaju van</strong>" if k["v3_pokusaji_van"]
                            else "pozor: dio pokušaja se vratio"),
                         ln("i", "vratiti ih možeš izričito: „dodaj onaj prvi pokušaj“")],
                 verzija="verzija 3", od_do=(k["v3_od"], k["v3_do"])),
@@ -593,13 +609,13 @@ def demo_video(proj, k, rad):
 
 
 def demo_transkript(proj, k, rad):
-    """Ono što Claude vidi: transcript.txt (odsječci; izbačeni označeni) — prvih ~40 redaka."""
+    """Ono što Claude vidi: transcript.txt (odsječci; X = izbačeno, crveno) — prvih ~40 redaka."""
     redci = k["transkript"].splitlines()[:44]
-    tekst = "\n".join(f'<span class="x">{e(r)}</span>' if re.search(r"\b(VAN|izbač|pokušaj)", r, re.I) else e(r)
+    tekst = "\n".join(f'<span class="x">{e(r)}</span>' if r.lstrip().startswith("X ") else e(r)
                       for r in redci)
     body = ('<div class="top">PREGLED M10 · ŠTO CLAUDE VIDI: transcript.txt NAKON plan.py</div>'
             f'<pre>{tekst}</pre>')
-    png = snimi_kartice([body], rad, size=(1280, 900), full=True,
+    png = snimi_kartice([body], rad, size=(1280, 400), full=True,
                         extra_css="body{height:auto;padding:36px 40px;gap:14px;overflow:visible}")[0]
     out = DEMO / "M10_transkript.png"
     shutil.copy(png, out)

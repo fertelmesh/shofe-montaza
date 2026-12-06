@@ -1394,3 +1394,15 @@ Jedan unos po krugu, najnoviji na dnu.
 - M10 je time gotov (pokušaji 50 / 50, krivo 0 / 62; naredbe 32 / 33). Dodan **M10.3 Pregled M10** (demo + issue), kao M6.3.
 - Za Marka: ništa.
 - Sljedeće: **M10.3** — demo i issue `Pregled M10`.
+
+## 2026-12-06 16:10 — M10.3 Pregled M10 (demo na pravom govoru + issue)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Novo (samo demo i CI, proizvod nepromijenjen): `tests/make_demo_m10.py` + `.github/workflows/demo_m10.yml`. CI (`govor`): reel 1:43 od FLEURS hr (muški glasovi, 10 misli, 6 pokušaja po stalnom scenariju, ponovni početak većinom bez stanke 0,15–0,3 s) + pravi transcribe.py → zvuk (Opus) + referenca + transcript.json u log (base64). Lokalno (`paket`, `video`): klip s vremenskim kodom → pravi prepare/plan/uredi/render, kartice kao demo M2, ASS oznake ✗ POKUŠAJ / ✓ PONOVNI POČETAK na sirovoj snimci. ODLUKE.md.
+  - `demo/M10_pokusaji.mp4` (2:13, 4,8 MB): sirova snimka (misli 1–4) → v1 automatski plan (1:43 → 0:55) → „Makni rečenicu o tipkovnici." (citat je i u izbačenom prvom čitanju — uzet onaj u videu) → „Zadrži samo dio od bolnice do Mjeseca." (0:50 → 0:18, dva lažna početka unutar dijela ostaju van).
+  - `demo/M10_transkript.png`: transcript.txt nakon plan.py, izbačeno crveno. M6 demo maknut iz `demo/` (link na f8a759e).
+- Provjera očima (listovi sličica, kartice, PNG): „SIROVA SNIMKA" na slici klipa se vidjela i u gotovim verzijama → „izvorna snimka" + vremenski kod; podebljani tekst u odgovorima preklapao kružić (`.ln b`) → `strong`; transkript bez isticanja izbačenih redaka → popravljeno; video 8,3 MB → CRF 28 (4,8 MB).
+- **Rezultat na pravom govoru (run `demo_m10.yml` na #136):** izbačeno **6 / 6 pokušaja**, ali **1 misao okrnjena** (mjerenje kao `pokusaji.yml`: zadržano 44 % zvuka): whisper je ponovni početak 2. misli zapisao dvaput — drugi put 7 riječi **bez trajanja** (sve na 14,77 s) — pa je plan.py s pokušajem izbacio i stvarni početak rečenice; v1 kaže samo „… nositi hlače koje prekrivaju koljena." (oko 0:06). Na kartici i u `demo/README.md` napisano otvoreno → novi zadatak **M10.4**.
+- Testovi: novi `tests/test_demo_m10.py` (5: scenarij — vrste, svaka rečenica jednom, drugo čitanje; referenca i paket (stanke, Opus, trajanje); paket iz loga s vremenskim oznakama GitHuba; ASS oznake; workflow) na lažnom FLEURS-u i lažnom transcribeu iz `test_pokusaji.py`.
+- PR #136. Bez nove verzije.
+- Za Marka: issue „Pregled M10" — demo i što probati na pravom reelu.
+- Sljedeće: **M10.4** — riječi bez trajanja (whisper) ne smiju izbaciti početak prave rečenice.
