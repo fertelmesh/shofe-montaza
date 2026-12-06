@@ -27,6 +27,8 @@ RETAKE_MAX_S = 30.0      # …i sekundi
 RETAKE_PREFIX = 3        # prvih toliko riječi pokušaja mora se ponoviti (kraći pokušaj: sve njegove riječi)
 RETAKE_RATIO = 0.6       # cijeli pokušaj prema početku ponovnog (kao is_retake)
 RETAKE_MIN_LETTERS = 6   # ponovljeni početak nije samo „i u", „da je"
+RETAKE_CLITIC = 3        # M10.5: spojena riječ — kratka riječ (≤ 3 slova: „je", „se", „li") koju whisper u
+                         # jednom čitanju zapiše zasebno, a u drugom spoji s prethodnom („Tanji je" / „Tanije")
 
 
 @functools.lru_cache(maxsize=200_000)
@@ -42,6 +44,30 @@ def _same_word(a, b):
     if min(len(a), len(b)) < 4:
         return False
     return difflib.SequenceMatcher(None, a, b).ratio() >= 0.75
+
+
+def _spojena(a, b, jedna):
+    """M10.5: „a b" i „jedna" su ista riječ, samo ih je whisper jednom zapisao kao dvije („tanji je" / „tanije").
+    b je kratka (≤ RETAKE_CLITIC slova, bez broja), a je prava riječ (≥ 4 slova: „sve u" nije „svemu"), a sama a
+    nije već ista riječ kao „jedna"."""
+    if not (a and b and jedna) or len(b) > RETAKE_CLITIC or len(a) < 4 or any(c.isdigit() for c in a + b + jedna):
+        return False
+    if _same_word(a, jedna) or len(jedna) < 4:
+        return False
+    return difflib.SequenceMatcher(None, a + b, jedna).ratio() >= 0.8
+
+
+def _isti_pocetak(n, i, j, kraj, spojene=False):
+    """Počinje li pokušaj na i isto kao ponovni početak na j? → (riječi pokušaja, riječi ponovnog) koje čine prvu
+    riječ: (1, 1) ista riječ; uz spojene=True samo (2, 1) pokušaj ima dvije gdje ponovni jednu ili (1, 2) obrnuto;
+    None = ne počinje isto. kraj = granica popisa riječi."""
+    if not spojene:
+        return (1, 1) if _same_word(n[i], n[j]) else None
+    if i + 1 < j and _spojena(n[i], n[i + 1], n[j]):
+        return 2, 1
+    if j + 1 < kraj and _spojena(n[j], n[j + 1], n[i]):
+        return 1, 2
+    return None
 
 
 def _lcs(x, y):
@@ -67,28 +93,40 @@ def find_retakes(words):
     for j in range(1, len(words)):
         if not n[j]:
             continue
-        for i in range(j - 1, max(-1, j - RETAKE_MAX_WORDS - 1), -1):
-            if words[j]["s"] - words[i]["s"] > RETAKE_MAX_S or words[i].get("g") != words[j].get("g"):
-                break
-            if not _same_word(n[i], n[j]):
-                continue
-            att = [x for x in n[i:j] if x]
-            rep = [x for x in n[j:j + len(att) + 2] if x]
-            if len(att) < 2 or len(rep) < 2:
-                continue
-            k = min(RETAKE_PREFIX, len(att))
-            head = _lcs(att[:k + 1], rep[:k + 1])
-            if head < k or (k == len(att) and _lcs(att, rep[:k]) < k):
-                continue
-            if sum(len(x) for x in att[:k]) < RETAKE_MIN_LETTERS:
-                continue
-            if 2 * _lcs(att, rep) / (len(att) + len(rep)) <= RETAKE_RATIO:
-                continue
-            # pomaknuta kopija već nađenog (riječ iza ponovnog početka ponavlja riječ iza početka pokušaja)
-            if not any(i0 <= i < j0 for i0, j0 in out):
-                out.append((i, j))
-            break
+        # prvo ista prva riječ; tek ako takvog pokušaja nema, spojena (M10.5) — inače bi bliži krivi spoj
+        # („svemu" / „sve u") prestigao pravi raniji početak
+        i = _najblizi_pokusaj(words, n, j)
+        if i is None:
+            i = _najblizi_pokusaj(words, n, j, spojene=True)
+        # pomaknuta kopija već nađenog (riječ iza ponovnog početka ponavlja riječ iza početka pokušaja)
+        if i is not None and not any(i0 <= i < j0 for i0, j0 in out):
+            out.append((i, j))
     return out
+
+
+def _najblizi_pokusaj(words, n, j, spojene=False):
+    """Najbliža ranija riječ i od koje počinje pokušaj koji se ponovno počinje na j (uvjeti iz find_retakes)."""
+    for i in range(j - 1, max(-1, j - RETAKE_MAX_WORDS - 1), -1):
+        if words[j]["s"] - words[i]["s"] > RETAKE_MAX_S or words[i].get("g") != words[j].get("g"):
+            return None
+        poc = _isti_pocetak(n, i, j, len(n), spojene)
+        if not poc:
+            continue
+        a1, r1 = poc   # spojena riječ (M10.5): obje strane počnu istom „jednom" riječi
+        att = [n[j] if a1 == 2 else n[i]] + [x for x in n[i + a1:j] if x]
+        rep = [n[i] if r1 == 2 else n[j]] + [x for x in n[j + r1:j + r1 + len(att) + 1] if x]
+        if len(att) < 2 or len(rep) < 2:
+            continue
+        k = min(RETAKE_PREFIX, len(att))
+        head = _lcs(att[:k + 1], rep[:k + 1])
+        if head < k or (k == len(att) and _lcs(att, rep[:k]) < k):
+            continue
+        if sum(len(x) for x in att[:k]) < RETAKE_MIN_LETTERS:
+            continue
+        if 2 * _lcs(att, rep) / (len(att) + len(rep)) <= RETAKE_RATIO:
+            continue
+        return i
+    return None
 
 
 def split_segments(words, gap=0.30, max_words=14, retakes=True):
