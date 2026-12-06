@@ -9,6 +9,8 @@ name: govornici na pravim glasovima
 # M9.2 (posao `sat`): sat razgovora kao epizoda Sunčani4M — 2m, 3 glasa i 2m u buci auta 10 dB, po 60 min. U test
 # dijelu glasovi imaju najviše 12–22 min → glasovi iz test + dev + prvih `sat_mb` MB train dijela (parquet;
 # train je u konverziji 3 datoteke po ~2,2 GB, zadano 2500 MB = prva).
+# M9.2b: i 2m_gost_sat — dva muška glasa i gost (treći muški glas) koji govori samo ~45 s u satu (ispod 2 % govora):
+# mali grozd jasno drugačijeg glasa mora ostati govornik, a odlomljen komad istog čovjeka ne.
 
 on:
   schedule:
@@ -124,20 +126,20 @@ jobs:
         run: python tests/make_voxpopuli_razgovor.py datoteke --dio "$DIJELOVI"
       - name: Glasovi u izvoru (test + dev + dio train)
         run: python tests/make_voxpopuli_razgovor.py popis --izvor voxpopuli_izvor --dio "$DIJELOVI" --najvise-mb "$SAT_MB" | head -30
-      - name: Sat razgovora (2m, 3 glasa, 2m + buka auta 10 dB)
+      - name: Sat razgovora (2m, 3 glasa, 2m + gost, 2m + buka auta 10 dB)
         run: |
-          for v in 2m 3; do
+          for v in 2m 3 2m_gost; do
             python tests/make_voxpopuli_razgovor.py sat/${v}_sat --varijanta $v --minuta "$MINUTA" --izvor voxpopuli_izvor --dio "$DIJELOVI" --najvise-mb "$SAT_MB"
           done
           python tests/make_buka_auta.py napravi sat/2m_sat sat/2m_sat_buka10 --snr 10 --buka demand --izvor demand_izvor
       - name: govornici.py bez i sa --broj
         run: |
-          for v in 2m_sat 3_sat 2m_sat_buka10; do
+          for v in 2m_sat 3_sat 2m_gost_sat 2m_sat_buka10; do
             python tests/mjerenje_govornika.py mjeri sat/$v rad/$v
           done
       - name: Tablica
         if: always()
-        run: python tests/mjerenje_govornika.py tablica rad/2m_sat rad/3_sat rad/2m_sat_buka10 --json rad/tablica_sat.json --naslov "Govornici na satu razgovora (VoxPopuli hr, M9.2)" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python tests/mjerenje_govornika.py tablica rad/2m_sat rad/3_sat rad/2m_gost_sat rad/2m_sat_buka10 --json rad/tablica_sat.json --naslov "Govornici na satu razgovora (VoxPopuli hr, M9.2)" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

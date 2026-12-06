@@ -224,8 +224,21 @@ def kalibracija(ref, gov):
         a, b = par.split("-")
         if a in glas and b in glas and a not in komadic and b not in komadic:
             (isti if glas[a] == glas[b] else razliciti).append(v)
+    # M9.2b: mali grozdovi (ispod 2 % govora) — spojeni pravilom malih i oni koji su ostali govornici;
+    # isti = glas po većini jednak glasu grozda s kojim je spojen / kojem je najbliži
+    mali_spojeni, mali_ostali = [], []
+    for sp in g.get("spajanja", []):
+        if sp.get("mali"):
+            a, b = (str(x) for x in sp["grozdovi"])
+            if a in glas and b in glas:
+                mali_spojeni.append({"slicnost": sp["slicnost"], "isti": glas[a] == glas[b]})
+    for m in g.get("mali", []):
+        a, b = str(m["grozd"]), str(m.get("najblizi"))
+        if a in glas and b in glas:
+            mali_ostali.append({"slicnost": m["slicnost"], "govori_s": m["govori_s"], "isti": glas[a] == glas[b]})
     return {"grozdovi": {k: {"glas": glas.get(k), "govori_s": trajanje.get(k), "komadic": k in komadic}
                          for k in sorted(trajanje, key=int)},
+            "mali_spojeni": mali_spojeni, "mali_ostali": mali_ostali,
             "isti": sorted(isti), "razliciti": sorted(razliciti),
             "min_isti": min(isti) if isti else None, "max_razliciti": max(razliciti) if razliciti else None}
 
@@ -246,6 +259,12 @@ def mjeri(govor_dir, rad, broj="oba", env=None):
             print(f"   sitni grozdovi: " + ", ".join(f"{k}:{v['glas']}/{v['govori_s']}s{'*' if v['komadic'] else ''}"
                                                   for k, v in kal["grozdovi"].items()), flush=True)
             print(f"   sličnost glasova — isti čovjek: {kal['isti']}; različiti: {kal['razliciti']}", flush=True)
+            if kal["mali_spojeni"] or kal["mali_ostali"]:
+                print("   mali grozdovi: spojeni " + (", ".join(
+                    f"{m['slicnost']} ({'isti' if m['isti'] else 'RAZLIČIT'})" for m in kal["mali_spojeni"]) or "—")
+                      + "; ostali govornici " + (", ".join(
+                          f"{m['govori_s']} s / {m['slicnost']} ({'ISTI' if m['isti'] else 'različit'})"
+                          for m in kal["mali_ostali"]) or "—"), flush=True)
         gr = gov.get("grupiranje") or {}
         if "spajanja" in gr:
             print(f"   spajanja: {[s['slicnost'] for s in gr['spajanja']]}; najsličniji preostali: "
@@ -316,6 +335,22 @@ def prag_iz_kalibracije(zapisi):
             "max_razliciti": max(raz) if raz else None, "prag": najbolji, "krivih_parova": krivih(najbolji)}
 
 
+def mali_iz_kalibracije(zapisi):
+    """M9.2b: mali grozdovi (ispod 2 % govora, iznad granice komadića) na svim snimkama bez --broj — koliko ih je
+    pravilo malih spojilo s istim / drugim čovjekom, i koliko ih je ostalo govornicima (isti / drugi čovjek)."""
+    sp = [m for z in zapisi for o in z["rezultati"] if o.get("kalibracija") and o["broj"] == "auto"
+          for m in o["kalibracija"].get("mali_spojeni", [])]
+    os_ = [m for z in zapisi for o in z["rezultati"] if o.get("kalibracija") and o["broj"] == "auto"
+           for m in o["kalibracija"].get("mali_ostali", [])]
+    if not sp and not os_:
+        return None
+
+    def sl(xs):
+        return sorted(m["slicnost"] for m in xs)
+    return {"spojeni_isti": sl(m for m in sp if m["isti"]), "spojeni_razliciti": sl(m for m in sp if not m["isti"]),
+            "ostali_isti": sl(m for m in os_ if m["isti"]), "ostali_razliciti": sl(m for m in os_ if not m["isti"])}
+
+
 def zakljucak(zapisi):
     auto = [(z["ime"], o) for z in zapisi for o in z["rezultati"] if o["broj"] == "auto"]
     zadan = [(z["ime"], o) for z in zapisi for o in z["rezultati"] if o["broj"] == "zadan"]
@@ -354,6 +389,11 @@ def main(argv=None):
         print(f"\n**Spajanje grozdova (bez --broj):** parova istog čovjeka {kal['parova_isti']} (najmanja sličnost "
               f"{kal['min_isti']}), različitih {kal['parova_razliciti']} (najveća {kal['max_razliciti']}); "
               f"prag s najmanje krivih parova: {kal['prag']} ({kal['krivih_parova']} krivih)")
+    mali = mali_iz_kalibracije(zapisi)
+    if mali:
+        print(f"\n**Mali grozdovi (ispod 2 % govora, bez --broj):** spojeni s istim čovjekom {mali['spojeni_isti']}, "
+              f"s drugim {mali['spojeni_razliciti']}; ostali govornici — isti čovjek {mali['ostali_isti']}, "
+              f"drugi {mali['ostali_razliciti']}")
     if a.json:
         Path(a.json).write_text(json.dumps({"zapisi": zapisi, "zakljucak": zakljucak(zapisi)}, ensure_ascii=False,
                                            indent=1), encoding="utf-8")

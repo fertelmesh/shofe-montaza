@@ -143,6 +143,28 @@ def test_razgovor(izvor, tmp_path, varijanta, n):
         assert -28.5 < d < -23.5
 
 
+def test_gost_malo_govora_kroz_cijelu_snimku(izvor, tmp_path):
+    """M9.2b: zadnji glas je gost — samo ~gost_s sekundi, u odvojenim javljanjima raspoređenim kroz snimku."""
+    ref = V.napravi(tmp_path / "gost", "3", minuta=1.2, izvor=izvor, kratki=0.3, gost_s=20)
+    rec = ref["recenice"]
+    gost = [r for r in rec if r["govornik"] == 3]
+    assert ref["gost_s"] == 20 and 2 <= len(gost) <= 3 and not any(r["kratko"] for r in gost)
+    assert 2 <= sum(r["e"] - r["s"] for r in gost) <= 21
+    assert ref["glasovi"]["3"]["govori_s"] == pytest.approx(sum(r["e"] - r["s"] for r in gost), abs=0.1)
+    assert gost[0]["s"] > 20 and all(r["e"] - r["s"] <= V.GOST_NAJDULJE_S + 0.1 for r in gost)
+    assert {r["govornik"] for r in rec} == {1, 2, 3}
+    assert all(r["govornik"] != 3 for r in rec if r["kratko"])
+    assert all(a["e"] < b["s"] for a, b in zip(rec, rec[1:]))
+    # bez gosta isti razgovor kao prije (gost ne mijenja varijante bez njega)
+    r1 = V.napravi(tmp_path / "a", "3", minuta=2, izvor=izvor)
+    r2 = V.napravi(tmp_path / "b", "3", minuta=2, izvor=izvor, gost_s=None)
+    assert r1["recenice"] == r2["recenice"] and r1["gost_s"] is None
+    # 2m_gost traži tri muška glasa (lažni izvor ima dva)
+    assert V.VARIJANTE["2m_gost"][0] == ("m", "m", "m") and V.GOST_S["2m_gost"] == 45.0
+    with pytest.raises(ValueError):
+        V.napravi(tmp_path / "c", "2m_gost", minuta=2, izvor=izvor)
+
+
 def test_jedan_dan_po_glasu(izvor, tmp_path):
     assert V.dan("20180313-0900-PLENARY-15-hr_20180313-16:14:53_3") == "20180313"
     assert V.dan("abc_1") == "abc"
@@ -346,6 +368,24 @@ def test_grozdovi_u_ocjeni():
                  "najmanji_pravi_s": 35.0}
 
 
+def test_mali_grozdovi_u_kalibraciji():
+    ref = {"recenice": [{"s": 0, "e": 100, "govornik": 1}, {"s": 100, "e": 200, "govornik": 2},
+                        {"s": 200, "e": 230, "govornik": 1}, {"s": 230, "e": 260, "govornik": 3}]}
+    gov = {"grupiranje": {
+        "sitni_odsjecci": [[0, 100, 0], [100, 200, 1], [200, 230, 2], [230, 260, 3]],
+        "slicnosti": {"0-1": 0.3, "0-2": 0.52, "0-3": 0.2, "1-2": 0.2, "1-3": 0.25, "2-3": 0.1},
+        "grozdovi": [{"grozd": k, "govori_s": d, "komadic": False} for k, d in ((0, 100), (1, 100), (2, 30), (3, 30))],
+        "spajanja": [{"grozdovi": [0, 2], "slicnost": 0.52, "mali": True}],
+        "mali": [{"grozd": 3, "govori_s": 30.0, "najblizi": 1, "slicnost": 0.25}]}}
+    kal = M.kalibracija(ref, gov)
+    assert kal["mali_spojeni"] == [{"slicnost": 0.52, "isti": True}]
+    assert kal["mali_ostali"] == [{"slicnost": 0.25, "govori_s": 30.0, "isti": False}]
+    z = [{"rezultati": [{"broj": "auto", "kalibracija": kal}, {"broj": "zadan", "kalibracija": kal}]}]
+    assert M.mali_iz_kalibracije(z) == {"spojeni_isti": [0.52], "spojeni_razliciti": [], "ostali_isti": [],
+                                        "ostali_razliciti": [0.25]}
+    assert M.mali_iz_kalibracije([{"rezultati": [{"broj": "auto"}]}]) is None
+
+
 def test_ram_iz_ispisa():
     assert M.ram_iz_ispisa("nešto\nSHOFE_RAM_MB=1234\n") == 1234.0
     assert M.ram_iz_ispisa("") is None and M.ram_iz_ispisa("SHOFE_RAM_MB=x") is None
@@ -364,7 +404,8 @@ def test_workflow():
               "voxpopuli-hr-"):
         assert v in w
     # M9.2: sat razgovora iz test + dev + dijela train
-    for v in ("sat:", "2m_sat", "3_sat", "2m_sat_buka10", "--najvise-mb", "test,dev,train", "pyarrow", "--naslov"):
+    for v in ("sat:", "2m_sat", "3_sat", "2m_sat_buka10", "--najvise-mb", "test,dev,train", "pyarrow", "--naslov",
+              "2m_gost_sat", "2m 3 2m_gost"):
         assert v in w
 
 
