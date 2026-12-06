@@ -2,6 +2,15 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-06 — Demo M10 na pravom govoru: zvuk i transkript iz CI-ja, video lokalno (M10.3)
+- Pitanje: demo M2 (montaža po naredbi) je sintetski espeak glas s izmišljenim transkriptom. M10 je upravo provjera na **pravom** govoru, pa demo mora biti pravi govor + pravi whisper — a agentovo okruženje nema pristup HuggingFaceu (FLEURS, whisper), a artefakte iz CI-ja ne može skinuti.
+- Odluka: dva koraka. `demo_m10.yml` (CI, ručno i na PR koji mijenja skriptu): `make_demo_m10.py govor` složi kratki reel (10 misli, 1:43) od FLEURS hr rečenica (muški glasovi; pokušaj = drugo čitanje iste rečenice) po stalnom scenariju — lažni početak ×3, dva lažna početka, cijela rečenica dvaput — s ponovnim početkom većinom bez stanke (0,15–0,3 s), pravi `transcribe.py` (zadano: whisper turbo), pa zvuk (Opus 40 kb/s) + referenca + transcript.json u log kao base64 (kao paket transkripata u `pokusaji.yml`). Lokalno `make_demo_m10.py paket LOG` + `video`: klip (vremenski kod izvorne snimke na slici) → pravi prepare/plan/uredi/render, kartice kao demo M2, oznake „pokušaj / ponovni početak" na sirovoj snimci iz reference (ne iz Shofea) uz ono što je whisper zapisao.
+- Zašto: slaganje videa treba više krugova gledanja i popravljanja (Playwright kartice, ASS oznake, render ~6 min) — to ide lokalno; CI daje samo ono što traži internet, jednom. Opus umjesto WAV-a: 103 s govora je ~0,5 MB umjesto 3,3 MB u logu; vremena riječi se ne mijenjaju (ffmpeg poštuje pre-skip).
+- Alternative: (a) cijeli demo u CI-ju i commit natrag na granu — svaki popravak izgleda = novi CI krug od ~10 min, a agent video ne vidi prije commita; (b) espeak glas kao u M2 — ne pokazuje ono što je M10 popravio (whisperove preduge riječi i ponovljeni dio „sakriven" u jednoj riječi postoje samo na pravom govoru).
+- Licence: FLEURS je CC BY 4.0 — zvuk u `demo/M10_pokusaji.mp4` je s navedenim izvorom u `demo/README.md`; nijedna nova ovisnost.
+- Pregledom nađeno: whisper je ponovni početak jedne rečenice zapisao dvaput, drugi put kao 7 riječi **bez trajanja** (sve na 14,77 s); plan.py je zato izbacio „pokušaj" koji je zapravo početak prave rečenice → video kaže samo „… nositi hlače koje prekrivaju koljena." → novi zadatak M10.4.
+- Izvori: [FLEURS (google/fleurs, CC BY 4.0)](https://huggingface.co/datasets/google/fleurs); run `demo_m10.yml` na PR-u #136.
+
 ## 2026-12-06 — Kraj rečenice: točka + veliko slovo ili stanka (M10.2c)
 - Pitanje: M10.2a/b — `--cijele-recenice` je na pravom govoru promašivao jer whisper stavi točku usred rečenice („prije otprilike 10 .000 godina. planinama Zagros u Iranu.", „traumu. prije nego što su"), pa se uzme pola rečenice. Kad je točka stvarno kraj rečenice?
 - Podaci (paket transkripata #134, 5 reelova, 122 riječi s . ! ? iza kojih ima riječ): 113 je pravih granica — iza njih uvijek riječ velikim slovom (ili broj), a stanka je često tek **0,0–0,3 s** (dvije rečenice u istom FLEURS retku, „Samoe. Nalazi se …"); 9 je usred rečenice — iza svih malo slovo i stanka 0,0–0,34 s (whisperova točka, redni broj „3. stoljeću", kratica „itd. osumničenih").
