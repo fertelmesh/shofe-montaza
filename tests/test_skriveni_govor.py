@@ -35,9 +35,10 @@ class _Model:
 
     def transcribe(self, audio, **kw):
         self.pozivi.append((len(audio) / 16000, kw))
-        rijeci, nsp, lp = self.odgovori.pop(0)
+        rijeci, nsp, lp, *kr = self.odgovori.pop(0)
         ws = [NS(word=" " + w, start=s, end=e, probability=0.7) for w, s, e in rijeci]
-        return iter([NS(words=ws, no_speech_prob=nsp, avg_logprob=lp)]), NS(language="hr")
+        return iter([NS(words=ws, no_speech_prob=nsp, avg_logprob=lp, compression_ratio=(kr or [1.5])[0])]), \
+            NS(language="hr")
 
 
 AUDIO = np.zeros(40 * 16000, np.float32)
@@ -75,6 +76,34 @@ def test_rijec_na_rubu_dijela_odrezana():
     m = _Model([([("no", 0.2, 1.4), ("Francuzi", 2.9, 3.6)], 0.05, -0.3)])   # „no" počinje prije 21,2
     out, _ = transcribe.popravi_skriveno(m, AUDIO, RIJECI, OPCIJE, **TIHO)
     assert [(w["w"], w["s"]) for w in out][2:4] == [("no", 21.2), ("Francuzi", 23.85)]
+
+
+def test_petlja_se_odbaci():
+    # #130: whisper se na 3,4 s zavrtio — „između 22 i 23 sata" 25 puta → ostaje preduga riječ
+    rijeci = [_w("od", 87.0, 88.5), _w("23", 88.8, 92.2), _w("sata", 92.2, 92.6)]
+    petlja = [("između", 0.3 + 0.1 * k, 0.35 + 0.1 * k) for k in range(30)]
+    m = _Model([(petlja, 0.05, -0.3, 1.8)])
+    out, stat = transcribe.popravi_skriveno(m, np.zeros(100 * 16000, np.float32), rijeci, OPCIJE, **TIHO)
+    assert out == rijeci and stat == {"dugih": 1, "zamijenjeno": 0, "rijeci": 0, "petlji": 1}
+    # isto kad whisper sam javi da se tekst ponavlja (sažimanje > 2,4), i kad je riječi malo
+    m = _Model([([("između", 0.5, 1.0), ("sata", 1.1, 1.5)], 0.05, -0.3, 3.1)])
+    out, stat = transcribe.popravi_skriveno(m, np.zeros(100 * 16000, np.float32), rijeci, OPCIJE, **TIHO)
+    assert out == rijeci and stat["petlji"] == 1
+    # granica: 6 riječi u sekundi dijela (3,4 s → do 22 riječi) još je govor
+    brzo = [(f"r{k}", 0.3 + 0.15 * k, 0.4 + 0.15 * k) for k in range(22)]
+    m = _Model([(brzo, 0.05, -0.3)])
+    out, stat = transcribe.popravi_skriveno(m, np.zeros(100 * 16000, np.float32), rijeci, OPCIJE, **TIHO)
+    assert stat == {"dugih": 1, "zamijenjeno": 1, "rijeci": 22}
+
+
+def test_najvise_tokena():
+    m = _Model([([("a", 1.0, 1.2), ("b", 2.0, 2.2)], 0.05, -0.3)])
+    transcribe.popravi_skriveno(m, AUDIO, RIJECI, OPCIJE, **TIHO)
+    assert m.pozivi[0][1]["max_new_tokens"] == int(15 * (26.6 - 21.2 + 0.5)) + 10      # 98
+    # dug dio (whisper progutao cijelu rečenicu): najviše 200, da upit + tokeni ne prijeđu 448
+    m = _Model([([("a", 1.0, 1.2), ("b", 2.0, 2.2)], 0.05, -0.3)])
+    transcribe.popravi_skriveno(m, np.zeros(40 * 16000, np.float32), [_w("sa", 1.0, 25.0)], OPCIJE, **TIHO)
+    assert m.pozivi[0][1]["max_new_tokens"] == 200
 
 
 def test_otegnuta_rijec_ostaje():
@@ -124,6 +153,8 @@ def test_zbroji_skriveno():
     assert z([{"dugih": 2, "zamijenjeno": 1, "rijeci": 3}, {"dugih": 1, "zamijenjeno": 1, "rijeci": 2}]) == \
         {"dugih": 3, "zamijenjeno": 2, "rijeci": 5}
     assert z([{"dugih": 0, "zamijenjeno": 0, "rijeci": 0}, None]) is None and z([]) is None
+    assert z([{"dugih": 2, "zamijenjeno": 0, "rijeci": 0, "petlji": 1}, {"dugih": 1, "zamijenjeno": 1, "rijeci": 2}]) \
+        == {"dugih": 3, "zamijenjeno": 1, "rijeci": 2, "petlji": 1}
 
 
 # --- cijeli transcribe.py s lažnim faster_whisperom -------------------------------------------------------
@@ -220,7 +251,8 @@ def test_mjerenje_tablica_skriveno():
          "dugih_u_pokusajima": 0, "wer_zadrzano": 0.1, "wer_sve": 0.2, "uzimanja": [], "prolazi": True,
          "skriveno": {"dugih": 3, "zamijenjeno": 2, "rijeci": 7}}
     u = mp.ukupno([z, dict(z, ime="r2", skriveno=None)])
-    assert u["skriveno"] == {"dugih": 3, "zamijenjeno": 2, "rijeci": 7}
+    assert u["skriveno"] == {"dugih": 3, "zamijenjeno": 2, "rijeci": 7, "petlji": 0}
     t = mp.tablica([z])
-    assert "Skriveni govor (M10.1b): preduge riječi u transkripciji 3, ponovno prepisano i zamijenjeno 2 → 7" in t
+    assert ("Skriveni govor (M10.1b): preduge riječi u transkripciji 3, ponovno prepisano i zamijenjeno 2 → 7 riječi, "
+            "odbačeno zbog petlje 0") in t
     assert "Skriveni govor" not in mp.tablica([dict(z, skriveno=None)])

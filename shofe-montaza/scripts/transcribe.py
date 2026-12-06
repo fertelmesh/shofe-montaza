@@ -446,6 +446,11 @@ def popravi_rupe(model, audio, words, opcije, govor=None, ispis=print):
 # --- M10.1b: skriveni govor u predugoj riječi -------------------------------------------------------------
 SKRIVENO_OD = 1.5      # riječ dulja od ovoga: whisper je preko nje razvukao govor koji nije zapisao (M10.1a)
 SKRIVENO_OKVIR = 0.25  # zvuk oko dijela koji se doda (kao kod rupa), riječi se ipak uzimaju samo iz dijela
+SKRIVENO_RIJECI_U_S = 6.0   # više riječi u sekundi dijela = whisper se zavrtio u petlji (#130: „između 22 i 23 sata"
+                            # 25 puta u 3,4 s) → dio se odbaci; hrvatski govor ima ~2–4 riječi u sekundi
+SKRIVENO_TOKENA_U_S = 15    # najviše tokena za dio (petlja inače dekodira do 448 tokena, sporo na procesoru)
+SKRIVENO_TOKENA_NAJVISE = 200  # upit (rječnik) zauzme najviše ~228 od 448 mjesta; upit + tokeni > 448 = greška
+SKRIVENO_KOMPRESIJA = 2.4   # segment čiji se tekst sažme više od ovoga ponavlja se u krug (whisperov prag)
 SKRIVENO_UPITI = {
     # doslovni upit (M10.1b, za mjerenje): whisper bolje zadrži ponavljanja kad ih vidi u upitu
     "doslovno": "Ovaj, mi smo, mi smo išli... išli smo u, u grad. Pa, pa smo onda, onda smo se vratili.",
@@ -471,7 +476,9 @@ def popravi_skriveno(model, audio, words, opcije, ispis=print, upit=None):
     predugu riječ — „no" 22,1–26,4 s) → taj dio zvuka transkribira se ponovno, zasebno (serijski, bez VAD-a i
     bez prethodnog teksta). Kad whisper ondje sad čuje više od jedne riječi, one zamijene predugu riječ; inače
     (otegnuta riječ, pjesma) ostaje kako je bilo. `upit`: None = isti upit kao prije (rječnik), ključ iz
-    SKRIVENO_UPITI ili okolina SHOFE_SKRIVENI_UPIT (mjerenje). → (words, {dugih, zamijenjeno, rijeci})"""
+    SKRIVENO_UPITI ili okolina SHOFE_SKRIVENI_UPIT (mjerenje). Whisper se na kratkom dijelu zna zavrtjeti u petlji
+    (isti izraz 25 puta): segment koji se sažima > 2,4 ili > 6 riječi u sekundi → dio se odbaci, a tokeni su
+    ograničeni po duljini dijela. → (words, {dugih, zamijenjeno, rijeci[, petlji]})"""
     duge = nadji_duge(words)
     stat = {"dugih": len(duge), "zamijenjeno": 0, "rijeci": 0}
     if not duge:
@@ -483,14 +490,18 @@ def popravi_skriveno(model, audio, words, opcije, ispis=print, upit=None):
     upit = upit or os.environ.get("SHOFE_SKRIVENI_UPIT") or None
     if upit:
         opc["initial_prompt"] = SKRIVENO_UPITI.get(upit, upit)
-    zamjene = {}
+    zamjene, petlji = {}, 0
     for i, a, b in duge:
         od = max(0.0, a - SKRIVENO_OKVIR)
         isj = audio[int(od * SAMPLE_RATE):int((b + SKRIVENO_OKVIR) * SAMPLE_RATE)]
-        segs, _ = model.transcribe(isj, vad_filter=False, **opc)
-        nove = []
+        tokena = min(SKRIVENO_TOKENA_NAJVISE, int(SKRIVENO_TOKENA_U_S * (b - a + 2 * SKRIVENO_OKVIR)) + 10)
+        segs, _ = model.transcribe(isj, vad_filter=False, max_new_tokens=tokena, **opc)
+        nove, petlja = [], False
         for sg in segs:
             if getattr(sg, "no_speech_prob", 0) > 0.6 and getattr(sg, "avg_logprob", 0) < -1.0:
+                continue
+            if (getattr(sg, "compression_ratio", 0) or 0) > SKRIVENO_KOMPRESIJA:
+                petlja = True
                 continue
             for w in sg.words or []:
                 txt = w.word.strip()
@@ -498,9 +509,13 @@ def popravi_skriveno(model, audio, words, opcije, ispis=print, upit=None):
                 if txt and a <= (s + e) / 2 <= b:
                     nove.append({"w": txt, "s": round(max(s, a), 3), "e": round(min(e, b), 3),
                                  "p": round(w.probability, 2)})
-        if len(nove) >= 2:
+        if petlja or len(nove) > SKRIVENO_RIJECI_U_S * (b - a) + 2:
+            petlji += 1          # izmišljeno ponavljanje: ostaje preduga riječ (bolje nego 25 lažnih rečenica)
+        elif len(nove) >= 2:
             zamjene[i] = nove
     stat["zamijenjeno"] = len(zamjene)
+    if petlji:
+        stat["petlji"] = petlji
     stat["rijeci"] = sum(len(v) for v in zamjene.values())
     if not zamjene:
         ispis("Popravak: skrivenog govora nema.", flush=True)
@@ -705,7 +720,11 @@ def zbroji_popravke(stats):
 def zbroji_skriveno(stats):
     if not stats or any(s is None for s in stats):
         return None
-    return {k: sum(s[k] for s in stats) for k in ("dugih", "zamijenjeno", "rijeci")}
+    out = {k: sum(s[k] for s in stats) for k in ("dugih", "zamijenjeno", "rijeci")}
+    petlji = sum(s.get("petlji", 0) for s in stats)
+    if petlji:
+        out["petlji"] = petlji
+    return out
 
 
 def provjeri_onnx_asr(kvant):
