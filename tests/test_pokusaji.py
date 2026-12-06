@@ -269,8 +269,30 @@ def test_ocjena_bez_rijeci_i_krivo_izbaceno():
     r = mj.ocijeni(ref, words, edit)
     assert r["izbaceno"] == 1 and r["razlozi"] == {"bez_rijeci": 1}
     assert r["krivo"] == 1 and r["uzimanja"][2]["krivo"] and r["uzimanja"][2]["odsjecci"]
+    assert r["ponovljeno"] == 0 and r["uzimanja"][0]["glava_ostalo"] > 0.5 and r["dugih_rijeci"] == 0
     assert r["po_stanci"] == {"≥ 0,7 s": {"pokusaja": 1, "izbaceno": 1}}
     assert not r["prolazi"]
+
+
+def test_duga_rijec_skriva_ponavljanje():
+    """Whisper zapiše rečenicu jednom: riječi na lažnom početku, a ponovljeni dio „sakrije" u jednu predugu
+    riječ (#129: „no" 22,1–26,4 s) → pokušaj ostaje i u videu se čuje dvaput."""
+    ref = {"trajanje": 12.0, "recenice": [{"t": "jedan dva tri četiri", "s": 4.0, "e": 9.0}],
+           "uzimanja": [
+               {"s": 0.5, "e": 3.0, "misao": 1, "vrsta": "pocetak", "uloga": "pokusaj", "oblik": "pocetak",
+                "isto_citanje": False, "stanka_prije": 0.3, "udio": 0.5},
+               {"s": 4.0, "e": 9.0, "misao": 1, "vrsta": "pocetak", "uloga": "zadrzi", "oblik": "cijelo",
+                "isto_citanje": True, "stanka_prije": 1.0, "udio": 1.0}]}
+    words = [{"w": "jedan", "s": 0.6, "e": 1.5}, {"w": "dva", "s": 1.6, "e": 2.9},
+             {"w": "tri", "s": 3.5, "e": 7.0}, {"w": "četiri", "s": 7.1, "e": 8.9}]
+    edit = {"stil": "suncani", "odsjecci": [{"id": 1, "od": 0.6, "do": 8.9, "tekst": "jedan dva tri četiri",
+                                            "zadrzi": True}]}
+    r = mj.ocijeni(ref, words, edit)
+    o = r["uzimanja"][0]
+    assert not o["izbacen"] and o["ponovljeno"] and r["ponovljeno"] == 1
+    assert r["dugih_rijeci"] == 2 and r["dugih_u_pokusajima"] == 1   # „tri" je u ponovnom početku, „četiri" nije
+    assert r["najdulje_rijeci"][0].startswith("tri ")
+    assert "u videu dvaput" in mj.tablica([dict(r, ime="x", minuta=0.2)])
 
 
 def test_workflow():
