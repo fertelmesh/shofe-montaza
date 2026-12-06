@@ -6,7 +6,7 @@ name: ponovljeni pokušaji na pravom govoru
 # rečenicama; pokušaj je, kad postoji, drugo čitanje iste rečenice. Pravi transcribe.py (zadano: whisper turbo za
 # reel) + pravi plan.py, a što ostaje u videu računa render.build_cuts. Točnost ne ovisi o sustavu → samo Linux.
 # Tablica u sažetku posla; transkripti u artefaktu (`mjerenje_pokusaja.py plan` ponovi plan.py bez whispera).
-# Ručno, prvog u mjesecu, i PR koji mijenja plan.py ili ovo mjerenje.
+# Ručno, prvog u mjesecu, i PR koji mijenja plan.py, transcribe.py (M10.1b: skriveni govor) ili ovo mjerenje.
 
 on:
   schedule:
@@ -22,9 +22,13 @@ on:
       motor:
         description: "motor transkripcije (auto = kao kod Marka)"
         default: "auto"
+      skriveni_upit:
+        description: "M10.1b: upit za ponovno prepisivanje predugih riječi (prazno = rječnik kao proizvod, doslovno, bez)"
+        default: ""
   pull_request:
     paths:
       - shofe-montaza/scripts/plan.py
+      - shofe-montaza/scripts/transcribe.py
       - tests/make_pokusaji.py
       - tests/mjerenje_pokusaja.py
       - .github/workflows/pokusaji.yml
@@ -44,6 +48,7 @@ jobs:
       REELOVA: ${{ inputs.reelova || '4' }}
       MINUTA: ${{ inputs.minuta || '3' }}
       MOTOR: ${{ inputs.motor || 'auto' }}
+      SHOFE_SKRIVENI_UPIT: ${{ inputs.skriveni_upit || '' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

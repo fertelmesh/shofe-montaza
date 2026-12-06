@@ -15,6 +15,9 @@ Popravak rupa (M7.1d): whisper zna u prozoru od 30 s stati ranije i preskočiti 
 (mjerenje M7.1c/d: 4–12 % rečenica, u oba načina). Nakon transkripcije Shofe usporedi govor koji je našao VAD
 s riječima i svaki dio govora bez teksta (≥ 1,2 s) transkribira ponovno, zasebno. `--bez-popravka` = staro.
 Dijagnoza (preskočeni „tihi" prozori, ponovna dekodiranja): okolina SHOFE_DIJAGNOZA=1.
+Skriveni govor (M10.1b): whisper rečenicu s lažnim početkom zapiše jednom, a ponovljeni dio „sakrije" u jednu
+predugu riječ (> 1,5 s). Nakon popravka rupa takva se riječ (zvuk od kraja prethodne do početka sljedeće riječi)
+transkribira ponovno, zasebno; ≥ 2 nove riječi je zamijene. `--bez-skrivenog` = staro.
 
 Nastavak (M7.2): snimka dulja od 7,5 min transkribira se u dijelovima od ~5 min, rezanima usred tišine (VAD).
 Svaki gotov dio (s popravkom rupa) odmah se spremi u `_tmp/transkript/`; kad se transkripcija prekine (laptop
@@ -440,6 +443,75 @@ def popravi_rupe(model, audio, words, opcije, govor=None, ispis=print):
     return sorted(words + nove, key=lambda w: (w["s"], w["e"])), stat
 
 
+# --- M10.1b: skriveni govor u predugoj riječi -------------------------------------------------------------
+SKRIVENO_OD = 1.5      # riječ dulja od ovoga: whisper je preko nje razvukao govor koji nije zapisao (M10.1a)
+SKRIVENO_OKVIR = 0.25  # zvuk oko dijela koji se doda (kao kod rupa), riječi se ipak uzimaju samo iz dijela
+SKRIVENO_UPITI = {
+    # doslovni upit (M10.1b, za mjerenje): whisper bolje zadrži ponavljanja kad ih vidi u upitu
+    "doslovno": "Ovaj, mi smo, mi smo išli... išli smo u, u grad. Pa, pa smo onda, onda smo se vratili.",
+    "bez": None,
+}
+
+
+def nadji_duge(words, od=SKRIVENO_OD):
+    """Indeksi riječi duljih od `od` s → [(i, početak dijela, kraj dijela)]; dio ide od kraja prethodne do
+    početka sljedeće riječi (sav zvuk koji je whisper „pripisao" toj riječi)."""
+    out = []
+    for i, w in enumerate(words):
+        if w["e"] - w["s"] <= od:
+            continue
+        a = words[i - 1]["e"] if i > 0 else w["s"]
+        b = words[i + 1]["s"] if i + 1 < len(words) else w["e"]
+        out.append((i, round(min(a, w["s"]), 3), round(max(b, w["e"]), 3)))
+    return out
+
+
+def popravi_skriveno(model, audio, words, opcije, ispis=print, upit=None):
+    """Riječ dulja od 1,5 s (M10.1a: whisper lažni početak zapiše jednom, a ponovljeni dio „sakrije" u jednu
+    predugu riječ — „no" 22,1–26,4 s) → taj dio zvuka transkribira se ponovno, zasebno (serijski, bez VAD-a i
+    bez prethodnog teksta). Kad whisper ondje sad čuje više od jedne riječi, one zamijene predugu riječ; inače
+    (otegnuta riječ, pjesma) ostaje kako je bilo. `upit`: None = isti upit kao prije (rječnik), ključ iz
+    SKRIVENO_UPITI ili okolina SHOFE_SKRIVENI_UPIT (mjerenje). → (words, {dugih, zamijenjeno, rijeci})"""
+    duge = nadji_duge(words)
+    stat = {"dugih": len(duge), "zamijenjeno": 0, "rijeci": 0}
+    if not duge:
+        return words, stat
+    ispis(f"Popravak: {len(duge)} preduga(ih) riječi (> {SKRIVENO_OD:.1f} s) — tamo provjeravam skriveni govor...",
+          flush=True)
+    opc = {k: v for k, v in opcije.items() if k not in ("vad_filter", "vad_parameters")}
+    opc["condition_on_previous_text"] = False
+    upit = upit or os.environ.get("SHOFE_SKRIVENI_UPIT") or None
+    if upit:
+        opc["initial_prompt"] = SKRIVENO_UPITI.get(upit, upit)
+    zamjene = {}
+    for i, a, b in duge:
+        od = max(0.0, a - SKRIVENO_OKVIR)
+        isj = audio[int(od * SAMPLE_RATE):int((b + SKRIVENO_OKVIR) * SAMPLE_RATE)]
+        segs, _ = model.transcribe(isj, vad_filter=False, **opc)
+        nove = []
+        for sg in segs:
+            if getattr(sg, "no_speech_prob", 0) > 0.6 and getattr(sg, "avg_logprob", 0) < -1.0:
+                continue
+            for w in sg.words or []:
+                txt = w.word.strip()
+                s, e = round(w.start + od, 3), round(w.end + od, 3)
+                if txt and a <= (s + e) / 2 <= b:
+                    nove.append({"w": txt, "s": round(max(s, a), 3), "e": round(min(e, b), 3),
+                                 "p": round(w.probability, 2)})
+        if len(nove) >= 2:
+            zamjene[i] = nove
+    stat["zamijenjeno"] = len(zamjene)
+    stat["rijeci"] = sum(len(v) for v in zamjene.values())
+    if not zamjene:
+        ispis("Popravak: skrivenog govora nema.", flush=True)
+        return words, stat
+    out = []
+    for i, w in enumerate(words):
+        out.extend(zamjene.get(i, [w]))
+    ispis(f"Popravak: {len(zamjene)} preduga(ih) riječi → {stat['rijeci']} riječi.", flush=True)
+    return sorted(out, key=lambda w: (w["s"], w["e"])), stat
+
+
 class Dijagnoza(logging.Handler):
     """Broji poruke faster-whispera (SHOFE_DIJAGNOZA=1): preskočeni prozori, ponovna dekodiranja."""
 
@@ -601,9 +673,10 @@ def javi_pocetak(dijelovi, gotovi, trajanje, ispis=print):
         ispis("Transkribiram...", flush=True)
 
 
-def obradi_dio(model, audio, nacin, skupina, opcije, tijek, pomak, govor, popravak):
+def obradi_dio(model, audio, nacin, skupina, opcije, tijek, pomak, govor, popravak, skriveno=False):
     """Jedan dio (ili cijela kratka snimka): transkripcija (+ povratak na serijski kad ponestane memorije)
-    + popravak rupa. → (riječi u vremenu dijela, info, način, skupina, popravak)"""
+    + popravak rupa + skriveni govor u predugim riječima (M10.1b).
+    → (riječi u vremenu dijela, info, način, skupina, popravak, skriveno)"""
     try:
         words, info = transkribiraj(model, audio, nacin, skupina, opcije, tijek, pomak)
     except Exception as e:  # noqa: BLE001
@@ -616,7 +689,10 @@ def obradi_dio(model, audio, nacin, skupina, opcije, tijek, pomak, govor, poprav
     stat = None
     if popravak and govor is not None:
         words, stat = popravi_rupe(model, audio, words, opcije, govor=govor)
-    return words, info, nacin, skupina, stat
+    skr = None
+    if skriveno:
+        words, skr = popravi_skriveno(model, audio, words, opcije)
+    return words, info, nacin, skupina, stat, skr
 
 
 def zbroji_popravke(stats):
@@ -624,6 +700,12 @@ def zbroji_popravke(stats):
         return None
     return {"rupa": sum(s["rupa"] for s in stats), "sekundi": round(sum(s["sekundi"] for s in stats), 1),
             "rijeci": sum(s["rijeci"] for s in stats)}
+
+
+def zbroji_skriveno(stats):
+    if not stats or any(s is None for s in stats):
+        return None
+    return {k: sum(s[k] for s in stats) for k in ("dugih", "zamijenjeno", "rijeci")}
 
 
 def provjeri_onnx_asr(kvant):
@@ -1234,6 +1316,8 @@ def main():
                     help="Parakeet: sigurnosna mreža samo za ispuštene riječi, ne i za tekst na drugom jeziku (mjerenje)")
     ap.add_argument("--bez-pripreme", action="store_true",
                     help="bez pripreme zvuka (filtar niskih kod buke auta, pojačanje tihe snimke) — staro, za usporedbu")
+    ap.add_argument("--bez-skrivenog", action="store_true",
+                    help="ne provjeravaj skriveni govor u predugim riječima (M10.1b) — staro, za usporedbu")
     ap.add_argument("--ispocetka", action="store_true",
                     help="zaboravi spremljene dijelove prekinute transkripcije i kreni od početka")
     a = ap.parse_args()
@@ -1283,6 +1367,7 @@ def main():
         beam_size=5,
     )
     popravak = not a.bez_popravka
+    skriveno = popravak and not a.bez_skrivenog
     mapa = proj / NASTAVAK_MAPA
     u_dijelovima = trajanje > DIO_CILJ * 1.5
     gotovi, vad_sekundi = {}, 0.0
@@ -1291,7 +1376,8 @@ def main():
         print("Spremljeni dijelovi obrisani (--ispocetka).")
     if u_dijelovima:
         otisak = otisak_posla(src, a.model, a.jezik, upit, popravak, trajanje,
-                              dodatno=promjena_pripreme(priprema) or None)
+                              dodatno={**promjena_pripreme(priprema),
+                                       **({"skriveno": False} if popravak and not skriveno else {})} or None)
         dijelovi, govor, gotovi, vad_sekundi, razlog = pripremi_nastavak(mapa, otisak, trajanje,
                                                                          lambda: govor_vad(audio))
         if razlog == "drugi":
@@ -1316,14 +1402,14 @@ def main():
             t1 = time.perf_counter()   # na Windowsu time.time() ima korak ~16 ms
             isj = audio[int(round(od * SAMPLE_RATE)):int(round(do * SAMPLE_RATE))] if n > 1 else audio
             gd = None if govor is None else govor_u_dijelu(govor, od, do)
-            words, info, nacin, skupina, stat = obradi_dio(model, isj, nacin, skupina, opcije, tijek, od, gd,
-                                                           popravak)
+            words, info, nacin, skupina, stat, skr = obradi_dio(model, isj, nacin, skupina, opcije, tijek, od,
+                                                                gd, popravak, skriveno)
             if opcije["language"] is None:      # --jezik auto: jezik prvog dijela vrijedi za ostale
                 opcije["language"] = info.language
             for w in words:
                 w["s"], w["e"] = round(w["s"] + od, 3), round(w["e"] + od, 3)
             dio = {"od": od, "do": do, "words": words, "jezik": info.language, "nacin": nacin, "skupina": skupina,
-                   "popravak": stat, "sekundi": round(time.perf_counter() - t1, 2)}
+                   "popravak": stat, "skriveno": skr, "sekundi": round(time.perf_counter() - t1, 2)}
             rezultati[i] = dio
             if n > 1:
                 spremi_atomski(mapa / f"dio_{i:03d}.json", dio)
@@ -1348,6 +1434,7 @@ def main():
               "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
               "brzina": round(brzina, 2) if brzina else None,
               "popravak": zbroji_popravke([d["popravak"] for d in redom]) if popravak else None,
+              "skriveno": zbroji_skriveno([d.get("skriveno") for d in redom]) if skriveno else None,
               "dijelova": n, "nastavljeno": len(gotovi), "izbor": getattr(a, "izbor_motora", None),
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
     if dev == "cpu":
