@@ -471,14 +471,29 @@ def nadji_duge(words, od=SKRIVENO_OD):
     return out
 
 
-def popravi_skriveno(model, audio, words, opcije, ispis=print, upit=None):
+def skupi_duge(duge):
+    """Preduge riječi jedna do druge (i, i+1, …) idu u jedan dio: inače se dijelovi preklapaju (whisperova
+    vremena susjednih riječi se znaju preklopiti) i ista riječ uđe dvaput (#131: „Pamela Pamela Ferguson
+    Ferguson"). → [(prvi i, zadnji i, početak dijela, kraj dijela)]"""
+    out = []
+    for i, a, b in duge:
+        if out and i == out[-1][1] + 1:
+            out[-1] = (out[-1][0], i, min(out[-1][2], a), max(out[-1][3], b))
+        else:
+            out.append((i, i, a, b))
+    return out
+
+
+def popravi_skriveno(model, audio, words, opcije, ispis=print, upit=None, podrucja=None):
     """Riječ dulja od 1,5 s (M10.1a: whisper lažni početak zapiše jednom, a ponovljeni dio „sakrije" u jednu
     predugu riječ — „no" 22,1–26,4 s) → taj dio zvuka transkribira se ponovno, zasebno (serijski, bez VAD-a i
     bez prethodnog teksta). Kad whisper ondje sad čuje više od jedne riječi, one zamijene predugu riječ; inače
     (otegnuta riječ, pjesma) ostaje kako je bilo. `upit`: None = isti upit kao prije (rječnik), ključ iz
     SKRIVENO_UPITI ili okolina SHOFE_SKRIVENI_UPIT (mjerenje). Whisper se na kratkom dijelu zna zavrtjeti u petlji
     (isti izraz 25 puta): segment koji se sažima > 2,4 ili > 6 riječi u sekundi → dio se odbaci, a tokeni su
-    ograničeni po duljini dijela; isto kad su sve nove riječi iz upita (ponovljen upit). → (words, {dugih, zamijenjeno, rijeci[, odbaceno]})"""
+    ograničeni po duljini dijela; isto kad su sve nove riječi iz upita (ponovljen upit). `podrucja` (lista):
+    dodaju se (od, do) zamijenjenih dijelova — ondje se poslije traže nove rupe (M10.1d).
+    → (words, {dugih, zamijenjeno, rijeci[, odbaceno]})"""
     duge = nadji_duge(words)
     stat = {"dugih": len(duge), "zamijenjeno": 0, "rijeci": 0}
     if not duge:
@@ -493,7 +508,7 @@ def popravi_skriveno(model, audio, words, opcije, ispis=print, upit=None):
     zamjene, petlji = {}, 0
     from common import norm_word
     iz_upita = {norm_word(x) for x in str(opc.get("initial_prompt") or "").split()} - {""}
-    for i, a, b in duge:
+    for i, j, a, b in skupi_duge(duge):
         od = max(0.0, a - SKRIVENO_OKVIR)
         isj = audio[int(od * SAMPLE_RATE):int((b + SKRIVENO_OKVIR) * SAMPLE_RATE)]
         tokena = min(SKRIVENO_TOKENA_NAJVISE, int(SKRIVENO_TOKENA_U_S * (b - a + 2 * SKRIVENO_OKVIR)) + 10)
@@ -517,18 +532,26 @@ def popravi_skriveno(model, audio, words, opcije, ispis=print, upit=None):
             # Kutina, klima uređaj") → ostaje preduga riječ (bolje nego 25 lažnih rečenica)
             petlji += 1
         elif len(nove) >= 2:
-            zamjene[i] = nove
-    stat["zamijenjeno"] = len(zamjene)
+            zamjene[i] = (j, nove)
+            if podrucja is not None:
+                podrucja.append((a, b))
+    stat["zamijenjeno"] = sum(j - i + 1 for i, (j, _) in zamjene.items())
     if petlji:
         stat["odbaceno"] = petlji
-    stat["rijeci"] = sum(len(v) for v in zamjene.values())
+    stat["rijeci"] = sum(len(v) for _, v in zamjene.values())
     if not zamjene:
         ispis("Popravak: skrivenog govora nema.", flush=True)
         return words, stat
-    out = []
+    out, preskoci = [], -1
     for i, w in enumerate(words):
-        out.extend(zamjene.get(i, [w]))
-    ispis(f"Popravak: {len(zamjene)} preduga(ih) riječi → {stat['rijeci']} riječi.", flush=True)
+        if i <= preskoci:
+            continue
+        if i in zamjene:
+            preskoci, nove = zamjene[i]
+            out.extend(nove)
+        else:
+            out.append(w)
+    ispis(f"Popravak: {stat['zamijenjeno']} preduga(ih) riječi → {stat['rijeci']} riječi.", flush=True)
     return sorted(out, key=lambda w: (w["s"], w["e"])), stat
 
 
@@ -711,8 +734,36 @@ def obradi_dio(model, audio, nacin, skupina, opcije, tijek, pomak, govor, poprav
         words, stat = popravi_rupe(model, audio, words, opcije, govor=govor)
     skr = None
     if skriveno:
-        words, skr = popravi_skriveno(model, audio, words, opcije)
+        podrucja = []
+        words, skr = popravi_skriveno(model, audio, words, opcije, podrucja=podrucja)
+        if podrucja and govor is not None:
+            words, skr = rupe_poslije_skrivenog(model, audio, words, opcije, govor, podrucja, skr)
     return words, info, nacin, skupina, stat, skr
+
+
+def govor_u_podrucjima(govor, podrucja):
+    """Govor (VAD) samo unutar zadanih dijelova [(od, do)] — u istom vremenu."""
+    out = []
+    for a, b in govor:
+        for p, q in podrucja:
+            if b > p and a < q:
+                out.append((round(max(a, p), 3), round(min(b, q), 3)))
+    return sorted(out)
+
+
+def rupe_poslije_skrivenog(model, audio, words, opcije, govor, podrucja, skr, ispis=print):
+    """M10.1d: skriveni dio je bio „pokriven" predugom riječi, pa ga popravak rupa (prije) nije vidio. Kad ga
+    whisper prepiše ponovno, zna opet zapisati samo prvo čitanje — riječi pokriju početak dijela, a pravo
+    ponovno uzimanje ostane bez riječi (#131: „Izložba zgrada … grafikonom, što je" pa 6,6 s ništa do „je još
+    uočljivije"). plan.py tu rupu izreže kao stanku, a pokušaj ostane. Zato se u zamijenjenim dijelovima još
+    jednom traže rupe (govor po VAD-u bez riječi ≥ 1,2 s) i prepisuju kao i inače. → (words, skr + rupa, rupa_rijeci)"""
+    g = govor_u_podrucjima(govor, podrucja)
+    if not g:
+        return words, skr
+    words, st = popravi_rupe(model, audio, words, opcije, govor=g, ispis=ispis)
+    if st and st["rupa"]:
+        skr = dict(skr, rupa=st["rupa"], rupa_rijeci=st["rijeci"])
+    return words, skr
 
 
 def zbroji_popravke(stats):
@@ -726,9 +777,10 @@ def zbroji_skriveno(stats):
     if not stats or any(s is None for s in stats):
         return None
     out = {k: sum(s[k] for s in stats) for k in ("dugih", "zamijenjeno", "rijeci")}
-    petlji = sum(s.get("odbaceno", 0) for s in stats)
-    if petlji:
-        out["odbaceno"] = petlji
+    for k in ("odbaceno", "rupa", "rupa_rijeci"):
+        z = sum(s.get(k, 0) for s in stats)
+        if z:
+            out[k] = z
     return out
 
 
