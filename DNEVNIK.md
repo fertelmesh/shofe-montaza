@@ -1349,3 +1349,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa. Ako ponoviš početak rečenice bez stanke, Shofe sad sam izbaci prvi pokušaj.
 - Sljedeće: **M10.1d** — rupa iza pokušaja (whisper ne zapiše pravo ponovno uzimanje).
 
+## 2026-12-06 08:15 — M10.1d Rupa iza ponovljenog pokušaja
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Uzrok (iz paketa transkripata u logu #131): popravak rupa ide **prije** popravka skrivenog govora, a tada je ponovljeni dio još „pokriven" predugom riječi. Whisper taj dio prepiše ponovno i opet zapiše samo jedno čitanje — pravo ponovno uzimanje ostane bez riječi (3,0 / 4,4 / 6,6 s), plan.py ga izreže kao stanku, a pokušaj ostane. Treći slučaj: preduga „neki" (3 s) nastala tek zamjenom. Usput „Pamela Pamela Ferguson Ferguson": dvije susjedne preduge riječi prepisane kao dva dijela koji se preklapaju.
+- Novo (proizvod): `transcribe.skriveno_i_rupe` — najviše 2 kruga: skriveni govor, pa rupe samo u zamijenjenim dijelovima (`rupe_poslije_skrivenog`, ista pravila kao M7.1d), drugi krug samo za preduge riječi u tim dijelovima; `skupi_duge` — susjedne preduge riječi u jednom dijelu. `obrada.skriveno` + `rupa`, `rupa_rijeci`, `drugi_krug`; tablica `pokusaji.yml` ih ispisuje. ODLUKE.md.
+- **Rezultat (`pokusaji.yml`, #132, isti reelovi):** izbačeno **46 → 49 / 50 (98 %)**, u videu dvaput **2 → 0**, krivo izbačenih misli **2 → 0 / 62**; rupe nakon zamjene 4 → +36 riječi. Cilj M10.1 ispunjen. Ostao 1 lažni početak „Ovo nije zbogom." (pola rečenice, whisper ga je zapisao drukčije od ponovnog početka). Whisper turbo na CI-ju nije posve isti iz pokretanja u pokretanje (ovaj put manje predugih riječi), pa je usporedba s #131 okvirna; transkripcija reela 108–136 s (#131: 97–116 s).
+- Testovi: novi `tests/test_rupe_skriveno.py` (11: rupa poslije zamjene se prepiše, bez zamjene / bez VAD-a / pokrivena zamjena nema drugog popravka, govor u dijelovima, susjedne preduge bez dvostrukih riječi, područja zamjena, drugi krug, `samo=`, zbroj); `test_skriveni_govor.py` tablica.
+- PR #132. Verzija 0.90.0. SKILL.md, README.
+- Za Marka: ništa.
+- Sljedeće: **M10.2a** — naredbe po sadržaju („izreži dio gdje pričam o …") na pravom govoru, SPEC modul 3 „9 od 10".

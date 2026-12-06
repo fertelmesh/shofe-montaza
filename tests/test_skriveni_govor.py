@@ -266,7 +266,7 @@ def test_mjerenje_tablica_skriveno():
          "dugih_u_pokusajima": 0, "wer_zadrzano": 0.1, "wer_sve": 0.2, "uzimanja": [], "prolazi": True,
          "skriveno": {"dugih": 3, "zamijenjeno": 2, "rijeci": 7}}
     u = mp.ukupno([z, dict(z, ime="r2", skriveno=None)])
-    assert u["skriveno"] == {"dugih": 3, "zamijenjeno": 2, "rijeci": 7, "odbaceno": 0}
+    assert u["skriveno"] == {"dugih": 3, "zamijenjeno": 2, "rijeci": 7, "odbaceno": 0, "rupa": 0, "rupa_rijeci": 0}
     t = mp.tablica([z])
     assert ("Skriveni govor (M10.1b): preduge riječi u transkripciji 3, ponovno prepisano i zamijenjeno 2 → 7 riječi, "
             "odbačeno kao izmišljeno (petlja, ponovljen upit) 0") in t
