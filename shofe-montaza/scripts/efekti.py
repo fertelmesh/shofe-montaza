@@ -547,7 +547,7 @@ def cmd_dodaj(proj, words, edit, pj, a):
     if a.na:
         import sadrzaj
         try:
-            tr = sadrzaj.Transkript(words, uredi.corrected_forms(words, edit))
+            tr = uredi.transkript(words, edit, pj)  # citat se ponavlja → prednost pojava u videu
             i, j = sadrzaj.by_quote(tr, a.na, a.do, a.pojava)
         except sadrzaj.Greska as ex:
             die(str(ex))
@@ -884,7 +884,7 @@ def dodaj_prijelaz(proj, words, edit, ref, label, pj, tip, a):
     if a.na:
         import sadrzaj
         try:
-            tr = sadrzaj.Transkript(words, uredi.corrected_forms(words, ref))
+            tr = uredi.transkript(words, ref, pj)
             i, _ = sadrzaj.by_quote(tr, a.na, None, a.pojava)
         except sadrzaj.Greska as ex:
             die(str(ex))

@@ -6,6 +6,10 @@ provjeri da citat stvarno postoji u transkriptu (nema izmišljenih rezova) i vra
 
 Usporedba riječi ne pazi na velika slova, interpunkciju ni kvačice (c = č = ć), a dopušta drugi
 padež/oblik iste riječi (cijena ~ cijenu ~ cijene) i sitne pogreške prepoznavanja govora.
+
+Kad se citat pojavljuje više puta, a samo je jedna pojava u videu (ostale su ponovljeni pokušaji koje je plan.py
+izbacio), uzme se ta — `prednost` (riječi u videu; kod `dodaj` riječi koje NISU u videu). Isto za kraj `--do`:
+najbliži kraj iza početka koji je u videu, da pokušaj s istim krajem ne „ukrade" kraj.
 """
 import difflib
 import re
@@ -48,8 +52,12 @@ def tok_score(q, w):
 class Transkript:
     """Riječi transkripta s inačicama teksta (izvorna riječ + Claudeov ispravak iz edit.json)."""
 
-    def __init__(self, words, alt=None):
+    def __init__(self, words, alt=None, prednost=None, oznaka="nije u videu"):
+        """prednost: skup indeksa riječi koje imaju prednost kad se citat ponavlja (riječi u videu);
+        oznaka: kako se u popisu pojava označi pojava bez prednosti."""
         self.words = words
+        self.prednost = set(prednost) if prednost is not None else None
+        self.oznaka = oznaka
         self.alts = []
         for i, w in enumerate(words):
             forms = {fold(w["w"])}
@@ -78,6 +86,13 @@ class Transkript:
         if any(h[2] for h in hits):
             hits = [h for h in hits if h[2]]
         return hits
+
+    def ima_prednost(self, a, b):
+        """Je li barem pola riječi pojave [a, b] u skupu prednosti (None = nema skupa)."""
+        if self.prednost is None:
+            return None
+        ws = [i for i in self.idx if a <= i <= b] or [a]
+        return sum(i in self.prednost for i in ws) * 2 >= len(ws)
 
     def context(self, a, b, n=5):
         lo, hi = max(0, a - n), min(len(self.words), b + n + 1)
@@ -111,7 +126,8 @@ def _fmt(t):
     return f"{int(m)}:{s:04.1f}"
 
 
-def _pick(tr, phrase, hits, pojava, what):
+def _pick(tr, phrase, hits, pojava, what, prvi=None):
+    """hits: [(prva, zadnja, …)]; prvi: [(prva, zadnja)] po kojoj se gleda prednost (zadano: sama pojava)."""
     if not hits:
         sug = tr.nearest(phrase)
         hint = ("\n  Najsličnije: " + "\n               ".join(sug)) if sug else ""
@@ -121,7 +137,13 @@ def _pick(tr, phrase, hits, pojava, what):
             raise Greska(f"{what} „{phrase}“ ima {len(hits)} pojava, nema pojave {pojava}")
         return hits[pojava - 1]
     if len(hits) > 1:
-        rows = "\n".join(f"  {n}. {_fmt(tr.words[a]['s'])}  {tr.context(a, b)}" for n, (a, b, _) in enumerate(hits, 1))
+        prvi = prvi or [(h[0], h[1]) for h in hits]
+        pref = [tr.ima_prednost(a, b) for a, b in prvi]
+        if pref[0] is not None and sum(pref) == 1:  # samo jedna pojava u videu (ostale: izbačeni pokušaji)
+            return hits[pref.index(True)]
+        rows = "\n".join(f"  {n}. {_fmt(tr.words[a]['s'])}  {tr.context(a, b)}"
+                         + (f"  ({tr.oznaka})" if p is False else "")
+                         for n, ((a, b, _), p) in enumerate(zip(hits, pref), 1))
         raise Greska(f"{what} „{phrase}“ se pojavljuje {len(hits)} puta — dodaj još riječi ili --pojava N:\n{rows}")
     return hits[0]
 
@@ -132,17 +154,20 @@ def by_quote(tr, od, do=None, pojava=None):
     if do is None:
         a, b, _ = _pick(tr, od, starts, pojava, "Citat")
         return a, b
-    pairs = []
+    pairs, prvi = [], []
     for a, b0, _ in starts:
         ends = tr.find(do, start=a)
         ends = [e for e in ends if e[1] >= b0]
         if ends:
-            pairs.append((a, ends[0][1], True))  # najbliži kraj iza početka
+            # najbliži kraj iza početka; ako se kraj ponavlja, najbliži koji je u videu (ne izbačeni pokušaj)
+            dobri = [e for e in ends if tr.ima_prednost(e[0], e[1])]
+            pairs.append((a, (dobri or ends)[0][1], True))
+            prvi.append((a, b0))
     if not starts:
         _pick(tr, od, starts, None, "Početak")
     if not pairs:
         _pick(tr, do, [], None, f"Kraj (iza „{od}“)")
-    a, b, _ = _pick(tr, od, pairs, pojava, "Početak")
+    a, b, _ = _pick(tr, od, pairs, pojava, "Početak", prvi)
     return a, b
 
 

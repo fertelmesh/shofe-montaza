@@ -121,11 +121,13 @@ def citati(cmd, words, idx):
     return od, do, False
 
 
-def pojava(words, edit, od, do, prvi):
-    """Kao Claude kad alat javi „pojavljuje se N puta": koja pojava počinje na ciljnoj riječi? → (N|None, pojava)"""
+def pojava(words, edit, od, do, prvi, pj=None, naredba="makni"):
+    """Kao Claude kad alat javi „pojavljuje se N puta": koja pojava počinje na ciljnoj riječi? → (N|None, pojava)
+    S `pj` citat se traži kao u uredi.py (prednost: pojava u videu); bez `pj` kao prije M10.2b."""
     import sadrzaj
     import uredi
-    tr = sadrzaj.Transkript(words, uredi.corrected_forms(words, edit))
+    tr = uredi.transkript(words, edit, pj, naredba) if pj else \
+        sadrzaj.Transkript(words, uredi.corrected_forms(words, edit))
     try:
         sadrzaj.by_quote(tr, od, do)
         return None, 1
@@ -209,7 +211,9 @@ def mjeri_rad(rad, po_vrsti=2, ispis=print):
                 rezultati.append(r)
                 continue
             od, do, cijele = citati(cmd, words, idx)
-            n, _ = pojava(words, edit, od, do, idx[0]) if not cijele else pojava(words, edit, od, do, idx[len(idx) // 2 - 1])
+            pj = json.loads((proj / "project.json").read_text(encoding="utf-8"))
+            prvi = idx[0] if not cijele else idx[max(0, len(idx) // 2 - SREDINA // 2)]
+            n, _ = pojava(words, edit, od, do, prvi, pj, cmd["naredba"])
             argv = [cmd["naredba"], "--od", od] + (["--do", do] if do else []) + \
                    (["--pojava", str(n)] if n else []) + (["--cijele-recenice"] if cijele else [])
             r.update(od=od, do=do, pojava=n, cijele=cijele)
