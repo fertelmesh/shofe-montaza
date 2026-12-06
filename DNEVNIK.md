@@ -1339,3 +1339,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa.
 - Sljedeće: **M10.1c** — `is_retake` unutar odsječka i preko granice odsječka, na paketu iz loga #130 (bez whispera).
 
+## 2026-12-06 07:20 — M10.1c Ponovljeni pokušaj po riječima (i unutar odsječka)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Novo (proizvod): `plan.find_retakes` — ponovljeni početak se traži riječ po riječ: za svaku riječ najbliža ranija od koje počinje isto (prve 3 riječi, jedna smije biti kriva, ≥ 6 slova, isti govornik, ≤ 40 riječi / 30 s), a cijeli pokušaj sliči nastavku (LCS > 0,6, kao `is_retake`). Riječi se uspoređuju mekano (whisper drugi put napiše „vključuju", „22h"), broj mora biti isti. Pomaknute kopije (riječi iza ponovnog početka) se preskaču — prva verzija je rezala ponovni početak na odsječke od jedne riječi. `split_segments` dijeli odsječke na početku i kraju pokušaja → pokušaj je svoj `X` odsječak; analyze.py i stilovi.py zovu istu funkciju. Sat razgovora (~7 000 riječi): 0,4 s. ODLUKE.md.
+- Prvi CI: `test_naslovna` pao — lažne riječi „riječ0 … riječ19" bile su „iste riječi" (razlika samo u broju) pa je pola reela izbačeno kao pokušaj → broj u riječi mora biti isti.
+- **Rezultat:** paket iz #130 bez whispera 32 → 46 / 50; **`pokusaji.yml` s pravim whisperom (#131): izbačeno 46 / 50 (92 %) ✅, u videu dvaput 2 (prije 16), krivo izbačenih misli 2 / 62 (3 %) ✅**, WER zadržanog teksta 21–32 % → 10–17 %. Po vrsti: lažni početak 25 / 25, cijela rečenica dvaput 7 / 7, dva početka 14 / 18. Ostatak je whisper: tri puta pravo ponovno uzimanje uopće nije zapisano (rupa 3–7 s) pa je izrezano kao stanka, a pokušaj ostao.
+- Testovi: novi `tests/test_pokusaji_rijeci.py` (11: mekana usporedba i brojevi, lažni početak u istom odsječku, cijela rečenica dvaput, ponovni početak usred odsječka, tri pokušaja, pomaknute kopije, bez ponavljanja / kratke riječi, ista fraza s drugim nastavkom i predaleko, ne preko govornika, `retakes=False`, cijeli plan.py). Lokalno testovi oko plan.py zeleni (test_titlovi pada samo s xdist zbog redoslijeda, sam prolazi); cijeli paket u CI-ju.
+- PR #131. Verzija 0.89.0. SKILL.md, README.
+- Za Marka: ništa. Ako ponoviš početak rečenice bez stanke, Shofe sad sam izbaci prvi pokušaj.
+- Sljedeće: **M10.1d** — rupa iza pokušaja (whisper ne zapiše pravo ponovno uzimanje).
+
