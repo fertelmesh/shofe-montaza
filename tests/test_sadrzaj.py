@@ -191,7 +191,9 @@ def test_notes_for_half_sentence(projekt):
 
 
 def test_errors(projekt):
-    r = run("uredi.py", projekt, "makni", "--od", "Danas vam pokazujem tri", ok=False)
+    # M10.2b: „Danas vam pokazujem tri" je 3 puta, ali samo treća pojava je u videu (prva dva pokušaja je plan.py
+    # izbacio) → nema greške; „Ugradnja" je u videu više puta → greška s popisom
+    r = run("uredi.py", projekt, "makni", "--od", "Ugradnja", "--proba", ok=False)
     assert r.returncode != 0 and "puta" in r.stdout + r.stderr
     r = run("uredi.py", projekt, "makni", "1:00-1:10", "--tema", "1", ok=False)
     assert "ne oboje" in r.stdout + r.stderr

@@ -279,9 +279,23 @@ def corrected_forms(words, edit):
     return alt
 
 
-def select(words, edit, proj, a):
+def transkript(words, edit, pj, naredba="makni", u_videu=None):
+    """Transkript za citate: kad se citat ponavlja, prednost ima pojava u videu (makni/zadrži/skrati) — izbačeni
+    ponovljeni pokušaj s istim tekstom ne traži --pojava; kod `dodaj` prednost ima ono što NIJE u videu."""
+    if u_videu is None:
+        u_videu = {w["i"] for w in timeline(words, edit, pj)[0]}
+    if naredba == "dodaj":
+        return sadrzaj.Transkript(words, corrected_forms(words, edit),
+                                  set(range(len(words))) - set(u_videu), "već je u videu")
+    return sadrzaj.Transkript(words, corrected_forms(words, edit), u_videu, "nije u videu")
+
+
+def select(words, edit, proj, a, pj=None, naredba="makni", u_videu=None):
     """Odabir riječi po sadržaju → (indeksi, opis). Više odabira se zbraja."""
-    tr = sadrzaj.Transkript(words, corrected_forms(words, edit))
+    if pj is not None:
+        tr = transkript(words, edit, pj, naredba, u_videu)
+    else:
+        tr = sadrzaj.Transkript(words, corrected_forms(words, edit))
     sel, opis = [], []
     if a.od:
         i, j = sadrzaj.by_quote(tr, a.od, a.do, a.pojava)
@@ -395,14 +409,15 @@ def cmd_trazi(words, edit, pj, ref, label, query, proj):
 
 
 def cmd_sadrzaj(proj, naredba, words, edit, pj, a):
-    try:
-        sel, opis = select(words, edit, proj, a)
-    except sadrzaj.Greska as e:
-        die(str(e))
     cur_tl, cur_dur = timeline(words, edit, pj)
     cur = [w["i"] for w in cur_tl]
     cur_set = set(cur)
+    try:
+        sel, opis = select(words, edit, proj, a, pj, naredba, cur_set)
+    except sadrzaj.Greska as e:
+        die(str(e))
     sel_set = set(sel)
+    izvan = []  # „zadrži": riječi odabira koje nisu u videu (pokušaji, poštapalice, ranije izrezano) ostaju van
     if naredba == "makni":
         target = [i for i in cur if i not in sel_set]
         changed = [i for i in sel if i in cur_set]
@@ -410,8 +425,11 @@ def cmd_sadrzaj(proj, naredba, words, edit, pj, a):
             print(f"Ništa za promijeniti: {opis} već nije u videu.")
             return
     elif naredba == "zadrzi":
-        target = sel
-        changed = [i for i in cur if i not in sel_set] + [i for i in sel if i not in cur_set]
+        # „zadrži samo dio" sužava video: ono što je plan.py ili ranija naredba izbacila unutar dijela ne vraća se
+        # (za to je `dodaj`). Samo kad ništa od odabira nije u videu, korisnik očito želi baš taj dio → vraća se.
+        target = [i for i in sel if i in cur_set] or sel
+        izvan = [i for i in sel if i not in cur_set] if len(target) < len(sel) else []
+        changed = [i for i in cur if i not in sel_set] + [i for i in target if i not in cur_set]
     else:  # dodaj
         target = sorted(cur_set | sel_set)
         changed = [i for i in sel if i not in cur_set]
@@ -444,9 +462,15 @@ def cmd_sadrzaj(proj, naredba, words, edit, pj, a):
     new_by = {w["i"]: w for w in new_tl}
     for g in groups_of(added):
         print(f"  vraća: video {fmt_time(new_by[g[0]]['s'])}-{fmt_time(new_by[g[-1]]['e'])}  „{excerpt([new_by[i] for i in g], 5)}“")
+    if izvan:
+        rr = ",".join(f"{g[0]}-{g[-1]}" if len(g) > 1 else f"{g[0]}" for g in groups_of(izvan))
+        print(f"  napomena: {n_rijeci(len(izvan))} iz odabira nije bilo u videu (izbačeni pokušaji, poštapalice, "
+              f"ranije izrezano) — ostaju van; vratiti ih: dodaj --rijeci {rr}")
+    elif naredba == "zadrzi" and not any(i in cur_set for i in sel):
+        print("  napomena: ništa od odabira nije bilo u videu — vraćen je cijeli odabrani dio")
     for i in bez:
         print(f"  napomena: riječ „{words[i]['w']}“ nije ni u jednom odsječku (od/do su skraćeni) — proširi odsječak ručno")
-    edges = sel if naredba != "makni" else [i for i in sel if i in cur_set]
+    edges = target if naredba == "zadrzi" else sel if naredba != "makni" else [i for i in sel if i in cur_set]
     for note in sadrzaj.edge_notes(words, edges):
         print(f"  napomena: odabir {note} — ako je to cijela misao, dodaj --cijele-recenice")
     for sid in song_msg:
@@ -479,11 +503,13 @@ def parse_target(args, cur_dur):
     return t
 
 
-def _quote_thoughts(words, edit, misli, quotes, what):
-    """Citati → brojevi misli koje ih sadrže."""
+def _quote_thoughts(words, edit, misli, quotes, what, u_videu=None):
+    """Citati → brojevi misli koje ih sadrže (prednost: pojava u videu)."""
     if not quotes:
         return set()
-    tr = sadrzaj.Transkript(words, corrected_forms(words, edit))
+    if u_videu is None:
+        u_videu = {i for m in misli for i in m.idx}
+    tr = sadrzaj.Transkript(words, corrected_forms(words, edit), u_videu, "nije u videu")
     out = set()
     for q in quotes:
         i, j = sadrzaj.by_quote(tr, q)
