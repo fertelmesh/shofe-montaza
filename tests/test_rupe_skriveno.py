@@ -160,3 +160,34 @@ def test_zbroji_skriveno_s_rupama():
     assert z([{"dugih": 2, "zamijenjeno": 1, "rijeci": 3, "rupa": 1, "rupa_rijeci": 9},
               {"dugih": 1, "zamijenjeno": 1, "rijeci": 2}]) == \
         {"dugih": 3, "zamijenjeno": 2, "rijeci": 5, "rupa": 1, "rupa_rijeci": 9}
+
+
+# --- drugi krug: preduga riječ nastala tek ponovnim prepisivanjem ------------------------------------------
+
+def test_drugi_krug_preduge_iz_zamjene():
+    # #131 reel4: „Naravno, ako znate | neki (35,45–38,49 s) | romanski" — preduga riječ preko pravog ponovnog
+    # uzimanja ostala je u transkriptu; ovdje nastaje tek u prvom krugu i drugi je krug prepiše
+    rijeci = [_w("jezik,", 32.8, 33.2), _w("znate", 33.3, 38.5), _w("romanski", 38.5, 39.0)]
+    govor = [(32.5, 35.7), (36.4, 39.2)]
+    m = _Model([
+        [("Naravno,", 0.3, 0.9), ("ako", 1.0, 1.1), ("znate", 1.1, 1.5), ("neki", 1.5, 4.55)],   # od 33,0
+        [("ne", 0.2, 0.4), ("Naravno,", 1.2, 1.8), ("ako", 1.9, 2.0), ("znate", 2.0, 2.4), ("neki", 2.4, 2.8)],
+    ])
+    out, skr = transcribe.skriveno_i_rupe(m, AUDIO, rijeci, OPCIJE, govor, **TIHO)
+    assert len(m.pozivi) == 2
+    assert [w["w"] for w in out] == ["jezik,", "Naravno,", "ako", "znate", "ne", "Naravno,", "ako", "znate", "neki",
+                                     "romanski"]
+    assert max(w["e"] - w["s"] for w in out) <= transcribe.SKRIVENO_OD
+    assert skr["zamijenjeno"] == 2 and skr["drugi_krug"] == 1 and "rupa" not in skr
+    # samo jedan krug (kao prije M10.1d): preduga „neki" ostaje
+    m = _Model([[("Naravno,", 0.3, 0.9), ("ako", 1.0, 1.1), ("znate", 1.1, 1.5), ("neki", 1.5, 4.55)]])
+    out, skr = transcribe.skriveno_i_rupe(m, AUDIO, rijeci, OPCIJE, govor, krugova=1, **TIHO)
+    assert any(w["e"] - w["s"] > transcribe.SKRIVENO_OD for w in out) and "drugi_krug" not in skr
+
+
+def test_samo_u_dijelovima():
+    rijeci = [_w("a", 0.0, 2.0), _w("b", 2.1, 2.3), _w("c", 2.5, 5.0)]
+    m = _Model([[("c", 0.3, 0.6), ("d", 1.0, 1.4)]])
+    out, st = transcribe.popravi_skriveno(m, np.zeros(6 * 16000, np.float32), rijeci, OPCIJE, samo=[(2.4, 6.0)],
+                                          **TIHO)
+    assert st == {"dugih": 1, "zamijenjeno": 1, "rijeci": 2} and [w["w"] for w in out] == ["a", "b", "c", "d"]

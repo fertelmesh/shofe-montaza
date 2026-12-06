@@ -484,7 +484,7 @@ def skupi_duge(duge):
     return out
 
 
-def popravi_skriveno(model, audio, words, opcije, ispis=print, upit=None, podrucja=None):
+def popravi_skriveno(model, audio, words, opcije, ispis=print, upit=None, podrucja=None, samo=None):
     """Riječ dulja od 1,5 s (M10.1a: whisper lažni početak zapiše jednom, a ponovljeni dio „sakrije" u jednu
     predugu riječ — „no" 22,1–26,4 s) → taj dio zvuka transkribira se ponovno, zasebno (serijski, bez VAD-a i
     bez prethodnog teksta). Kad whisper ondje sad čuje više od jedne riječi, one zamijene predugu riječ; inače
@@ -492,9 +492,12 @@ def popravi_skriveno(model, audio, words, opcije, ispis=print, upit=None, podruc
     SKRIVENO_UPITI ili okolina SHOFE_SKRIVENI_UPIT (mjerenje). Whisper se na kratkom dijelu zna zavrtjeti u petlji
     (isti izraz 25 puta): segment koji se sažima > 2,4 ili > 6 riječi u sekundi → dio se odbaci, a tokeni su
     ograničeni po duljini dijela; isto kad su sve nove riječi iz upita (ponovljen upit). `podrucja` (lista):
-    dodaju se (od, do) zamijenjenih dijelova — ondje se poslije traže nove rupe (M10.1d).
+    dodaju se (od, do) zamijenjenih dijelova — ondje se poslije traže nove rupe (M10.1d). `samo` [(od, do)]:
+    gledaju se samo preduge riječi čija je sredina unutar tih dijelova (drugi krug, M10.1d).
     → (words, {dugih, zamijenjeno, rijeci[, odbaceno]})"""
     duge = nadji_duge(words)
+    if samo is not None:
+        duge = [d for d in duge if any(p <= (words[d[0]]["s"] + words[d[0]]["e"]) / 2 <= q for p, q in samo)]
     stat = {"dugih": len(duge), "zamijenjeno": 0, "rijeci": 0}
     if not duge:
         return words, stat
@@ -734,11 +737,33 @@ def obradi_dio(model, audio, nacin, skupina, opcije, tijek, pomak, govor, poprav
         words, stat = popravi_rupe(model, audio, words, opcije, govor=govor)
     skr = None
     if skriveno:
-        podrucja = []
-        words, skr = popravi_skriveno(model, audio, words, opcije, podrucja=podrucja)
-        if podrucja and govor is not None:
-            words, skr = rupe_poslije_skrivenog(model, audio, words, opcije, govor, podrucja, skr)
+        words, skr = skriveno_i_rupe(model, audio, words, opcije, govor)
     return words, info, nacin, skupina, stat, skr
+
+
+SKRIVENO_KRUGOVA = 2   # drugi krug: preduga riječ koja je nastala tek ponovnim prepisivanjem (#131: „neki" 3 s
+                       # preko pravog ponovnog uzimanja) — samo unutar zamijenjenih dijelova, pa ne ponavlja odbijene
+
+
+def skriveno_i_rupe(model, audio, words, opcije, govor, ispis=print, krugova=SKRIVENO_KRUGOVA):
+    """Skriveni govor (M10.1b) + rupe u zamijenjenim dijelovima (M10.1d), najviše `krugova` puta: drugi krug
+    gleda samo preduge riječi u dijelovima koje je prvi zamijenio. → (words, zbrojena statistika)"""
+    skr, samo = None, None
+    for krug in range(krugova):
+        podrucja = []
+        words, st = popravi_skriveno(model, audio, words, opcije, ispis=ispis, podrucja=podrucja, samo=samo)
+        if podrucja and govor is not None:
+            words, st = rupe_poslije_skrivenog(model, audio, words, opcije, govor, podrucja, st, ispis=ispis)
+        if skr is None:
+            skr = st
+        else:
+            skr = zbroji_skriveno([skr, st])
+            if st["zamijenjeno"]:
+                skr["drugi_krug"] = st["zamijenjeno"]
+        if not podrucja:
+            break
+        samo = podrucja
+    return words, skr
 
 
 def govor_u_podrucjima(govor, podrucja):
@@ -777,7 +802,7 @@ def zbroji_skriveno(stats):
     if not stats or any(s is None for s in stats):
         return None
     out = {k: sum(s[k] for s in stats) for k in ("dugih", "zamijenjeno", "rijeci")}
-    for k in ("odbaceno", "rupa", "rupa_rijeci"):
+    for k in ("odbaceno", "rupa", "rupa_rijeci", "drugi_krug"):
         z = sum(s.get(k, 0) for s in stats)
         if z:
             out[k] = z
