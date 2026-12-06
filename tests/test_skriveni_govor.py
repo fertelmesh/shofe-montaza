@@ -84,16 +84,31 @@ def test_petlja_se_odbaci():
     petlja = [("između", 0.3 + 0.1 * k, 0.35 + 0.1 * k) for k in range(30)]
     m = _Model([(petlja, 0.05, -0.3, 1.8)])
     out, stat = transcribe.popravi_skriveno(m, np.zeros(100 * 16000, np.float32), rijeci, OPCIJE, **TIHO)
-    assert out == rijeci and stat == {"dugih": 1, "zamijenjeno": 0, "rijeci": 0, "petlji": 1}
+    assert out == rijeci and stat == {"dugih": 1, "zamijenjeno": 0, "rijeci": 0, "odbaceno": 1}
     # isto kad whisper sam javi da se tekst ponavlja (sažimanje > 2,4), i kad je riječi malo
     m = _Model([([("između", 0.5, 1.0), ("sata", 1.1, 1.5)], 0.05, -0.3, 3.1)])
     out, stat = transcribe.popravi_skriveno(m, np.zeros(100 * 16000, np.float32), rijeci, OPCIJE, **TIHO)
-    assert out == rijeci and stat["petlji"] == 1
+    assert out == rijeci and stat["odbaceno"] == 1
     # granica: 6 riječi u sekundi dijela (3,4 s → do 22 riječi) još je govor
     brzo = [(f"r{k}", 0.3 + 0.15 * k, 0.4 + 0.15 * k) for k in range(22)]
     m = _Model([(brzo, 0.05, -0.3)])
     out, stat = transcribe.popravi_skriveno(m, np.zeros(100 * 16000, np.float32), rijeci, OPCIJE, **TIHO)
     assert stat == {"dugih": 1, "zamijenjeno": 1, "rijeci": 22}
+
+
+def test_ponovljen_upit_se_odbaci():
+    # slab model na kratkom zvuku napiše samo riječi iz upita (CI, tiny: „Kutina, Kutina, SF klima uređaj")
+    m = _Model([([("Kutina,", 0.5, 1.0), ("Kutina,", 1.2, 1.6), ("Sunčani4M.", 2.0, 2.6)], 0.05, -0.3)])
+    out, stat = transcribe.popravi_skriveno(m, AUDIO, RIJECI, OPCIJE, **TIHO)
+    assert out == RIJECI and stat["odbaceno"] == 1
+    # riječ iz upita uz pravi govor je u redu
+    m = _Model([([("Kutina,", 0.5, 1.0), ("Francuzi", 2.9, 3.6)], 0.05, -0.3)])
+    out, stat = transcribe.popravi_skriveno(m, AUDIO, RIJECI, OPCIJE, **TIHO)
+    assert stat["zamijenjeno"] == 1 and "odbaceno" not in stat
+    # bez upita to pravilo ne vrijedi
+    m = _Model([([("Kutina,", 0.5, 1.0), ("Kutina,", 1.2, 1.6)], 0.05, -0.3)])
+    out, stat = transcribe.popravi_skriveno(m, AUDIO, RIJECI, dict(OPCIJE, initial_prompt=None), **TIHO)
+    assert stat["zamijenjeno"] == 1
 
 
 def test_najvise_tokena():
@@ -153,8 +168,8 @@ def test_zbroji_skriveno():
     assert z([{"dugih": 2, "zamijenjeno": 1, "rijeci": 3}, {"dugih": 1, "zamijenjeno": 1, "rijeci": 2}]) == \
         {"dugih": 3, "zamijenjeno": 2, "rijeci": 5}
     assert z([{"dugih": 0, "zamijenjeno": 0, "rijeci": 0}, None]) is None and z([]) is None
-    assert z([{"dugih": 2, "zamijenjeno": 0, "rijeci": 0, "petlji": 1}, {"dugih": 1, "zamijenjeno": 1, "rijeci": 2}]) \
-        == {"dugih": 3, "zamijenjeno": 1, "rijeci": 2, "petlji": 1}
+    assert z([{"dugih": 2, "zamijenjeno": 0, "rijeci": 0, "odbaceno": 1}, {"dugih": 1, "zamijenjeno": 1, "rijeci": 2}]) \
+        == {"dugih": 3, "zamijenjeno": 1, "rijeci": 2, "odbaceno": 1}
 
 
 # --- cijeli transcribe.py s lažnim faster_whisperom -------------------------------------------------------
@@ -251,8 +266,8 @@ def test_mjerenje_tablica_skriveno():
          "dugih_u_pokusajima": 0, "wer_zadrzano": 0.1, "wer_sve": 0.2, "uzimanja": [], "prolazi": True,
          "skriveno": {"dugih": 3, "zamijenjeno": 2, "rijeci": 7}}
     u = mp.ukupno([z, dict(z, ime="r2", skriveno=None)])
-    assert u["skriveno"] == {"dugih": 3, "zamijenjeno": 2, "rijeci": 7, "petlji": 0}
+    assert u["skriveno"] == {"dugih": 3, "zamijenjeno": 2, "rijeci": 7, "odbaceno": 0}
     t = mp.tablica([z])
     assert ("Skriveni govor (M10.1b): preduge riječi u transkripciji 3, ponovno prepisano i zamijenjeno 2 → 7 riječi, "
-            "odbačeno zbog petlje 0") in t
+            "odbačeno kao izmišljeno (petlja, ponovljen upit) 0") in t
     assert "Skriveni govor" not in mp.tablica([dict(z, skriveno=None)])

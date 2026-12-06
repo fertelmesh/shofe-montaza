@@ -50,8 +50,11 @@ def test_transcribe_tiny_skupno_isto_kao_serijski(tmp_path):
     assert r.returncode == 0, r.stderr
     rez = {}
     for nacin in ("serijski", "skupno"):
+        # --bez-skrivenog: tiny razvuče riječi na različitim mjestima u dva načina, a ponovno prepisivanje
+        # predugih riječi (M10.1b) onda doda različite riječi — ovdje se uspoređuje samo dekodiranje
         r = subprocess.run([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--model", "tiny",
-                            "--nacin", nacin], capture_output=True, text=True, encoding="utf-8", errors="replace")
+                            "--nacin", nacin, "--bez-skrivenog"], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace")
         assert r.returncode == 0, r.stderr
         rez[nacin] = json.loads((proj / "transcript.json").read_text(encoding="utf-8"))
         assert rez[nacin]["obrada"]["nacin"] == nacin

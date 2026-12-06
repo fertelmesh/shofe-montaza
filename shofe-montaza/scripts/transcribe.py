@@ -478,7 +478,7 @@ def popravi_skriveno(model, audio, words, opcije, ispis=print, upit=None):
     (otegnuta riječ, pjesma) ostaje kako je bilo. `upit`: None = isti upit kao prije (rječnik), ključ iz
     SKRIVENO_UPITI ili okolina SHOFE_SKRIVENI_UPIT (mjerenje). Whisper se na kratkom dijelu zna zavrtjeti u petlji
     (isti izraz 25 puta): segment koji se sažima > 2,4 ili > 6 riječi u sekundi → dio se odbaci, a tokeni su
-    ograničeni po duljini dijela. → (words, {dugih, zamijenjeno, rijeci[, petlji]})"""
+    ograničeni po duljini dijela; isto kad su sve nove riječi iz upita (ponovljen upit). → (words, {dugih, zamijenjeno, rijeci[, odbaceno]})"""
     duge = nadji_duge(words)
     stat = {"dugih": len(duge), "zamijenjeno": 0, "rijeci": 0}
     if not duge:
@@ -491,6 +491,8 @@ def popravi_skriveno(model, audio, words, opcije, ispis=print, upit=None):
     if upit:
         opc["initial_prompt"] = SKRIVENO_UPITI.get(upit, upit)
     zamjene, petlji = {}, 0
+    from common import norm_word
+    iz_upita = {norm_word(x) for x in str(opc.get("initial_prompt") or "").split()} - {""}
     for i, a, b in duge:
         od = max(0.0, a - SKRIVENO_OKVIR)
         isj = audio[int(od * SAMPLE_RATE):int((b + SKRIVENO_OKVIR) * SAMPLE_RATE)]
@@ -509,13 +511,16 @@ def popravi_skriveno(model, audio, words, opcije, ispis=print, upit=None):
                 if txt and a <= (s + e) / 2 <= b:
                     nove.append({"w": txt, "s": round(max(s, a), 3), "e": round(min(e, b), 3),
                                  "p": round(w.probability, 2)})
-        if petlja or len(nove) > SKRIVENO_RIJECI_U_S * (b - a) + 2:
-            petlji += 1          # izmišljeno ponavljanje: ostaje preduga riječ (bolje nego 25 lažnih rečenica)
+        samo_upit = bool(nove) and bool(iz_upita) and all(norm_word(w["w"]) in iz_upita for w in nove)
+        if petlja or samo_upit or len(nove) > SKRIVENO_RIJECI_U_S * (b - a) + 2:
+            # izmišljeno: petlja ili samo riječi iz upita (slab model na kratkom zvuku ponovi upit: „Kutina,
+            # Kutina, klima uređaj") → ostaje preduga riječ (bolje nego 25 lažnih rečenica)
+            petlji += 1
         elif len(nove) >= 2:
             zamjene[i] = nove
     stat["zamijenjeno"] = len(zamjene)
     if petlji:
-        stat["petlji"] = petlji
+        stat["odbaceno"] = petlji
     stat["rijeci"] = sum(len(v) for v in zamjene.values())
     if not zamjene:
         ispis("Popravak: skrivenog govora nema.", flush=True)
@@ -721,9 +726,9 @@ def zbroji_skriveno(stats):
     if not stats or any(s is None for s in stats):
         return None
     out = {k: sum(s[k] for s in stats) for k in ("dugih", "zamijenjeno", "rijeci")}
-    petlji = sum(s.get("petlji", 0) for s in stats)
+    petlji = sum(s.get("odbaceno", 0) for s in stats)
     if petlji:
-        out["petlji"] = petlji
+        out["odbaceno"] = petlji
     return out
 
 

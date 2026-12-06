@@ -319,7 +319,7 @@ def _zbroj_skriveno(zapisi):
     st = [z["skriveno"] for z in zapisi if z.get("skriveno")]
     if not st:
         return None
-    return {k: sum(x.get(k, 0) for x in st) for k in ("dugih", "zamijenjeno", "rijeci", "petlji")}
+    return {k: sum(x.get(k, 0) for x in st) for k in ("dugih", "zamijenjeno", "rijeci", "odbaceno")}
 
 
 RAZLOZI = {"plan": "plan.py ga označio", "bez_rijeci": "whisper ga nije zapisao (otišao sa stankom)",
@@ -353,7 +353,7 @@ def tablica(zapisi, primjera=10):
               "Riječi > 1,5 s: whisper je preko njih razvukao govor koji nije zapisao.",
               *([f"Skriveni govor (M10.1b): preduge riječi u transkripciji {u['skriveno']['dugih']}, ponovno "
                  f"prepisano i zamijenjeno {u['skriveno']['zamijenjeno']} → {u['skriveno']['rijeci']} riječi, "
-                 f"odbačeno zbog petlje {u['skriveno'].get('petlji', 0)} "
+                 f"odbačeno kao izmišljeno (petlja, ponovljen upit) {u['skriveno'].get('odbaceno', 0)} "
                  "(stupac „riječi > 1,5 s\" = što je ostalo nakon toga)."] if u.get("skriveno") else []),
               "", "- Razlozi: " + ", ".join(f"{RAZLOZI.get(k, k)} {v}" for k, v in sorted(u["razlozi"].items())),
               "- Po stanci prije ponovnog početka: " + _udjeli(u["po_stanci"], [s[2] for s in STANKE]),
