@@ -1382,3 +1382,15 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #134. Verzija 0.91.0. SKILL.md, README.
 - Za Marka: ništa. „Zadrži samo dio o …" sad ne vraća tvoje ponovljene početke.
 - Sljedeće: **M10.2c** — `--cijele-recenice`: točka je kraj rečenice samo ako iza nje dolazi veliko slovo ili stanka.
+
+## 2026-12-06 14:05 — M10.2c Kraj rečenice: točka + veliko slovo ili stanka
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Podaci (paket transkripata iz loga `pokusaji.yml` #134, 5 reelova): od 122 riječi s . ! ? iza kojih ima riječ, 113 su prave granice — uvijek veliko slovo ili broj iza, stanka često samo 0,0–0,3 s; 9 je usred rečenice — uvijek malo slovo iza („godina. planinama", „3. stoljeću", „itd. osumničenih", „traumu. prije nego što").
+- Novo (proizvod): `sadrzaj.kraj_recenice` — . ! ? … je kraj rečenice samo ako iza nje dolazi riječ velikim slovom ili brojem, stanka ≥ 0,5 s ili kraj transkripta (stanka > 0,8 s i dalje je granica i bez točke). Koriste je `--cijele-recenice` i napomene „usred rečenice" (`sentence_bounds`, `edge_notes`), `skrati.split_sentences` („skrati na N sekundi") i `isjecci` (prva/zadnja rečenica, „nastavlja"). Titlovi nepromijenjeni. ODLUKE.md.
+- **Rezultat (`mjerenje_naredbi.py` na paketu #134, lokalno):** 31 → **32 / 33 (97 %) ✅**, `--cijele-recenice` 7 → 8 / 9; 9 / 9 novo spojenih točaka su stvarno usred rečenice, nijedna od 113 pravih granica nije izgubljena. Preostali promašaj: FLEURS redak s točkom-zarezom koji whisper zapiše kao dvije rečenice velikim slovom.
+- **`pokusaji.yml` na PR-u (svježi whisper, run 47660564687):** naredbe **32 / 33 (97 %) ✅** (isti preostali promašaj); pokušaji 49 / 50 (reel2 7 / 8 — plan.py nepromijenjen, whisper turbo na CI-ju ne zapiše isto iz pokretanja u pokretanje), krivo izbačenih misli 0 / 62.
+- Testovi: novi `tests/test_kraj_recenice.py` (8: pravila — malo slovo, veliko, redni broj, navodnik, kratica, broj na početku, zadnja riječ; stanka; ? ! …; `sentence_bounds` preko krive točke; `edge_notes`; `skrati.split_sentences`; `isjecci` prva/zadnja rečenica; cijeli put plan.py → `uredi.py makni --cijele-recenice`). Lokalno testovi oko sadrzaj/naredbi/skrati/isjecaka/uredi zeleni (132); cijeli paket u CI-ju.
+- PR #135. Verzija 0.92.0. SKILL.md, README.
+- M10 je time gotov (pokušaji 50 / 50, krivo 0 / 62; naredbe 32 / 33). Dodan **M10.3 Pregled M10** (demo + issue), kao M6.3.
+- Za Marka: ništa.
+- Sljedeće: **M10.3** — demo i issue `Pregled M10`.

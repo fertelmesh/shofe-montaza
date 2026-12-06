@@ -16,6 +16,7 @@ import re
 
 FOLD = str.maketrans({"č": "c", "ć": "c", "š": "s", "ž": "z"})
 SENT_END = re.compile(r"[.!?…]+[\"'”“»]*$")
+KRAJ_STANKA = 0.5      # točka iza koje je ovolika stanka je kraj rečenice i kad sljedeća riječ počne malim slovom
 
 
 class Greska(ValueError):
@@ -233,11 +234,25 @@ def by_topic(words, analiza, spec):
     return words_in(words, float(t["od"]), float(t["do"])), t
 
 
+def kraj_recenice(words, i):
+    """True ako riječ i završava rečenicu: . ! ? … i iza nje riječ velikim slovom ili brojem, stanka ≥ 0,5 s
+    ili kraj transkripta. Whisper ponekad stavi točku usred rečenice („10.000 godina. planinama Zagros") —
+    malo slovo bez stanke znači da rečenica teče dalje (isto redni broj „22. listopada", „npr. ovo")."""
+    if not SENT_END.search(words[i]["w"]):
+        return False
+    if i + 1 >= len(words):
+        return True
+    if words[i + 1]["s"] - words[i]["e"] >= KRAJ_STANKA:
+        return True
+    nxt = words[i + 1]["w"].lstrip("\"'“”„«»([—–-…. ")
+    return not (nxt[:1].isalpha() and nxt[:1].islower())
+
+
 def sentence_bounds(words, a, b):
-    """Proširi [a, b] na cijele rečenice (granica: . ! ? ili pauza dulja od 0,8 s)."""
-    while a > 0 and not SENT_END.search(words[a - 1]["w"]) and words[a]["s"] - words[a - 1]["e"] < 0.8:
+    """Proširi [a, b] na cijele rečenice (granica: `kraj_recenice` ili pauza dulja od 0,8 s)."""
+    while a > 0 and not kraj_recenice(words, a - 1) and words[a]["s"] - words[a - 1]["e"] < 0.8:
         a -= 1
-    while b + 1 < len(words) and not SENT_END.search(words[b]["w"]) and words[b + 1]["s"] - words[b]["e"] < 0.8:
+    while b + 1 < len(words) and not kraj_recenice(words, b) and words[b + 1]["s"] - words[b]["e"] < 0.8:
         b += 1
     return a, b
 
@@ -252,8 +267,8 @@ def edge_notes(words, idxs):
         else:
             groups.append([i, i])
     for a, b in groups:
-        if a > 0 and not SENT_END.search(words[a - 1]["w"]) and words[a]["s"] - words[a - 1]["e"] < 0.8:
+        if a > 0 and not kraj_recenice(words, a - 1) and words[a]["s"] - words[a - 1]["e"] < 0.8:
             notes.append(f"počinje usred rečenice („… {words[a - 1]['w']} | {words[a]['w']} …“)")
-        if b + 1 < len(words) and not SENT_END.search(words[b]["w"]) and words[b + 1]["s"] - words[b]["e"] < 0.8:
+        if b + 1 < len(words) and not kraj_recenice(words, b) and words[b + 1]["s"] - words[b]["e"] < 0.8:
             notes.append(f"završava usred rečenice („… {words[b]['w']} | {words[b + 1]['w']} …“)")
     return notes
