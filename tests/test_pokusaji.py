@@ -1,0 +1,265 @@
+"""M10.1a: reel s ponovljenim pokušajima od FLEURS-a (make_pokusaji.py) i mjerenje (mjerenje_pokusaja.py).
+
+Bez interneta: lažni FLEURS (sintetske „riječi" kao praskovi šuma sa stankama) i lažni transcribe (riječi iz
+reference, raspoređene po uzimanju); plan.py i render.build_cuts su pravi."""
+import io
+import json
+import random
+import sys
+import tarfile
+import wave
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+TESTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TESTS))
+
+import make_pokusaji as mp  # noqa: E402
+import mjerenje_pokusaja as mj  # noqa: E402
+
+SR = 16000
+SLOGOVI = ["ka", "ro", "mi", "le", "tu", "sa", "no", "vi", "de", "pa", "zo", "be", "ki", "lu", "ma", "re"]
+
+
+def _rijec(rnd):
+    return "".join(rnd.choice(SLOGOVI) for _ in range(rnd.randint(2, 3)))
+
+
+def _snimka(n_rijeci, rnd, tiho=0.5):
+    """Lažni govor: riječ = 0,25–0,4 s šuma s ovojnicom, 80 ms tišine između, `tiho` s tišine na rubovima."""
+    dijelovi = [np.zeros(int(tiho * SR), np.float32)]
+    for _ in range(n_rijeci):
+        n = int(rnd.uniform(0.25, 0.4) * SR)
+        env = np.sin(np.linspace(0, np.pi, n)) ** 0.5
+        dijelovi += [(np.random.default_rng(rnd.randint(0, 10 ** 6)).normal(0, 0.1, n) * env).astype(np.float32),
+                     np.zeros(int(0.08 * SR), np.float32)]
+    dijelovi.append(np.zeros(int(tiho * SR), np.float32))
+    return np.concatenate(dijelovi)
+
+
+def _wav_bajtovi(x):
+    b = io.BytesIO()
+    with wave.open(b, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes((np.clip(x, -1, 1) * 32767).astype(np.int16).tobytes())
+    return b.getvalue()
+
+
+@pytest.fixture(scope="module")
+def lazni_fleurs(tmp_path_factory):
+    """40 rečenica; 25 ima dva ili tri čitanja (različit spol kod nekih)."""
+    d = tmp_path_factory.mktemp("fleurs")
+    rnd = random.Random(3)
+    redci = []
+    with tarfile.open(d / "test.tar.gz", "w:gz") as tar:
+        for i in range(40):
+            tekst = " ".join(_rijec(rnd) for _ in range(rnd.randint(6, 11))).capitalize() + "."
+            citanja = 1 if i >= 25 else rnd.choice([2, 3])
+            for c in range(citanja):
+                ime = f"{1000 + i}_{c}.wav"
+                x = _snimka(len(tekst.split()), rnd)
+                podaci = _wav_bajtovi(x)
+                info = tarfile.TarInfo(f"test/{ime}")
+                info.size = len(podaci)
+                tar.addfile(info, io.BytesIO(podaci))
+                spol = "MALE" if (i + c) % 3 else "FEMALE"
+                redci.append(f"{i}\t{ime}\t{tekst}\t{tekst.lower()}\t_\t{len(x)}\t{spol}")
+    (d / "test.tsv").write_text("\n".join(redci) + "\n", encoding="utf-8")
+    return d
+
+
+@pytest.fixture(scope="module")
+def reelovi(lazni_fleurs, tmp_path_factory):
+    out = tmp_path_factory.mktemp("reelovi")
+    refs = mp.napravi(out, reelova=2, minuta=1.2, izvor=lazni_fleurs, sjeme=5)
+    return out, refs
+
+
+# --- izrada reela ---------------------------------------------------------------------------------------------
+
+def test_scenarij_rijetko_ponavlja_i_ima_sve_vrste(lazni_fleurs):
+    import make_fleurs_govor as fg
+    redci = fg.citaj_tsv((lazni_fleurs / "test.tsv").read_text(encoding="utf-8"))
+    reelovi = mp.scenarij(redci, reelova=3, minuta=2.0, sjeme=1)
+    ids = [m["id"] for ms in reelovi for m in ms]
+    assert len(ids) == len(set(ids)), "rečenica se ne smije ponoviti među mislima"
+    vrste = {m["vrsta"] for ms in reelovi for m in ms}
+    assert {"cisto", "pocetak", "dvaput"} <= vrste
+    for ms in reelovi:
+        for m in ms:
+            n = {"cisto": 0, "pocetak": 1, "dva_pocetka": 2, "dvaput": 1}[m["vrsta"]]
+            assert len(m["pokusaji"]) == n
+            for p in m["pokusaji"]:
+                assert p["id"] == m["id"]
+            # s više čitanja: pokušaj je drugo čitanje (isti spol kad postoji)
+            if m["pokusaji"]:
+                drugi = [r for r in redci if r["id"] == m["id"] and r["datoteka"] != m["glavna"]["datoteka"]]
+                if drugi:
+                    assert all(p["datoteka"] != m["glavna"]["datoteka"] for p in m["pokusaji"])
+                    if any(r["govornik"] == m["glavna"]["govornik"] for r in drugi):
+                        assert all(p["govornik"] == m["glavna"]["govornik"] for p in m["pokusaji"])
+
+
+def test_isto_citanje(lazni_fleurs):
+    import make_fleurs_govor as fg
+    redci = fg.citaj_tsv((lazni_fleurs / "test.tsv").read_text(encoding="utf-8"))
+    for ms in mp.scenarij(redci, reelova=2, minuta=1.0, sjeme=2, isto=True):
+        for m in ms:
+            assert all(p["datoteka"] == m["glavna"]["datoteka"] for p in m["pokusaji"])
+
+
+def test_rez_pocetka_na_tihom_mjestu_u_prozoru():
+    rnd = random.Random(0)
+    x = mp.obrezi(_snimka(10, random.Random(1)))
+    a, b = mp.govorni_raspon(x)
+    for _ in range(10):
+        y, rez = rez_t = mp.rez_pocetka(x, rnd)
+        assert len(y) == int(round(rez * SR)) or abs(len(y) - rez * SR) <= mp.OKVIR
+        udio = (rez * SR - a) / (b - a)
+        assert 0.28 <= udio <= 0.72, rez_t
+        # rez je u tišini između riječi (lažni govor ima 80 ms stanke) — okvir oko reza je tih
+        i = int(rez * SR)
+        okolina = x[max(0, i - 160):i + 160]
+        assert np.sqrt(np.mean(okolina ** 2)) < 0.02
+        assert abs(y[-1]) < 1e-3, "kraj pokušaja je utišan, bez klika"
+
+
+def test_obrezi_ostavlja_rub():
+    x = _snimka(5, random.Random(2), tiho=0.8)
+    y = mp.obrezi(x)
+    a, b = mp.govorni_raspon(x)
+    assert abs(len(y) - ((b - a) + 2 * int(0.1 * SR))) <= 2 * mp.OKVIR
+
+
+def test_reel_referenca(reelovi):
+    out, refs = reelovi
+    assert len(refs) == 2
+    for n, ref in enumerate(refs, 1):
+        d = out / f"reel{n}"
+        with wave.open(str(d / "govor.wav")) as w:
+            assert w.getframerate() == SR and w.getnchannels() == 1
+            trajanje = w.getnframes() / SR
+            x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
+        assert abs(trajanje - ref["trajanje"]) < 0.01
+        uz = ref["uzimanja"]
+        assert all(uz[i]["e"] <= uz[i + 1]["s"] + 1e-3 for i in range(len(uz) - 1)), "uzimanja se ne preklapaju"
+        # svaka misao: pokušaji pa jedno zadržano uzimanje, zadnje
+        misli = {}
+        for u in uz:
+            misli.setdefault(u["misao"], []).append(u)
+        for us in misli.values():
+            assert [u["uloga"] for u in us] == ["pokusaj"] * (len(us) - 1) + ["zadrzi"]
+            for u in us[:-1]:
+                assert u["t"] == "" and u["recenica"] == us[-1]["t"]
+                if u["oblik"] == "pocetak":
+                    assert 0.25 <= u["udio"] <= 0.75
+                    assert u["e"] - u["s"] < us[-1]["e"] - us[-1]["s"]
+                assert mp.STANKA_POKUSAJA[0] - 1e-3 <= us[us.index(u) + 1]["stanka_prije"] <= mp.STANKA_POKUSAJA[1] + 1e-3
+        assert [r["t"] for r in ref["recenice"]] == [us[-1]["t"] for us in misli.values()]
+        # razina svakog uzimanja ~ −26 dBFS
+        import make_fleurs_govor as fg
+        for u in uz[:6]:
+            d_b = fg.razina_db(x[int(u["s"] * SR):int(u["e"] * SR)])
+            assert abs(d_b - fg.CILJ_DB) < 2.0, (u, d_b)
+
+
+# --- mjerenje ---------------------------------------------------------------------------------------------------
+
+def lazni_transcribe(proj, motor="auto", ispis=print, savrsen=True):
+    """Riječi iz reference: svaka riječ rečenice jednako raspoređena po govoru uzimanja; lažni početak dobije
+    riječi do `udio`."""
+    ref = json.loads((Path(proj).parent / "referenca.json").read_text(encoding="utf-8"))
+    words = []
+    for u in ref["uzimanja"]:
+        tok = u["recenica"].split()
+        if u["oblik"] == "pocetak":
+            tok = tok[:max(1, int(len(tok) * u["udio"]))]
+        a, b = u["s"] + 0.1, u["e"] - 0.1
+        step = (b - a) / len(tok)
+        for j, t in enumerate(tok):
+            words.append({"w": t, "s": round(a + j * step, 3), "e": round(a + (j + 0.8) * step, 3), "p": 0.9})
+    (Path(proj) / "transcript.json").write_text(json.dumps({"language": "hr", "words": words,
+                                                            "obrada": {"motor": "lazni"}}), encoding="utf-8")
+    return 1.0
+
+
+@pytest.fixture(scope="module")
+def izmjereno(reelovi, tmp_path_factory):
+    out, refs = reelovi
+    rad = tmp_path_factory.mktemp("rad")
+    rez = [mj.mjeri(out / f"reel{n}", rad / f"reel{n}", transkribiraj=lazni_transcribe, ispis=lambda *a, **k: None)
+           for n in (1, 2)]
+    return rad, rez
+
+
+def test_mjerenje_s_tocnim_transkriptom(izmjereno):
+    rad, rez = izmjereno
+    for r in rez:
+        assert (rad / r["ime"] / "pokusaji_mjerenje.json").exists()
+        assert r["pokusaja"] > 0 and r["zadrzanih"] > 0
+        assert r["krivo"] == 0, [o for o in r["uzimanja"] if o.get("krivo")]
+        assert r["ostalo_zadrzanih"] > 0.8
+        # s točnim tekstom WER zadržanog ne može biti veći od WER-a bez izbacivanja
+        assert r["wer_zadrzano"] <= r["wer_sve"]
+        for o in r["uzimanja"]:
+            if o["uloga"] == "pokusaj":
+                assert o["razlog"] in mj.RAZLOZI
+                if o["izbacen"]:
+                    assert o["ostalo"] <= mj.IZBACEN_DO
+                else:
+                    assert o["odsjecci"]
+    u = mj.ukupno(rez)
+    assert u["pokusaja"] == sum(r["pokusaja"] for r in rez)
+    assert sum(d["pokusaja"] for d in u["po_stanci"].values()) == u["pokusaja"]
+    assert sum(d["pokusaja"] for d in u["po_vrsti"].values()) == u["pokusaja"]
+    # lažni početci s ≥ 2 riječi i stankom ≥ 0,3 s (+ rub) plan.py prepozna po tekstu
+    lako = [o for r in rez for o in r["uzimanja"] if o["uloga"] == "pokusaj" and o["oblik"] == "pocetak"
+            and o.get("stanka_iza", 0) >= 0.3 and len(o["tekst"].split()) >= 2]
+    assert lako and all(o["izbacen"] and o["razlog"] == "plan" for o in lako), \
+        [(o["tekst"], o.get("odsjecci")) for o in lako if not o["izbacen"]]
+
+
+def test_tablica_i_ponovi_plan(izmjereno, tmp_path):
+    rad, rez = izmjereno
+    t = mj.tablica(rez)
+    assert "| reel1 |" in t and "**ukupno**" in t and "Po stanci" in t
+    # ponovi plan na spremljenom transkriptu daje isto
+    r2 = mj.ponovi_plan(rad / "reel1", ispis=lambda *a, **k: None)
+    assert r2["izbaceno"] == rez[0]["izbaceno"] and r2["ime"] == "reel1"
+    out = tmp_path / "t.json"
+    assert mj.main(["tablica", str(rad / "reel1"), str(rad / "reel2"), "--json", str(out)]) == 0
+    j = json.loads(out.read_text(encoding="utf-8"))
+    assert len(j["reelovi"]) == 2 and "uzimanja" not in j["reelovi"][0] and j["ukupno"]["pokusaja"] > 0
+
+
+def test_ocjena_bez_rijeci_i_krivo_izbaceno():
+    """Pokušaj bez riječi (whisper ga nije zapisao) izreže se sa stankom; misao izbačena u edit.json je krivo."""
+    ref = {"trajanje": 10.0, "recenice": [{"t": "jedan dva tri", "s": 3.0, "e": 5.0}],
+           "uzimanja": [
+               {"s": 0.5, "e": 1.5, "misao": 1, "vrsta": "pocetak", "uloga": "pokusaj", "oblik": "pocetak",
+                "isto_citanje": False, "stanka_prije": 0.3},
+               {"s": 3.0, "e": 5.0, "misao": 1, "vrsta": "pocetak", "uloga": "zadrzi", "oblik": "cijelo",
+                "isto_citanje": True, "stanka_prije": 1.5},
+               {"s": 6.0, "e": 8.0, "misao": 2, "vrsta": "cisto", "uloga": "zadrzi", "oblik": "cijelo",
+                "isto_citanje": True, "stanka_prije": 1.0}]}
+    words = [{"w": "jedan", "s": 3.1, "e": 3.6}, {"w": "dva", "s": 3.7, "e": 4.2}, {"w": "tri", "s": 4.3, "e": 4.9},
+             {"w": "četiri", "s": 6.1, "e": 7.0}, {"w": "pet", "s": 7.1, "e": 7.9}]
+    edit = {"stil": "suncani", "odsjecci": [
+        {"id": 1, "od": 3.1, "do": 4.9, "tekst": "jedan dva tri", "zadrzi": True},
+        {"id": 2, "od": 6.1, "do": 7.9, "tekst": "četiri pet", "zadrzi": False, "napomena": "ponovljeno u #3? (auto)"}]}
+    r = mj.ocijeni(ref, words, edit)
+    assert r["izbaceno"] == 1 and r["razlozi"] == {"bez_rijeci": 1}
+    assert r["krivo"] == 1 and r["uzimanja"][2]["krivo"] and r["uzimanja"][2]["odsjecci"]
+    assert r["po_stanci"] == {"≥ 0,7 s": {"pokusaja": 1, "izbaceno": 1}}
+    assert not r["prolazi"]
+
+
+def test_workflow():
+    y = (TESTS.parent / ".github" / "workflows" / "pokusaji.yml").read_text(encoding="utf-8")
+    for s in ("make_pokusaji.py", "mjerenje_pokusaja.py mjeri", "mjerenje_pokusaja.py tablica",
+              "shofe-montaza/scripts/plan.py", "fleurs-hr_hr-test-v1", "GITHUB_STEP_SUMMARY", "workflow_dispatch"):
+        assert s in y, s

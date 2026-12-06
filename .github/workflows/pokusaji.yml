@@ -1,0 +1,86 @@
+name: ponovljeni pokušaji na pravom govoru
+
+# M10.1a: SPEC modul 3 — Shofe „automatski makne pauze, poluglasove i ponovljene pokušaje". plan.py (`is_retake`)
+# se dosad provjeravao samo na izmišljenom transkriptu. Ovdje reelovi od pravog hrvatskog govora (FLEURS hr test,
+# CC BY 4.0, ne sprema se u repozitorij) s lažnim početcima, dvostrukim početcima i ponovljenim cijelim
+# rečenicama; pokušaj je, kad postoji, drugo čitanje iste rečenice. Pravi transcribe.py (zadano: whisper turbo za
+# reel) + pravi plan.py, a što ostaje u videu računa render.build_cuts. Točnost ne ovisi o sustavu → samo Linux.
+# Tablica u sažetku posla; transkripti u artefaktu (`mjerenje_pokusaja.py plan` ponovi plan.py bez whispera).
+# Ručno, prvog u mjesecu, i PR koji mijenja plan.py ili ovo mjerenje.
+
+on:
+  schedule:
+    - cron: "37 6 1 * *"
+  workflow_dispatch:
+    inputs:
+      reelova:
+        description: "koliko reelova"
+        default: "4"
+      minuta:
+        description: "minuta po reelu"
+        default: "3"
+      motor:
+        description: "motor transkripcije (auto = kao kod Marka)"
+        default: "auto"
+  pull_request:
+    paths:
+      - shofe-montaza/scripts/plan.py
+      - tests/make_pokusaji.py
+      - tests/mjerenje_pokusaja.py
+      - .github/workflows/pokusaji.yml
+
+concurrency:
+  group: pokusaji-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mjeri:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      PYTHONUTF8: "1"
+      SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
+      HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+      REELOVA: ${{ inputs.reelova || '4' }}
+      MINUTA: ${{ inputs.minuta || '3' }}
+      MOTOR: ${{ inputs.motor || 'auto' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt -r requirements.txt
+      # isti ključ kao mjerenje.yml (FLEURS hr test, ~0,5 GB) i whisper (turbo)
+      - uses: actions/cache@v5
+        with:
+          path: fleurs_izvor
+          key: fleurs-hr_hr-test-v1
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/huggingface
+          key: hf-whisper-large-v3-turbo-${{ runner.os }}
+      - name: Reelovi s pokušajima (drugo čitanje) i jedan s istom snimkom
+        run: |
+          python tests/make_pokusaji.py reel --reelova "$REELOVA" --minuta "$MINUTA" --izvor fleurs_izvor
+          python tests/make_pokusaji.py isto --reelova 1 --minuta "$MINUTA" --izvor fleurs_izvor --isto-citanje --sjeme 29
+      - name: transcribe.py + plan.py
+        run: |
+          for d in reel/reel* isto/reel*; do
+            python tests/mjerenje_pokusaja.py mjeri "$d" "rad/$(basename $(dirname $d))_$(basename $d)" --motor "$MOTOR"
+          done
+      - name: Tablica
+        if: always()
+        run: python tests/mjerenje_pokusaja.py tablica rad/* --json rad/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pokusaji-pravi-govor
+          path: |
+            rad/tablica.json
+            rad/*/pokusaji_mjerenje.json
+            rad/*/referenca.json
+            rad/*/projekt/transcript.json
+            rad/*/projekt/transcript.txt
+            rad/*/projekt/edit.json
+          retention-days: 90
