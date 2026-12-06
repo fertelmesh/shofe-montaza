@@ -1372,3 +1372,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #133. Bez nove verzije.
 - Za Marka: ništa. (Do popravka: kad kažeš „zadrži samo dio o …", provjeri da se nije vratio neki tvoj ponovljeni početak.)
 - Sljedeće: **M10.2b** — „zadrži" ne vraća ono što je plan.py izbacio; citat prednost daje riječima u videu.
+
+## 2026-12-06 12:15 — M10.2b „Zadrži" ne vraća izbačene pokušaje; citat prednost daje videu
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Novo (proizvod): `uredi.py zadrzi` po sadržaju zadrži samo riječi odabira koje su **već u videu** — pokušaji, poštapalice i ranije izrezano unutar dijela ostaju van; ispis kaže `vratiti ih: dodaj --rijeci …`. Kad ništa od odabira nije u videu (npr. `zadrzi --odsjecak` izbačenog odsječka), vrati se cijeli dio uz napomenu. `sadrzaj.Transkript(prednost=…)`: citat koji se ponavlja, a samo je jedna pojava u videu, uzme tu pojavu bez `--pojava` (makni, zadrži, `skrati --obavezno/--nebitno`, `efekti --na`); `dodaj` obrnuto (pojava izvan videa); `--do` najbliži kraj iza početka koji je u videu. Popis pojava u grešci označi „(nije u videu)"; `--pojava N` broji sve pojave kao prije. `uredi.transkript(...)`. ODLUKE.md.
+- Mjerenje: `mjerenje_naredbi.pojava` traži citat kao uredi.py (s project.json).
+- **Rezultat:** lokalno na paketu transkripata #133 **26 → 31 / 33 (94 %) ✅**, `--pojava` 15 → 0 (zadrži 1 → 5 / 5, izreži dio 8 → 9 / 9, makni rečenicu 10 / 10). `pokusaji.yml` na PR-u (pravi whisper): isto **31 / 33 ✅**, pokušaji 50 / 50, krivo izbačenih 0 / 62. Ostala 2 promašaja su `--cijele-recenice` (whisperova točka usred rečenice) → M10.2c.
+- Testovi: novi `tests/test_naredbe_pokusaji.py` (13: zadrži bez pokušaja, napomena `dodaj --rijeci` stvarno vrati, zadrži samo izbačeno, zadrži po vremenu, makni bez `--pojava`, `--do` u videu, `dodaj` prednost izbačenom, `--pojava` i dalje, `skrati --obavezno`, popis s oznakom, sadrzaj jedinično, mjerenje kao uredi.py); `test_sadrzaj.test_errors` — dvosmislen citat sad „Ugradnja" (4× u videu). Lokalni stroj ima 2 jezgre, cijeli paket samo u CI-ju; `test_kadar_isti_kao_video` lokalno pada i na mainu (okruženje).
+- PR #134. Verzija 0.91.0. SKILL.md, README.
+- Za Marka: ništa. „Zadrži samo dio o …" sad ne vraća tvoje ponovljene početke.
+- Sljedeće: **M10.2c** — `--cijele-recenice`: točka je kraj rečenice samo ako iza nje dolazi veliko slovo ili stanka.
