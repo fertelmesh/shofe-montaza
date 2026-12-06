@@ -1367,6 +1367,7 @@ Jedan unos po krugu, najnoviji na dnu.
   - izreži dio 8 / 9 — `--do` „okoliša konzervativne stranke." prvo nađen u izbačenom pokušaju → druga rečenica ostala;
   - **zadrži samo dio 1 / 5** — „zadrži" vrati u video pokušaje koje je plan.py izbacio unutar odabranog dijela;
   - `--cijele-recenice` 6 / 9 — whisper stavi točku usred rečenice („godina. planinama", „zakopla. tako"), pa se uzme pola.
+  - **`pokusaji.yml` na ovom PR-u (novi whisper, run 47637811687): 26 / 33 (79 %) ❌** — makni rečenicu 10 / 10 (7 s `--pojava`), izreži dio 8 / 9, zadrži 1 / 5 (vraćen pokušaj 4), `--cijele-recenice` 7 / 9. Usput pokušaji M10.1: izbačeno 50 / 50, krivo 0 / 62.
 - Testovi: novi `tests/test_mjerenje_naredbi.py` (8: naredbe — različite i uzastopne misli, sve vrste, isto sjeme; jedna rečenica; citati; ocjena (cilj, rub, susjed, vraćen pokušaj, drugo ostalo, okrnjen cilj); cijelo mjerenje kroz pravi plan.py + uredi.py na lažnom FLEURS-u — isti promašaji „zadrži" i `--do` vide se i tu; `--pojava`; tablica; workflow). Lokalno testovi oko uredi/sadrzaj/pokušaja zeleni.
 - PR #133. Bez nove verzije.
 - Za Marka: ništa. (Do popravka: kad kažeš „zadrži samo dio o …", provjeri da se nije vratio neki tvoj ponovljeni početak.)
