@@ -17,6 +17,8 @@ prema scenariju (što bi Marko htio na kraju) i WER kad se ništa ne izbaci.
   python tests/mjerenje_pokusaja.py plan RAD [RAD ...]               samo plan.py ponovo na spremljenom transkriptu
                                                                       (brza provjera promjene u plan.py)
   python tests/mjerenje_pokusaja.py tablica RAD [RAD ...] [--json DAT]
+  python tests/mjerenje_pokusaja.py izvoz RAD [RAD ...] --izlaz paket.json.gz   transkripti + reference, sažeto
+  python tests/mjerenje_pokusaja.py uvoz paket.json.gz RAD                       natrag u RAD/<ime>/ (pa `plan`)
 """
 import argparse
 import json
@@ -116,6 +118,11 @@ def ocijeni(ref, words, edit):
         if u["uloga"] == "pokusaj":
             o["izbacen"] = ostalo <= IZBACEN_DO
             sljedece = uzimanja[k + 1] if k + 1 < len(uzimanja) else None
+            if sljedece and idx:
+                # razmak koji whisper ostavi između zadnje riječi pokušaja i prve riječi ponovnog početka
+                nj = [i for i, m in enumerate(mid) if sljedece["s"] - 0.05 <= m <= sljedece["e"] + 0.05]
+                if nj and nj[0] > idx[-1]:
+                    o["razmak_whisper"] = round(words[nj[0]]["s"] - words[idx[-1]]["e"], 3)
             if o["izbacen"]:
                 o["razlog"] = ("plan" if oznaceni else "bez_rijeci" if not idx else "drugo")
             else:
@@ -160,6 +167,8 @@ def ocijeni(ref, words, edit):
             o["stanka_iza"] = uz[k + 1]["stanka_prije"]
     rez["po_stanci"] = _po(pok, lambda o: _stanka(o.get("stanka_iza", 1.0)))
     rez["po_vrsti"] = _po(pok, lambda o: o["vrsta"])
+    rez["po_razmaku_whispera"] = _po(pok, lambda o: None if o.get("razmak_whisper") is None
+                                     else _stanka(o["razmak_whisper"]))
     rez["po_citanju"] = _po(pok, lambda o: "isto čitanje" if o["isto_citanje"] else "drugo čitanje")
     rez["prolazi"] = bool(pok) and rez["uhvaceno"] >= CILJ_UHVACENO and (rez["krivo_udio"] or 0) <= CILJ_KRIVO
     return rez
@@ -262,6 +271,7 @@ def ukupno(zapisi):
     u = {"pokusaja": pok, "izbaceno": izb, "uhvaceno": round(izb / pok, 3) if pok else None,
          "zadrzanih": zad, "krivo": kr, "krivo_udio": round(kr / zad, 3) if zad else None, "razlozi": raz,
          "po_stanci": _zbroj(zapisi, "po_stanci"), "po_vrsti": _zbroj(zapisi, "po_vrsti"),
+         "po_razmaku_whispera": _zbroj(zapisi, "po_razmaku_whispera"),
          "po_citanju": _zbroj(zapisi, "po_citanju")}
     u["prolazi"] = bool(pok) and u["uhvaceno"] >= CILJ_UHVACENO and (u["krivo_udio"] or 0) <= CILJ_KRIVO
     return u
@@ -292,13 +302,17 @@ def tablica(zapisi, primjera=10):
                   f"≤ {CILJ_KRIVO:.0%} misli krivo izbačeno (< {KRIVO_ISPOD:.0%} zvuka ostaje).".replace("%", " %"),
               "", "- Razlozi: " + ", ".join(f"{RAZLOZI.get(k, k)} {v}" for k, v in sorted(u["razlozi"].items())),
               "- Po stanci prije ponovnog početka: " + _udjeli(u["po_stanci"], [s[2] for s in STANKE]),
+              "- Po razmaku koji whisper ostavi prije ponovnog početka: "
+              + _udjeli(u["po_razmaku_whispera"], [s[2] for s in STANKE]),
               "- Po vrsti: " + _udjeli(u["po_vrsti"]),
               "- Po čitanju: " + _udjeli(u["po_citanju"])]
     ostali = [(z.get("ime"), o) for z in zapisi for o in z["uzimanja"] if o["uloga"] == "pokusaj" and not o["izbacen"]]
     if ostali:
         redci += ["", f"Pokušaji koji su ostali (prvih {min(primjera, len(ostali))} od {len(ostali)}):", ""]
         for ime, o in ostali[:primjera]:
-            redci.append(f"- {ime} misao {o['misao']} ({o['vrsta']}, stanka {o.get('stanka_iza', 0):.2f} s, "
+            rw = o.get("razmak_whisper")
+            redci.append(f"- {ime} misao {o['misao']} ({o['vrsta']}, stanka {o.get('stanka_iza', 0):.2f} s"
+                         f"{'' if rw is None else f', u whisperu {rw:.2f} s'}, "
                          f"{RAZLOZI.get(o['razlog'], o['razlog'])}, ostalo {_pc(o['ostalo'])}): "
                          f"{' / '.join(o.get('odsjecci') or ['(bez riječi)'])} → {' / '.join(o.get('sljedeci') or [])}")
     krivi = [(z.get("ime"), o) for z in zapisi for o in z["uzimanja"] if o["uloga"] == "zadrzi" and o.get("krivo")]
@@ -308,6 +322,41 @@ def tablica(zapisi, primjera=10):
             redci.append(f"- {ime} misao {o['misao']} ({o['vrsta']}, ostalo {_pc(o['ostalo'])}): "
                          f"{' / '.join(o.get('odsjecci') or [])}")
     return "\n".join(redci)
+
+
+def izvoz(radovi, izlaz):
+    """Sažeti paket (gzip JSON) za plan.py bez whispera: {ime: {referenca, words: [[w, s, e, p]]}}.
+    CI ga ispiše u log kao base64 (artefakti se iz agentova okruženja ne mogu skinuti)."""
+    import gzip
+    paket = {}
+    for r in radovi:
+        r = Path(r)
+        t = r / "projekt" / "transcript.json"
+        if not t.exists():
+            continue
+        tr = json.loads(t.read_text(encoding="utf-8"))
+        paket[r.name] = {"referenca": json.loads((r / "referenca.json").read_text(encoding="utf-8")),
+                         "language": tr.get("language"), "obrada": {"motor": (tr.get("obrada") or {}).get("motor")},
+                         "words": [[w["w"], w["s"], w["e"], w.get("p", 1.0)] for w in tr.get("words") or []]}
+    Path(izlaz).write_bytes(gzip.compress(json.dumps(paket, ensure_ascii=False).encode("utf-8"), 9))
+    return paket
+
+
+def uvoz(paket, rad):
+    """Paket iz `izvoz` → rad/<ime>/{referenca.json, projekt/transcript.json}; zatim `plan rad/*`."""
+    import gzip
+    data = json.loads(gzip.decompress(Path(paket).read_bytes()).decode("utf-8"))
+    out = []
+    for ime, d in data.items():
+        r = Path(rad) / ime
+        (r / "projekt").mkdir(parents=True, exist_ok=True)
+        (r / "referenca.json").write_text(json.dumps(d["referenca"], ensure_ascii=False), encoding="utf-8")
+        words = [{"w": w, "s": s, "e": e, "p": p} for w, s, e, p in d["words"]]
+        (r / "projekt" / "transcript.json").write_text(
+            json.dumps({"language": d.get("language"), "words": words, "obrada": d.get("obrada") or {}},
+                       ensure_ascii=False), encoding="utf-8")
+        out.append(r)
+    return out
 
 
 def _ucitaj(radovi):
@@ -331,8 +380,18 @@ def main(argv=None):
     t = sub.add_parser("tablica")
     t.add_argument("rad", nargs="+")
     t.add_argument("--json")
+    i = sub.add_parser("izvoz")
+    i.add_argument("rad", nargs="+")
+    i.add_argument("--izlaz", required=True)
+    u = sub.add_parser("uvoz")
+    u.add_argument("paket")
+    u.add_argument("rad")
     a = ap.parse_args(argv)
-    if a.cmd == "mjeri":
+    if a.cmd == "izvoz":
+        print(f"{len(izvoz(a.rad, a.izlaz))} reelova → {a.izlaz}")
+    elif a.cmd == "uvoz":
+        print("\n".join(str(r) for r in uvoz(a.paket, a.rad)))
+    elif a.cmd == "mjeri":
         mjeri(a.reel, a.rad, a.motor)
     elif a.cmd == "plan":
         for r in a.rad:

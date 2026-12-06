@@ -234,6 +234,21 @@ def test_tablica_i_ponovi_plan(izmjereno, tmp_path):
     assert mj.main(["tablica", str(rad / "reel1"), str(rad / "reel2"), "--json", str(out)]) == 0
     j = json.loads(out.read_text(encoding="utf-8"))
     assert len(j["reelovi"]) == 2 and "uzimanja" not in j["reelovi"][0] and j["ukupno"]["pokusaja"] > 0
+    assert "Po razmaku koji whisper" in t
+    assert any(o.get("razmak_whisper") is not None for o in rez[0]["uzimanja"] if o["uloga"] == "pokusaj")
+
+
+def test_izvoz_uvoz_pa_plan(izmjereno, tmp_path):
+    """Paket transkripata iz CI-ja → lokalno plan.py bez whispera daje isti rezultat."""
+    rad, rez = izmjereno
+    paket = tmp_path / "paket.json.gz"
+    assert mj.main(["izvoz", str(rad / "reel1"), str(rad / "reel2"), "--izlaz", str(paket)]) == 0
+    assert paket.stat().st_size < 200_000
+    novi = mj.uvoz(paket, tmp_path / "rad")
+    assert sorted(r.name for r in novi) == ["reel1", "reel2"]
+    for r, staro in zip(sorted(novi), rez):
+        r2 = mj.ponovi_plan(r, ispis=lambda *a, **k: None)
+        assert (r2["izbaceno"], r2["krivo"], r2["pokusaja"]) == (staro["izbaceno"], staro["krivo"], staro["pokusaja"])
 
 
 def test_ocjena_bez_rijeci_i_krivo_izbaceno():
@@ -261,5 +276,6 @@ def test_ocjena_bez_rijeci_i_krivo_izbaceno():
 def test_workflow():
     y = (TESTS.parent / ".github" / "workflows" / "pokusaji.yml").read_text(encoding="utf-8")
     for s in ("make_pokusaji.py", "mjerenje_pokusaja.py mjeri", "mjerenje_pokusaja.py tablica",
-              "shofe-montaza/scripts/plan.py", "fleurs-hr_hr-test-v1", "GITHUB_STEP_SUMMARY", "workflow_dispatch"):
+              "shofe-montaza/scripts/plan.py", "fleurs-hr_hr-test-v1", "GITHUB_STEP_SUMMARY", "workflow_dispatch",
+              "mjerenje_pokusaja.py izvoz", "PAKET POCETAK", "PAKET KRAJ"):
         assert s in y, s

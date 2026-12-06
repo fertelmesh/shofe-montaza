@@ -72,12 +72,23 @@ jobs:
       - name: Tablica
         if: always()
         run: python tests/mjerenje_pokusaja.py tablica rad/* --json rad/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
+      # artefakti se iz agentova okruženja ne mogu skinuti, log može: transkripti sažeto (gzip + base64) između
+      # oznaka → `base64 -d > paket.json.gz` pa `mjerenje_pokusaja.py uvoz paket.json.gz rad` i `plan rad/*`
+      - name: Paket transkripata (base64)
+        if: always()
+        run: |
+          python tests/mjerenje_pokusaja.py izvoz rad/* --izlaz rad/paket.json.gz
+          echo "=== PAKET POCETAK ==="
+          base64 -w 0 rad/paket.json.gz
+          echo
+          echo "=== PAKET KRAJ ==="
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: pokusaji-pravi-govor
           path: |
             rad/tablica.json
+            rad/paket.json.gz
             rad/*/pokusaji_mjerenje.json
             rad/*/referenca.json
             rad/*/projekt/transcript.json
