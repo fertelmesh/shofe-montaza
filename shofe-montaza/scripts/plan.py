@@ -36,9 +36,9 @@ def _same_word(a, b):
         return False
     if a == b:
         return True
-    if a[0].isdigit() or b[0].isdigit():
-        da, db = re.match(r"\d*", a).group(), re.match(r"\d*", b).group()
-        return bool(da) and da == db
+    da, db = re.findall(r"\d+", a), re.findall(r"\d+", b)
+    if da or db:                       # broj mora biti isti („22h" = „22", „riječ1" ≠ „riječ8")
+        return da == db and (a[0].isdigit() or difflib.SequenceMatcher(None, a, b).ratio() >= 0.75)
     if min(len(a), len(b)) < 4:
         return False
     return difflib.SequenceMatcher(None, a, b).ratio() >= 0.75

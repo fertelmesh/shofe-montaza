@@ -37,6 +37,8 @@ def test_ista_rijec_s_malom_razlikom():
     assert plan._same_word("namjernog", "namirnog")
     assert plan._same_word("22", "22h")
     assert not plan._same_word("22", "23")
+    assert not plan._same_word("riječ1", "riječ8")   # samo broj drugačiji: nije ista riječ
+    assert plan._same_word("riječ1", "riječi1")
     assert not plan._same_word("je", "se")          # kratke riječi samo točno
     assert not plan._same_word("kuća", "ruka")
     assert not plan._same_word("", "a")
