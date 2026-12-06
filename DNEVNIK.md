@@ -1404,5 +1404,5 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Rezultat na pravom govoru (run `demo_m10.yml` na #136):** izbačeno **6 / 6 pokušaja**, ali **1 misao okrnjena** (mjerenje kao `pokusaji.yml`: zadržano 44 % zvuka): whisper je ponovni početak 2. misli zapisao dvaput — drugi put 7 riječi **bez trajanja** (sve na 14,77 s) — pa je plan.py s pokušajem izbacio i stvarni početak rečenice; v1 kaže samo „… nositi hlače koje prekrivaju koljena." (oko 0:06). Na kartici i u `demo/README.md` napisano otvoreno → novi zadatak **M10.4**.
 - Testovi: novi `tests/test_demo_m10.py` (5: scenarij — vrste, svaka rečenica jednom, drugo čitanje; referenca i paket (stanke, Opus, trajanje); paket iz loga s vremenskim oznakama GitHuba; ASS oznake; workflow) na lažnom FLEURS-u i lažnom transcribeu iz `test_pokusaji.py`.
 - PR #136. Bez nove verzije.
-- Za Marka: issue „Pregled M10" — demo i što probati na pravom reelu.
+- Za Marka: issue #137 „Pregled M10" — demo, instalacija 0.92.0, ponovljeni početci i naredbe na pravom reelu, dva pitanja (dvojbeni pokušaj, pravi klipovi #38).
 - Sljedeće: **M10.4** — riječi bez trajanja (whisper) ne smiju izbaciti početak prave rečenice.
