@@ -38,6 +38,7 @@ import mjerenje_transkripcije as mt  # noqa: E402
 
 IZBACEN_DO = 0.25       # pokušaj izbačen: ostane najviše 25 % njegova zvuka
 KRIVO_ISPOD = 0.50      # zadržano uzimanje krivo izbačeno: ostane manje od pola
+OKRNJENO_ISPOD = 0.70   # M10.4: zadržano uzimanje okrnjeno (ostane 50–70 %; cijela misao uz izrezane stanke ≥ 75 %)
 CILJ_UHVACENO = 0.90
 CILJ_KRIVO = 0.05
 STANKE = ((0.0, 0.3, "< 0,3 s"), (0.3, 0.7, "0,3–0,7 s"), (0.7, 99.0, "≥ 0,7 s"))
@@ -147,7 +148,8 @@ def ocijeni(ref, words, edit):
                     o["sljedeci"] = [f"#{s['id']} {s['tekst']}" for s in pri]
         else:
             o["krivo"] = ostalo < KRIVO_ISPOD
-            if o["krivo"]:
+            o["okrnjeno"] = not o["krivo"] and ostalo < OKRNJENO_ISPOD
+            if o["krivo"] or o["okrnjeno"]:
                 o["odsjecci"] = [f"#{s['id']} {'' if s.get('zadrzi', True) else 'X '}{s['tekst']}"
                                  f"{'  <- ' + s['napomena'] if s.get('napomena') else ''}"
                                  for s in dict((id(s), s) for s in moji).values()]
@@ -165,6 +167,7 @@ def ocijeni(ref, words, edit):
         "uhvaceno": round(sum(o["izbacen"] for o in pok) / len(pok), 3) if pok else None,
         "zadrzanih": len(zad), "krivo": sum(o["krivo"] for o in zad),
         "krivo_udio": round(sum(o["krivo"] for o in zad) / len(zad), 3) if zad else None,
+        "okrnjeno": sum(bool(o.get("okrnjeno")) for o in zad),
         "ostalo_zadrzanih": round(sum(o["ostalo"] for o in zad) / len(zad), 3) if zad else None,
         "razlozi": _brojac(o["razlog"] for o in pok),
         "ponovljeno": sum(bool(o.get("ponovljeno")) for o in pok),
@@ -246,7 +249,8 @@ def mjeri(reel, rad, motor="auto", transkribiraj=transkribiraj, ispis=print):
     ref = json.loads((rad / "referenca.json").read_text(encoding="utf-8"))
     rez.update({"ime": rad.name, "minuta": round(ref["trajanje"] / 60, 2), "sekundi": round(sekundi, 1),
                 "motor": (t.get("obrada") or {}).get("motor") or t.get("model"),
-                "skriveno": (t.get("obrada") or {}).get("skriveno")})
+                "skriveno": (t.get("obrada") or {}).get("skriveno"),
+                "bez_trajanja": (t.get("obrada") or {}).get("bez_trajanja", 0)})
     _spremi(rad, rez)
     ispis(_sazetak(rez), flush=True)
     return rez
@@ -258,7 +262,7 @@ def ponovi_plan(rad, ispis=print):
         if (rad / "pokusaji_mjerenje.json").exists() else {}
     planiraj(rad / "projekt", ispis)
     rez = ocijeni_rad(rad)
-    for k in ("ime", "minuta", "sekundi", "motor", "skriveno"):
+    for k in ("ime", "minuta", "sekundi", "motor", "skriveno", "bez_trajanja"):
         if k in stari:
             rez[k] = stari[k]
     rez.setdefault("ime", rad.name)
@@ -307,6 +311,8 @@ def ukupno(zapisi):
          "dugih_u_pokusajima": sum(z.get("dugih_u_pokusajima", 0) for z in zapisi),
          "skriveno": _zbroj_skriveno(zapisi),
          "zadrzanih": zad, "krivo": kr, "krivo_udio": round(kr / zad, 3) if zad else None, "razlozi": raz,
+         "okrnjeno": sum(z.get("okrnjeno", 0) for z in zapisi),
+         "bez_trajanja": sum(z.get("bez_trajanja", 0) for z in zapisi),
          "po_stanci": _zbroj(zapisi, "po_stanci"), "po_vrsti": _zbroj(zapisi, "po_vrsti"),
          "po_razmaku_whispera": _zbroj(zapisi, "po_razmaku_whispera"),
          "po_citanju": _zbroj(zapisi, "po_citanju")}
@@ -333,23 +339,33 @@ def _udjeli(d, red=None):
     return ", ".join(f"{k} {d[k]['izbaceno']} / {d[k]['pokusaja']}" for k in kljucevi if k in d)
 
 
+def _okrnjeno(n):
+    return f" (+{n} okrnjen{'a' if n == 1 else 'e' if n < 5 else 'ih'})" if n else ""
+
+
 def tablica(zapisi, primjera=10):
     redci = ["| reel | min | pokušaja | izbačeno | u videu dvaput | krivo izbačenih misli | zvuka misli ostaje | "
              "WER zadržano | WER bez izbacivanja | riječi > 1,5 s (u pokušajima) | whisper | cilj |",
              "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for z in zapisi:
         redci.append(f"| {z.get('ime', '?')} | {z.get('minuta', 0):.1f} | {z['pokusaja']} | {z['izbaceno']} "
-                     f"({_pc(z['uhvaceno'])}) | {z.get('ponovljeno', '–')} | {z['krivo']} / {z['zadrzanih']} | "
+                     f"({_pc(z['uhvaceno'])}) | {z.get('ponovljeno', '–')} | {z['krivo']} / {z['zadrzanih']}"
+                     f"{_okrnjeno(z.get('okrnjeno'))} | "
                      f"{_pc(z['ostalo_zadrzanih'])} | "
                      f"{_pc(z['wer_zadrzano'])} | {_pc(z['wer_sve'])} | {z.get('dugih_rijeci', '–')} "
                      f"({z.get('dugih_u_pokusajima', '–')}) | {z.get('sekundi', 0):.0f} s | "
                      f"{'✅' if z['prolazi'] else '❌'} |")
     u = ukupno(zapisi)
     redci.append(f"| **ukupno** | | {u['pokusaja']} | {u['izbaceno']} ({_pc(u['uhvaceno'])}) | {u['ponovljeno']} | "
-                 f"{u['krivo']} / {u['zadrzanih']} ({_pc(u['krivo_udio'])}) | | | | {u['dugih_rijeci']} "
+                 f"{u['krivo']} / {u['zadrzanih']} ({_pc(u['krivo_udio'])}){_okrnjeno(u['okrnjeno'])} | | | | "
+                 f"{u['dugih_rijeci']} "
                  f"({u['dugih_u_pokusajima']}) | | {'✅' if u['prolazi'] else '❌'} |")
     redci += ["", f"Cilj: ≥ {CILJ_UHVACENO:.0%} pokušaja izbačeno (≤ {IZBACEN_DO:.0%} zvuka ostaje), "
                   f"≤ {CILJ_KRIVO:.0%} misli krivo izbačeno (< {KRIVO_ISPOD:.0%} zvuka ostaje).".replace("%", " %"),
+              f"Okrnjena misao: ostane {KRIVO_ISPOD:.0%}–{OKRNJENO_ISPOD:.0%} zvuka (npr. bez početka rečenice; "
+              "ne ruši cilj, ali se vidi).".replace("%", " %"),
+              *([f"Riječi bez trajanja koje ponavljaju susjedni tekst (M10.4, izbacio transcribe.py): "
+                 f"{u['bez_trajanja']}."] if u.get("bez_trajanja") else []),
               "„U videu dvaput\": ostao je pokušaj i početak ponovnog uzimanja (gledatelj čuje isto dvaput). "
               "Riječi > 1,5 s: whisper je preko njih razvukao govor koji nije zapisao.",
               *([f"Skriveni govor (M10.1b): preduge riječi u transkripciji {u['skriveno']['dugih']}, ponovno "
@@ -374,9 +390,16 @@ def tablica(zapisi, primjera=10):
                          f"{RAZLOZI.get(o['razlog'], o['razlog'])}, ostalo {_pc(o['ostalo'])}): "
                          f"{' / '.join(o.get('odsjecci') or ['(bez riječi)'])} → {' / '.join(o.get('sljedeci') or [])}")
     krivi = [(z.get("ime"), o) for z in zapisi for o in z["uzimanja"] if o["uloga"] == "zadrzi" and o.get("krivo")]
+    krnji = [(z.get("ime"), o) for z in zapisi for o in z["uzimanja"]
+             if o["uloga"] == "zadrzi" and o.get("okrnjeno")]
     if krivi:
         redci += ["", f"Krivo izbačene misli ({len(krivi)}):", ""]
         for ime, o in krivi[:primjera]:
+            redci.append(f"- {ime} misao {o['misao']} ({o['vrsta']}, ostalo {_pc(o['ostalo'])}): "
+                         f"{' / '.join(o.get('odsjecci') or [])}")
+    if krnji:
+        redci += ["", f"Okrnjene misli ({len(krnji)}):", ""]
+        for ime, o in krnji[:primjera]:
             redci.append(f"- {ime} misao {o['misao']} ({o['vrsta']}, ostalo {_pc(o['ostalo'])}): "
                          f"{' / '.join(o.get('odsjecci') or [])}")
     return "\n".join(redci)
@@ -396,7 +419,8 @@ def izvoz(radovi, izlaz):
         ob = tr.get("obrada") or {}
         paket[r.name] = {"referenca": json.loads((r / "referenca.json").read_text(encoding="utf-8")),
                          "language": tr.get("language"),
-                         "obrada": {"motor": ob.get("motor"), "skriveno": ob.get("skriveno")},
+                         "obrada": {"motor": ob.get("motor"), "skriveno": ob.get("skriveno"),
+                                    "bez_trajanja": ob.get("bez_trajanja", 0)},
                          "words": [[w["w"], w["s"], w["e"], w.get("p", 1.0)] for w in tr.get("words") or []]}
     Path(izlaz).write_bytes(gzip.compress(json.dumps(paket, ensure_ascii=False).encode("utf-8"), 9))
     return paket

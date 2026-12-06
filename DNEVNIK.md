@@ -1406,3 +1406,16 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #136. Bez nove verzije.
 - Za Marka: issue #137 „Pregled M10" — demo, instalacija 0.92.0, ponovljeni početci i naredbe na pravom reelu, dva pitanja (dvojbeni pokušaj, pravi klipovi #38).
 - Sljedeće: **M10.4** — riječi bez trajanja (whisper) ne smiju izbaciti početak prave rečenice.
+
+## 2026-12-06 18:10 — M10.4 Riječi bez trajanja (whisperova petlja)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137 bez Markova odgovora.
+- Uzrok (paket iz loga `demo_m10.yml` #136): whisper je zapisao „slično muškarci" (pravi početak) pa još jednom „moraju nositi hlače koje prikrasne slično muškarci" — 7 riječi na 14,43–14,45 s; `find_retakes` je to shvatio kao treći ponovni početak i izbacio 12,71–14,43 s pravog uzimanja.
+- Novo (proizvod): `transcribe.izbaci_ponovljeno_bez_trajanja` — niz od ≥ 3 riječi po ≤ 30 ms čiji tekst ponavlja susjedne riječi (prije ili poslije) izbaci se prije spremanja transcript.json (whisper, Parakeet, hibrid); ispis + `obrada.bez_trajanja`. Niz bez trajanja koji ništa ne ponavlja ostaje. U paketima `pokusaji.yml` #134/#135 takvih nizova nema (samo dvočlani „je učinjena."), pa se tamo ništa ne mijenja. ODLUKE.md.
+- Mjerenje: `mjerenje_pokusaja.py` broji **okrnjene misli** (ostane 50–70 % zvuka) — granica „krivo" (< 50 %) ovaj kvar nije vidjela (bilo je 51 %). Tablica: „0 / 62 (+1 okrnjena)" i popis.
+- **Rezultat:** paket #136 lokalno — misao 2 ostalo **51 % → 85 %**, pokušaja 6 / 6, krivo 0 / 10, okrnjenih 1 → 0. `pokusaji.yml` na PR-u (svježi whisper): **50 / 50, krivo 0 / 62, 0 okrnjenih**, naredbe 32 / 33 ✅. `demo_m10.yml` na grani: whisper ovaj put petlju nije napravio (nije isti iz pokretanja u pokretanje); 6 / 6, ali 1 okrnjena misao zbog drugog uzroka → **M10.5** („Tanji je" u ponovnom početku zapisan kao „Tanije").
+- Demo ponovno napravljen iz novog paketa: `demo/M10_pokusaji.mp4` (2:11, 6,1 MB), `demo/M10_transkript.png`; pregledani listovi sličica i PNG; `demo/README.md` — greška popravljena, napomena o „Tanji je".
+- Testovi: novi `tests/test_bez_trajanja.py` (9: petlja iz dema van, plan.py više ne izbaci pravi početak, dvočlani niz i niz koji ništa ne ponavlja ostaju, ponavljanje teksta iza niza, kratke riječi „22h i 23h", zapis u obrada, okrnjena misao u mjerenju, cijeli transcribe.py s lažnim faster-whisperom). Lokalno 132 testa oko transkripcije/pokušaja/naredbi zelena; cijeli paket u CI-ju.
+- PR #138. Verzija 0.93.0. SKILL.md, README.
+- Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi, demo je osvježen.
+- Sljedeće: **M10.5** — spojena riječ u ponovnom početku („Tanji je" ≈ „Tanije").
+
