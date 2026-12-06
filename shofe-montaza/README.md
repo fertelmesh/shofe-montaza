@@ -59,7 +59,7 @@ Možeš reći i **što** želiš maknuti ili zadržati, bez vremena — Claude t
 - `makni cijenu, ali ostavi rečenicu o tisuću eura`
 - `vrati dio o održavanju`
 
-Claude ti kaže točno koje su rečenice otišle ili se vratile i koliko je video sad dug. Ako isto spominješ na dva mjesta, pita te koje misliš. Novo: ako je drugo mjesto samo tvoj ponovljeni početak koji je Shofe već izbacio, ne pita — uzme ono što je u videu. I `zadrži samo dio o …` više ne vraća u video ponovljene početke i poštapalice iz tog dijela (ako ih ipak želiš, reci „vrati i prvi pokušaj”). Režu se samo riječi koje stvarno postoje u snimci, pa nema krivih rezova od nagađanja.
+Claude ti kaže točno koje su rečenice otišle ili se vratile i koliko je video sad dug. Ako isto spominješ na dva mjesta, pita te koje misliš. Novo: ako je drugo mjesto samo tvoj ponovljeni početak koji je Shofe već izbacio, ne pita — uzme ono što je u videu. I `zadrži samo dio o …` više ne vraća u video ponovljene početke i poštapalice iz tog dijela (ako ih ipak želiš, reci „vrati i prvi pokušaj”). Novo: kad kažeš „makni rečenicu o …”, ode cijela rečenica i kad je whisper usred nje krivo stavio točku („… 10.000 godina. planinama Zagros u Iranu.”) — točka iza koje rečenica teče malim slovom bez stanke ne smatra se krajem (isto za redne brojeve „3. stoljeće” i kratice „npr.”). Isto vrijedi kad Shofe skraćuje video na zadano vrijeme i kad bira isječke. Režu se samo riječi koje stvarno postoje u snimci, pa nema krivih rezova od nagađanja.
 
 Možeš tražiti i **trajanje**:
 

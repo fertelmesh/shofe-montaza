@@ -44,7 +44,7 @@ import serija
 import skrati as sk
 from common import die, load_json, save_json, version
 from govornici import load_words, speaker_names
-from sadrzaj import SENT_END, fold
+from sadrzaj import SENT_END, fold, kraj_recenice
 
 MIN_S, MAX_S = 20.0, 60.0
 PJESMA_S = (30.0, 60.0)  # isječak iz pjesme (refren.py)
@@ -116,14 +116,14 @@ def _toks(words, a, b):
 
 def _first_sentence(words, a, b):
     j = a
-    while j < b and not SENT_END.search(words[j]["w"]):
+    while j < b and not kraj_recenice(words, j):
         j += 1
     return a, j
 
 
 def _last_sentence(words, a, b):
     j = b
-    while j > a and not SENT_END.search(words[j - 1]["w"]):
+    while j > a and not kraj_recenice(words, j - 1):
         j -= 1
     return j, b
 
@@ -176,7 +176,7 @@ class Snimka:
         w = self.words
         if self.pause_before(i) >= NASTAVAK_PAUZA or w[i].get("g") != w[i - 1].get("g"):
             return False
-        if not SENT_END.search(w[i - 1]["w"]):
+        if not kraj_recenice(w, i - 1):
             return True  # rečenica još nije završila
         return fold(w[i]["w"]) in sk.VEZNICI
 

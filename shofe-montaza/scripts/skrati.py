@@ -21,7 +21,7 @@ from collections import Counter
 import numpy as np
 
 import sadrzaj
-from sadrzaj import SENT_END, fold
+from sadrzaj import SENT_END, fold, kraj_recenice
 
 # riječi s kojima rečenica ovisi o prethodnoj (veznici, pokazne riječi, „isto tako"…)
 VEZNICI = {
@@ -73,7 +73,7 @@ def split_sentences(words, idxs, gap=0.8):
         if cur:
             p = cur[-1]
             brk = (i != p + 1                                   # između je izrezano
-                   or SENT_END.search(words[p]["w"])
+                   or kraj_recenice(words, p)
                    or words[i]["s"] - words[p]["e"] > gap
                    or words[i].get("g") != words[p].get("g"))
             if brk:
