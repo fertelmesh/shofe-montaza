@@ -7,6 +7,7 @@ Piše:
 """
 import argparse
 import difflib
+import functools
 import re
 from pathlib import Path
 
@@ -19,7 +20,84 @@ FILLER = re.compile(r"^(e+|ee+m+|m+|mhm|hm+|a+|aa+m+|ovaj+|ono+)$")
 HESITATION = re.compile(r"^(e+|ee+m+|m+|mhm|hm+|aa+|aa+m+)$")  # sigurno za izbaciti
 
 
-def split_segments(words, gap=0.30, max_words=14):
+# M10.1c: ponovni početak po riječima (ne samo po odsječcima) — na pravom govoru whisper lažni početak i ponovni
+# početak često stavi u isti odsječak (bez stanke ≥ 0,3 s) ili ponovni početak krene usred odsječka
+RETAKE_MAX_WORDS = 40    # pokušaj (od prvog do ponovnog početka) najviše toliko riječi…
+RETAKE_MAX_S = 30.0      # …i sekundi
+RETAKE_PREFIX = 3        # prvih toliko riječi pokušaja mora se ponoviti (kraći pokušaj: sve njegove riječi)
+RETAKE_RATIO = 0.6       # cijeli pokušaj prema početku ponovnog (kao is_retake)
+RETAKE_MIN_LETTERS = 6   # ponovljeni početak nije samo „i u", „da je"
+
+
+@functools.lru_cache(maxsize=200_000)
+def _same_word(a, b):
+    """Ista riječ i kad je whisper drugi put zapiše malo drugačije („uključuju"/„vključuju", „22"/„22h")."""
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    if a[0].isdigit() or b[0].isdigit():
+        da, db = re.match(r"\d*", a).group(), re.match(r"\d*", b).group()
+        return bool(da) and da == db
+    if min(len(a), len(b)) < 4:
+        return False
+    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.75
+
+
+def _lcs(x, y):
+    """Duljina najduljeg zajedničkog podniza riječi (s _same_word)."""
+    prev = [0] * (len(y) + 1)
+    for a in x:
+        cur = [0]
+        for k, b in enumerate(y):
+            cur.append(prev[k] + 1 if _same_word(a, b) else max(prev[k + 1], cur[k]))
+        prev = cur
+    return prev[-1]
+
+
+def find_retakes(words):
+    """[(i, j)]: riječi i..j-1 su odbačeni pokušaj, na j govornik kreće ispočetka (isti početak, sličan nastavak).
+
+    Za svaku riječ j traži se najbliža ranija i (istog govornika, ≤ 40 riječi i 30 s unatrag) od koje počinje isto:
+    prvih RETAKE_PREFIX riječi pokušaja ponovi se na j (dopuštena jedna kriva), a cijeli pokušaj sliči početku
+    ponovnog (> 0,6, kao is_retake). Najbliža i: kod tri pokušaja svaki ponovni početak izbaci samo prethodni.
+    Riječi iza ponovnog početka ponavljaju riječi iza početka pokušaja — te pomaknute kopije se preskaču."""
+    n = [norm_word(w["w"]) for w in words]
+    out = []
+    for j in range(1, len(words)):
+        if not n[j]:
+            continue
+        for i in range(j - 1, max(-1, j - RETAKE_MAX_WORDS - 1), -1):
+            if words[j]["s"] - words[i]["s"] > RETAKE_MAX_S or words[i].get("g") != words[j].get("g"):
+                break
+            if not _same_word(n[i], n[j]):
+                continue
+            att = [x for x in n[i:j] if x]
+            rep = [x for x in n[j:j + len(att) + 2] if x]
+            if len(att) < 2 or len(rep) < 2:
+                continue
+            k = min(RETAKE_PREFIX, len(att))
+            head = _lcs(att[:k + 1], rep[:k + 1])
+            if head < k or (k == len(att) and _lcs(att, rep[:k]) < k):
+                continue
+            if sum(len(x) for x in att[:k]) < RETAKE_MIN_LETTERS:
+                continue
+            if 2 * _lcs(att, rep) / (len(att) + len(rep)) <= RETAKE_RATIO:
+                continue
+            # pomaknuta kopija već nađenog (riječ iza ponovnog početka ponavlja riječ iza početka pokušaja)
+            if not any(i0 <= i < j0 for i0, j0 in out):
+                out.append((i, j))
+            break
+    return out
+
+
+def split_segments(words, gap=0.30, max_words=14, retakes=True):
+    """Riječi → odsječci (popisi indeksa); retakes: True = izračunaj, False = bez, popis = već izračunati. Novi odsječak: stanka > gap, kraj rečenice, drugi govornik, previše
+    riječi; i (M10.1c) na početku i kraju svakog ponovljenog pokušaja (find_retakes), da ga plan.py može
+    izbaciti bez ponovnog početka. analyze.py i stilovi.py zovu istu funkciju → isti brojevi odsječaka."""
+    cuts = set()
+    for i, j in (find_retakes(words) if retakes is True else retakes or []):
+        cuts.update((i, j))
     segs, cur = [], []
     for i, w in enumerate(words):
         if cur:
@@ -27,7 +105,7 @@ def split_segments(words, gap=0.30, max_words=14):
             pause = w["s"] - prev["e"]
             sentence_end = prev["w"][-1:] in ".!?" and pause > 0.15
             new_speaker = w.get("g") != prev.get("g")  # odsječak nikad ne prelazi na drugog govornika
-            if pause > gap or sentence_end or new_speaker or len(cur) >= max_words:
+            if pause > gap or sentence_end or new_speaker or len(cur) >= max_words or i in cuts:
                 segs.append(cur)
                 cur = []
         cur.append(i)
@@ -66,8 +144,15 @@ def main():
     if not words:
         die("transkript je prazan: u videu nema prepoznatog govora")
 
-    groups = split_segments(words, a.pauza)
+    retakes = find_retakes(words)
+    groups = split_segments(words, a.pauza, retakes=retakes)
     normed = [[norm_word(words[i]["w"]) for i in g] for g in groups]
+    first = {g[0]: n for n, g in enumerate(groups)}
+    retake_of = {}  # odsječak → odsječak s ponovnim početkom (po riječima)
+    for i, j in retakes:
+        for n, g in enumerate(groups):
+            if g[0] >= i and g[-1] < j and j in first:
+                retake_of.setdefault(n, first[j])
     segs = []
     for n, g in enumerate(groups):
         toks = [words[i]["w"] for i in g]
@@ -86,6 +171,9 @@ def main():
         if all(FILLER.match(x) for x in normed[n] if x):
             seg["zadrzi"] = False
             seg["napomena"] = "samo poštapalica (auto)"
+        elif n in retake_of:
+            seg["zadrzi"] = False
+            seg["napomena"] = f"ponovljeno u #{retake_of[n] + 1}? (auto)"
         else:
             for m in range(n + 1, min(n + 3, len(groups))):
                 if is_retake(normed[n], normed[m]):
