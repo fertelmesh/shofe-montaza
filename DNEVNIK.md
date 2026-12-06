@@ -1358,3 +1358,17 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #132. Verzija 0.90.0. SKILL.md, README.
 - Za Marka: ništa.
 - Sljedeće: **M10.2a** — naredbe po sadržaju („izreži dio gdje pričam o …") na pravom govoru, SPEC modul 3 „9 od 10".
+
+## 2026-12-06 10:05 — M10.2a Naredbe po sadržaju na pravom govoru — mjerenje
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Novo (samo mjerenje, proizvod nepromijenjen): `tests/mjerenje_naredbi.py` — na reelovima iz `pokusaji.yml` (nakon plan.py) naredbe po sadržaju kroz pravi `uredi.py`; Claudea glumi „savršeni čitatelj" (zna ciljne misli, citira doslovno iz transkripta samo riječi u videu, `--pojava N` kad alat javi da se citat ponavlja); ocjena po zvuku. 4 vrste: makni rečenicu, izreži dio (2 rečenice), zadrži samo dio (3), makni rečenicu citatom iz sredine + `--cijele-recenice` (samo misli od jedne rečenice). Pogođeno = cilj van (≤ 25 % zvuka) i drugima ≤ 15 % gubitka; za „zadrži" cilj ostaje, ostalo van i nijedan izbačeni pokušaj se ne vraća. `pokusaji.yml`: novi korak „Naredbe po sadržaju" (tablica u sažetku), i na PR koji mijenja uredi.py / sadrzaj.py. ODLUKE.md.
+- **Rezultat (paket transkripata #132, pravi whisper, 5 reelova, 33 naredbe): 25 / 33 (76 %) ❌** (cilj 90 %):
+  - makni rečenicu **10 / 10**, ali 6 je trebalo `--pojava` (isti citat i u izbačenom pokušaju);
+  - izreži dio 8 / 9 — `--do` „okoliša konzervativne stranke." prvo nađen u izbačenom pokušaju → druga rečenica ostala;
+  - **zadrži samo dio 1 / 5** — „zadrži" vrati u video pokušaje koje je plan.py izbacio unutar odabranog dijela;
+  - `--cijele-recenice` 6 / 9 — whisper stavi točku usred rečenice („godina. planinama", „zakopla. tako"), pa se uzme pola.
+  - **`pokusaji.yml` na ovom PR-u (novi whisper, run 47637811687): 26 / 33 (79 %) ❌** — makni rečenicu 10 / 10 (7 s `--pojava`), izreži dio 8 / 9, zadrži 1 / 5 (vraćen pokušaj 4), `--cijele-recenice` 7 / 9. Usput pokušaji M10.1: izbačeno 50 / 50, krivo 0 / 62.
+- Testovi: novi `tests/test_mjerenje_naredbi.py` (8: naredbe — različite i uzastopne misli, sve vrste, isto sjeme; jedna rečenica; citati; ocjena (cilj, rub, susjed, vraćen pokušaj, drugo ostalo, okrnjen cilj); cijelo mjerenje kroz pravi plan.py + uredi.py na lažnom FLEURS-u — isti promašaji „zadrži" i `--do` vide se i tu; `--pojava`; tablica; workflow). Lokalno testovi oko uredi/sadrzaj/pokušaja zeleni.
+- PR #133. Bez nove verzije.
+- Za Marka: ništa. (Do popravka: kad kažeš „zadrži samo dio o …", provjeri da se nije vratio neki tvoj ponovljeni početak.)
+- Sljedeće: **M10.2b** — „zadrži" ne vraća ono što je plan.py izbacio; citat prednost daje riječima u videu.

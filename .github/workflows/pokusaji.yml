@@ -7,6 +7,8 @@ name: ponovljeni pokušaji na pravom govoru
 # reel) + pravi plan.py, a što ostaje u videu računa render.build_cuts. Točnost ne ovisi o sustavu → samo Linux.
 # Tablica u sažetku posla; transkripti u artefaktu (`mjerenje_pokusaja.py plan` ponovi plan.py bez whispera).
 # Ručno, prvog u mjesecu, i PR koji mijenja plan.py, transcribe.py (M10.1b: skriveni govor) ili ovo mjerenje.
+# M10.2a: na istim reelovima (nakon plan.py) i naredbe po sadržaju kroz pravi uredi.py (mjerenje_naredbi.py) —
+# bez dodatnog whispera; i PR koji mijenja uredi.py ili sadrzaj.py.
 
 on:
   schedule:
@@ -31,6 +33,9 @@ on:
       - shofe-montaza/scripts/transcribe.py
       - tests/make_pokusaji.py
       - tests/mjerenje_pokusaja.py
+      - shofe-montaza/scripts/uredi.py
+      - shofe-montaza/scripts/sadrzaj.py
+      - tests/mjerenje_naredbi.py
       - .github/workflows/pokusaji.yml
 
 concurrency:
@@ -77,6 +82,10 @@ jobs:
       - name: Tablica
         if: always()
         run: python tests/mjerenje_pokusaja.py tablica rad/* --json rad/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
+      # M10.2a: naredbe po sadržaju (makni / zadrži po citatu) na istim transkriptima, svaka od plana
+      - name: Naredbe po sadržaju
+        if: always()
+        run: python tests/mjerenje_naredbi.py mjeri rad/*/ --json naredbe.json | tee -a "$GITHUB_STEP_SUMMARY"
       # artefakti se iz agentova okruženja ne mogu skinuti, log može: transkripti sažeto (gzip + base64) između
       # oznaka → `base64 -d > paket.json.gz` pa `mjerenje_pokusaja.py uvoz paket.json.gz rad` i `plan rad/*`
       - name: Paket transkripata (base64)
@@ -95,6 +104,8 @@ jobs:
             rad/tablica.json
             rad/paket.json.gz
             rad/*/pokusaji_mjerenje.json
+            rad/*/naredbe_mjerenje.json
+            naredbe.json
             rad/*/referenca.json
             rad/*/projekt/transcript.json
             rad/*/projekt/transcript.txt
