@@ -44,6 +44,10 @@ SPOJI = 0.6         # kosinusna sličnost prosječnih glasova iznad koje su dva 
 KOMADIC_S = 3.0     # grozd s manje govora od max(KOMADIC_S, KOMADIC_UDIO × sav govor) …
 KOMADIC_UDIO = 0.02
 KOMADIC_MAX = 20.0  # … (ali najviše KOMADIC_MAX s) je komadić, ne govornik
+# M9.2b (ODLUKE.md): na dugoj snimci granica komadića je 20 s, a 2 % govora je 60+ s. Grozd između toga („mali")
+# je često odlomljen komad istog čovjeka (sličnost sa svojim glasom ~0,5, ispod SPOJI). Mali grozd zato ostaje
+# govornik samo ako je glas jasno drugačiji: spaja se s drugim grozdom već od sličnosti SPOJI_MALI.
+SPOJI_MALI = 0.45
 MIN_GOVOR = 0.3     # kraći komadi govora se zanemaruju (s)
 MIN_PAUZA = 0.5     # kraće pauze istog govornika se spajaju (s)
 # Pomak prozora segmentacije (prozor je 10 s; ODLUKE.md, M7.4a). Na kratkoj snimci 1 s kao pyannote,
@@ -203,13 +207,14 @@ def slicnosti_grozdova(raw, embs):
     return {f"{a}-{b}": round(float(c[a] @ c[b]), 3) for i, a in enumerate(ks) for b in ks[i + 1:]}
 
 
-def grupiraj(raw, embs, n=None, spoji=SPOJI, info=None):
+def grupiraj(raw, embs, n=None, spoji=SPOJI, info=None, spoji_mali=SPOJI_MALI):
     """Spoji sitne grozdove sherpa-onnxa u govornike (M9.1b).
     1) komadić (grozd s < max(3 s, 2 % govora), najviše 20 s, ili bez ijednog odsječka ≥ 1 s) nije govornik:
        svaki njegov odsječak ide pravom grozdu najbližeg glasa (bez glasa: najbližem odsječku po vremenu);
        s --broj N i manje od N pravih grozdova najveći komadići s glasom postaju pravi;
     2) pravi grozdovi spajaju se po prosječnom glasu (zbroj glasova odsječaka × trajanje), uvijek najsličniji
-       par: s n dok ih ne ostane n, bez n dok je najveća sličnost ≥ spoji.
+       par: s n dok ih ne ostane n, bez n dok je najveća sličnost ≥ spoji; par u kojem jedan grozd ima manje od
+       2 % govora (mali grozd, M9.2b) spaja se već od sličnosti spoji_mali.
     raw [(od, do, k)], embs [vektor ili None] za svaki odsječak. Vrati [(od, do, k)]."""
     import numpy as np
     segs = [list(x) for x in raw]
@@ -249,37 +254,55 @@ def grupiraj(raw, embs, n=None, spoji=SPOJI, info=None):
             segs[i][2] = segs[j][2]
     # spajanje pravih grozdova
     zbroj = {k: vec[k] for k in pravi}
+    govor = {k: 0.0 for k in pravi}  # govor po grozdu zajedno s odsječcima komadića
     for (s, e, k), v, (*_, k0) in zip(segs, embs, raw):  # odsječci komadića sad pripadaju pravima
+        govor[k] += e - s
         if v is not None and k0 not in pravi:
             zbroj[k] = zbroj[k] + v * (e - s)
+    granica_mali = KOMADIC_UDIO * ukupno  # bez gornje granice od 20 s (M9.2b)
+    spoji_mali = min(spoji, spoji_mali)
+
+    def prag(a, b):
+        return spoji_mali if min(govor[a], govor[b]) < granica_mali else spoji
+
     spojeno = {k: k for k in pravi}
     koraci = []
     while len(zbroj) > 1:
         ks = sorted(zbroj)
         c = {k: _unit(zbroj[k]) for k in ks}
-        a, b, sim = max(((a, b, float(c[a] @ c[b])) for i, a in enumerate(ks) for b in ks[i + 1:]),
-                        key=lambda t: t[2])
+        parovi = [(a, b, float(c[a] @ c[b])) for i, a in enumerate(ks) for b in ks[i + 1:]]
         if n:
             if len(zbroj) <= n:
                 break
-        elif sim < spoji:
-            break
+        else:
+            parovi = [p for p in parovi if p[2] >= prag(p[0], p[1])]
+            if not parovi:
+                break
+        a, b, sim = max(parovi, key=lambda t: t[2])
+        mali = not n and sim < spoji
         zbroj[a] = zbroj[a] + zbroj.pop(b)
+        govor[a] += govor.pop(b)
         for k, v in spojeno.items():
             if v == b:
                 spojeno[k] = a
-        koraci.append({"grozdovi": [int(a), int(b)], "slicnost": round(sim, 3)})
+        koraci.append({"grozdovi": [int(a), int(b)], "slicnost": round(sim, 3), **({"mali": True} if mali else {})})
     out = [(s, e, spojeno[k]) for s, e, k in segs]
     if info is not None:
         ks = sorted(zbroj)
         c = {k: _unit(zbroj[k]) for k in ks}
         info.update({
             "prag_spajanja": None if n else spoji, "granica_komadica_s": round(granica, 1),
+            "prag_malih": None if n else spoji_mali, "granica_malih_s": round(granica_mali, 1),
             "grozdovi": [{"grozd": int(k), "govori_s": round(dur[k], 1),
                           "komadic": k in komadici, "u": int(spojeno[k]) if k in spojeno else None} for k in sorted(dur)],
             "spajanja": koraci,
             "slicnost_preostalih": round(max((float(c[a] @ c[b]) for i, a in enumerate(ks) for b in ks[i + 1:]),
                                              default=0.0), 3),
+            # mali grozdovi koji su ostali govornici: koliko govore i koliko su slični najbližem drugom glasu
+            "mali": [{"grozd": int(k), "govori_s": round(govor[k], 1), "najblizi": int(j),
+                      "slicnost": round(float(c[k] @ c[j]), 3)}
+                     for k in ks if govor[k] < granica_mali and len(ks) > 1
+                     for j in [max((j for j in ks if j != k), key=lambda j: float(c[k] @ c[j]))]],
         })
     return out
 

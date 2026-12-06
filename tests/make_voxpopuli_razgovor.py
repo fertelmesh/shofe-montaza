@@ -64,7 +64,11 @@ VARIJANTE = {
     "2m": (("m", "m"), "dva muška glasa"),
     "mz": (("m", "z"), "muški i ženski glas"),
     "3": (("m", "m", "z"), "dva muška i jedan ženski glas"),
+    # M9.2b: gost s malo govora (na satu ispod 2 % govora, iznad granice komadića od 20 s) — mora ostati govornik
+    "2m_gost": (("m", "m", "m"), "dva muška glasa i gost (treći muški glas, malo govora)"),
 }
+GOST_S = {"2m_gost": 45.0}  # koliko sekundi govori gost (zadnji glas varijante), raspoređeno kroz cijelu snimku
+GOST_NAJDULJE_S = 12.0
 NAJDULJE_S = 25.0
 KRATKO_S = (0.6, 1.6)
 ZA_KRATKE = 0.2           # udio snimki svakog glasa koji ide samo u kratke upade
@@ -345,8 +349,10 @@ def kratki_upad(x, rnd, cilj_db=CILJ_DB):
     return izjednaci(_izblijedi(x[:kraj]), cilj_db)
 
 
-def slozi(redci, snimke, odabrani, minuta, sjeme=7, kratki=0.15, cilj_db=CILJ_DB):
-    """Razgovor odabranih glasova (govornik 1..n redom `odabrani`). Vrati (zvuk, recenice)."""
+def slozi(redci, snimke, odabrani, minuta, sjeme=7, kratki=0.15, cilj_db=CILJ_DB, gost_s=None):
+    """Razgovor odabranih glasova (govornik 1..n redom `odabrani`). Vrati (zvuk, recenice).
+    gost_s: zadnji glas je gost — govori samo ~gost_s sekundi u odvojenim javljanjima (do 12 s) jednoliko kroz
+    snimku, bez kratkih upada; ostali glasovi razgovaraju kao inače."""
     rnd = random.Random(sjeme)
     po_glasu, za_kratke = {}, {}
     for gi, gid in enumerate(odabrani, 1):
@@ -371,16 +377,31 @@ def slozi(redci, snimke, odabrani, minuta, sjeme=7, kratki=0.15, cilj_db=CILJ_DB
         t += n / SR
 
     n_gl = len(odabrani)
-    while t < minuta * 60 and any(po_glasu.values()):
-        if not po_glasu[g]:
-            g = next(i for i in po_glasu if po_glasu[i])
+    gost = n_gl if gost_s else None
+    glavni = [i for i in range(1, n_gl + 1) if i != gost]
+    if gost:
+        javljanja = max(1, round(gost_s / (GOST_NAJDULJE_S * 0.75)))
+        razmak = minuta * 60 / (javljanja + 1)
+        gost_ostalo, sljedeci_gost = float(gost_s), razmak
+    while t < minuta * 60 and any(po_glasu[i] for i in glavni):
+        if not po_glasu[g] or g == gost:
+            g = next(i for i in glavni if po_glasu[i])
         for j in range(rnd.randint(1, 3)):
             if not po_glasu[g] or t >= minuta * 60:
                 break
             if j:
                 stanka(0.25, 0.8)
             dodaj(pripremi(snimke[po_glasu[g][0]["id"]], cilj_db=cilj_db), po_glasu[g].pop(0), g, False)
-        drugi = [i for i in range(1, n_gl + 1) if i != g]
+        drugi = [i for i in glavni if i != g]
+        if gost and t >= sljedeci_gost and gost_ostalo >= 1.5 and po_glasu[gost]:
+            r = po_glasu[gost].pop(0)
+            x = pripremi(snimke[r["id"]], najdulje=max(6.0, min(GOST_NAJDULJE_S, gost_ostalo)), cilj_db=cilj_db)
+            if len(x) > (gost_ostalo + 1.0) * SR:
+                x = _izblijedi(x[:int((gost_ostalo + 1.0) * SR)])
+            stanka(0.3, 0.8)
+            dodaj(x, r, gost, False)
+            gost_ostalo -= len(x) / SR
+            sljedeci_gost += razmak
         if kratki > 0 and rnd.random() < kratki:
             k = rnd.choice(drugi)
             if za_kratke[k]:
@@ -408,7 +429,7 @@ def pisi_wav(put, x):
 
 
 def napravi(izlaz, varijanta="2m", minuta=10.0, izvor=None, dio="test", sjeme=7, kratki=0.15, opis=None,
-            jedan_dan=False, najvise_mb=None):
+            jedan_dan=False, najvise_mb=None, gost_s=None):
     izlaz = Path(izlaz)
     opis = opis or preuzmi_vise(Path(izvor) if izvor else izlaz.parent / "voxpopuli_izvor", dio, najvise_mb)
     redci, _ = ucitaj_vise(opis)
@@ -418,7 +439,8 @@ def napravi(izlaz, varijanta="2m", minuta=10.0, izvor=None, dio="test", sjeme=7,
         redci = samo_jedan_dan(redci, odabrani)
     ids = {r["id"] for r in redci if r["govornik"] in odabrani}
     _, snimke = ucitaj_vise(opis, ids)
-    zvuk, recenice = slozi(redci, snimke, odabrani, minuta, sjeme, kratki)
+    gost_s = gost_s if gost_s is not None else GOST_S.get(varijanta)
+    zvuk, recenice = slozi(redci, snimke, odabrani, minuta, sjeme, kratki, gost_s=gost_s)
     izlaz.mkdir(parents=True, exist_ok=True)
     pisi_wav(izlaz / "govor.wav", zvuk)
     gl = {}
@@ -428,14 +450,16 @@ def napravi(izlaz, varijanta="2m", minuta=10.0, izvor=None, dio="test", sjeme=7,
                        "minuta_u_izvoru": round(ukupno / 60, 1),
                        "dana": len({dan(r["id"]) for r in recenice if r["govornik"] == gi}),
                        "recenica": sum(1 for r in recenice if r["govornik"] == gi and not r["kratko"]),
-                       "kratkih": sum(1 for r in recenice if r["govornik"] == gi and r["kratko"])}
+                       "kratkih": sum(1 for r in recenice if r["govornik"] == gi and r["kratko"]),
+                       "govori_s": round(sum(r["e"] - r["s"] for r in recenice if r["govornik"] == gi), 1)}
     ref = {"trajanje": round(len(zvuk) / SR, 3), "sjeme": sjeme, "izvor": f"{IZVOR_OPIS}, {'+'.join(dijelovi(dio))}",
            "govor": "voxpopuli", "varijanta": varijanta, "opis": VARIJANTE[varijanta][1] + (", svaki glas iz jednog dana" if jedan_dan else ""),
-           "jedan_dan": bool(jedan_dan), "razina_db": CILJ_DB, "glasovi": gl, "recenice": recenice, "negovor": []}
+           "jedan_dan": bool(jedan_dan), "gost_s": gost_s, "razina_db": CILJ_DB, "glasovi": gl, "recenice": recenice, "negovor": []}
     (izlaz / "referenca.json").write_text(json.dumps(ref, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{varijanta}: {ref['trajanje'] / 60:.1f} min, {len(recenice)} rečenica "
           f"({sum(r['kratko'] for r in recenice)} kratkih), glasovi "
-          + ", ".join(f"{k}={v['speaker_id']} ({v['spol']}, {v['minuta_u_izvoru']} min, {v['dana']} dana)"
+          + ", ".join(f"{k}={v['speaker_id']} ({v['spol']}, {v['minuta_u_izvoru']} min, {v['dana']} dana, "
+                      f"govori {v['govori_s']:g} s)"
                     for k, v in gl.items())
           + f" → {izlaz}", flush=True)
     if ref["trajanje"] < minuta * 60 * 0.8:
@@ -480,9 +504,10 @@ def main(argv=None):
     ap.add_argument("--kratki", type=float, default=0.15, help="udio izmjena s kratkim upadom drugog glasa")
     ap.add_argument("--jedan-dan", action="store_true",
                     help="svaki glas samo iz jednog dana snimanja (isti mikrofon, kao u autu)")
+    ap.add_argument("--gost-s", type=float, help="koliko sekundi govori gost (zadnji glas; 2m_gost: 45)")
     a = ap.parse_args(argv)
     napravi(a.izlaz, a.varijanta, a.minuta, a.izvor, a.dio, a.sjeme, a.kratki, jedan_dan=a.jedan_dan,
-            najvise_mb=a.najvise_mb)
+            najvise_mb=a.najvise_mb, gost_s=a.gost_s)
     return 0
 
 

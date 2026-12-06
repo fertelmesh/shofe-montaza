@@ -22,6 +22,8 @@ A2 = glas(0.9, 0.3, 0, 0)     # Marko, drugi mikrofon / drugi dan (sličnost s A
 B = glas(0, 1, 0, 0)          # Ivan
 B2 = glas(0.25, 0.95, 0, 0)   # Ivan, malo drukčije
 CUDNO = glas(0.5, -0.4, 0.75, 0.15)  # smijeh / preklapanje / buka: daleko od svih
+GOST = glas(0.2, 0.2, 0.1, 0.95)     # treći čovjek: jasno drugačiji glas (sličnost s A i B ~0,2)
+A_ODLOMLJEN = glas(0.52, 0.2, 0.83, 0)  # Marko, odlomljen komad (sličnost s A ~0,52, kao na satu 3_sat)
 
 
 def oznake(out):
@@ -73,11 +75,82 @@ def test_granica_komadica_raste_s_duljinom_ali_najvise_20_s():
     info = {}
     G.grupiraj(raw, [A, B, CUDNO], spoji=0.99, info=info)
     assert info["granica_komadica_s"] == 12.0 and info["grozdovi"][2]["komadic"]
-    # sat govora: granica 20 s, ne 72 s — gost s 30 s ostaje govornik
+    # sat govora: granica 20 s, ne 72 s — gost s 30 s jasno drugačijeg glasa ostaje govornik
     raw = [(0, 1800, 0), (1800, 3570, 1), (3570, 3600, 2)]
     info = {}
-    out = G.grupiraj(raw, [A, B, CUDNO], spoji=0.99, info=info)
+    out = G.grupiraj(raw, [A, B, GOST], spoji=0.99, info=info)
     assert info["granica_komadica_s"] == G.KOMADIC_MAX and len(set(oznake(out))) == 3
+    assert info["granica_malih_s"] == 72.0
+    assert info["mali"] == [{"grozd": 2, "govori_s": 30.0, "najblizi": 0, "slicnost": pytest.approx(0.2, abs=0.02)}]
+
+
+def sat(treci, treci_s=25.0):
+    """Sat govora: A i B po ~30 min, treći grozd od `treci_s` s (iznad granice komadića, ispod 2 %)."""
+    raw = [(0, 1800, 0), (1800, 3600 - treci_s, 1), (3600 - treci_s, 3600, 2)]
+    return raw, [A, B, treci]
+
+
+def test_mali_grozd_istog_glasa_nije_govornik():
+    """M9.2b: na satu 3_sat ostao je grozd od ~20 s istog čovjeka (sličnost sa svojim glasom 0,52 < SPOJI 0,6)."""
+    raw, embs = sat(A_ODLOMLJEN)
+    assert 0.5 < float(A @ A_ODLOMLJEN) < G.SPOJI
+    info = {}
+    k = oznake(G.grupiraj(raw, embs, info=info))
+    assert len(set(k)) == 2 and k[2] == k[0] != k[1]
+    assert info["spajanja"] == [{"grozdovi": [0, 2], "slicnost": pytest.approx(0.52, abs=0.02), "mali": True}]
+    assert info["mali"] == [] and info["prag_malih"] == G.SPOJI_MALI
+
+
+def test_mali_grozd_jasno_drugacijeg_glasa_ostaje_govornik():
+    raw, embs = sat(GOST)
+    info = {}
+    k = oznake(G.grupiraj(raw, embs, info=info))
+    assert len(set(k)) == 3 and info["spajanja"] == []
+    assert len(info["mali"]) == 1 and info["mali"][0]["slicnost"] < G.SPOJI_MALI
+
+
+def test_veliki_grozdovi_i_dalje_po_spoji():
+    """Pravilo malih ne dira velike grozdove: dva velika sa sličnošću 0,52 ostaju dva govornika."""
+    raw = [(0, 1800, 0), (1800, 3600, 1)]
+    k = oznake(G.grupiraj(raw, [A, A_ODLOMLJEN]))
+    assert len(set(k)) == 2
+
+
+def test_mali_na_kratkoj_snimci_nema():
+    """10 min: 2 % govora je ispod 20 s → granica malih = granica komadića; ništa se ne mijenja."""
+    raw = [(0, 280, 0), (280, 580, 1), (580, 600, 2)]  # treći 20 s = 3,3 %
+    info = {}
+    k = oznake(G.grupiraj(raw, [A, B, A_ODLOMLJEN], info=info))
+    assert len(set(k)) == 3 and info["granica_malih_s"] == info["granica_komadica_s"] == 12.0
+
+
+def test_mali_naraste_spajanjem_pa_vrijedi_spoji():
+    """Dva mala grozda istog glasa (sličnost 0,95) spoje se po SPOJI; zbroj (80 s) više nije mali (> 2 % = 72 s),
+    pa s A (0,52) ostaje odvojen."""
+    raw = [(0, 1800, 0), (1800, 3520, 1), (3520, 3560, 2), (3560, 3600, 3)]
+    A_ODL2 = glas(0.45, 0.25, 0.85, 0.1)
+    assert float(A_ODLOMLJEN @ A_ODL2) > 0.95
+    info = {}
+    k = oznake(G.grupiraj(raw, [A, B, A_ODLOMLJEN, A_ODL2], info=info))
+    assert k[2] == k[3] and len(set(k)) == 3
+    assert [s.get("mali", False) for s in info["spajanja"]] == [False]
+
+
+def test_mali_s_brojem_ne_vrijedi():
+    raw, embs = sat(A_ODLOMLJEN)
+    info = {}
+    k = oznake(G.grupiraj(raw, embs, n=3, info=info))
+    assert len(set(k)) == 3 and info["prag_malih"] is None and info["spajanja"] == []
+    k = oznake(G.grupiraj(raw, embs, n=2, info=info))
+    assert len(set(k)) == 2 and not any(s.get("mali") for s in info["spajanja"])
+
+
+def test_mali_prag_ne_iznad_spoji():
+    """--spoji 0.4 (manje govornika): mali se spajaju barem jednako lako kao veliki."""
+    raw, embs = sat(GOST)
+    info = {}
+    G.grupiraj(raw, embs, spoji=0.1, info=info)
+    assert info["prag_malih"] == 0.1
 
 
 def test_broj_veci_od_pravih_grozdova_uzme_najveci_komadic():
