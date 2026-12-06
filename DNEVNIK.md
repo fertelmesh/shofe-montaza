@@ -1419,3 +1419,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi, demo je osvježen.
 - Sljedeće: **M10.5** — spojena riječ u ponovnom početku („Tanji je" ≈ „Tanije").
 
+## 2026-12-06 20:15 — M10.5 Spojena riječ u ponovnom početku („Tanji je" / „Tanije")
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137 bez Markova odgovora.
+- Uzrok (paket iz loga `demo_m10.yml` #138): pokušaj „Tanji je u području mjesečevih mora," pa ponovni početak „Tanije u području …" — `_same_word("tanji", "tanije")` = 0,73 (< 0,75), pa je `find_retakes` uzeo najbliži isti početak „u području" i u videu je ostalo „Tanji je" iz pokušaja + ostatak ponovnog (okrnjena misao, 62 %).
+- Novo (proizvod): `plan._spojena` — prva riječ pokušaja smije biti riječ (≥ 4 slova) + kratka riječ (≤ 3 slova, bez broja) koju je whisper u drugom čitanju spojio u jednu (≥ 0,8), u oba smjera; `find_retakes` prvo traži pokušaj s istom prvom riječi, tek ako ga nema sa spojenom (`_najblizi_pokusaj`). Prva verzija bez tog redoslijeda i bez granice od 4 slova krivo je poravnala „Sve u svemu …" na „svemu" (reel2) — zato oba uvjeta. ODLUKE.md.
+- **Rezultat (lokalno):** paket demo #138 — misao 9 cijela, okrnjenih **1 → 0**, pokušaja 6 / 6, krivo 0 / 10. `pokusaji.yml` #138: **49 / 50, krivo 0 / 62 — isto kao prije**. `find_retakes` staro/novo na 45 reelova iz 9 pokretanja `pokusaji.yml` (#129–#138) i paketima dema #136/#138: jedina razlika je ovaj pokušaj.
+- Demo ponovno napravljen iz istog paketa #138: `demo/M10_pokusaji.mp4` (2:11, 5,2 MB), `demo/M10_transkript.png` (`X #17 Tanji je u području mjesečevih mora,`); pregledani PNG i list sličica. `demo/README.md` — napomena o „Tanji je" zamijenjena popravkom.
+- Testovi: novi `tests/test_spojena_rijec.py` (6: pravila `_spojena`; riječi iz dema → pokušaj od „Tanji"; obrnuto (spojeno u pokušaju); „Sve u svemu" — ista riječ ima prednost; bez ponavljanja ništa; cijeli plan.py → edit.json). Lokalno 138 testova oko plan/pokušaja/naredbi/dema zelena; cijeli paket u CI-ju.
+- PR #PR. Verzija 0.94.0. SKILL.md, README.
+- Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi, demo je osvježen.
+- Sljedeće: **M10.6** — preostali promašaj `pokusaji.yml` („Ovo nije zbogom."), pa zatvoriti M10; ROADMAP je iza toga prazan → sljedeći krug planira novu prekretnicu prema „Gotovo kad" iz SPEC.md.
+
