@@ -1329,3 +1329,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa. (Do popravka: ako u reelu čuješ isti početak rečenice dvaput, reci Claudeu „makni prvi pokušaj" — po sadržaju to radi.)
 - Sljedeće: **M10.1b** — skriveni govor: riječ > 1,5 s → taj dio ponovo transkribirati zasebno i umetnuti riječi, pa `is_retake`; provjera na `pokusaji.yml`.
 
+## 2026-12-06 05:05 — M10.1b Skriveni govor u predugoj riječi
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81 bez Markova odgovora.
+- Novo (proizvod): `transcribe.popravi_skriveno` — nakon popravka rupa (samo whisper) svaka riječ dulja od 1,5 s: zvuk od kraja prethodne do početka sljedeće riječi (+0,25 s oko) whisper prepiše ponovno, zasebno (bez VAD-a, bez prethodnog teksta, isti upit rječnika). ≥ 2 nove riječi zamijene predugu riječ; otegnuta riječ ostaje. Zaštite: segment koji se sažima > 2,4 ili > 6 riječi u sekundi (prvo mjerenje: „između 22 i 23 sata" 25 puta u 3,4 s), samo riječi iz upita (tiny u CI-ju: „Kutina, Kutina, klima uređaj") → dio se odbaci; `max_new_tokens` 15 / s, najviše 200 (upit + tokeni ≤ 448). Ispis `Popravak: N preduga(ih) riječi → K riječi`, `obrada.skriveno`, `--bez-skrivenog`. ODLUKE.md (alternative: Parakeet na dijelu, CrisperWhisper — CC BY-NC i samo en/de).
+- Mjerenje: `pokusaji.yml` sad i na PR koji mijenja transcribe.py; ulaz `skriveni_upit` (`doslovno` / `bez`); tablica i paket nose `obrada.skriveno`.
+- **Rezultat (#130, isti reelovi kao #129):** preduge riječi 28 → 3 (27 zamijenjeno, 266 riječi), pokušaja izbačeno **17 → 32 / 50 (34 % → 64 %)**, u videu dvaput **31 → 16**, krivo izbačenih misli 1 / 62 (2 %, cilj ≤ 5 %). Po vrsti: lažni početak 18 / 25, dva početka 9 / 18, cijela rečenica dvaput 5 / 7. Cijena: transkripcija 3-min reela na CI-ju 110–125 s umjesto 61–85 s. Ponavljanje se sad vidi u tekstu („Površina mjeseca sastoji se od stijena i prašine. Površina mjeseca sastoji se od stijena") — ostalih 18 su na plan.py: 7 u istom odsječku, 11 tekst nije prepoznat.
+- Testovi: novi `tests/test_skriveni_govor.py` (15: dio preduge riječi, zamjena i rubovi, otegnuta riječ ostaje, tišina, petlja, ponovljen upit, najviše tokena, upit za mjerenje, više dugih, zbroj, cijeli transcribe.py s lažnim whisperom, `--bez-skrivenog`/`--bez-popravka`, tablica mjerenja); `test_transcribe_smoke` (tiny, skupno = serijski) uspoređuje dekodiranje s `--bez-skrivenog`. Lokalno cijeli paket 1019 zelenih (27 preskočeno).
+- PR #130. Verzija 0.88.0. SKILL.md, README.
+- Za Marka: ništa.
+- Sljedeće: **M10.1c** — `is_retake` unutar odsječka i preko granice odsječka, na paketu iz loga #130 (bez whispera).
+

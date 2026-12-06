@@ -245,7 +245,8 @@ def mjeri(reel, rad, motor="auto", transkribiraj=transkribiraj, ispis=print):
     t = json.loads((proj / "transcript.json").read_text(encoding="utf-8"))
     ref = json.loads((rad / "referenca.json").read_text(encoding="utf-8"))
     rez.update({"ime": rad.name, "minuta": round(ref["trajanje"] / 60, 2), "sekundi": round(sekundi, 1),
-                "motor": (t.get("obrada") or {}).get("motor") or t.get("model")})
+                "motor": (t.get("obrada") or {}).get("motor") or t.get("model"),
+                "skriveno": (t.get("obrada") or {}).get("skriveno")})
     _spremi(rad, rez)
     ispis(_sazetak(rez), flush=True)
     return rez
@@ -257,10 +258,13 @@ def ponovi_plan(rad, ispis=print):
         if (rad / "pokusaji_mjerenje.json").exists() else {}
     planiraj(rad / "projekt", ispis)
     rez = ocijeni_rad(rad)
-    for k in ("ime", "minuta", "sekundi", "motor"):
+    for k in ("ime", "minuta", "sekundi", "motor", "skriveno"):
         if k in stari:
             rez[k] = stari[k]
     rez.setdefault("ime", rad.name)
+    if rez.get("skriveno") is None:
+        t = json.loads((rad / "projekt" / "transcript.json").read_text(encoding="utf-8"))
+        rez["skriveno"] = (t.get("obrada") or {}).get("skriveno")
     ref = json.loads((rad / "referenca.json").read_text(encoding="utf-8"))
     rez.setdefault("minuta", round(ref["trajanje"] / 60, 2))
     _spremi(rad, rez)
@@ -301,12 +305,21 @@ def ukupno(zapisi):
          "ponovljeno": sum(z.get("ponovljeno", 0) for z in zapisi),
          "dugih_rijeci": sum(z.get("dugih_rijeci", 0) for z in zapisi),
          "dugih_u_pokusajima": sum(z.get("dugih_u_pokusajima", 0) for z in zapisi),
+         "skriveno": _zbroj_skriveno(zapisi),
          "zadrzanih": zad, "krivo": kr, "krivo_udio": round(kr / zad, 3) if zad else None, "razlozi": raz,
          "po_stanci": _zbroj(zapisi, "po_stanci"), "po_vrsti": _zbroj(zapisi, "po_vrsti"),
          "po_razmaku_whispera": _zbroj(zapisi, "po_razmaku_whispera"),
          "po_citanju": _zbroj(zapisi, "po_citanju")}
     u["prolazi"] = bool(pok) and u["uhvaceno"] >= CILJ_UHVACENO and (u["krivo_udio"] or 0) <= CILJ_KRIVO
     return u
+
+
+def _zbroj_skriveno(zapisi):
+    """M10.1b: popravak skrivenog govora iz transcript.json → obrada.skriveno (None ako nijedan reel nema)."""
+    st = [z["skriveno"] for z in zapisi if z.get("skriveno")]
+    if not st:
+        return None
+    return {k: sum(x.get(k, 0) for x in st) for k in ("dugih", "zamijenjeno", "rijeci", "odbaceno")}
 
 
 RAZLOZI = {"plan": "plan.py ga označio", "bez_rijeci": "whisper ga nije zapisao (otišao sa stankom)",
@@ -338,6 +351,10 @@ def tablica(zapisi, primjera=10):
                   f"≤ {CILJ_KRIVO:.0%} misli krivo izbačeno (< {KRIVO_ISPOD:.0%} zvuka ostaje).".replace("%", " %"),
               "„U videu dvaput\": ostao je pokušaj i početak ponovnog uzimanja (gledatelj čuje isto dvaput). "
               "Riječi > 1,5 s: whisper je preko njih razvukao govor koji nije zapisao.",
+              *([f"Skriveni govor (M10.1b): preduge riječi u transkripciji {u['skriveno']['dugih']}, ponovno "
+                 f"prepisano i zamijenjeno {u['skriveno']['zamijenjeno']} → {u['skriveno']['rijeci']} riječi, "
+                 f"odbačeno kao izmišljeno (petlja, ponovljen upit) {u['skriveno'].get('odbaceno', 0)} "
+                 "(stupac „riječi > 1,5 s\" = što je ostalo nakon toga)."] if u.get("skriveno") else []),
               "", "- Razlozi: " + ", ".join(f"{RAZLOZI.get(k, k)} {v}" for k, v in sorted(u["razlozi"].items())),
               "- Po stanci prije ponovnog početka: " + _udjeli(u["po_stanci"], [s[2] for s in STANKE]),
               "- Po razmaku koji whisper ostavi prije ponovnog početka: "
@@ -373,8 +390,10 @@ def izvoz(radovi, izlaz):
         if not t.exists():
             continue
         tr = json.loads(t.read_text(encoding="utf-8"))
+        ob = tr.get("obrada") or {}
         paket[r.name] = {"referenca": json.loads((r / "referenca.json").read_text(encoding="utf-8")),
-                         "language": tr.get("language"), "obrada": {"motor": (tr.get("obrada") or {}).get("motor")},
+                         "language": tr.get("language"),
+                         "obrada": {"motor": ob.get("motor"), "skriveno": ob.get("skriveno")},
                          "words": [[w["w"], w["s"], w["e"], w.get("p", 1.0)] for w in tr.get("words") or []]}
     Path(izlaz).write_bytes(gzip.compress(json.dumps(paket, ensure_ascii=False).encode("utf-8"), 9))
     return paket
