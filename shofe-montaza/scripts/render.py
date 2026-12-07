@@ -21,7 +21,7 @@ import spica
 import titlovi
 import verzije
 from common import (FONTS_DIR, Stoperica, die, zbroj_izraza, ffmpeg, ffprobe, filter_script_args, fmt_time,
-                    load_json, load_style, norm_word, run)
+                    je_kraj_recenice, load_json, load_style, norm_word, run, veliko_prvo)
 
 ZOOM = {"nema": None, "blago": (1.08, 1.6), "jako": (1.16, 0.7)}
 MAX_PRIJELAZA = 100         # prijelazi se pripremaju zasebno i idu kao jedan ulaz: RAM ne raste s brojem
@@ -413,7 +413,7 @@ def to_out(t, cuts, starts=None):
 
 
 def out_words(words, kept, cuts, highlights):
-    res = []
+    res, src = [], []   # src: indeks izvorne riječi (rub odsječka) ili None — za veliko slovo iza reza
     starts = [c["a"] for c in cuts]
     for item in kept:
         if isinstance(item[0], list):  # proporcionalna raspodjela ispravljenog teksta
@@ -425,19 +425,37 @@ def out_words(words, kept, cuts, highlights):
             t0, t1 = spans[0][0], spans[-1][1]
             total_chars = sum(len(t) for t in tokens) or 1
             acc = 0
-            for t in tokens:
+            for k, t in enumerate(tokens):
                 s = t0 + (t1 - t0) * acc / total_chars
                 acc += len(t)
                 e = t0 + (t1 - t0) * acc / total_chars
                 res.append({"t": t, "s": s, "e": e, "hl": norm_word(t) in highlights})
+                src.append(idxs[0] if k == 0 else idxs[-1] if k == len(tokens) - 1 else None)
         else:
             i, t = item
             s, e = to_out(words[i]["s"], cuts, starts), to_out(words[i]["e"], cuts, starts)
             if s is None or e is None:
                 continue
             res.append({"t": t, "s": s, "e": max(e, s + 0.05), "hl": norm_word(t) in highlights})
-    res.sort(key=lambda w: w["s"])
+            src.append(i)
+    order = sorted(range(len(res)), key=lambda k: res[k]["s"])
+    res, src = [res[k] for k in order], [src[k] for k in order]
+    velika_iza_reza(res, src)
     return res
+
+
+def velika_iza_reza(res, src):
+    """M11.1f: iza izrezanog govora (ponovljeni početak, naredba) zadržani dio počne malim slovom jer ga je
+    whisper čuo kao nastavak lažnog početka („kora." | ~~„Nakon učinkovita"~~ | „nakon učinkovite …"). Ako
+    prethodna riječ u titlu završava rečenicu, a između njih je izrezana barem jedna riječ → veliko slovo."""
+    for k in range(1, len(res)):
+        a, b = src[k - 1], src[k]
+        if a is None or b is None or b - a <= 1:
+            continue
+        if je_kraj_recenice(res[k - 1]["t"]):
+            t = veliko_prvo(res[k]["t"])
+            if t != res[k]["t"]:
+                res[k] = dict(res[k], t=t)
 
 
 def chunk_words(ws, st):

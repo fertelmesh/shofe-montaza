@@ -307,14 +307,104 @@ def spoji_nastavke(words):
 
 
 def spoji_tekst(tokens):
-    """Riječi → tekst titla, s nastavcima bez razmaka („SAD", „-a" → „SAD-a"). Za transkripte prije M11.1c."""
+    """Riječi → tekst titla, s nastavcima bez razmaka („SAD", „-a" → „SAD-a", M11.1c) i bez lažne točke
+    usred rečenice („traumu. prije" → „traumu prije", M11.1f). Za transkripte prije M11.1c/M11.1f; u odsječku
+    plan.py riječi su jedna uz drugu (stanka < 0,3 s), pa vrijedi isto što i `makni_lazne_tocke`."""
     out = []
     for t in tokens:
         if out and je_nastavak(out[-1], t):
             out[-1] += t
         else:
             out.append(t)
+    for k in range(len(out) - 1):
+        if je_lazna_tocka(out[k], out[k + 1]):
+            out[k] = bez_tocke(out[k], out[k + 1])
     return " ".join(out)
+
+
+# M11.1f: whisper ponekad stavi točku usred rečenice, a sljedeću riječ napiše malim slovom („jedu. jedu puno",
+# „traumu. prije nego", „bolnicu. no ubrzo"). U 30 paketa `pokusaji.yml` svaka takva točka bez stanke (≤ 0,24 s)
+# bila je lažna, osim iza rednog broja („1940. sklopili", „3. stoljeću") i kratice („itd. osumničenih").
+LAZNA_TOCKA_STANKA = 0.5     # = sadrzaj.KRAJ_STANKA: s ovolikom stankom točka je kraj rečenice i pred malim slovom
+KRATICE = frozenset((
+    "npr", "tj", "itd", "sl", "dr", "sv", "st", "br", "god", "str", "tzv", "odn", "prof", "mr", "gđa", "gđica",
+    "gđo", "gosp", "ul", "pr", "kr", "tis", "mil", "mlrd", "kn", "min", "sek", "cca", "ing", "dipl", "izv", "doc",
+    "akad", "mn", "jd", "gl", "hrv", "engl", "njem", "lat", "tal", "fr", "usp", "op", "prev", "vl", "bl", "pok",
+    "tel", "mob", "mjes", "n", "e", "g", "v", "s", "hr", "ur", "pril", "sur", "isl", "max",
+))
+ZAREZ_ISPRED = frozenset(("a", "ali", "no", "nego", "već"))   # suprotni veznici: pred njima uvijek zarez
+_RIMSKI = re.compile(r"^[IVXLCDM]+$")
+
+
+def je_kratica_ili_broj(tok):
+    """True ako je točka na kraju `tok` dio riječi: redni broj („1940.", „3.", „II."), kratica („itd.", „Dr.",
+    „Mj."), inicijal („A.") ili tri točke. Takva točka nije kraj rečenice ni pred malim slovom."""
+    t = tok.rstrip("\"'“”»)")
+    if not t.endswith("."):
+        return False
+    jezgra = t[:-1].lstrip("\"'„“«(")
+    if not jezgra or "." in jezgra or any(c.isdigit() for c in jezgra):
+        return True                      # „...", „n.e.", „pr.Kr.", „1940.", „23.35."
+        return True
+    if _RIMSKI.match(jezgra):
+        return True
+    if jezgra.lower() in KRATICE:
+        return True
+    return len(jezgra) <= 2 and jezgra[:1].isupper()   # „Mj.", „Sj.", „A." — kratica ili inicijal
+
+
+def _prvo_slovo(tok):
+    for c in tok:
+        if c.isalpha():
+            return c
+        if c.isdigit():
+            return None
+    return None
+
+
+def je_lazna_tocka(tok, sljedeca):
+    """True ako je točka na kraju `tok` lažna: iza nje riječ malim slovom, a `tok` nije redni broj ni kratica.
+    Samo „." (ne „?", „!", „…" — upitnik usred rečenice whisper ne izmišlja)."""
+    if not tok.endswith(".") or tok.endswith("..") or je_kratica_ili_broj(tok):
+        return False
+    c = _prvo_slovo(sljedeca)
+    return bool(c) and c.islower()
+
+
+def bez_tocke(tok, sljedeca):
+    """„bolnicu." + „no" → „bolnicu," (suprotni veznik traži zarez); inače samo bez točke."""
+    return tok[:-1] + ("," if norm_word(sljedeca) in ZAREZ_ISPRED else "")
+
+
+def makni_lazne_tocke(words, stanka=LAZNA_TOCKA_STANKA):
+    """Riječi [{w, s, e, …}] → (isti popis, broj): lažna točka (`je_lazna_tocka`, stanka iza manja od `stanka`)
+    maknuta iz teksta riječi. Vremena i ostalo ostaju."""
+    out, n = list(words), 0
+    for k in range(len(out) - 1):
+        a, b = out[k], out[k + 1]
+        if b["s"] - a["e"] < stanka and je_lazna_tocka(a["w"], b["w"]):
+            out[k] = dict(a, w=bez_tocke(a["w"], b["w"]))
+            n += 1
+    return out, n
+
+
+def je_kraj_recenice(tok):
+    """True ako `tok` završava rečenicu po interpunkciji („kora.", „zašto?", „kraj!“"), a nije redni broj,
+    kratica ni tri točke (te su usred rečenice moguće)."""
+    t = tok.rstrip("\"'“”»)")
+    if t.endswith(("?", "!")):
+        return True
+    return t.endswith(".") and not je_kratica_ili_broj(tok)
+
+
+def veliko_prvo(tok):
+    """„nakon" → „Nakon", „„tamo" → „„Tamo" (prvo slovo, interpunkcija ispred ostaje)."""
+    for k, c in enumerate(tok):
+        if c.isalpha():
+            return tok[:k] + c.upper() + tok[k + 1:]
+        if c.isdigit():
+            return tok
+    return tok
 
 
 class Stoperica:
