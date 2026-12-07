@@ -213,7 +213,7 @@ def test_workflow():
     assert "SHOFE_KRATKE_RUPE: ${{ inputs.kratke || '' }}" in y
     assert '--bez-kratkih "rad_bez/$ime"' in y and "rad_bez/*" in y
     # M10.7b: usporedba bez kratkih rupa u svakom pokretanju (i na PR-u), osim kad su isključene (kratke = 0)
-    assert "if: always() && inputs.kratke != '0'" in y
+    assert "if: always() && (inputs.kratke || '') != '0'" in y
     assert '[ "$SHOFE_KRATKE_RUPE" != "0" ]' in y
 
 

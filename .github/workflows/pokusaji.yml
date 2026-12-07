@@ -109,7 +109,8 @@ jobs:
         run: python tests/mjerenje_naredbi.py mjeri rad/*/ --json naredbe.json | tee -a "$GITHUB_STEP_SUMMARY"
       # M10.7b: isti prijepisi bez riječi iz kratkih rupa (kao prije M10.7b) — osim uz ulaz `kratke` = 0
       - name: Usporedba bez kratkih rupa
-        if: always() && inputs.kratke != '0'
+        # (inputs.kratke || '') — na PR-u je inputs null, a null != '0' je u izrazima GitHuba false (oba → 0)
+        if: always() && (inputs.kratke || '') != '0'
         run: |
           echo "## Bez kratkih rupa (isti prijepis, kao proizvod do M10.7b)" | tee -a "$GITHUB_STEP_SUMMARY"
           python tests/mjerenje_pokusaja.py tablica rad_bez/* | tee -a "$GITHUB_STEP_SUMMARY"

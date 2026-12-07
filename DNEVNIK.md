@@ -1455,3 +1455,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #141. Bez nove verzije (za Marka se ništa ne mijenja).
 - Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
 - Sljedeće: **M10.7b** — kratke rupe zadano u proizvodu; zatim **M10.8** — „Hvala što pratite" u glavnom prijepisu.
+
+## 2026-12-07 13:25 — M10.7b Kratke rupe zadano u proizvodu
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137 bez Markova odgovora.
+- Novo (proizvod): kratke rupe (0,5–1,2 s, dva ključa + popis izmišljotina iz M10.7) **zadano uključene** uz popravak rupa motora whisper (reel, `--motor whisper`, NVIDIA, dijelovi duge snimke). `SHOFE_KRATKE_RUPE=0` ih isključi (mjerenje), `--bez-popravka` sve; u Parakeetovoj mreži samo uz `=1` (nije mjereno — ODLUKE.md). Ispis `Kratke rupe (0,5–1,2 s): +N riječi u K od M („…“)`; `obrada.kratke_rupe` uvijek kad su uključene (duga snimka: odluke spremljene uz svaki dio i pomaknute u vrijeme snimke; otisak nastavka razlikuje s/bez). VAD bez ruba samo kad postoji kandidat i jednom po zvuku.
+- `pokusaji.yml`: ocjena kratkih rupa i usporedba s istim prijepisom bez njih u svakom pokretanju (i na PR-u); ulaz `kratke` = 0 = stanje prije.
+- **`pokusaji.yml` na PR-u (svježi whisper, zadane postavke = proizvod, run 47820510135):** pokušaji **49 / 50**, krivo **0 / 62**, okrnjenih 0, naredbe **32 / 33** ✅ — bez pogoršanja. Kratke rupe: pregledano 10, **prihvaćeno 2 — oba stvaran govor** („Prekid spavanja“, „kosimografiju“ u pokušaju), **izmišljenih 0**; odbijeno 8 (6 izmišljenih: 5× „Hvala što pratite“, „Vantajo.“; 2 stvarna tik ispod ključa govora: „Broj prisutnih“ 0,55 s, „Patimske.“ 0,49 s). Isti prijepis bez kratkih rupa: sve isto (49 / 50, krivo 0, WER zadržanog isti na svih 5). Jedini promašaj (reel1, u videu dvaput) nije od kratkih rupa (isti i bez njih).
+- Usput popravljeno: korak „Usporedba bez kratkih rupa“ na PR-u se preskočio — u izrazima GitHuba `null != '0'` je false (oba → 0); sad `(inputs.kratke || '') != '0'`.
+- Testovi: `tests/test_kratke_rupe.py` +5 (zadano uključeno i okolina, `kratke=False` za mrežu, VAD bez ruba samo kad treba i jednom, pomak i zapis odluka po dijelovima, cijeli transcribe.py na 8-min snimci u 2 dijela s lažnim whisperom i VAD-om po zvuku — 48 odluka u vremenu snimke, s `=0` ništa); `test_rupe_dijagnoza.py` uz `SHOFE_KRATKE_RUPE=0` + provjera zadanog. Lokalno 205 testova oko transkripcije/pokušaja/naredbi zeleno; cijeli paket u CI-ju.
+- PR #142. Verzija 0.95.0. SKILL.md, README.
+- Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
+- Sljedeće: **M10.8** — „Hvala što pratite“ u glavnom prijepisu (poznata izmišljotina usred stvarnog teksta).
