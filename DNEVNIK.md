@@ -1492,3 +1492,15 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #144. Bez nove verzije (proizvod se ne mijenja).
 - Za Marka: ništa novo. Ako radiš u Claude Codeu sa Sonnetom, titlovi imaju ~2× više pogrešaka nego s Opusom (mjereno ovdje) — M11.1b to pokušava smanjiti boljim uputama.
 - Sljedeće: **M11.1b** — izričitiji korak 7 u SKILL.md (sročnost, spojene riječi, oblik brojeva, ne prepričavati) i ponovno mjerenje s novim agentima.
+
+## 2026-12-07 19:10 — M11.1b Izričitiji korak 7 (ispravak titla)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137 bez Markova odgovora.
+- Novo (SKILL.md, korak 7): redak „Fix misheard words" dobio je podtočke — cijela rečenica (padež, sročnost; zamjena riječju koja zvuči najsličnije), drugi pokušaj (`X` redak iste rečenice), granice riječi, oblik broja/kratice (`25 .000` → `25.000`), zadrži izgovoreno (bez preformuliranja; u dvojbi whisperova riječ), strana imena izvorno s hrvatskim nastavkom. Primjeri namjerno nisu iz mjernog skupa. README: odlomak u „Rječnik" (što Claude ispravlja; Opus ~5 / Sonnet ~8–9 pogrešnih riječi u minuti).
+- `mjerenje_ispravka.py`: `zadatak` nosi redak s podtočkama (`korak7`), promjena preko granice odsječaka („magnitude 6" | „,5." → „magnitude" | „6,5.") ocjenjuje se zajedno i više nije „pokvareno".
+- **Mjerenje (5 reelova #143, novi agenti koji vide samo zadatak, po dva pokretanja):** Opus **50 / 45** (prije 56 / 46), Sonnet **83 / 89** (prije 91); pokvarenih riječi Opus 1 / 1 (prije 1 / 1), Sonnet +4 / +5 (prije +5) → uvjet ispunjen, ali dobitak −5…−7 % je unutar razlike između dva pokretanja istih uputa. Spremljeno u `tests/fixtures/ispravak/ispravci_m11b_*.json`.
+- Međukorak: prva verzija („strano ime ostaje kako ga je whisper napisao") dala je Opus 55 / 59 (Dundee → Dandi, Victoria → Viktorija) — pravilo okrenuto prema pravopisu (izvorno pisanje). ODLUKE.md.
+- Opaženo: whisper je „kućne mačke" zapisao „Kutine mačke" (Kutina iz osnovnog rječnika u promptu) → novi zadatak **M11.1e**.
+- Testovi: `tests/test_mjerenje_ispravka.py` +9 (korak 7 s podtočkama, promjena preko granice, M11.1b bolji od M11.1a u oba modela, spremljeni ispravci ponovljivi). Cijeli paket lokalno i u CI-ju.
+- Verzija 0.97.0. SKILL.md, README.
+- Za Marka: ništa novo. Titlove radi s Opusom ako možeš — Sonnet ostavi skoro dvostruko više pogrešnih riječi.
+- Sljedeće: **M11.1c** — razlomljeni brojevi i nastavci („10 .000", „SAD -a") ispravljeni već u transcribe.py/plan.py, bez Claudea.

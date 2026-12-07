@@ -1,4 +1,4 @@
-"""M11.1a: mjerenje pogrešaka u titlu prije i nakon Claudeova ispravka (tests/mjerenje_ispravka.py)."""
+"""M11.1a/b: mjerenje pogrešaka u titlu prije i nakon Claudeova ispravka (tests/mjerenje_ispravka.py)."""
 import json
 import sys
 from pathlib import Path
@@ -64,9 +64,9 @@ def test_pripremi_iz_rada(tmp_path):
     assert mi.ocijeni_reel(s["reel_x"])["pogresaka"] == 0
 
 
-@pytest.mark.parametrize("naziv", ["opus", "opus2", "sonnet"])
+@pytest.mark.parametrize("naziv", ["opus", "opus2", "sonnet", "m11b_opus", "m11b_opus2", "m11b_sonnet", "m11b_sonnet2"])
 def test_spremljeni_ispravci_smanje_pogreske(naziv):
-    """Rezultat M11.1a ostaje ponovljiv: Claudeov ispravak bitno smanji pogreške i rijetko pokvari."""
+    """Rezultat M11.1a/b ostaje ponovljiv: Claudeov ispravak bitno smanji pogreške i rijetko pokvari."""
     skup = json.loads((FIX / "skup_pokusaji143.json").read_text(encoding="utf-8"))
     isp = json.loads((FIX / f"ispravci_{naziv}.json").read_text(encoding="utf-8"))
     rez = mi.ocijeni(skup, {naziv: isp})
@@ -86,3 +86,47 @@ def test_cli(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "pogrešaka opus" in out and "Vrste pogrešaka" in out
     assert json.loads((tmp_path / "o.json").read_text(encoding="utf-8"))["reel_reel4"]["opus"]["pogresaka"] == 5
+
+
+def test_korak7_s_podtockama(tmp_path):
+    """M11.1b: zadatak nosi redak „Fix misheard words" i sve njegove podtočke, ništa iza njih."""
+    sk = tmp_path / "SKILL.md"
+    sk.write_text("7. **Edit**\n   - Read it.\n   - Fix misheard words in `tekst`.\n     - **Sentences.** a\n"
+                  "     - **Form.** b\n   - Add filler words\n", encoding="utf-8")
+    k = mi.korak7(sk)
+    assert k.splitlines() == ["- Fix misheard words in `tekst`.", "  - **Sentences.** a", "  - **Form.** b"]
+    z = mi.zadatak({"r": _reel()})
+    assert "Use the other take" in z and "Keep the speaker's words" in z and "Add filler words" not in z
+
+
+def test_promjena_preko_granice_odsjecaka_nije_pokvarena():
+    """„magnitude 6" | „,5." → „magnitude" | „6,5.": pojedinačno +1 i +1, zajedno 0 — jedna promjena."""
+    r = {"minuta": 0.2, "referenca": "uvjet o jakosti magnitude 6,5.",
+         "odsjecci": [{"id": 40, "od": 0, "do": 3, "tekst": "uvjet o jakosti magnitude 6"},
+                      {"id": 41, "od": 3, "do": 4, "tekst": ",5."}]}
+    pr = mi.promjene(r, {"40": "uvjet o jakosti magnitude", "41": "6,5."})
+    assert len(pr) == 1 and pr[0]["id"] == "40+41" and pr[0]["pogresaka"] <= 0
+    # neovisne susjedne promjene ostaju zasebne
+    pr = mi.promjene(_reel(), {"5": "Broj prisutnih bio je toliki da nisu svi mogli pristupiti sprovodu na Trgu",
+                               "6": "Svetog Petra!"})
+    assert [p["id"] for p in pr] == [5, 6]
+
+
+def test_m11b_bolje_od_m11a_u_oba_modela():
+    """M11.1b: nove upute (prosjek dva pokretanja po modelu) — manje pogrešaka i kod Opusa i kod Sonneta,
+    a pokvarenih riječi ne više."""
+    skup = json.loads((FIX / "skup_pokusaji143.json").read_text(encoding="utf-8"))
+    isp = {n: json.loads((FIX / f"ispravci_{n}.json").read_text(encoding="utf-8"))
+           for n in ["opus", "opus2", "sonnet", "m11b_opus", "m11b_opus2", "m11b_sonnet", "m11b_sonnet2"]}
+    rez = mi.ocijeni(skup, isp)
+
+    def pog(n):
+        return sum(o[n]["pogresaka"] for o in rez.values())
+
+    def pokv(n):
+        return sum(p["pogresaka"] for o in rez.values() for p in o[n]["promjene"] if p["pogresaka"] > 0)
+
+    assert (pog("m11b_opus") + pog("m11b_opus2")) / 2 < (pog("opus") + pog("opus2")) / 2
+    assert (pog("m11b_sonnet") + pog("m11b_sonnet2")) / 2 < pog("sonnet")
+    assert max(pokv("m11b_opus"), pokv("m11b_opus2")) <= max(pokv("opus"), pokv("opus2"))
+    assert max(pokv("m11b_sonnet"), pokv("m11b_sonnet2")) <= pokv("sonnet")
