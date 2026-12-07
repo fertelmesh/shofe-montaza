@@ -396,9 +396,10 @@ def nadji_rupe(govor, words, barem=RUPA_BAREM, rub=RUPA_RUB, spoji=RUPA_SPOJI):
     return [(round(a, 3), round(b, 3)) for a, b in _spoji(rupe, spoji) if b - a >= barem]
 
 
-def govor_vad(audio, min_tisina_ms=300, najdulje_s=None):
+def govor_vad(audio, min_tisina_ms=300, najdulje_s=None, rub_ms=None):
     """Govor po Sileru (isti VAD koji faster-whisper koristi) → [(od, do)] u sekundama; None bez VAD-a.
-    `najdulje_s`: dulji komad govora VAD reže na najtišem mjestu (za Parakeet, dijelovi ≤ 20 s)."""
+    `najdulje_s`: dulji komad govora VAD reže na najtišem mjestu (za Parakeet, dijelovi ≤ 20 s).
+    `rub_ms`: koliko VAD proširi svaki komad govora (zadano faster-whisperovih 400 ms; 0 = samo govor)."""
     try:
         from faster_whisper.vad import VadOptions, get_speech_timestamps
     except ImportError:
@@ -406,20 +407,54 @@ def govor_vad(audio, min_tisina_ms=300, najdulje_s=None):
     opc = {"min_silence_duration_ms": min_tisina_ms}
     if najdulje_s:
         opc["max_speech_duration_s"] = najdulje_s
+    if rub_ms is not None:
+        opc["speech_pad_ms"] = rub_ms
     ts = get_speech_timestamps(audio, VadOptions(**opc))
     return [(t["start"] / SAMPLE_RATE, t["end"] / SAMPLE_RATE) for t in ts]
+
+
+RUPA_DIJAGNOZA_OD = 0.4   # SHOFE_DIJAGNOZA=1: ispiši i kraće rupe (od ovoliko s) koje se ne prepisuju
+
+
+def _prag_rupe():
+    """RUPA_BAREM, ili okolina SHOFE_RUPA_BAREM (samo mjerenje: `pokusaji.yml`)."""
+    try:
+        return float(os.environ.get("SHOFE_RUPA_BAREM") or RUPA_BAREM)
+    except ValueError:
+        return RUPA_BAREM
+
+
+def _oko_rupe(words, a, b):
+    """Zadnja riječ prije rupe i prva iza nje (za dijagnozu)."""
+    prije = [w["w"] for w in words if w["e"] <= a + RUPA_RUB + 0.01][-1:]
+    poslije = [w["w"] for w in words if w["s"] >= b - RUPA_RUB - 0.01][:1]
+    return f"iza „{(prije or ['—'])[0]}“, prije „{(poslije or ['—'])[0]}“"
+
+
+def _preklop_s(a, b, intervali):
+    return sum(max(0.0, min(b, q) - max(a, p)) for p, q in intervali)
 
 
 def popravi_rupe(model, audio, words, opcije, govor=None, ispis=print):
     """Svaki dio govora bez teksta transkribira se ponovno, zasebno (serijski, bez VAD-a — već je govor).
     Prihvaća se samo ono što whisper ne smatra tišinom (no_speech_prob ≤ 0,6 ili avg_logprob ≥ −1) i nove
-    riječi koje padaju u rupu, a ne preklapaju postojeće. → (words, {rupa, sekundi, rijeci})"""
+    riječi koje padaju u rupu, a ne preklapaju postojeće. → (words, {rupa, sekundi, rijeci})
+    SHOFE_DIJAGNOZA=1: za svaku rupu redak `[rupa]` (koliko je u njoj govora bez VAD-ova ruba, što je whisper
+    čuo, što je prihvaćeno) i `[kratka rupa]` za one ispod praga (M10.6)."""
     if govor is None:
         govor = govor_vad(audio)
         if govor is None:
             return words, None
-    rupe = nadji_rupe(govor, words)
+    barem = _prag_rupe()
+    rupe = nadji_rupe(govor, words, barem=barem)
     stat = {"rupa": len(rupe), "sekundi": round(sum(b - a for a, b in rupe), 1), "rijeci": 0}
+    dijag = os.environ.get("SHOFE_DIJAGNOZA") == "1"
+    sirovo = (govor_vad(audio, rub_ms=0) or []) if dijag else []
+    if dijag:
+        for a, b in nadji_rupe(govor, words, barem=min(barem, RUPA_DIJAGNOZA_OD)):
+            if b - a < barem:
+                ispis(f"  [kratka rupa] {a:.2f}–{b:.2f} ({b - a:.2f} s, govora {_preklop_s(a, b, sirovo):.2f} s) "
+                      f"{_oko_rupe(words, a, b)} — ne prepisujem (< {barem:.1f} s)", flush=True)
     if not rupe:
         return words, stat
     ispis(f"Popravak: {len(rupe)} dio(va) govora bez teksta ({stat['sekundi']:.0f} s) — transkribiram ponovno...",
@@ -430,8 +465,14 @@ def popravi_rupe(model, audio, words, opcije, govor=None, ispis=print):
         od = max(0.0, a - RUPA_OKVIR)
         isj = audio[int(od * SAMPLE_RATE):int((b + RUPA_OKVIR) * SAMPLE_RATE)]
         segs, _ = model.transcribe(isj, vad_filter=False, **opc)
+        culo, uzeto = [], 0
         for sg in segs:
-            if getattr(sg, "no_speech_prob", 0) > 0.6 and getattr(sg, "avg_logprob", 0) < -1.0:
+            tiho = getattr(sg, "no_speech_prob", 0) > 0.6 and getattr(sg, "avg_logprob", 0) < -1.0
+            if dijag:
+                culo.append(f"„{' '.join(w.word.strip() for w in sg.words or [])}“ "
+                            f"(tišina {getattr(sg, 'no_speech_prob', 0):.2f}, sigurnost "
+                            f"{getattr(sg, 'avg_logprob', 0):.2f}{', odbačeno' if tiho else ''})")
+            if tiho:
                 continue
             for w in sg.words or []:
                 txt = w.word.strip()
@@ -440,6 +481,11 @@ def popravi_rupe(model, audio, words, opcije, govor=None, ispis=print):
                 if txt and a - RUPA_OKVIR <= sred <= b + RUPA_OKVIR and \
                         not any(x["s"] < e and s < x["e"] for x in words):
                     nove.append({"w": txt, "s": s, "e": e, "p": round(w.probability, 2)})
+                    uzeto += 1
+        if dijag:
+            ispis(f"  [rupa] {a:.2f}–{b:.2f} ({b - a:.2f} s, govora {_preklop_s(a, b, sirovo):.2f} s) "
+                  f"{_oko_rupe(words, a, b)} → {'; '.join(culo) or 'ništa'} · prihvaćeno {uzeto} riječi",
+                  flush=True)
     stat["rijeci"] = len(nove)
     ispis(f"Popravak: +{len(nove)} riječi.", flush=True)
     return sorted(words + nove, key=lambda w: (w["s"], w["e"])), stat

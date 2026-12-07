@@ -46,7 +46,15 @@ jobs:
   mjeri:
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    # M10.6 (pokus): isti reelovi još jednom s nižim pragom popravka rupa (SHOFE_RUPA_BAREM) — usporedno
+    strategy:
+      fail-fast: false
+      matrix:
+        rupa: ["", "0.5"]
+    name: mjeri${{ matrix.rupa && format(' (rupa {0} s)', matrix.rupa) || '' }}
     env:
+      SHOFE_RUPA_BAREM: ${{ matrix.rupa }}
+      SHOFE_DIJAGNOZA: "1"
       PYTHONUTF8: "1"
       SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
       HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
@@ -99,7 +107,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pokusaji-pravi-govor
+          name: pokusaji-pravi-govor${{ matrix.rupa && format('-rupa-{0}', matrix.rupa) || '' }}
           path: |
             rad/tablica.json
             rad/paket.json.gz
