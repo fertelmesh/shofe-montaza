@@ -1444,3 +1444,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #140. Bez nove verzije (za Marka se ništa ne mijenja).
 - Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
 - Sljedeće: **M10.7** — kratka rupa (0,5–1,2 s) samo uz dva ključa (≥ 0,55 s govora bez ruba + sigurnost whispera ≥ −0,45): prvo mjerenje na 8–10 reelova; ako nije čisto, zatvoriti M10 i planirati novu prekretnicu prema „Gotovo kad" iz SPEC.md.
+
+## 2026-12-07 11:00 — M10.7 Kratke rupe uz dva ključa (pokus i mjerenje)
+- Živa specifikacija: Claude Docs alati ovaj krug nisu dostupni → vrijedi `SPEC.md`. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137 bez Markova odgovora.
+- Novo (samo uz okolinu `SHOFE_KRATKE_RUPE=1`, proizvod nepromijenjen): `transcribe.prepisi_kratke` — rupa 0,5–1,2 s prepiše se i prihvati samo uz ≥ 0,55 s govora po VAD-u bez ruba, sigurnost ≥ −0,45 i ako tekst nije poznata izmišljotina (`je_izmisljotina`: „Hvala što pratite", „pretplatite se", „titlovi" …); odluke u `obrada.kratke_rupe`, uz dijagnozu redak `[kratka rupa] … → „…“ (sigurnost …) · odluka`. `mjerenje_pokusaja.py`: ocjena svake kratke rupe prema referenci (stvarno / izmišljeno), `--bez-kratkih` (isti prijepis bez tih riječi → plan.py, ocjena), tablica „Kratke rupe"; `pokusaji.yml` ulaz `kratke` + korak „Usporedba bez kratkih rupa" (pokušaji i naredbe).
+- **Rezultat (`pokusaji.yml` ručno, 9 + 1 reelova, 33 min, run 47798660146):** 18 kratkih rupa — 2 stvaran govor, 16 izmišljeno (11× „Hvala što pratite"); prihvaćeno 1 stvarno, **0 izmišljenih**, odbijeno 1 stvarno („Broj prisutnih", tik ispod praga govora). S pokusom i bez njega na istom prijepisu **isto**: pokušaji 89 / 92 (97 %), krivo 0 / 128, okrnjene 3, WER zadržanog, naredbe 66 / 67 (99 %). Uvjet ispunjen, korist mala → M10.7b (zadano u proizvodu). ODLUKE.md.
+- PR run `pokusaji.yml` (zadano, 5 reelova): 49 / 50, krivo 0 / 62, naredbe 32 / 33 — opet „Ovo nije zbogom.", koji **nije kratka rupa** (whisper je „zbogom." pokušaja stavio u ponovno uzimanje).
+- Nađeno: reel7 — whisper je u glavnom prijepisu odrezani kraj pokušaja zapisao kao „… kao od Hvala što pratite kanal." (pokušaj ostao, izmišljeni tekst u titlovima) → **M10.8**.
+- Testovi: novi `tests/test_kratke_rupe.py` (11: bez okoline ništa; dva ključa prihvate stvarni početak; nesigurno; izmišljotina uz dovoljno govora; popis izmišljotina; dijagnoza prepiše sve i ispiše odluku; kratka uz dugu rupu; ocjena prema referenci; `bez_kratkih` makne samo dodane riječi; tablica; workflow). Lokalno 225 testova oko transkripcije/pokušaja/naredbi zeleno; cijeli paket u CI-ju.
+- PR #141. Bez nove verzije (za Marka se ništa ne mijenja).
+- Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
+- Sljedeće: **M10.7b** — kratke rupe zadano u proizvodu; zatim **M10.8** — „Hvala što pratite" u glavnom prijepisu.
