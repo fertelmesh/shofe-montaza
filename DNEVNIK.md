@@ -1514,3 +1514,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #146. Verzija 0.98.0. SKILL.md (korak 7), README.
 - Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
 - Sljedeće: **M11.1d** — jednakovrijedni zapisi i čitač FLEURS-a u mjerenju; zatim M11.1e (pristranost od rječnika u promptu) i novi M11.1f (točka usred rečenice).
+
+## 2026-12-07 22:05 — M11.1f Točka usred rečenice bez Claudea
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137 bez Markova odgovora.
+- Uzeo M11.1f (prvi neodrađeni u ROADMAP-u; prošli krug je u DNEVNIK upisao M11.1d, ali M11.1f je u popisu ispred i mijenja proizvod).
+- Podaci: 30 paketa transkripata iz logova `pokusaji.yml` (svi uspješni runovi, 155 reelova). Uzrok dvojak: (a) whisper stavi točku usred čitanja i nastavi malim slovom (stanka ≤ 0,24 s; „jedu. jedu“, „traumu. prije“, „bolnicu. no“) — prema referenci nijedna nije kraj rečenice; svaka prava točka pred malim slovom bila je redni broj ili kratica; (b) ponovni početak whisper zapiše malim slovom (čuje ga kao nastavak lažnog početka), a plan.py lažni početak izreže → „kora. nakon“.
+- Novo (proizvod): `common.makni_lazne_tocke` u zadnjem koraku transcribe.py (svi motori, `obrada.lazne_tocke`) i u `spoji_tekst` (stari transkripti); pred suprotnim veznikom točka postaje zarez. `render.out_words` (titl, SRT, DaVinci, stranica): iza izrezane riječi, ako prethodna završava rečenicu → veliko slovo. Prag 0,5 s = `sadrzaj.KRAJ_STANKA`, pa `kraj_recenice` daje isto. ODLUKE.md.
+- **Mjerenje (155 reelova, titl kako ga render složi):** „malo slovo iza točke“ **318 → 5**, pogrešnih riječi isto (5438). Ručno provjereno prema referenci: sve maknute točke lažne; ~120 velikih slova iza reza, 2 dvojbena („učinjena. Je još“). `mjerenje_ispravka.py pripremi` sprema `titl` (render), pa CI korak „Titl prije Claudea (oblik)“ to mjeri na svakom PR-u; redni broj i kratica se više ne broje kao pogreška.
+- Testovi: novi `tests/test_lazne_tocke.py` (55; riječi doslovno iz paketa: lažne i prave točke, stanka, kraj_recenice isti, stari transkript, transcribe zadnji korak, render s izrezanim početkom / bez reza / iza rednog broja / proporcionalni ispravak, mjerenje). Lokalno ciljani testovi zeleni; cijeli paket u CI-ju.
+- PR #147. Verzija 0.99.0. SKILL.md (korak 7, oblik), README.
+- Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
+- Sljedeće: **M11.1d** — jednakovrijedni zapisi i FLEURS čitač u mjerenju; zatim M11.1e (pristranost od rječnika u promptu).
