@@ -261,6 +261,21 @@ def ocijeni_kratke(popis, ref):
     return out
 
 
+def ocijeni_izmisljotine(popis, ref):
+    """M10.8: odluke transcribe.py o izmišljotinama u prijepisu (obrada.izmisljotine.popis) prema referenci:
+    `izreceno` = je li fraza stvarno izgovorena (kao ocijeni_kratke, na tekstu fraze), a kod zamjene
+    `zamjena_stvarna` = jesu li nove riječi iz rečenice tog uzimanja."""
+    out = []
+    for z in popis or []:
+        o = ocijeni_kratke([dict(z, culo=z.get("tekst") or "")], ref)[0]
+        z = dict(z, misao=o["misao"], uloga=o["uloga"], izreceno=o["stvarno"])
+        if z.get("rijeci"):
+            z["zamjena_stvarna"] = ocijeni_kratke([dict(z, culo=" ".join(w[0] for w in z["rijeci"]))],
+                                                  ref)[0]["stvarno"]
+        out.append(z)
+    return out
+
+
 def bez_kratkih(rad, rad2, ispis=print):
     """Kopija rada bez riječi koje je pokus s kratkim rupama dodao (iste riječi, ista vremena) → plan.py, ocjena.
     Tako se pokus uspoređuje s proizvodom na ISTOM whisperovu prijepisu."""
@@ -313,6 +328,9 @@ def mjeri(reel, rad, motor="auto", transkribiraj=transkribiraj, ispis=print, bez
     kr = (t.get("obrada") or {}).get("kratke_rupe")
     if kr is not None:
         rez["kratke_rupe"] = ocijeni_kratke(kr.get("popis"), ref)
+    izm = (t.get("obrada") or {}).get("izmisljotine")
+    if izm:
+        rez["izmisljotine"] = ocijeni_izmisljotine(izm.get("popis"), ref)
     if bez:
         b = bez_kratkih(rad, bez, ispis)
         b.update({k: rez[k] for k in ("minuta", "sekundi", "motor") if k in rez})
@@ -449,6 +467,7 @@ def tablica(zapisi, primjera=10):
               "- Po vrsti: " + _udjeli(u["po_vrsti"]),
               "- Po čitanju: " + _udjeli(u["po_citanju"])]
     redci += tablica_kratkih(zapisi)
+    redci += tablica_izmisljotina(zapisi)
     ostali = [(z.get("ime"), o) for z in zapisi for o in z["uzimanja"] if o["uloga"] == "pokusaj" and not o["izbacen"]]
     if ostali:
         redci += ["", f"Pokušaji koji su ostali (prvih {min(primjera, len(ostali))} od {len(ostali)}):", ""]
@@ -530,6 +549,30 @@ def tablica_kratkih(zapisi):
     return redci
 
 
+def tablica_izmisljotina(zapisi):
+    """M10.8: izmišljotine u glavnom prijepisu (zamijenjeno / izbačeno / zadržano) i jesu li stvarno izgovorene."""
+    pop = [dict(z, reel=r.get("ime")) for r in zapisi for z in r.get("izmisljotine") or []]
+    redci = ["", "### Izmišljotine u prijepisu (M10.8; SHOFE_IZMISLJOTINE=0 isključi)", ""]
+    if not pop:
+        return redci + ["Nijedna poznata izmišljotina („Hvala što pratite“ …) u prijepisima."]
+    odl = _brojac(z["odluka"] for z in pop)
+    redci.append(f"Nađeno {len(pop)}: " + ", ".join(f"{o} {n}" for o, n in sorted(odl.items())) +
+                 f"; stvarno izgovoreno (prema referenci) {sum(z.get('izreceno') is True for z in pop)}.")
+    redci.append("")
+    for z in pop:
+        sg = "–" if z.get("sigurnost") is None else f"{z['sigurnost']:.2f}"
+        izr = {True: "**izgovoreno**", False: "izmišljeno", None: "?"}[z.get("izreceno")]
+        zam = ""
+        if z.get("rijeci"):
+            zam = (f" → „{' '.join(w[0] for w in z['rijeci'])}“ ("
+                   f"{'stvarno' if z.get('zamjena_stvarna') else '**nije iz rečenice**'})")
+        redci.append(f"- {z['reel']} {z['od']:.2f}–{z['do']:.2f} s ({z.get('uloga', '?')}"
+                     f"{'' if z.get('misao') is None else ' misao ' + str(z['misao'])}): „{z.get('tekst', '')}“ "
+                     f"(sigurnost riječi {z.get('p', 0):.2f}, govora {z.get('govora', 0):.2f} s, ponovno "
+                     f"„{z.get('culo', '')}“ {sg}) · {izr} → {z['odluka']}{zam}")
+    return redci
+
+
 def izvoz(radovi, izlaz):
     """Sažeti paket (gzip JSON) za plan.py bez whispera: {ime: {referenca, words: [[w, s, e, p]]}}.
     CI ga ispiše u log kao base64 (artefakti se iz agentova okruženja ne mogu skinuti)."""
@@ -546,7 +589,8 @@ def izvoz(radovi, izlaz):
                          "language": tr.get("language"),
                          "obrada": {"motor": ob.get("motor"), "skriveno": ob.get("skriveno"),
                                     "bez_trajanja": ob.get("bez_trajanja", 0),
-                                    **({"kratke_rupe": ob["kratke_rupe"]} if ob.get("kratke_rupe") else {})},
+                                    **({"kratke_rupe": ob["kratke_rupe"]} if ob.get("kratke_rupe") else {}),
+                                    **({"izmisljotine": ob["izmisljotine"]} if ob.get("izmisljotine") else {})},
                          "words": [[w["w"], w["s"], w["e"], w.get("p", 1.0)] for w in tr.get("words") or []]}
     Path(izlaz).write_bytes(gzip.compress(json.dumps(paket, ensure_ascii=False).encode("utf-8"), 9))
     return paket

@@ -1468,3 +1468,16 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #142. Verzija 0.95.0. SKILL.md, README.
 - Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
 - Sljedeće: **M10.8** — „Hvala što pratite“ u glavnom prijepisu (poznata izmišljotina usred stvarnog teksta).
+
+## 2026-12-07 15:30 — M10.8 Izmišljotina usred prijepisa („Hvala što pratite kanal.“)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137 bez Markova odgovora.
+- Na početku je PR #142 (M10.7b) bio otvoren, a CI je još radio; prethodni krug ga je sam dovršio i spojio (15:27) — ovaj krug je za to vrijeme radio M10.8 na grani iznad #142 i nakon spajanja je premjestio na main.
+- Uzrok (paket iz loga `pokusaji.yml` #141, reel7): pokušaj „Mnogi ih ne doživljavaju kao o dinosaure jer imaju pe-“ (odrezan na 65 %, do 32,01 s) whisper je zapisao kao „… kao od Hvala što pratite kanal.“ (30,70–32,46 s, sigurnost riječi 0,72) — pod frazom je stvaran odrezani govor, ne tišina. Pretraga svih 28 paketa (51 različit prijepis, ~150 min): **samo ovaj slučaj**.
+- Novo (proizvod): `transcribe.popravi_izmisljotine` nakon popravka rupa i skrivenog govora (motor whisper, uz popravak; i dijelovi duge snimke): fraza (`je_izmisljotina`) + do 2 riječi do kraja rečenice → taj dio zvuka whisper prepiše ponovno, zasebno; sigurne nove riječi (≥ −0,45, ne izmišljotina) **zamijene** frazu, inače se **izbaci** — osim kad je pod njom ≥ 60 % govora (VAD bez ruba) i riječi ≥ 0,85: tada **ostaje** (Markova stvarna odjava). Ispis, `obrada.izmisljotine`, uz dijagnozu `[izmišljotina]`, `SHOFE_IZMISLJOTINE=0`, otisak nastavka. ODLUKE.md (alternativa faster-whisperov `hallucination_silence_threshold` odbačena — ovdje nije tišina).
+- Mjerenje: `mjerenje_pokusaja.py` ocjenjuje svaku odluku prema referenci (izgovoreno? zamjena iz rečenice?), odjeljak „Izmišljotine u prijepisu“ u tablici; `pokusaji.yml` ulaz `izmisljotine`.
+- **Rezultat (paket #141 lokalno, plan.py):** reel7 s frazom 8 / 10 pokušaja, WER zadržanog 12 %; frazu izbačenu ili zamijenjenu: **9 / 10, 8 %**, krivo 0 / 12. Na PR-u `pokusaji.yml` (svježi whisper) — fraza se javlja rijetko, pa se tamo očekuje „nijedna“ i bez pogoršanja.
+- Testovi: novi `tests/test_izmisljotine.py` (13, riječi doslovno iz reel7). Lokalno 188 testova oko transkripcije/pokušaja/naredbi zeleno; cijeli paket u CI-ju. Novi test cijelog transcribe.py piše WAV ravno u source.mp4 (bez kodiranja u AAC, koje je na Windows CI-ju u #142 visjelo).
+- Nesigurno: prag 0,85 za „stvarno izgovoreno“ nije izmjeren na pravoj odjavi (FLEURS je nema) — ako Marku odjava nestane iz titlova, prag ide niže.
+- PR #143. Verzija 0.96.0. SKILL.md, README.
+- Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
+- Sljedeće: ROADMAP je iza M10 prazan → sljedeći krug zatvara M10 i planira novu prekretnicu prema „Gotovo kad“ iz SPEC.md (što još nije izmjereno na pravim snimkama: titlovi ≤ 2 ispravka po reelu — M8 ne prolazi; isječci 5 / 10; podcast iz 3 izvora).

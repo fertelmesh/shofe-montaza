@@ -16,6 +16,8 @@ name: ponovljeni pokušaji na pravom govoru
 # (stvarno / izmišljeno), a isti prijepis bez tih riječi ide u rad_bez/ — usporedba na istom whisperu.
 # M10.7b: kratke rupe su zadane u proizvodu → ocjena i usporedba bez njih idu u svakom pokretanju (i na PR-u);
 # ulaz `kratke` = 0 ih isključi (SHOFE_KRATKE_RUPE=0, kao prije M10.7b).
+# M10.8: poznate izmišljotine („Hvala što pratite kanal.") usred prijepisa — transcribe.py taj dio prepiše ponovno
+# (zamijeni / izbaci / zadrži); tablica ih ocijeni prema referenci. Ulaz `izmisljotine` = 0 = kao prije M10.8.
 
 on:
   schedule:
@@ -39,6 +41,9 @@ on:
         default: ""
       kratke:
         description: "M10.7b: prazno = kao proizvod (kratke rupe 0,5–1,2 s uz dva ključa) + usporedba bez njih; 0 = isključene"
+        default: ""
+      izmisljotine:
+        description: "M10.8: prazno = kao proizvod (izmišljotine u prijepisu se prepišu ponovno); 0 = isključeno"
         default: ""
   pull_request:
     paths:
@@ -65,6 +70,7 @@ jobs:
       SHOFE_DIJAGNOZA: "1"
       SHOFE_RUPA_BAREM: ${{ inputs.rupa || '' }}
       SHOFE_KRATKE_RUPE: ${{ inputs.kratke || '' }}
+      SHOFE_IZMISLJOTINE: ${{ inputs.izmisljotine || '' }}
       PYTHONUTF8: "1"
       SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
       HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
