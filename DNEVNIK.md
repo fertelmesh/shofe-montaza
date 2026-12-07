@@ -1500,7 +1500,7 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Mjerenje (5 reelova #143, novi agenti koji vide samo zadatak, po dva pokretanja):** Opus **50 / 45** (prije 56 / 46), Sonnet **83 / 89** (prije 91); pokvarenih riječi Opus 1 / 1 (prije 1 / 1), Sonnet +4 / +5 (prije +5) → uvjet ispunjen, ali dobitak −5…−7 % je unutar razlike između dva pokretanja istih uputa. Spremljeno u `tests/fixtures/ispravak/ispravci_m11b_*.json`.
 - Međukorak: prva verzija („strano ime ostaje kako ga je whisper napisao") dala je Opus 55 / 59 (Dundee → Dandi, Victoria → Viktorija) — pravilo okrenuto prema pravopisu (izvorno pisanje). ODLUKE.md.
 - Opaženo: whisper je „kućne mačke" zapisao „Kutine mačke" (Kutina iz osnovnog rječnika u promptu) → novi zadatak **M11.1e**.
-- Testovi: `tests/test_mjerenje_ispravka.py` +9 (korak 7 s podtočkama, promjena preko granice, M11.1b bolji od M11.1a u oba modela, spremljeni ispravci ponovljivi). Cijeli paket lokalno i u CI-ju.
+- Testovi: `tests/test_mjerenje_ispravka.py` +7 (korak 7 s podtočkama, promjena preko granice, M11.1b bolji od M11.1a u oba modela, spremljeni ispravci ponovljivi). Cijeli paket lokalno i u CI-ju.
 - Verzija 0.97.0. SKILL.md, README.
 - Za Marka: ništa novo. Titlove radi s Opusom ako možeš — Sonnet ostavi skoro dvostruko više pogrešnih riječi.
 - Sljedeće: **M11.1c** — razlomljeni brojevi i nastavci („10 .000", „SAD -a") ispravljeni već u transcribe.py/plan.py, bez Claudea.
