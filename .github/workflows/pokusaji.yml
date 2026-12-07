@@ -113,6 +113,12 @@ jobs:
       - name: Naredbe po sadržaju
         if: always()
         run: python tests/mjerenje_naredbi.py mjeri rad/*/ --json naredbe.json | tee -a "$GITHUB_STEP_SUMMARY"
+      # M11.1c: titl prije Claudea — pogrešne riječi i greške oblika („10 .000", „SAD -a") koje WER ne vidi
+      - name: Titl prije Claudea (oblik)
+        if: always()
+        run: |
+          python tests/mjerenje_ispravka.py pripremi rad/*/ --izlaz titl_skup.json
+          python tests/mjerenje_ispravka.py ocijeni titl_skup.json | tee -a "$GITHUB_STEP_SUMMARY"
       # M10.7b: isti prijepisi bez riječi iz kratkih rupa (kao prije M10.7b) — osim uz ulaz `kratke` = 0
       - name: Usporedba bez kratkih rupa
         # (inputs.kratke || '') — na PR-u je inputs null, a null != '0' je u izrazima GitHuba false (oba → 0)

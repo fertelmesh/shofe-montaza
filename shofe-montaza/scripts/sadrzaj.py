@@ -28,8 +28,11 @@ def fold(s):
     return re.sub(r"[^\w]", "", s)
 
 
-def tokens(text):
-    return [t for t in (fold(x) for x in re.split(r"[\s\-–—/]+", text)) if t]
+def tokens(text, spojnica=False):
+    """Riječi citata za usporedbu. spojnica=True: „SAD-a", „t-rex" ostaju jedna riječ (M11.1c: transcribe.py
+    tako spaja whisperove nastavke); zadano se dijele kao i prije („četiri-M" → „cetiri", „m")."""
+    rx = r"[\s–—/]+" if spojnica else r"[\s\-–—/]+"
+    return [t for t in (fold(x) for x in re.split(rx, text)) if t]
 
 
 def tok_score(q, w):
@@ -76,14 +79,20 @@ class Transkript:
         q = tokens(phrase)
         if not q:
             raise Greska(f"citat „{phrase}“ nema riječi")
+        # M11.1c: u transkriptu je „SAD-a" jedna riječ (novi) ili dvije (stari) — traži oba čitanja citata
+        inacice = [q] + ([q2] if (q2 := tokens(phrase, spojnica=True)) and q2 != q else [])
         hits = []
         pos = [k for k, i in enumerate(self.idx) if i >= start]
-        for k in pos:
-            if k + len(q) > len(self.idx):
-                break
-            sc = [self.score(t, self.idx[k + j]) for j, t in enumerate(q)]
-            if all(sc):
-                hits.append((self.idx[k], self.idx[k + len(q) - 1], all(s == 2 for s in sc)))
+        for q in inacice:
+            for k in pos:
+                if k + len(q) > len(self.idx):
+                    break
+                sc = [self.score(t, self.idx[k + j]) for j, t in enumerate(q)]
+                if all(sc):
+                    hit = (self.idx[k], self.idx[k + len(q) - 1], all(s == 2 for s in sc))
+                    if all(h[0] != hit[0] for h in hits):  # ista pojava samo jednom
+                        hits.append(hit)
+        hits.sort()
         if any(h[2] for h in hits):
             hits = [h for h in hits if h[2]]
         return hits

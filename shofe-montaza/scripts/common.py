@@ -272,6 +272,51 @@ def norm_word(w):
     return re.sub(r"[^\wčćšžđ]", "", w.lower())
 
 
+# M11.1c: whisper (faster-whisper split_tokens_on_spaces) počne novu riječ na svakom tokenu interpunkcije, pa
+# „10.000" dođe kao „10" + „.000", „SAD-a" kao „SAD" + „-a", „29,3" kao „29" + „,3". Nakon strip() i
+# " ".join() u titlu piše „10 .000", „SAD -a". Takav dio nije zasebna riječ: ide uz prethodnu.
+_NASTAVAK_BROJA = re.compile(r"^[.,:]\d")          # „.000", „,5", „:30" iza broja
+_NASTAVAK_RIJECI = re.compile(r"^-[^\W_]")         # „-a", „-om", „-rex", „-19" iza riječi ili broja
+NASTAVAK_STANKA = 0.5                              # dijelovi jedne riječi su jedan uz drugi (s)
+
+
+def je_nastavak(prev, cur):
+    """True ako je `cur` (tekst whisperove riječi) nastavak riječi `prev`, a ne nova riječ."""
+    if not prev or not cur:
+        return False
+    if _NASTAVAK_BROJA.match(cur):
+        return prev[-1].isdigit()
+    if _NASTAVAK_RIJECI.match(cur):
+        return prev[-1].isalnum()
+    return False
+
+
+def spoji_nastavke(words):
+    """Riječi [{w, s, e, p, …}] → isti popis, a nastavci (je_nastavak, do NASTAVAK_STANKA iza) spojeni u
+    prethodnu riječ: tekst zajedno, vrijeme od prve do zadnje, sigurnost manja. Ništa drugo se ne mijenja."""
+    out = []
+    for w in words:
+        if out and je_nastavak(out[-1]["w"], w["w"]) and w["s"] - out[-1]["e"] <= NASTAVAK_STANKA:
+            prev = out[-1]
+            out[-1] = dict(prev, w=prev["w"] + w["w"], e=max(prev["e"], w["e"]))
+            if "p" in prev or "p" in w:
+                out[-1]["p"] = min(prev.get("p", 1.0), w.get("p", 1.0))
+            continue
+        out.append(w)
+    return out
+
+
+def spoji_tekst(tokens):
+    """Riječi → tekst titla, s nastavcima bez razmaka („SAD", „-a" → „SAD-a"). Za transkripte prije M11.1c."""
+    out = []
+    for t in tokens:
+        if out and je_nastavak(out[-1], t):
+            out[-1] += t
+        else:
+            out.append(t)
+    return " ".join(out)
+
+
 class Stoperica:
     """Vrijeme po fazama posla (M7.3d2: gdje ide vrijeme rendera). `s("faza")` zaključi fazu koja je upravo
     trajala; ista faza više puta se zbraja. `redak()` → „Vremena: priprema 3 s, kodiranje 4:12, …"."""
