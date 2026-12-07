@@ -357,17 +357,25 @@ def test_transcribe_duga_snimka_kratke_rupe_u_vremenu_snimke(tmp_path):
     (d / "faster_whisper" / "vad.py").write_text(LAZNI_VAD, encoding="utf-8")
     proj = tmp_path / "p"
     proj.mkdir()
-    # 8 min (> 7,5 min → dijelovi od ~5 min): ton 1–9 s u svakom bloku od 10 s
-    subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
-                    "aevalsrc=0.5*sin(2*PI*1000*t)*between(mod(t\\,10)\\,1\\,9):s=16000:d=480",
-                    "-c:a", "aac", "-b:a", "64k", str(proj / "source.mp4")], check=True)
+    # 8 min (> 7,5 min → dijelovi od ~5 min): ton 1–9 s u svakom bloku od 10 s. Zvuk iz numpyja (wave), ne
+    # ffmpegov aevalsrc: na Windowsu je aevalsrc s mod() ovdje visio > 10 min (CI #142)
+    import wave
+    t = np.arange(480 * 16000) / 16000
+    ton = (0.5 * np.sin(2 * np.pi * 1000 * t) * ((t % 10 >= 1) & (t % 10 <= 9)) * 32767).astype("<i2")
+    with wave.open(str(proj / "ton.wav"), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(ton.tobytes())
+    subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(proj / "ton.wav"), "-c:a", "aac",
+                    "-b:a", "64k", str(proj / "source.mp4")], check=True, timeout=120)
     env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(d), os.environ.get("PYTHONPATH", "")]),
                LAZNI_LOG=str(proj / "lazni.json"), PYTHONUTF8="1")
     for k in ("SHOFE_KRATKE_RUPE", "SHOFE_DIJAGNOZA", "SHOFE_RUPA_BAREM", "SHOFE_MOTOR"):
         env.pop(k, None)
     arg = [sys.executable, str(ROOT / "shofe-montaza" / "scripts" / "transcribe.py"), str(proj), "--motor",
            "whisper", "--nacin", "serijski", "--device", "cpu", "--bez-pripreme", "--niti", "2"]
-    r = subprocess.run(arg, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    r = subprocess.run(arg, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=300)
     assert r.returncode == 0, r.stdout + r.stderr
     tr = json.loads((proj / "transcript.json").read_text(encoding="utf-8"))
     assert tr["obrada"]["dijelova"] >= 2
@@ -382,7 +390,7 @@ def test_transcribe_duga_snimka_kratke_rupe_u_vremenu_snimke(tmp_path):
            "„Prekid spavanja“ …)." in r.stdout
     # SHOFE_KRATKE_RUPE=0: kao prije M10.7b (i spremljeni dijelovi se ne miješaju — drugi otisak)
     env["SHOFE_KRATKE_RUPE"] = "0"
-    r = subprocess.run(arg, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    r = subprocess.run(arg, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=300)
     assert r.returncode == 0, r.stdout + r.stderr
     tr = json.loads((proj / "transcript.json").read_text(encoding="utf-8"))
     assert "kratke_rupe" not in tr["obrada"] and not any(w["w"] == "Prekid" for w in tr["words"])
