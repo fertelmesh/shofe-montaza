@@ -2,6 +2,16 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-07 — Titl se mjeri nakon Claudeova ispravka, ne samo whisper (M11.1a)
+- Pitanje: SPEC modul 4 traži ≤ 2 ispravka po reelu. Dosad je mjeren samo whisper (M8.1a: ~14,5 % WER-a), a u proizvodu titl prije rendera ispravlja Claude (SKILL.md korak 7). Koliko pogrešaka zapravo ostane i koje vrste?
+- Kako (odluka o metodi): 5 reelova pravog hrvatskog govora iz `pokusaji.yml` (FLEURS hr, whisper turbo + plan.py, zadane postavke proizvoda; paket iz loga #143). U titl ide `tekst` zadržanih odsječaka edit.json; referenca = zadržane izgovorene rečenice. Ispravak je napravio **zaseban Claude koji vidi samo ono što Claude vidi kod Marka** (redak koraka 7 iz SKILL.md doslovno + transcript.txt, bez reference, bez weba) — da agent ne ocjenjuje sam sebe. Ocjena: Levenshtein na riječima (mala slova, bez interpunkcije) = koliko bi riječi Marko morao promijeniti; uz to vrste (kvačice, spojeno/rastavljeno, broj, zamjena, ispušteno, višak), svaka Claudeova promjena (popravila / pokvarila) i greške oblika koje WER ne vidi („10 .000", „SAD -a", malo slovo iza točke). Ispravci su spremljeni (`tests/fixtures/ispravak/`), pa je ocjena ponovljiva bez Claudea u CI-ju.
+- Rezultat (10,1 min govora, 1243 riječi): prije **174** pogrešne riječi (14 %, 17/min; po reelu 27–49); nakon Opusa **56 i 46** (dva neovisna pokretanja, −68 / −74 %, pokvaren 1 odsječak, +1 riječ), nakon Sonneta **91** (−48 %, pokvarena 3, +5). Spojeno/rastavljeno 16 → 4–6, zamjene 123 → 36–57, malo slovo iza točke 14 → 3–6. Po reelu (~2 min) nakon Opusa 4–19.
+- Zaključak: korak 7 je najveća poluga za titlove (veća od svake promjene modela u M8), ali cilj ≤ 2 po reelu još nije blizu. Dio preostalih nije prava pogreška (cunami/tsunami, šengenski/schengenski, 13/trinaest, 29¾/„29 i tri četvrtine", čitač FLEURS-a rekao „prisustvovati" za „pristupiti", tipfeler u referenci „spemni") — procjena ~¼ preostalih (M11.1d). Sonnet je osjetno slabiji od Opusa → upute moraju biti izričitije (M11.1b), da ne ovise o modelu kojim Marko radi.
+- Ograničenja: FLEURS je čitani tekst raznih govornika s mnogo stranih imena (teže od Markovih reelova); 5 reelova; jedan whisper prijepis. Pravi test je Markov reel (M11.2, #38).
+- Alternative: (1) samo WER whispera — ne mjeri ono što Marko vidi; (2) Claude u CI-ju preko API-ja — trošak i ključ, zabranjeno pravilima; (3) agent sam ispravlja s pogledom na referencu — pristrano, odbačeno.
+- Licence: bez novih ovisnosti; podaci FLEURS (CC BY 4.0, navedeno u `tests/fixtures/ispravak/README.md`).
+- Izvori: `pokusaji.yml` run 47854565538 (PR #143); https://huggingface.co/datasets/google/fleurs
+
 ## 2026-12-07 — Poznata izmišljotina usred prijepisa: prepiši ponovno, inače izbaci (M10.8)
 - Problem (`pokusaji.yml` #141, reel7): pokušaj „Mnogi ih ne doživljavaju kao o dinosaure jer imaju pe-" (odrezan na 65 %) whisper je zapisao kao „… kao od **Hvala što pratite kanal.**" (sigurnost riječi 0,61–0,9). plan.py ne vidi ponavljanje (pokušaj ostaje), a izmišljeni tekst ide u video i titlove.
 - Koliko često: u 51 različitom prijepisu iz 28 pokretanja `pokusaji.yml` (#129–#142, ~150 min pravog govora) poznata izmišljotina usred glavnog prijepisa javila se **jednom** (ova). Rijetko, ali kad se javi, vidi se u titlovima.

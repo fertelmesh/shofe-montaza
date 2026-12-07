@@ -1481,3 +1481,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #143. Verzija 0.96.0. SKILL.md, README.
 - Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
 - Sljedeće: ROADMAP je iza M10 prazan → sljedeći krug zatvara M10 i planira novu prekretnicu prema „Gotovo kad“ iz SPEC.md (što još nije izmjereno na pravim snimkama: titlovi ≤ 2 ispravka po reelu — M8 ne prolazi; isječci 5 / 10; podcast iz 3 izvora).
+
+## 2026-12-07 16:45 — M11.1a Titl nakon Claudeova ispravka (mjerenje)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137 bez Markova odgovora.
+- Na početku je PR #143 (M10.8) bio otvoren, CI je još mjerio (`mjerenje.yml` na Windowsu ~70 min); `pokusaji.yml` na njemu: 49 / 50, krivo 0 / 62, naredbe 32 / 33, izmišljotina nijedna. Sve zeleno → spojen (16:40).
+- M10 je gotov (ROADMAP iza njega prazan; issue #137 Pregled M10 i demo vrijede). Nova prekretnica **M11 Titlovi nakon Claudeova ispravka** (SPEC modul 4 je jedini „Gotovo kad" koji se bez Marka može mjeriti, a ne prolazi).
+- Novo: `tests/mjerenje_ispravka.py` — `pripremi` (zadržani odsječci = titl, transcript.txt, referenca iz `pokusaji.yml` paketa), `zadatak` (korak 7 iz SKILL.md doslovno + transcript.txt, bez reference), `ocijeni` (pogrešne riječi po reelu i minuti, vrste, svaka promjena popravila/pokvarila, greške oblika koje WER ne vidi). Ispravke su napravila tri zasebna Claude agenta koji su vidjeli samo zadatak (Opus ×2, Sonnet) → `tests/fixtures/ispravak/`.
+- **Rezultat (5 reelova, 10,1 min, 1243 riječi):** prije 174 pogrešne riječi (17/min); Opus **56 / 46** (−68 / −74 %), Sonnet **91** (−48 %); pokvareno 1 / 1 / 3 odsječka. Po reelu (~2 min) nakon Opusa 4–19 — cilj ≤ 2 još daleko; ~¼ preostalih nisu prave pogreške (cunami/tsunami, brojke/riječi, čitač rekao drukčije). ODLUKE.md.
+- Testovi: novi `tests/test_mjerenje_ispravka.py` (9: ocjena i vrste, pokvarena promjena, oblik, zadatak bez reference, pripremi iz mape, spremljeni ispravci ponovljivi, CLI). Cijeli paket u CI-ju.
+- PR #144. Bez nove verzije (proizvod se ne mijenja).
+- Za Marka: ništa novo. Ako radiš u Claude Codeu sa Sonnetom, titlovi imaju ~2× više pogrešaka nego s Opusom (mjereno ovdje) — M11.1b to pokušava smanjiti boljim uputama.
+- Sljedeće: **M11.1b** — izričitiji korak 7 u SKILL.md (sročnost, spojene riječi, oblik brojeva, ne prepričavati) i ponovno mjerenje s novim agentima.
