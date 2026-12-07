@@ -243,13 +243,13 @@ def test_transcribe_reel_izbaci_izmisljotinu(tmp_path):
     proj.mkdir()
     t = np.arange(10 * 16000) / 16000
     ton = (0.5 * np.sin(2 * np.pi * 440 * t) * 32767).astype("<i2")
-    with wave.open(str(proj / "ton.wav"), "wb") as w:
+    # WAV ravno u source.mp4 (ffmpeg ga prepozna po zaglavlju): bez kodiranja u AAC, koje je na Windows CI-ju
+    # znalo visjeti (#142)
+    with wave.open(str(proj / "source.mp4"), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(16000)
         w.writeframes(ton.tobytes())
-    subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(proj / "ton.wav"), "-c:a", "aac",
-                    "-b:a", "64k", str(proj / "source.mp4")], check=True, timeout=120)
     env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(d), os.environ.get("PYTHONPATH", "")]),
                PYTHONUTF8="1")
     for k in ("SHOFE_KRATKE_RUPE", "SHOFE_DIJAGNOZA", "SHOFE_RUPA_BAREM", "SHOFE_MOTOR", "SHOFE_IZMISLJOTINE"):
