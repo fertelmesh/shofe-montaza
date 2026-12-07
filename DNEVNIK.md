@@ -1489,6 +1489,6 @@ Jedan unos po krugu, najnoviji na dnu.
 - Novo: `tests/mjerenje_ispravka.py` — `pripremi` (zadržani odsječci = titl, transcript.txt, referenca iz `pokusaji.yml` paketa), `zadatak` (korak 7 iz SKILL.md doslovno + transcript.txt, bez reference), `ocijeni` (pogrešne riječi po reelu i minuti, vrste, svaka promjena popravila/pokvarila, greške oblika koje WER ne vidi). Ispravke su napravila tri zasebna Claude agenta koji su vidjeli samo zadatak (Opus ×2, Sonnet) → `tests/fixtures/ispravak/`.
 - **Rezultat (5 reelova, 10,1 min, 1243 riječi):** prije 174 pogrešne riječi (17/min); Opus **56 / 46** (−68 / −74 %), Sonnet **91** (−48 %); pokvareno 1 / 1 / 3 odsječka. Po reelu (~2 min) nakon Opusa 4–19 — cilj ≤ 2 još daleko; ~¼ preostalih nisu prave pogreške (cunami/tsunami, brojke/riječi, čitač rekao drukčije). ODLUKE.md.
 - Testovi: novi `tests/test_mjerenje_ispravka.py` (9: ocjena i vrste, pokvarena promjena, oblik, zadatak bez reference, pripremi iz mape, spremljeni ispravci ponovljivi, CLI). Cijeli paket u CI-ju.
-- PR #?. Bez nove verzije (proizvod se ne mijenja).
+- PR #144. Bez nove verzije (proizvod se ne mijenja).
 - Za Marka: ništa novo. Ako radiš u Claude Codeu sa Sonnetom, titlovi imaju ~2× više pogrešaka nego s Opusom (mjereno ovdje) — M11.1b to pokušava smanjiti boljim uputama.
 - Sljedeće: **M11.1b** — izričitiji korak 7 u SKILL.md (sročnost, spojene riječi, oblik brojeva, ne prepričavati) i ponovno mjerenje s novim agentima.
