@@ -28,6 +28,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "shofe-montaza" / "scripts"))
 
 import mjerenje_transkripcije as mt  # noqa: E402
 
@@ -40,8 +41,16 @@ OBLIK = (
     ("razmak u broju", re.compile(r"\d \.\d|\d \,\d")),
     ("razmak pred nastavkom", re.compile(r"\w -\w")),
     ("razmak pred interpunkcijom", re.compile(r"\w [.,!?;:](?!\d)")),
-    ("malo slovo iza točke", re.compile(r"[.!?] [a-zčćšžđ]")),
+    ("malo slovo iza točke", lambda t: _malo_iza_tocke(t)),
 )
+
+
+def _malo_iza_tocke(tekst):
+    """„jedu. jedu", „kora. nakon" — kraj rečenice pa malo slovo. M11.1f: redni broj („1940. sklopili"),
+    kratica („itd. osumničenih") i tri točke nisu pogreška."""
+    from common import je_kraj_recenice
+    tok = tekst.split()
+    return sum(1 for a, b in zip(tok, tok[1:]) if je_kraj_recenice(a) and b[:1].isalpha() and b[:1].islower())
 
 
 # --- priprema ---------------------------------------------------------------------------------------------
@@ -56,13 +65,29 @@ def pripremi_reel(rad):
     edit = json.loads((rad / "projekt" / "edit.json").read_text(encoding="utf-8"))
     txt = (rad / "projekt" / "transcript.txt").read_text(encoding="utf-8")
     rec = ref["recenice"]
+    titl = _titl(rad / "projekt", edit)
     return {
+        **({"titl": titl} if titl is not None else {}),
         "minuta": round(sum(r["e"] - r["s"] for r in rec) / 60, 2),
         "referenca": " ".join(r["t"] for r in rec),
         "odsjecci": [{"id": s["id"], "od": s["od"], "do": s["do"], "tekst": s["tekst"]} for s in _kept(edit)],
         "transcript_txt": txt,
         "izvor": ref.get("izvor"),
     }
+
+
+def _titl(proj, edit):
+    """M11.1f: tekst titla točno kako ga render složi (render.build_cuts + out_words: izrezani dijelovi, veliko
+    slovo iza reza) — ne samo spojeni `tekst` odsječaka. None ako nema transcript.json."""
+    t = proj / "transcript.json"
+    if not t.exists():
+        return None
+    import render
+    words = json.loads(t.read_text(encoding="utf-8")).get("words") or []
+    if not words:
+        return None
+    cuts, kept, _ = render.build_cuts(words, edit, {}, 30, words[-1]["e"] + 1.0)
+    return " ".join(w["t"] for w in render.out_words(words, kept, cuts, set()))
 
 
 def pripremi(radovi):
@@ -139,7 +164,7 @@ def vrste(ref, hyp):
 
 
 def oblik(tekst):
-    return {ime: len(rx.findall(tekst)) for ime, rx in OBLIK}
+    return {ime: rx(tekst) if callable(rx) else len(rx.findall(tekst)) for ime, rx in OBLIK}
 
 
 def promjene(r, ispravci):
@@ -184,8 +209,10 @@ def ocijeni_reel(r, ispravci=None):
     tekst = _tekst(r, ispravci)
     n = mt.udaljenost(ref, mt.normaliziraj(tekst))
     v, primjeri = vrste(r["referenca"], tekst)
+    # oblik prije Claudea: titl kako ga render složi (M11.1f), ako je spremljen u skupu
+    izgled = r["titl"] if ispravci is None and r.get("titl") else tekst
     return {"pogresaka": n, "rijeci": len(ref), "wer": round(n / max(1, len(ref)), 4),
-            "u_minuti": round(n / max(1e-6, r["minuta"]), 1), "vrste": v, "oblik": oblik(tekst),
+            "u_minuti": round(n / max(1e-6, r["minuta"]), 1), "vrste": v, "oblik": oblik(izgled),
             "primjeri": primjeri}
 
 
