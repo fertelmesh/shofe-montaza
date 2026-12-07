@@ -7,6 +7,8 @@
 - `ispravci_*.json` — Claudeov korak 7 iz SKILL.md na tim reelovima (zasebni agent koji je vidio samo
   `mjerenje_ispravka.py zadatak`, bez reference): `opus` i `opus2` = Claude Opus 5.5 (dva neovisna pokretanja),
   `sonnet` = Claude Sonnet 5.5.
+- `ispravci_m11b_*.json` — isto, s izričitijim korakom 7 iz M11.1b (redak „Fix misheard words" s podtočkama, verzija
+  0.97.0): `m11b_opus`, `m11b_opus2` = Opus 5.5, `m11b_sonnet`, `m11b_sonnet2` = Sonnet 5.5 (po dva neovisna pokretanja).
 
 Ocjena: `python tests/mjerenje_ispravka.py ocijeni tests/fixtures/ispravak/skup_pokusaji143.json
 --ispravci opus=tests/fixtures/ispravak/ispravci_opus.json …`

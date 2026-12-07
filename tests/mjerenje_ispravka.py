@@ -69,11 +69,19 @@ def pripremi(radovi):
     return {Path(r).name: pripremi_reel(r) for r in radovi}
 
 
-def korak7():
-    """Upute za ispravak titla iz SKILL.md (redak „Fix misheard words …") — doslovno, kao kod Marka."""
-    for line in SKILL.read_text(encoding="utf-8").splitlines():
+def korak7(skill=None):
+    """Upute za ispravak titla iz SKILL.md (redak „Fix misheard words …" i njegove podtočke, M11.1b) —
+    doslovno, kao kod Marka. Vraća retke bez zajedničkog uvlačenja (podtočke ostaju uvučene)."""
+    lines = (skill or SKILL).read_text(encoding="utf-8").splitlines()
+    for i, line in enumerate(lines):
         if "Fix misheard words" in line:
-            return line.strip().lstrip("- ").strip()
+            uvuceno = len(line) - len(line.lstrip())
+            out = [line.strip()]
+            for nxt in lines[i + 1:]:
+                if not nxt.strip() or len(nxt) - len(nxt.lstrip()) <= uvuceno:
+                    break
+                out.append(nxt[uvuceno:].rstrip())
+            return "\n".join(out)
     raise SystemExit("SKILL.md: nema koraka „Fix misheard words“")
 
 
@@ -82,7 +90,7 @@ def zadatak(skup):
         "Ti si Claude u Shofeu (montaža reelova na hrvatskom). Whisper je transkribirao reel, plan.py je složio",
         "edit.json. Prije rendera radiš korak iz SKILL.md:",
         "",
-        "> " + korak7(),
+        *("> " + l for l in korak7().splitlines()),
         "",
         "Redci s „X“ na početku su izbačeni (ponovljeni pokušaji) i NE idu u titl — njih ne ispravljaj.",
         "Vrati samo JSON: {\"<reel>\": {\"<id odsječka>\": \"<ispravljeni tekst>\"}} — samo odsječke koje mijenjaš.",
@@ -145,7 +153,30 @@ def promjene(r, ispravci):
             continue
         d = mt.udaljenost(ref, mt.normaliziraj(_tekst(r, {s["id"]: novo}))) - prije
         out.append({"id": s["id"], "iz": s["tekst"], "u": novo, "pogresaka": d})
-    return out
+    return _spoji_susjedne(r, out, ref, prije)
+
+
+def _spoji_susjedne(r, out, ref, prije):
+    """M11.1b: promjena preko granice odsječaka („magnitude 6" + „,5." → „magnitude" + „6,5.") pojedinačno
+    izgleda kao dvije pokvarene, a zajedno ne mijenja ništa. Uzastopne promijenjene odsječke ocijeni zajedno
+    kad je njihov zajednički učinak bolji od zbroja pojedinačnih (tada su jedna promjena)."""
+    redoslijed = {str(s["id"]): i for i, s in enumerate(r["odsjecci"])}
+    skupine = []
+    for p in out:
+        if skupine and redoslijed[str(p["id"])] == redoslijed[str(skupine[-1][-1]["id"])] + 1:
+            skupine[-1].append(p)
+        else:
+            skupine.append([p])
+    rez = []
+    for sk in skupine:
+        if len(sk) > 1:
+            d = mt.udaljenost(ref, mt.normaliziraj(_tekst(r, {p["id"]: p["u"] for p in sk}))) - prije
+            if d < sum(p["pogresaka"] for p in sk):
+                rez.append({"id": "+".join(str(p["id"]) for p in sk), "iz": " | ".join(p["iz"] for p in sk),
+                            "u": " | ".join(p["u"] for p in sk), "pogresaka": d})
+                continue
+        rez.extend(sk)
+    return rez
 
 
 def ocijeni_reel(r, ispravci=None):
@@ -175,7 +206,7 @@ def _zbroj(rez, stanje, polje):
 
 def tablica(rez, nazivi):
     stanja = ["prije", *nazivi]
-    red = ["## Titl reela prije i nakon Claudeova ispravka (M11.1a; SPEC modul 4: ≤ 2 ispravka po reelu)", ""]
+    red = ["## Titl reela prije i nakon Claudeova ispravka (M11; SPEC modul 4: ≤ 2 ispravka po reelu)", ""]
     zag = "| reel | min | riječi | " + " | ".join(f"pogrešaka {s}" for s in stanja) + " |"
     red += [zag, "|" + "---|" * (3 + len(stanja))]
     for ime, o in rez.items():
