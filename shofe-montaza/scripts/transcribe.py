@@ -18,6 +18,9 @@ Dijagnoza (preskočeni „tihi" prozori, ponovna dekodiranja; za svaku rupu reda
 govora, što je whisper čuo i što je prihvaćeno, i `[kratka rupa]` za one od 0,4 s do praga): okolina
 SHOFE_DIJAGNOZA=1. Prag od 1,2 s nije slučajan (M10.6): na rupama od 0,5–0,85 s whisper u stanci izmisli
 „Hvala što pratite." (5× na 16 min pravog govora); SHOFE_RUPA_BAREM postoji samo za to mjerenje.
+Kratke rupe (M10.7, pokus — samo uz SHOFE_KRATKE_RUPE=1, za `pokusaji.yml`): rupa od 0,5 s do praga prepiše se
+i prihvati samo uz dva ključa — ≥ 0,55 s govora po VAD-u bez ruba i sigurnost whispera ≥ −0,45 — i ako tekst
+nije poznata izmišljotina („Hvala što pratite."); odluke idu u `obrada.kratke_rupe`.
 Skriveni govor (M10.1b): whisper rečenicu s lažnim početkom zapiše jednom, a ponovljeni dio „sakrije" u jednu
 predugu riječ (> 1,5 s). Nakon popravka rupa takva se riječ (zvuk od kraja prethodne do početka sljedeće riječi)
 transkribira ponovno, zasebno; ≥ 2 nove riječi je zamijene. `--bez-skrivenog` = staro.
@@ -438,6 +441,91 @@ def _preklop_s(a, b, intervali):
     return sum(max(0.0, min(b, q) - max(a, p)) for p, q in intervali)
 
 
+# --- M10.7: kratke rupe (0,5 s do praga) — pokus, samo uz SHOFE_KRATKE_RUPE=1 ------------------------------
+KRATKA_OD = 0.5            # kraće od ovoga ne ide whisperu ni u pokusu (dijagnoza ih samo ispiše od 0,4 s)
+KRATKA_GOVORA = 0.55       # ključ 1: barem ovoliko govora u rupi po VAD-u BEZ ruba (M10.6: stvarne 0,55–0,74 s,
+                           # izmišljene ≤ 0,50 s)
+KRATKA_SIGURNOST = -0.45   # ključ 2: avg_logprob segmenta (stvarne −0,31 do −0,41, izmišljene ≤ −0,67)
+# osigurač: whisperove poznate izmišljotine u stanci (M10.6: 5× „Hvala što pratite."; Barański i sur. 2025,
+# „bag of hallucinations" — izlaz na ne-govoru je mali skup ponavljanih fraza s YouTube titlova)
+IZMISLJOTINE = ("hvala što pratite", "hvala što ste pratili", "hvala na gledanju", "hvala na pažnji",
+                "pretplatite se", "titlov", "prijevod", "prevod", "amara org")
+KRATKE_ZAPIS = []          # odluke ovog pokretanja (vremena u vremenu dijela; reel je jedan dio) → obrada
+
+
+def kratke_ukljucene():
+    return os.environ.get("SHOFE_KRATKE_RUPE") == "1"
+
+
+def je_izmisljotina(tekst):
+    t = " " + " ".join("".join(c if c.isalnum() else " " for c in tekst.lower()).split()) + " "
+    return any(f" {x}" in t for x in IZMISLJOTINE)
+
+
+def prepisi_kratke(model, audio, words, opc, kratke, sirovo, dijag=False, ispis=print):
+    """M10.7: kratke rupe [(od, do)] (0,5 s do praga) — whisper ih prepiše zasebno, a riječi se prihvate samo uz
+    oba ključa (govor bez ruba ≥ KRATKA_GOVORA, avg_logprob ≥ KRATKA_SIGURNOST) i ako tekst nije poznata
+    izmišljotina. Bez dijagnoze rupa s premalo govora ni ne ide whisperu. → nove riječi; odluke u KRATKE_ZAPIS."""
+    nove = []
+    for a, b in kratke:
+        govora = round(_preklop_s(a, b, sirovo), 3)
+        zap = {"od": a, "do": b, "govora": govora, "culo": "", "sigurnost": None, "odluka": "", "rijeci": []}
+        if govora < KRATKA_GOVORA and not dijag:
+            zap["odluka"] = "premalo govora"
+            KRATKE_ZAPIS.append(zap)
+            continue
+        od = max(0.0, a - RUPA_OKVIR)
+        isj = audio[int(od * SAMPLE_RATE):int((b + RUPA_OKVIR) * SAMPLE_RATE)]
+        segs, _ = model.transcribe(isj, vad_filter=False, **opc)
+        kandidati, culo, sig = [], [], []
+        for sg in segs:
+            culo.append(" ".join(w.word.strip() for w in sg.words or []))
+            if getattr(sg, "no_speech_prob", 0) > 0.6 and getattr(sg, "avg_logprob", 0) < -1.0:
+                continue
+            moje = []
+            for w in sg.words or []:
+                txt = w.word.strip()
+                s, e = round(w.start + od, 3), round(w.end + od, 3)
+                if txt and a - RUPA_OKVIR <= (s + e) / 2 <= b + RUPA_OKVIR and \
+                        not any(x["s"] < e and s < x["e"] for x in words + nove):
+                    moje.append({"w": txt, "s": s, "e": e, "p": round(w.probability, 2)})
+            if moje:
+                kandidati += moje
+                sig.append(getattr(sg, "avg_logprob", 0))
+        zap["culo"] = " ".join(x for x in culo if x)
+        zap["sigurnost"] = round(min(sig), 3) if sig else None
+        tekst = " ".join(w["w"] for w in kandidati)
+        if not kandidati:
+            zap["odluka"] = "ništa"
+        elif govora < KRATKA_GOVORA:
+            zap["odluka"] = "premalo govora"
+        elif zap["sigurnost"] < KRATKA_SIGURNOST:
+            zap["odluka"] = "nesigurno"
+        elif je_izmisljotina(tekst):
+            zap["odluka"] = "izmišljotina"
+        else:
+            zap["odluka"] = "prihvaćeno"
+            nove += kandidati
+        zap["rijeci"] = [[w["w"], w["s"], w["e"]] for w in kandidati] if zap["odluka"] == "prihvaćeno" else []
+        KRATKE_ZAPIS.append(zap)
+        if dijag:
+            sg_txt = "–" if zap["sigurnost"] is None else f"{zap['sigurnost']:.2f}"
+            ispis(f"  [kratka rupa] {a:.2f}–{b:.2f} ({b - a:.2f} s, govora {govora:.2f} s) "
+                  f"{_oko_rupe(words, a, b)} → „{zap['culo']}“ (sigurnost {sg_txt}) · {zap['odluka']}", flush=True)
+    if nove:
+        ispis(f"Kratke rupe (pokus): +{len(nove)} riječi.", flush=True)
+    return nove
+
+
+def zapisi_kratke(obrada):
+    """M10.7: odluke o kratkim rupama u `obrada.kratke_rupe` (samo uz SHOFE_KRATKE_RUPE=1)."""
+    if not kratke_ukljucene():
+        return
+    pop = [dict(z) for z in KRATKE_ZAPIS]
+    obrada["kratke_rupe"] = {"pregledano": len(pop), "prihvaceno": sum(z["odluka"] == "prihvaćeno" for z in pop),
+                             "rijeci": sum(len(z["rijeci"]) for z in pop), "popis": pop}
+
+
 def popravi_rupe(model, audio, words, opcije, govor=None, ispis=print):
     """Svaki dio govora bez teksta transkribira se ponovno, zasebno (serijski, bez VAD-a — već je govor).
     Prihvaća se samo ono što whisper ne smatra tišinom (no_speech_prob ≤ 0,6 ili avg_logprob ≥ −1) i nove
@@ -452,17 +540,28 @@ def popravi_rupe(model, audio, words, opcije, govor=None, ispis=print):
     rupe = nadji_rupe(govor, words, barem=barem)
     stat = {"rupa": len(rupe), "sekundi": round(sum(b - a for a, b in rupe), 1), "rijeci": 0}
     dijag = os.environ.get("SHOFE_DIJAGNOZA") == "1"
-    sirovo = (govor_vad(audio, rub_ms=0) or []) if dijag else []
-    if dijag:
+    kratke_pokus = kratke_ukljucene()
+    sirovo = (govor_vad(audio, rub_ms=0) or []) if (dijag or kratke_pokus) else []
+    kratke = []
+    if dijag or kratke_pokus:
         for a, b in nadji_rupe(govor, words, barem=min(barem, RUPA_DIJAGNOZA_OD)):
-            if b - a < barem:
+            if b - a >= barem:
+                continue
+            if kratke_pokus and b - a >= KRATKA_OD:
+                kratke.append((a, b))      # M10.7: ispis uz odluku, nakon prepisivanja
+            elif dijag:
                 ispis(f"  [kratka rupa] {a:.2f}–{b:.2f} ({b - a:.2f} s, govora {_preklop_s(a, b, sirovo):.2f} s) "
-                      f"{_oko_rupe(words, a, b)} — ne prepisujem (< {barem:.1f} s)", flush=True)
+                      f"{_oko_rupe(words, a, b)} — ne prepisujem (< {(KRATKA_OD if kratke_pokus else barem):.1f} s)",
+                      flush=True)
+    opc = {k: v for k, v in opcije.items() if k not in ("vad_filter", "vad_parameters")}
     if not rupe:
+        if kratke:
+            nove = prepisi_kratke(model, audio, words, opc, kratke, sirovo, dijag, ispis)
+            stat["kratke_rijeci"] = len(nove)
+            words = sorted(words + nove, key=lambda w: (w["s"], w["e"]))
         return words, stat
     ispis(f"Popravak: {len(rupe)} dio(va) govora bez teksta ({stat['sekundi']:.0f} s) — transkribiram ponovno...",
           flush=True)
-    opc = {k: v for k, v in opcije.items() if k not in ("vad_filter", "vad_parameters")}
     nove = []
     for a, b in rupe:
         od = max(0.0, a - RUPA_OKVIR)
@@ -491,6 +590,11 @@ def popravi_rupe(model, audio, words, opcije, govor=None, ispis=print):
                   flush=True)
     stat["rijeci"] = len(nove)
     ispis(f"Popravak: +{len(nove)} riječi.", flush=True)
+    if kratke:
+        dodano = prepisi_kratke(model, audio, sorted(words + nove, key=lambda w: (w["s"], w["e"])), opc,
+                                kratke, sirovo, dijag, ispis)
+        stat["kratke_rijeci"] = len(dodano)
+        nove += dodano
     return sorted(words + nove, key=lambda w: (w["s"], w["e"])), stat
 
 
@@ -1234,6 +1338,7 @@ def main_parakeet(a, proj, src):
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
     obrada["priprema_zvuka"] = priprema
     words = ocisti_bez_trajanja(words, obrada)
+    zapisi_kratke(obrada)
     model_ime = parakeet.ime_modela(a.pk_kvant)
     if mr and (mr["zamijenjeno"] or (mr.get("popravak") or {}).get("rijeci")):
         model_ime += f"+{a.model}"
@@ -1375,6 +1480,7 @@ def main_hibrid(a, proj, src):
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")},
               "priprema_zvuka": priprema}
     words = ocisti_bez_trajanja(words, obrada)
+    zapisi_kratke(obrada)
     save_json(proj / "transcript.json", {"language": a.jezik if a.jezik != "auto" else None,
                                          "model": f"{parakeet.ime_modela(a.pk_kvant)}+{a.model}", "words": words, "obrada": obrada})
     brz = f", {brzina:.1f}× brže od stvarnog vremena" if brzina else ""
@@ -1664,6 +1770,7 @@ def main():
         obrada["dijagnoza"] = dijagnoza.broj
     obrada["priprema_zvuka"] = priprema
     words = ocisti_bez_trajanja(words, obrada)
+    zapisi_kratke(obrada)
     save_json(proj / "transcript.json", {"language": redom[0]["jezik"], "model": a.model, "words": words,
                                          "obrada": obrada})
     if mapa.exists():
