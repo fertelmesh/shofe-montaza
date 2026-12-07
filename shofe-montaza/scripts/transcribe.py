@@ -27,6 +27,10 @@ predugu riječ (> 1,5 s). Nakon popravka rupa takva se riječ (zvuk od kraja pre
 transkribira ponovno, zasebno; ≥ 2 nove riječi je zamijene. `--bez-skrivenog` = staro.
 Ponovljeno bez trajanja (M10.4, svi motori): niz od ≥ 3 riječi po ≤ 30 ms koji ponavlja susjedni tekst je
 whisperova petlja (ponovni početak zapisan dvaput) — izbaci se prije spremanja (`obrada.bez_trajanja`).
+Izmišljotine u prijepisu (M10.8, motor whisper, uz popravak): poznata fraza s YouTube titlova („Hvala što pratite
+kanal.") usred prijepisa — taj dio zvuka whisper prepiše ponovno; sigurne nove riječi je zamijene, a ako ih nema,
+fraza se izbaci, osim kad je pod njom govor i riječi su sigurne (Marko je to stvarno rekao). `obrada.izmisljotine`;
+SHOFE_IZMISLJOTINE=0 isključi (mjerenje).
 
 Nastavak (M7.2): snimka dulja od 7,5 min transkribira se u dijelovima od ~5 min, rezanima usred tišine (VAD).
 Svaki gotov dio (s popravkom rupa) odmah se spremi u `_tmp/transkript/`; kad se transkripcija prekine (laptop
@@ -631,6 +635,158 @@ def popravi_rupe(model, audio, words, opcije, govor=None, ispis=print, kratke=No
     return sorted(words + nove, key=lambda w: (w["s"], w["e"])), stat
 
 
+# --- M10.8: poznata izmišljotina u glavnom prijepisu ------------------------------------------------------------
+# Whisper zna i usred prijepisa, preko odrezanog kraja pokušaja, zapisati frazu s YouTube titlova (#141 reel7:
+# „Mnogi ih ne doživljavaju kao od Hvala što pratite kanal." — stvarno „… kao o dinosaure jer imaju pe-"). Tada
+# plan.py ne vidi ponavljanje (pokušaj ostaje), a izmišljeni tekst ide u video i titlove. Ali Marko stvarno može
+# reći „hvala što pratite" na kraju reela — tada je pod frazom govor, a riječi su sigurne.
+IZM_RIJECI = 6            # izraz je unutar ovoliko riječi zaredom
+IZM_DO_KRAJA = 2          # + najviše ovoliko riječi do kraja rečenice („kanal.") — samo ako rečenica tu završi
+IZM_RAZMAK = 0.5          # …i samo bez stanke dulje od ovoga
+IZM_OKVIR = 0.25          # zvuk oko dijela za ponovno prepisivanje (kao skriveni govor)
+IZM_GOVOR_UDIO = 0.6      # zadrži kao stvarno izgovoreno: barem ovaj udio dijela je govor (VAD bez ruba)…
+IZM_P = 0.85              # …i prosječna sigurnost riječi izraza barem ovoliko (#141: 0,72)
+IZMISLJOTINE_ZAPIS = []   # odluke ovog pokretanja (vrijeme zvuka koji je obradi_dio dobio) → obrada.izmisljotine
+
+
+def izmisljotine_ukljucene():
+    """M10.8: zadano uključeno uz popravak; SHOFE_IZMISLJOTINE=0 isključi (mjerenje: usporedba bez)."""
+    return os.environ.get("SHOFE_IZMISLJOTINE", "").strip() != "0"
+
+
+def _kraj_recenice(txt):
+    return txt.rstrip("\"'“”»)").endswith((".", "!", "?", "…"))
+
+
+def nadji_izmisljotine(words, najvise=IZM_RIJECI):
+    """Poznate izmišljotine (je_izmisljotina) u prijepisu → [(i, j)] (indeksi riječi, j uključen): od prve riječi
+    izraza do kraja izraza, + do IZM_DO_KRAJA riječi ako ondje rečenica završi („pratite kanal.")."""
+    out, n, i = [], len(words), 0
+    tekst = lambda p, q: " ".join(w["w"] for w in words[p:q + 1])  # noqa: E731
+    while i < n:
+        nadeno = None
+        for j in range(i, min(n, i + najvise)):
+            if je_izmisljotina(tekst(i, j)):
+                p = max(k for k in range(i, j + 1) if je_izmisljotina(tekst(k, j)))
+                nadeno = (p, j)
+                break
+        if not nadeno:
+            i += 1
+            continue
+        p, j = nadeno
+        if not _kraj_recenice(words[j]["w"]):
+            for k in range(j + 1, min(n, j + 1 + IZM_DO_KRAJA)):
+                if words[k]["s"] - words[k - 1]["e"] > IZM_RAZMAK:
+                    break
+                if _kraj_recenice(words[k]["w"]):
+                    j = k
+                    break
+        out.append((p, j))
+        i = j + 1
+    return out
+
+
+def popravi_izmisljotine(model, audio, words, opcije, ispis=print, dijag=None):
+    """M10.8: za svaku poznatu izmišljotinu u prijepisu taj dio zvuka (od kraja prethodne do početka sljedeće
+    riječi) whisper prepiše ponovno, zasebno, i odluči:
+      - „zamijenjeno": nove riječi nisu izmišljotina i sigurne su (avg_logprob ≥ KRATKA_SIGURNOST) → zamijene izraz;
+      - „zadržano": pod izrazom je govor (VAD bez ruba ≥ IZM_GOVOR_UDIO) i riječi su sigurne (≥ IZM_P) — Marko je
+        to stvarno rekao;
+      - „izbačeno": inače (stanka ili nerazgovijetan odrezani govor; plan.py tada vidi ponavljanje pokušaja).
+    → (words, {nadeno, zamijenjeno, zadrzano, izbaceno}); odluke u IZMISLJOTINE_ZAPIS."""
+    dijelovi = nadji_izmisljotine(words)
+    if not dijelovi:
+        return words, None
+    dijag = os.environ.get("SHOFE_DIJAGNOZA") == "1" if dijag is None else dijag
+    sirovo = govor_bez_ruba(audio)
+    opc = {k: v for k, v in opcije.items() if k not in ("vad_filter", "vad_parameters")}
+    opc["condition_on_previous_text"] = False
+    from common import norm_word
+    zamjene, stat = {}, {"nadeno": len(dijelovi), "zamijenjeno": 0, "zadrzano": 0, "izbaceno": 0}
+    for i, j in dijelovi:
+        izraz = words[i:j + 1]
+        a, b = izraz[0]["s"], izraz[-1]["e"]
+        p = round(max(words[i - 1]["e"], a - IZM_OKVIR), 3) if i > 0 else max(0.0, a - IZM_OKVIR)
+        q = round(min(words[j + 1]["s"], b + IZM_OKVIR), 3) if j + 1 < len(words) else b + IZM_OKVIR
+        p, q = min(p, a), max(q, b)
+        od = max(0.0, p - IZM_OKVIR)
+        isj = audio[int(od * SAMPLE_RATE):int((q + IZM_OKVIR) * SAMPLE_RATE)]
+        tokena = min(SKRIVENO_TOKENA_NAJVISE, int(SKRIVENO_TOKENA_U_S * (q - p + 2 * IZM_OKVIR)) + 10)
+        segs, _ = model.transcribe(isj, vad_filter=False, max_new_tokens=tokena, **opc)
+        nove, sig, culo = [], [], []
+        for sg in segs:
+            culo.append(" ".join(w.word.strip() for w in sg.words or []))
+            if getattr(sg, "no_speech_prob", 0) > 0.6 and getattr(sg, "avg_logprob", 0) < -1.0:
+                continue
+            if (getattr(sg, "compression_ratio", 0) or 0) > SKRIVENO_KOMPRESIJA:
+                continue
+            moje = []
+            for w in sg.words or []:
+                txt = w.word.strip()
+                s, e = round(w.start + od, 3), round(w.end + od, 3)
+                if txt and p <= (s + e) / 2 <= q:
+                    moje.append({"w": txt, "s": round(max(s, p), 3), "e": round(min(e, q), 3),
+                                 "p": round(w.probability, 2)})
+            if moje:
+                nove += moje
+                sig.append(getattr(sg, "avg_logprob", 0))
+        # whisper zna čuti početak sljedeće riječi prerano („… imaju Mnogi" + „Mnogi ih ne") → bez dvaput
+        if nove and j + 1 < len(words) and norm_word(nove[-1]["w"]) == norm_word(words[j + 1]["w"]):
+            nove.pop()
+        govora = round(_preklop_s(a, b, sirovo), 3)
+        udio = govora / (b - a) if b > a else 0.0
+        prosjek_p = sum(w.get("p", 1.0) for w in izraz) / len(izraz)
+        sigurnost = round(min(sig), 3) if sig else None
+        novi_tekst = " ".join(w["w"] for w in nove)
+        if nove and not je_izmisljotina(novi_tekst) and sigurnost >= KRATKA_SIGURNOST:
+            odluka, zamjena = "zamijenjeno", nove
+        elif udio >= IZM_GOVOR_UDIO and prosjek_p >= IZM_P:
+            odluka, zamjena = "zadržano", None
+        else:
+            odluka, zamjena = "izbačeno", []
+        if zamjena is not None:
+            zamjene[i] = (j, zamjena)
+        stat[{"zamijenjeno": "zamijenjeno", "zadržano": "zadrzano", "izbačeno": "izbaceno"}[odluka]] += 1
+        zap = {"od": a, "do": b, "tekst": " ".join(w["w"] for w in izraz), "p": round(prosjek_p, 2),
+               "govora": govora, "culo": " ".join(x for x in culo if x), "sigurnost": sigurnost, "odluka": odluka,
+               "rijeci": [[w["w"], w["s"], w["e"]] for w in zamjena or []]}
+        IZMISLJOTINE_ZAPIS.append(zap)
+        if dijag:
+            sg_txt = "–" if sigurnost is None else f"{sigurnost:.2f}"
+            ispis(f"  [izmišljotina] {a:.2f}–{b:.2f} „{zap['tekst']}“ (sigurnost riječi {prosjek_p:.2f}, govora "
+                  f"{govora:.2f} s od {b - a:.2f}) → ponovno „{zap['culo']}“ (sigurnost {sg_txt}) · {odluka}",
+                  flush=True)
+    out, preskoci = [], -1
+    for k, w in enumerate(words):
+        if k <= preskoci:
+            continue
+        if k in zamjene:
+            preskoci, nove = zamjene[k]
+            out.extend(nove)
+        else:
+            out.append(w)
+    dio = [f"{stat[k]} {t}" for k, t in (("zamijenjeno", "zamijenjeno"), ("izbaceno", "izbačeno"),
+                                         ("zadrzano", "zadržano (izgovoreno)")) if stat[k]]
+    primjer = IZMISLJOTINE_ZAPIS[-len(dijelovi)]["tekst"]
+    ispis(f"Izmišljotine („{primjer}“{' …' if len(dijelovi) > 1 else ''}): {len(dijelovi)} — {', '.join(dio)}.",
+          flush=True)
+    return sorted(out, key=lambda w: (w["s"], w["e"])), stat
+
+
+def pomakni_izmisljotine(popis, pomak):
+    return pomakni_kratke(popis, pomak)
+
+
+def zapisi_izmisljotine(obrada, popis):
+    """M10.8: odluke svih dijelova u `obrada.izmisljotine` (samo kad ih je bilo)."""
+    if popis:
+        obrada["izmisljotine"] = {"nadeno": len(popis),
+                                  **{k: sum(z["odluka"] == o for z in popis) for k, o in
+                                     (("zamijenjeno", "zamijenjeno"), ("zadrzano", "zadržano"),
+                                      ("izbaceno", "izbačeno"))},
+                                  "popis": [dict(z) for z in popis]}
+
+
 # --- M10.1b: skriveni govor u predugoj riječi -------------------------------------------------------------
 SKRIVENO_OD = 1.5      # riječ dulja od ovoga: whisper je preko nje razvukao govor koji nije zapisao (M10.1a)
 SKRIVENO_OKVIR = 0.25  # zvuk oko dijela koji se doda (kao kod rupa), riječi se ipak uzimaju samo iz dijela
@@ -992,6 +1148,8 @@ def obradi_dio(model, audio, nacin, skupina, opcije, tijek, pomak, govor, poprav
     skr = None
     if skriveno:
         words, skr = skriveno_i_rupe(model, audio, words, opcije, govor)
+    if popravak and izmisljotine_ukljucene():
+        words, _ = popravi_izmisljotine(model, audio, words, opcije)   # M10.8 (odluke u IZMISLJOTINE_ZAPIS)
     return words, info, nacin, skupina, stat, skr
 
 
@@ -1739,7 +1897,9 @@ def main():
         otisak = otisak_posla(src, a.model, a.jezik, upit, popravak, trajanje,
                               dodatno={**promjena_pripreme(priprema),
                                        **({"skriveno": False} if popravak and not skriveno else {}),
-                                       **({"kratke": False} if popravak and not kratke_ukljucene() else {})} or None)
+                                       **({"kratke": False} if popravak and not kratke_ukljucene() else {}),
+                                       **({"izmisljotine": False} if popravak and not izmisljotine_ukljucene()
+                                          else {})} or None)
         dijelovi, govor, gotovi, vad_sekundi, razlog = pripremi_nastavak(mapa, otisak, trajanje,
                                                                          lambda: govor_vad(audio))
         if razlog == "drugi":
@@ -1764,7 +1924,7 @@ def main():
             t1 = time.perf_counter()   # na Windowsu time.time() ima korak ~16 ms
             isj = audio[int(round(od * SAMPLE_RATE)):int(round(do * SAMPLE_RATE))] if n > 1 else audio
             gd = None if govor is None else govor_u_dijelu(govor, od, do)
-            n_kratkih = len(KRATKE_ZAPIS)
+            n_kratkih, n_izm = len(KRATKE_ZAPIS), len(IZMISLJOTINE_ZAPIS)
             words, info, nacin, skupina, stat, skr = obradi_dio(model, isj, nacin, skupina, opcije, tijek, od,
                                                                 gd, popravak, skriveno)
             if opcije["language"] is None:      # --jezik auto: jezik prvog dijela vrijedi za ostale
@@ -1773,7 +1933,8 @@ def main():
                 w["s"], w["e"] = round(w["s"] + od, 3), round(w["e"] + od, 3)
             dio = {"od": od, "do": do, "words": words, "jezik": info.language, "nacin": nacin, "skupina": skupina,
                    "popravak": stat, "skriveno": skr, "sekundi": round(time.perf_counter() - t1, 2),
-                   "kratke": pomakni_kratke(KRATKE_ZAPIS[n_kratkih:], od)}
+                   "kratke": pomakni_kratke(KRATKE_ZAPIS[n_kratkih:], od),
+                   "izmisljotine": pomakni_izmisljotine(IZMISLJOTINE_ZAPIS[n_izm:], od)}
             rezultati[i] = dio
             if n > 1:
                 spremi_atomski(mapa / f"dio_{i:03d}.json", dio)
@@ -1810,6 +1971,7 @@ def main():
     words = ocisti_bez_trajanja(words, obrada)
     zapisi_kratke(obrada, [z for d in redom for z in d.get("kratke") or []],
                   ukljuceno=popravak and kratke_ukljucene())
+    zapisi_izmisljotine(obrada, [z for d in redom for z in d.get("izmisljotine") or []])
     save_json(proj / "transcript.json", {"language": redom[0]["jezik"], "model": a.model, "words": words,
                                          "obrada": obrada})
     if mapa.exists():
