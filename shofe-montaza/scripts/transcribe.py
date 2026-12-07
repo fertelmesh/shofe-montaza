@@ -14,7 +14,10 @@ Za dugu snimku ispisuje se tijek (postotak, preostalo vrijeme) umjesto svake re�
 Popravak rupa (M7.1d): whisper zna u prozoru od 30 s stati ranije i preskočiti 3–5 rečenica zaredom
 (mjerenje M7.1c/d: 4–12 % rečenica, u oba načina). Nakon transkripcije Shofe usporedi govor koji je našao VAD
 s riječima i svaki dio govora bez teksta (≥ 1,2 s) transkribira ponovno, zasebno. `--bez-popravka` = staro.
-Dijagnoza (preskočeni „tihi" prozori, ponovna dekodiranja): okolina SHOFE_DIJAGNOZA=1.
+Dijagnoza (preskočeni „tihi" prozori, ponovna dekodiranja; za svaku rupu redak `[rupa]`: koliko je u njoj
+govora, što je whisper čuo i što je prihvaćeno, i `[kratka rupa]` za one od 0,4 s do praga): okolina
+SHOFE_DIJAGNOZA=1. Prag od 1,2 s nije slučajan (M10.6): na rupama od 0,5–0,85 s whisper u stanci izmisli
+„Hvala što pratite." (5× na 16 min pravog govora); SHOFE_RUPA_BAREM postoji samo za to mjerenje.
 Skriveni govor (M10.1b): whisper rečenicu s lažnim početkom zapiše jednom, a ponovljeni dio „sakrije" u jednu
 predugu riječ (> 1,5 s). Nakon popravka rupa takva se riječ (zvuk od kraja prethodne do početka sljedeće riječi)
 transkribira ponovno, zasebno; ≥ 2 nove riječi je zamijene. `--bez-skrivenog` = staro.

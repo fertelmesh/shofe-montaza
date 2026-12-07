@@ -9,6 +9,8 @@ name: ponovljeni pokušaji na pravom govoru
 # Ručno, prvog u mjesecu, i PR koji mijenja plan.py, transcribe.py (M10.1b: skriveni govor) ili ovo mjerenje.
 # M10.2a: na istim reelovima (nakon plan.py) i naredbe po sadržaju kroz pravi uredi.py (mjerenje_naredbi.py) —
 # bez dodatnog whispera; i PR koji mijenja uredi.py ili sadrzaj.py.
+# M10.6: pokus s nižim pragom popravka rupa (ručno, ulaz `rupa`) — 0,5 s je odbačeno: na 5 reelova 5× izmišljeno
+# „Hvala što pratite." u stankama (ODLUKE.md 2026-12-07).
 
 on:
   schedule:
@@ -26,6 +28,9 @@ on:
         default: "auto"
       skriveni_upit:
         description: "M10.1b: upit za ponovno prepisivanje predugih riječi (prazno = rječnik kao proizvod, doslovno, bez)"
+        default: ""
+      rupa:
+        description: "M10.6: prag popravka rupa u sekundama (prazno = kao proizvod, 1,2 s; 0,5 s izmišlja „Hvala što pratite.“)"
         default: ""
   pull_request:
     paths:
@@ -46,15 +51,11 @@ jobs:
   mjeri:
     runs-on: ubuntu-latest
     timeout-minutes: 75
-    # M10.6 (pokus): isti reelovi još jednom s nižim pragom popravka rupa (SHOFE_RUPA_BAREM) — usporedno
-    strategy:
-      fail-fast: false
-      matrix:
-        rupa: ["", "0.5"]
-    name: mjeri${{ matrix.rupa && format(' (rupa {0} s)', matrix.rupa) || '' }}
     env:
-      SHOFE_RUPA_BAREM: ${{ matrix.rupa }}
+      # M10.6: u log ide što je popravak rupa vidio i čuo (`[rupa]`, `[kratka rupa]`) — promašaj „Ovo nije
+      # zbogom." se javlja samo u nekim pokretanjima; kad se opet javi, uzrok piše u logu
       SHOFE_DIJAGNOZA: "1"
+      SHOFE_RUPA_BAREM: ${{ inputs.rupa || '' }}
       PYTHONUTF8: "1"
       SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
       HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
@@ -107,7 +108,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pokusaji-pravi-govor${{ matrix.rupa && format('-rupa-{0}', matrix.rupa) || '' }}
+          name: pokusaji-pravi-govor
           path: |
             rad/tablica.json
             rad/paket.json.gz
