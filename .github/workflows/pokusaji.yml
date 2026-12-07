@@ -14,6 +14,8 @@ name: ponovljeni pokušaji na pravom govoru
 # M10.7: pokus s kratkim rupama (ručno, ulaz `kratke` = 1): rupa 0,5–1,2 s prihvati se samo uz dva ključa (govor
 # bez ruba ≥ 0,55 s, sigurnost ≥ −0,45) i bez poznatih izmišljotina; svaka odluka se ocijeni prema referenci
 # (stvarno / izmišljeno), a isti prijepis bez tih riječi ide u rad_bez/ — usporedba na istom whisperu.
+# M10.7b: kratke rupe su zadane u proizvodu → ocjena i usporedba bez njih idu u svakom pokretanju (i na PR-u);
+# ulaz `kratke` = 0 ih isključi (SHOFE_KRATKE_RUPE=0, kao prije M10.7b).
 
 on:
   schedule:
@@ -36,7 +38,7 @@ on:
         description: "M10.6: prag popravka rupa u sekundama (prazno = kao proizvod, 1,2 s; 0,5 s izmišlja „Hvala što pratite.“)"
         default: ""
       kratke:
-        description: "M10.7: 1 = pokus s kratkim rupama (0,5–1,2 s uz dva ključa) + usporedba bez njih"
+        description: "M10.7b: prazno = kao proizvod (kratke rupe 0,5–1,2 s uz dva ključa) + usporedba bez njih; 0 = isključene"
         default: ""
   pull_request:
     paths:
@@ -95,7 +97,7 @@ jobs:
           for d in reel/reel* isto/reel*; do
             ime="$(basename $(dirname $d))_$(basename $d)"
             bez=()
-            if [ "$SHOFE_KRATKE_RUPE" = "1" ]; then bez=(--bez-kratkih "rad_bez/$ime"); fi
+            if [ "$SHOFE_KRATKE_RUPE" != "0" ]; then bez=(--bez-kratkih "rad_bez/$ime"); fi
             python tests/mjerenje_pokusaja.py mjeri "$d" "rad/$ime" --motor "$MOTOR" "${bez[@]}"
           done
       - name: Tablica
@@ -105,11 +107,11 @@ jobs:
       - name: Naredbe po sadržaju
         if: always()
         run: python tests/mjerenje_naredbi.py mjeri rad/*/ --json naredbe.json | tee -a "$GITHUB_STEP_SUMMARY"
-      # M10.7: isti prijepisi bez riječi iz kratkih rupa (samo uz ulaz `kratke` = 1)
+      # M10.7b: isti prijepisi bez riječi iz kratkih rupa (kao prije M10.7b) — osim uz ulaz `kratke` = 0
       - name: Usporedba bez kratkih rupa
-        if: always() && inputs.kratke == '1'
+        if: always() && inputs.kratke != '0'
         run: |
-          echo "## Bez kratkih rupa (isti prijepis, kao proizvod)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "## Bez kratkih rupa (isti prijepis, kao proizvod do M10.7b)" | tee -a "$GITHUB_STEP_SUMMARY"
           python tests/mjerenje_pokusaja.py tablica rad_bez/* | tee -a "$GITHUB_STEP_SUMMARY"
           python tests/mjerenje_naredbi.py mjeri rad_bez/*/ --json naredbe_bez.json | tee -a "$GITHUB_STEP_SUMMARY"
       # artefakti se iz agentova okruženja ne mogu skinuti, log može: transkripti sažeto (gzip + base64) između

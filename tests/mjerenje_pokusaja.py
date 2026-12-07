@@ -15,7 +15,7 @@ prema scenariju (što bi Marko htio na kraju) i WER kad se ništa ne izbaci.
 
   python tests/mjerenje_pokusaja.py mjeri REEL RAD [--motor auto] [--bez-kratkih RAD2]
                                                                       transcribe.py + plan.py + ocjena
-      M10.7 (uz SHOFE_KRATKE_RUPE=1): svaka kratka rupa koju je transcribe.py pregledao ocijeni se prema referenci
+      M10.7 (od M10.7b zadano; SHOFE_KRATKE_RUPE=0 isključi): svaka kratka rupa koju je transcribe.py pregledao ocijeni se prema referenci
       (stvaran govor / izmišljeno), a `--bez-kratkih` u RAD2 spremi isti transkript BEZ riječi iz kratkih rupa
       (+ plan.py i ocjena) — usporedba s pokusom i bez njega na istom whisperu (CI nije isti iz pokretanja u
       pokretanje).
@@ -493,7 +493,7 @@ def tablica_kratkih(zapisi):
     k = kratke_ukupno(zapisi)
     if k is None:
         return []
-    redci = ["", "### Kratke rupe (M10.7, pokus SHOFE_KRATKE_RUPE=1)", "",
+    redci = ["", "### Kratke rupe (M10.7b, zadano u proizvodu; SHOFE_KRATKE_RUPE=0 isključi)", "",
              f"Pregledano {k['pregledano']} kratkih rupa (0,5–1,2 s). **Prihvaćeno {k['prihvaceno']}: stvaran govor "
              f"{k['prihvaceno_stvarno']}, izmišljeno {k['prihvaceno_izmisljeno']}.** Odbijeno {k['odbijeno']} "
              f"(stvaran govor {k['odbijeno_stvarno']}, izmišljeno {k['odbijeno_izmisljeno']}; "
