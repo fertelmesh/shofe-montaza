@@ -1431,3 +1431,16 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi, demo je osvježen.
 - Sljedeće: **M10.6** — preostali promašaj `pokusaji.yml` („Ovo nije zbogom."), pa zatvoriti M10; ROADMAP je iza toga prazan → sljedeći krug planira novu prekretnicu prema „Gotovo kad" iz SPEC.md.
 
+
+## 2026-12-07 08:45 — M10.6 Preostali promašaj „Ovo nije zbogom.": dijagnoza i pokus s pragom rupa
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137 bez Markova odgovora.
+- Uzrok (paket iz loga `pokusaji.yml` #139): whisper je za ponovni početak zapisao samo „Ovo je kraj jednog poglavlja i početak novog." — „Ovo nije zbogom." u ponovnom uzimanju (~1,1 s govora) nije zapisano, pa plan.py nema ponavljanje u tekstu. Simulacija: s te tri riječi plan.py pokušaj izbaci (reel2 8 / 8). Kvar je u transkripciji, ne u plan.py.
+- Novo (proizvod, samo dijagnoza — ponašanje isto): uz `SHOFE_DIJAGNOZA=1` `transcribe.popravi_rupe` za svaku rupu ispiše redak `[rupa]` (trajanje, koliko je u njoj govora po VAD-u bez ruba, između kojih riječi, što je whisper čuo, koliko je riječi prihvaćeno) i `[kratka rupa]` za rupe od 0,4 s do praga; `govor_vad(rub_ms=)`; `SHOFE_RUPA_BAREM` (prag, samo za mjerenje). `mjerenje_pokusaja.py` te retke prenosi u log; `pokusaji.yml`: dijagnoza uključena, ručni ulaz `rupa`.
+- **Pokus (`pokusaji.yml` na #140, run 47782847796, isti reelovi usporedno):**
+  - prag 1,2 s (proizvod): 12 rupa prepisano, sve stvaran tekst; pokušaji **50 / 50**, krivo 0 / 62, naredbe 32 / 33 ✅ — promašaj se ovaj put **nije pojavio** (whisper je rečenicu zapisao oba puta; javlja se u 3 od 8 pokretanja);
+  - prag 0,5 s: u 10 kratkih rupa whisper je **5× izmislio „Hvala što pratite."**, 2× besmislicu, 3× zapisao stvarne riječi; pokušaji **49 / 50**, jedan u videu dvaput, WER zadržanog lošiji na 4 od 5 reelova (+1 do +3 boda) → **odbačeno, prag ostaje 1,2 s**.
+- Odluka (ODLUKE.md): promašaj „Ovo nije zbogom." prihvaćen — nije stalan, cilj je ispunjen (98–100 %), a u videu ostane cijela rečenica jednom, spojena iz dva uzimanja. Isti uzrok nađen i u reel1 („Prekid spavanja", rupa 0,84–1,14 s tik ispod praga; mjerenje ga ne vidi).
+- Testovi: novi `tests/test_rupe_dijagnoza.py` (7: ispis `[rupa]` / `[kratka rupa]`, odbačeno kao tišina, bez dijagnoze isto kao prije i bez dodatnog VAD-a, prag iz okoline + neispravna vrijednost, `govor_vad(rub_ms)`, mjerenje prenosi retke u log, workflow). Lokalno 91 test oko transkripcije/pokušaja/naredbi zelen; cijeli paket u CI-ju.
+- PR #140. Bez nove verzije (za Marka se ništa ne mijenja).
+- Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
+- Sljedeće: **M10.7** — kratka rupa (0,5–1,2 s) samo uz dva ključa (≥ 0,55 s govora bez ruba + sigurnost whispera ≥ −0,45): prvo mjerenje na 8–10 reelova; ako nije čisto, zatvoriti M10 i planirati novu prekretnicu prema „Gotovo kad" iz SPEC.md.

@@ -65,7 +65,10 @@ def transkribiraj(proj, motor="auto", ispis=print):
     if motor and motor != "auto":
         argv += ["--motor", motor]
     out = _pokreni(argv, ispis)
-    ispis("\n".join("   " + x for x in out.splitlines()[-6:]), flush=True)
+    redci = out.splitlines()
+    # SHOFE_DIJAGNOZA=1 (M10.6): što je popravak rupa vidio i čuo — u log, uz zadnje retke
+    dijag = [x for x in redci[:-6] if "[rupa]" in x or "[kratka rupa]" in x]
+    ispis("\n".join("   " + x for x in dijag + redci[-6:]), flush=True)
     return time.perf_counter() - t0
 
 
