@@ -13,7 +13,12 @@ ostao (isti odsječak kao ponovni početak — stanka kraća od 0,3 s; ili tekst
 po duljini stanke prije ponovnog početka, po vrsti i po tome je li pokušaj drugo čitanje; WER zadržanog teksta
 prema scenariju (što bi Marko htio na kraju) i WER kad se ništa ne izbaci.
 
-  python tests/mjerenje_pokusaja.py mjeri REEL RAD [--motor auto]   transcribe.py + plan.py + ocjena
+  python tests/mjerenje_pokusaja.py mjeri REEL RAD [--motor auto] [--bez-kratkih RAD2]
+                                                                      transcribe.py + plan.py + ocjena
+      M10.7 (uz SHOFE_KRATKE_RUPE=1): svaka kratka rupa koju je transcribe.py pregledao ocijeni se prema referenci
+      (stvaran govor / izmišljeno), a `--bez-kratkih` u RAD2 spremi isti transkript BEZ riječi iz kratkih rupa
+      (+ plan.py i ocjena) — usporedba s pokusom i bez njega na istom whisperu (CI nije isti iz pokretanja u
+      pokretanje).
   python tests/mjerenje_pokusaja.py plan RAD [RAD ...]               samo plan.py ponovo na spremljenom transkriptu
                                                                       (brza provjera promjene u plan.py)
   python tests/mjerenje_pokusaja.py tablica RAD [RAD ...] [--json DAT]
@@ -226,6 +231,57 @@ def _po(pok, kljuc):
     return out
 
 
+# --- M10.7: kratke rupe -------------------------------------------------------------------------------------
+
+def _isti(a, b):
+    import difflib
+    return a == b or (min(len(a), len(b)) >= 4 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.75)
+
+
+def ocijeni_kratke(popis, ref):
+    """Odluke transcribe.py o kratkim rupama (obrada.kratke_rupe.popis) prema referenci: tekst koji je whisper
+    čuo je STVARAN ako rupa pada u neko uzimanje i barem pola njegovih riječi ima u rečenici tog uzimanja
+    (meka usporedba: „kosimografiju" ≈ „kozmografiju"); inače IZMIŠLJEN (stanka, „Hvala što pratite.").
+    → popis s poljima `stvarno` (None kad whisper ništa nije čuo), `misao`, `uloga`."""
+    out = []
+    for z in popis or []:
+        z = dict(z)
+        a, b = z["od"], z["do"]
+        uz = [u for u in ref["uzimanja"] if u["s"] < b and a < u["e"]]
+        z["misao"] = uz[0]["misao"] if uz else None
+        z["uloga"] = "/".join(dict.fromkeys(u["uloga"] for u in uz)) or "stanka"
+        rijeci = mt.normaliziraj(z.get("culo") or "")
+        if not rijeci:
+            z["stvarno"] = None
+        else:
+            refr = [r for u in uz for r in mt.normaliziraj(u.get("recenica") or u.get("t") or "")]
+            nadjeno = sum(any(_isti(r, x) for x in refr) for r in rijeci)
+            z["stvarno"] = bool(uz) and nadjeno >= 0.5 * len(rijeci)
+        out.append(z)
+    return out
+
+
+def bez_kratkih(rad, rad2, ispis=print):
+    """Kopija rada bez riječi koje je pokus s kratkim rupama dodao (iste riječi, ista vremena) → plan.py, ocjena.
+    Tako se pokus uspoređuje s proizvodom na ISTOM whisperovu prijepisu."""
+    rad, rad2 = Path(rad), Path(rad2)
+    (rad2 / "projekt").mkdir(parents=True, exist_ok=True)
+    shutil.copy(rad / "referenca.json", rad2 / "referenca.json")
+    for f in (rad / "projekt").iterdir():
+        if f.is_file() and f.name not in ("transcript.json", "edit.json", "transcript.txt"):
+            shutil.copy(f, rad2 / "projekt" / f.name)
+    t = json.loads((rad / "projekt" / "transcript.json").read_text(encoding="utf-8"))
+    kr = (t.get("obrada") or {}).get("kratke_rupe") or {}
+    van = {(w, round(s, 3), round(e, 3)) for z in kr.get("popis") or [] for w, s, e in z.get("rijeci") or []}
+    t["words"] = [w for w in t.get("words") or [] if (w["w"], round(w["s"], 3), round(w["e"], 3)) not in van]
+    (rad2 / "projekt" / "transcript.json").write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")
+    planiraj(rad2 / "projekt", ispis)
+    rez = ocijeni_rad(rad2)
+    rez.update({"ime": rad.name, "minuta": round(rez.get("minuta") or 0, 2), "maknuto_rijeci": len(van)})
+    _spremi(rad2, rez)
+    return rez
+
+
 def ocijeni_rad(rad):
     rad = Path(rad)
     proj = rad / "projekt"
@@ -239,7 +295,7 @@ def _spremi(rad, rez):
     (Path(rad) / "pokusaji_mjerenje.json").write_text(json.dumps(rez, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def mjeri(reel, rad, motor="auto", transkribiraj=transkribiraj, ispis=print):
+def mjeri(reel, rad, motor="auto", transkribiraj=transkribiraj, ispis=print, bez=None):
     reel, rad = Path(reel), Path(rad)
     rad.mkdir(parents=True, exist_ok=True)
     shutil.copy(reel / "referenca.json", rad / "referenca.json")
@@ -254,6 +310,15 @@ def mjeri(reel, rad, motor="auto", transkribiraj=transkribiraj, ispis=print):
                 "motor": (t.get("obrada") or {}).get("motor") or t.get("model"),
                 "skriveno": (t.get("obrada") or {}).get("skriveno"),
                 "bez_trajanja": (t.get("obrada") or {}).get("bez_trajanja", 0)})
+    kr = (t.get("obrada") or {}).get("kratke_rupe")
+    if kr is not None:
+        rez["kratke_rupe"] = ocijeni_kratke(kr.get("popis"), ref)
+    if bez:
+        b = bez_kratkih(rad, bez, ispis)
+        b.update({k: rez[k] for k in ("minuta", "sekundi", "motor") if k in rez})
+        _spremi(bez, b)
+        rez["bez_kratkih"] = {k: b[k] for k in ("izbaceno", "pokusaja", "krivo", "zadrzanih", "okrnjeno",
+                                                "ponovljeno", "wer_zadrzano", "maknuto_rijeci")}
     _spremi(rad, rez)
     ispis(_sazetak(rez), flush=True)
     return rez
@@ -265,7 +330,7 @@ def ponovi_plan(rad, ispis=print):
         if (rad / "pokusaji_mjerenje.json").exists() else {}
     planiraj(rad / "projekt", ispis)
     rez = ocijeni_rad(rad)
-    for k in ("ime", "minuta", "sekundi", "motor", "skriveno", "bez_trajanja"):
+    for k in ("ime", "minuta", "sekundi", "motor", "skriveno", "bez_trajanja", "kratke_rupe"):
         if k in stari:
             rez[k] = stari[k]
     rez.setdefault("ime", rad.name)
@@ -383,6 +448,7 @@ def tablica(zapisi, primjera=10):
               + _udjeli(u["po_razmaku_whispera"], [s[2] for s in STANKE]),
               "- Po vrsti: " + _udjeli(u["po_vrsti"]),
               "- Po čitanju: " + _udjeli(u["po_citanju"])]
+    redci += tablica_kratkih(zapisi)
     ostali = [(z.get("ime"), o) for z in zapisi for o in z["uzimanja"] if o["uloga"] == "pokusaj" and not o["izbacen"]]
     if ostali:
         redci += ["", f"Pokušaji koji su ostali (prvih {min(primjera, len(ostali))} od {len(ostali)}):", ""]
@@ -408,6 +474,62 @@ def tablica(zapisi, primjera=10):
     return "\n".join(redci)
 
 
+def kratke_ukupno(zapisi):
+    """M10.7: zbroj odluka o kratkim rupama → None kad pokus nije bio uključen."""
+    pop = [dict(z, reel=r.get("ime")) for r in zapisi for z in r.get("kratke_rupe") or []]
+    if not any("kratke_rupe" in r for r in zapisi):
+        return None
+    prih = [z for z in pop if z["odluka"] == "prihvaćeno"]
+    odb = [z for z in pop if z["odluka"] != "prihvaćeno"]
+    return {"pregledano": len(pop), "prihvaceno": len(prih),
+            "prihvaceno_stvarno": sum(z["stvarno"] is True for z in prih),
+            "prihvaceno_izmisljeno": sum(z["stvarno"] is False for z in prih),
+            "odbijeno": len(odb), "odbijeno_stvarno": sum(z["stvarno"] is True for z in odb),
+            "odbijeno_izmisljeno": sum(z["stvarno"] is False for z in odb),
+            "razlozi": _brojac(z["odluka"] for z in odb), "popis": pop}
+
+
+def tablica_kratkih(zapisi):
+    k = kratke_ukupno(zapisi)
+    if k is None:
+        return []
+    redci = ["", "### Kratke rupe (M10.7, pokus SHOFE_KRATKE_RUPE=1)", "",
+             f"Pregledano {k['pregledano']} kratkih rupa (0,5–1,2 s). **Prihvaćeno {k['prihvaceno']}: stvaran govor "
+             f"{k['prihvaceno_stvarno']}, izmišljeno {k['prihvaceno_izmisljeno']}.** Odbijeno {k['odbijeno']} "
+             f"(stvaran govor {k['odbijeno_stvarno']}, izmišljeno {k['odbijeno_izmisljeno']}; "
+             + ", ".join(f"{r} {n}" for r, n in sorted(k["razlozi"].items())) + ").",
+             "Uvjet za proizvod: 0 izmišljenih prihvaćeno, a pokušaji / krivo / WER zadržanog nisu lošiji od "
+             "istog prijepisa bez kratkih rupa (tablica ispod)."]
+    usp = [z for z in zapisi if z.get("bez_kratkih")]
+    if usp:
+        redci += ["", "| reel | riječi iz kratkih rupa | pokušaja izbačeno (bez → s) | u videu dvaput | "
+                      "krivo izbačenih | okrnjenih | WER zadržano (bez → s) |", "|---|---|---|---|---|---|---|"]
+        zb = {"bi": 0, "si": 0, "p": 0, "bd": 0, "sd": 0, "bk": 0, "sk": 0, "bo": 0, "so": 0, "m": 0}
+        for z in usp:
+            b = z["bez_kratkih"]
+            redci.append(f"| {z.get('ime')} | {b.get('maknuto_rijeci', 0)} | {b['izbaceno']} → {z['izbaceno']} / "
+                         f"{z['pokusaja']} | {b.get('ponovljeno', 0)} → {z.get('ponovljeno', 0)} | {b['krivo']} → "
+                         f"{z['krivo']} | {b.get('okrnjeno', 0)} → {z.get('okrnjeno', 0)} | "
+                         f"{_pc(b['wer_zadrzano'])} → {_pc(z['wer_zadrzano'])} |")
+            zb["bi"] += b["izbaceno"]; zb["si"] += z["izbaceno"]; zb["p"] += z["pokusaja"]  # noqa: E702
+            zb["bd"] += b.get("ponovljeno", 0); zb["sd"] += z.get("ponovljeno", 0)  # noqa: E702
+            zb["bk"] += b["krivo"]; zb["sk"] += z["krivo"]  # noqa: E702
+            zb["bo"] += b.get("okrnjeno", 0); zb["so"] += z.get("okrnjeno", 0)  # noqa: E702
+            zb["m"] += b.get("maknuto_rijeci", 0)
+        redci.append(f"| **ukupno** | {zb['m']} | {zb['bi']} → {zb['si']} / {zb['p']} | {zb['bd']} → {zb['sd']} | "
+                     f"{zb['bk']} → {zb['sk']} | {zb['bo']} → {zb['so']} | |")
+    if k["popis"]:
+        redci += ["", "Sve kratke rupe:", ""]
+        for z in k["popis"]:
+            sg = "–" if z.get("sigurnost") is None else f"{z['sigurnost']:.2f}"
+            ocj = {True: "stvarno", False: "**izmišljeno**", None: "ništa"}[z.get("stvarno")]
+            redci.append(f"- {z['reel']} {z['od']:.2f}–{z['do']:.2f} s ({z['do'] - z['od']:.2f} s, govora "
+                         f"{z['govora']:.2f} s, sigurnost {sg}, {z.get('uloga', '?')}"
+                         f"{'' if z.get('misao') is None else ' misao ' + str(z['misao'])}): „{z.get('culo', '')}“ → "
+                         f"{z['odluka']} · {ocj}")
+    return redci
+
+
 def izvoz(radovi, izlaz):
     """Sažeti paket (gzip JSON) za plan.py bez whispera: {ime: {referenca, words: [[w, s, e, p]]}}.
     CI ga ispiše u log kao base64 (artefakti se iz agentova okruženja ne mogu skinuti)."""
@@ -423,7 +545,8 @@ def izvoz(radovi, izlaz):
         paket[r.name] = {"referenca": json.loads((r / "referenca.json").read_text(encoding="utf-8")),
                          "language": tr.get("language"),
                          "obrada": {"motor": ob.get("motor"), "skriveno": ob.get("skriveno"),
-                                    "bez_trajanja": ob.get("bez_trajanja", 0)},
+                                    "bez_trajanja": ob.get("bez_trajanja", 0),
+                                    **({"kratke_rupe": ob["kratke_rupe"]} if ob.get("kratke_rupe") else {})},
                          "words": [[w["w"], w["s"], w["e"], w.get("p", 1.0)] for w in tr.get("words") or []]}
     Path(izlaz).write_bytes(gzip.compress(json.dumps(paket, ensure_ascii=False).encode("utf-8"), 9))
     return paket
@@ -462,6 +585,7 @@ def main(argv=None):
     m.add_argument("reel")
     m.add_argument("rad")
     m.add_argument("--motor", default="auto")
+    m.add_argument("--bez-kratkih", help="M10.7: isti prijepis bez riječi iz kratkih rupa u ovaj rad")
     p = sub.add_parser("plan")
     p.add_argument("rad", nargs="+")
     t = sub.add_parser("tablica")
@@ -479,7 +603,7 @@ def main(argv=None):
     elif a.cmd == "uvoz":
         print("\n".join(str(r) for r in uvoz(a.paket, a.rad)))
     elif a.cmd == "mjeri":
-        mjeri(a.reel, a.rad, a.motor)
+        mjeri(a.reel, a.rad, a.motor, bez=a.bez_kratkih)
     elif a.cmd == "plan":
         for r in a.rad:
             ponovi_plan(r)
@@ -489,7 +613,8 @@ def main(argv=None):
         if a.json:
             Path(a.json).write_text(json.dumps({"reelovi": [{k: v for k, v in z.items() if k != "uzimanja"}
                                                               for z in zapisi], "ukupno": ukupno(zapisi) if zapisi
-                                                             else None}, ensure_ascii=False, indent=1),
+                                                             else None, "kratke_rupe": kratke_ukupno(zapisi)},
+                                               ensure_ascii=False, indent=1),
                                     encoding="utf-8")
     return 0
 
