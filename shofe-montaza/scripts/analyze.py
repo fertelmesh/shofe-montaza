@@ -29,7 +29,7 @@ from pathlib import Path
 
 import numpy as np
 
-from common import die, ffmpeg, ffmpeg_major, fmt_time, load_json, probe, save_json, version
+from common import die, ffmpeg, ffmpeg_major, fmt_time, load_json, probe, save_json, spoji_tekst, version
 from govornici import load_words, speaker_names, speaker_stats
 
 SR = 16000          # zvuk za analizu: mono 16 kHz
@@ -550,7 +550,7 @@ def analyze(proj, with_video=True, min_silence=0.5, gap=0.30, zvuk_out=None, brz
             syl = sum(syllables(w["w"]) for w in ws)
             sps = round(syl / (do - od), 1) if do - od > 0.25 else None
             segs.append({"id": n, "od": round(od, 2), "do": round(do, 2),
-                         "tekst": " ".join(w["w"] for w in ws),
+                         "tekst": spoji_tekst([w["w"] for w in ws]),
                          "glasnoca_db": segment_db(samples, od, do),
                          "slogova_u_s": sps, "tempo": tempo_label(sps)})
             if ws[0].get("g"):

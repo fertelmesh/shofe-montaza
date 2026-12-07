@@ -1504,3 +1504,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #145. Verzija 0.97.0. SKILL.md, README.
 - Za Marka: ništa novo. Titlove radi s Opusom ako možeš — Sonnet ostavi skoro dvostruko više pogrešnih riječi.
 - Sljedeće: **M11.1c** — razlomljeni brojevi i nastavci („10 .000", „SAD -a") ispravljeni već u transcribe.py/plan.py, bez Claudea.
+
+## 2026-12-07 20:15 — M11.1c Razlomljeni brojevi i nastavci bez Claudea
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137 bez Markova odgovora.
+- Uzrok: faster-whisper (`split_tokens_on_spaces`) počne novu riječ na svakom tokenu interpunkcije → „10" + „.000", „SAD" + „-a"; Shofe ih je spajao razmakom → u titlu „10 .000", „SAD -a", „29 ,3", „t -rex".
+- Novo (proizvod): `common.spoji_nastavke` u zadnjem koraku prije transcript.json (svi motori; `obrada.spojeni_nastavci`): `[.,:]`+znamenka iza broja i `-`+slovo iza riječi idu u prethodnu riječ (≤ 0,5 s; vrijeme od prve do zadnje). Stari transkripti: plan.py i analyze.py pišu tekst odsječka sa `spoji_tekst`, plan.py ne počinje novi odsječak na nastavku („magnitude 6" | „,5."). Naredbe po sadržaju nađu „SAD-a" u novom i starom transkriptu; rječnik ne uči „SAD -a → SAD-a". ODLUKE.md.
+- **Mjerenje (skup #143, titl prije Claudea):** razmak u broju **5 → 1** (preostali je na granici odsječaka — novi transkript ga spoji), razmak pred nastavkom **2 → 0**, pogrešnih riječi isto (174). `pokusaji.yml` ima korak „Titl prije Claudea (oblik)".
+- Testovi: novi `tests/test_nastavci.py` (32: pravilo, vrijeme/sigurnost, stanka, skup #143, plan.py na starom transkriptu, granica odsječka, citati u oba transkripta, rječnik, cijeli transcribe.py s lažnim whisperom). Lokalno 436 testova oko transkripcije/plana/naredbi zeleno; cijeli paket u CI-ju.
+- PR #146. Verzija 0.98.0. SKILL.md (korak 7), README.
+- Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
+- Sljedeće: **M11.1d** — jednakovrijedni zapisi i čitač FLEURS-a u mjerenju; zatim M11.1e (pristranost od rječnika u promptu) i novi M11.1f (točka usred rečenice).

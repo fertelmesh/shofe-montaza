@@ -13,7 +13,7 @@ from pathlib import Path
 
 import nastupi as NA
 import rjecnik
-from common import die, fmt_time, list_styles, load_json, norm_word, save_json
+from common import NASTAVAK_STANKA, die, fmt_time, je_nastavak, list_styles, load_json, norm_word, save_json, spoji_tekst
 from govornici import load_words, speaker_names
 
 FILLER = re.compile(r"^(e+|ee+m+|m+|mhm|hm+|a+|aa+m+|ovaj+|ono+)$")
@@ -143,7 +143,9 @@ def split_segments(words, gap=0.30, max_words=14, retakes=True):
             pause = w["s"] - prev["e"]
             sentence_end = prev["w"][-1:] in ".!?" and pause > 0.15
             new_speaker = w.get("g") != prev.get("g")  # odsječak nikad ne prelazi na drugog govornika
-            if pause > gap or sentence_end or new_speaker or len(cur) >= max_words or i in cuts:
+            # M11.1c: „6" | „,5." u dva odsječka (stari transkripti) — nastavak riječi ostaje uz nju
+            nastavak = je_nastavak(prev["w"], w["w"]) and pause <= NASTAVAK_STANKA
+            if new_speaker or (not nastavak and (pause > gap or sentence_end or len(cur) >= max_words or i in cuts)):
                 segs.append(cur)
                 cur = []
         cur.append(i)
@@ -198,7 +200,7 @@ def main():
             "id": n + 1,
             "od": words[g[0]]["s"],
             "do": words[g[-1]]["e"],
-            "tekst": " ".join(toks),
+            "tekst": spoji_tekst(toks),  # M11.1c: „SAD -a" → „SAD-a" (stari transkripti)
             "zadrzi": True,
         }
         if words[g[0]].get("g"):

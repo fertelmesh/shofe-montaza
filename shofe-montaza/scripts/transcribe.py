@@ -89,7 +89,7 @@ import time
 from pathlib import Path
 
 import procesor
-from common import die, ffmpeg, fmt_time, probe, save_json, slobodni_ram_gb
+from common import die, ffmpeg, fmt_time, probe, save_json, slobodni_ram_gb, spoji_nastavke
 
 SAMPLE_RATE = 16000
 NACINI = ("auto", "serijski", "skupno")
@@ -860,11 +860,16 @@ def izbaci_ponovljeno_bez_trajanja(words, do=BEZ_TRAJANJA_S, barem=BEZ_TRAJANJA_
 
 
 def ocisti_bez_trajanja(words, obrada, ispis=print):
-    """Primijeni izbaci_ponovljeno_bez_trajanja na gotov transkript i zapiši broj u `obrada`."""
+    """Zadnji korak prije transcript.json (svi motori): izbaci_ponovljeno_bez_trajanja i (M11.1c) spoji
+    nastavke riječi („10" + „.000" → „10.000", „SAD" + „-a" → „SAD-a"); brojevi idu u `obrada`."""
     words, n = izbaci_ponovljeno_bez_trajanja(words)
     if n:
         obrada["bez_trajanja"] = n
         ispis(f"Izbačeno {n} riječi bez trajanja koje ponavljaju susjedni tekst (whisperova petlja).")
+    prije = len(words)
+    words = spoji_nastavke(words)
+    if prije > len(words):
+        obrada["spojeni_nastavci"] = prije - len(words)
     return words
 
 

@@ -27,7 +27,7 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
-from common import SKILL_DIR, data_dir, die, load_json, norm_word
+from common import SKILL_DIR, data_dir, die, load_json, norm_word, spoji_tekst
 
 PRAG = 2          # koliko puta ispravak mora biti viđen da postane aktivan
 MAX_RIJECI = 3    # najdulji ispravak (riječi s jedne strane)
@@ -125,7 +125,8 @@ def find_corrections(words, segs):
         if not seg.get("zadrzi", True) or not seg.get("tekst"):
             continue
         idx = segment_words(words, seg, starts)
-        orig = [words[i]["w"] for i in idx]
+        # M11.1c: „SAD", „-a" iz starog transkripta plan.py piše „SAD-a" — to nije ispravak za rječnik
+        orig = spoji_tekst([words[i]["w"] for i in idx]).split()
         corr = seg["tekst"].split()
         if not orig or orig == corr:
             continue
