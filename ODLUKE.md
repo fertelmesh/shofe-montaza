@@ -2,6 +2,16 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-07 — Kratke rupe zadano u proizvodu, ali samo za whisper (M10.7b)
+- Odluka: kratke rupe (0,5–1,2 s, dva ključa + popis izmišljotina, M10.7) su od verzije 0.95.0 **zadano uključene** kad god radi popravak rupa motora whisper (reel, `--motor whisper`, NVIDIA; i u dijelovima duge snimke). `--bez-popravka` isključi i njih, okolina `SHOFE_KRATKE_RUPE=0` samo njih (mjerenje), `=1` ih uključi i u Parakeetovoj sigurnosnoj mreži.
+- Zašto ne u Parakeetovoj mreži (zadani motor za epizode ≥ 5 min): ključevi su umjereni na **whisperovim** vremenima riječi. Parakeet (TDT) vremena riječi postavlja drukčije (riječ kraća od izgovora, razmaci među riječima), pa bi kratkih „rupa" uz stvaran, već zapisan govor moglo biti mnogo — svaka bi išla whisperu (sat epizode = stotine poziva) i riskirala dvostruku riječ uz susjednu. To nije izmjereno, a korist je i na reelovima mala (M10.7: 1 stvarna od 18); epizoda nema ponovljenih pokušaja kao reel.
+- Cijena u proizvodu: VAD bez ruba (Silero) računa se samo kad postoji kandidat (rupa 0,5–1,2 s) i samo jednom po zvuku (zapamćen za drugi poziv iz skrivenog govora); whisper samo za rupu s ≥ 0,55 s govora (M10.7: ~1 po reelu, ~1,5 s zvuka).
+- Duga snimka u dijelovima: odluke se spremaju uz svaki dio (`_tmp/transkript/dio_NNN.json` → `kratke`) i pomiču u vrijeme snimke (`obrada.kratke_rupe.popis`); otisak nastavka dobije `kratke: false` kad su isključene, pa se dijelovi s i bez kratkih rupa ne miješaju.
+- Provjera: `pokusaji.yml` sad u svakom pokretanju (i na PR-u) ocijeni svaku kratku rupu prema referenci i isti prijepis bez njih (`rad_bez/`) usporedi s proizvodom; ulaz `kratke` = 0 vraća stanje prije M10.7b.
+- Alternative: (1) i u Parakeetovoj mreži — odbačeno dok se ne izmjeri (`lanac.yml` s `SHOFE_KRATKE_RUPE=1`), (2) ostaviti kao pokus — uvjet iz M10.7 je ispunjen (0 izmišljenih, ništa lošije), a spoj dvaju uzimanja usred rečenice se čuje.
+- Licence: bez novih ovisnosti.
+- Izvori: M10.7 (niže), run 47798660146.
+
 ## 2026-12-07 — Kratke rupe (0,5–1,2 s) uz dva ključa: uvjet ispunjen, ide u proizvod (M10.7)
 - Pitanje: whisper kratki početak ponovnog uzimanja („Prekid spavanja", ~0,7 s govora) zna zapisati samo jednom; u videu ostane rečenica spojena iz dva uzimanja. Prag popravka rupa od 1,2 s to ne hvata, a niži prag (0,5 s) izmišlja „Hvala što pratite." u stankama (M10.6). Drže li dva ključa iz M10.6 (≥ 0,55 s govora po VAD-u bez ruba + sigurnost whispera `avg_logprob` ≥ −0,45) na više reelova?
 - Mjerenje: pokus `SHOFE_KRATKE_RUPE=1` (samo okolina) u `pokusaji.yml` (ulaz `kratke`), 9 + 1 reelova (33 min pravog govora, FLEURS hr), run 47798660146. Novo u mjerenju: svaka kratka rupa ocijenjena prema referenci — tekst je stvaran ako rupa pada u uzimanje i barem pola riječi ima u njegovoj rečenici (meka usporedba) — i isti prijepis BEZ riječi iz kratkih rupa (`--bez-kratkih` → `rad_bez/`, plan.py + ocjena + naredbe), jer whisper na CI-ju nije isti iz pokretanja u pokretanje, pa se dva pokretanja ne mogu pošteno usporediti.

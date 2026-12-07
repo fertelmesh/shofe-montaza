@@ -41,9 +41,11 @@ class _Model:
         return iter([NS(words=ws, no_speech_prob=tisina, avg_logprob=sigurnost)]), NS(language="hr")
 
 
-def _pokreni(monkeypatch, odgovori, dijagnoza=True, prag=None):
+def _pokreni(monkeypatch, odgovori, dijagnoza=True, prag=None, kratke="0"):
     monkeypatch.delenv("SHOFE_DIJAGNOZA", raising=False)
     monkeypatch.delenv("SHOFE_RUPA_BAREM", raising=False)
+    # M10.6 bez kratkih rupa (M10.7b ih je uključio zadano; njih provjerava test_kratke_rupe.py)
+    monkeypatch.setenv("SHOFE_KRATKE_RUPE", kratke)
     if dijagnoza:
         monkeypatch.setenv("SHOFE_DIJAGNOZA", "1")
     if prag is not None:
@@ -91,6 +93,10 @@ def test_bez_dijagnoze_isto_kao_prije(monkeypatch):
     assert vad == [] and not any("rupa]" in x for x in log)
     assert log == ["Popravak: 2 dio(va) govora bez teksta (8 s) — transkribiram ponovno...", "Popravak: +5 riječi."]
     assert m.pozivi == [2.44, 6.5]
+    # M10.7b (kratke rupe zadano): kratka rupa 15,64–16,34 nema govora po VAD-u bez ruba → ne ide whisperu
+    words, stat, m, log, vad = _pokreni(monkeypatch, [POCETAK, DUGA], dijagnoza=False, kratke="")
+    assert m.pozivi == [2.44, 6.5] and stat["rijeci"] == 5 and stat.get("kratke_rijeci") == 0
+    assert vad == [{"rub_ms": 0}] and not any("Kratke rupe" in x for x in log)
 
 
 def test_prag_iz_okoline_samo_za_mjerenje(monkeypatch):
