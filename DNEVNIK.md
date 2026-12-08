@@ -1596,6 +1596,6 @@ Jedan unos po krugu, najnoviji na dnu.
 - Četiri zasebna agenta radila su „Clips for social media" koraci 1–5 kao kod Marka: **≥ 7 i po pravilima Opus 5 / 10 ✅, 5 / 10 ✅; Sonnet 3 / 10 ❌, 5 / 10 ✅**. Ocjenu ≥ 7 dali su 4–6 od 10 (govori zastupnika su suhi); svi su izdvojili iste najbolje (Dayton, „kriminalca se hvata kad troši", nogomet i korupcija).
 - Nađeno: s Claudeovim trenucima heuristika je po pravilima pala na 6–7 / 10 — isječak je kretao od pozdrava („Hvala lijepa.", „Grazie, onorevole…") ili završavao pozdravom sljedećeg govora. Novo (proizvod, 0.99.4): `isjecci.je_pozdrav` / `preskoci_pozdrav` / `odrezi_pozdrav` — prozor ne počinje ni završava rečenicom koja je samo pozdrav/obraćanje; kazna −0,3 u ocjeni. S trenucima **8–10 / 10**, bez njih 9 → **10 / 10** po pravilima. ODLUKE.md.
 - Testovi: novi `tests/test_isjecci_ukus.py` (32: pozdravi i ne-pozdravi, preskakanje/rezanje, prozori bez pozdrava, kazna u ocjeni, kontekst, izrezi, redoslijed i preklapanje, spremljene ocjene, brojke na pravom govoru, heuristika bez trenutaka, mapa agenta bez reference, spremi). Lokalno isječci + mjerenje + verzija zeleni (75); cijeli paket u CI-ju.
-- SKILL.md (isjecci.py korak 2), README (Isječci za mreže), verzija 0.99.4.
+- PR #154. SKILL.md (isjecci.py korak 2), README (Isječci za mreže), verzija 0.99.4.
 - Za Marka: ništa novo; issue #137 (Pregled M10) i #38 (prave snimke) i dalje vrijede.
 - Sljedeće: **M12.1c** — Claude sam traži nove isječke kad ima < 5 dobrih (Sonnet nije), izmjeriti na istom paketu; zatim M12.2 (pregled za Marka).
