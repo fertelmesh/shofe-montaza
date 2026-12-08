@@ -1,0 +1,54 @@
+{
+ "opis": "Isječci dema M12 (K4, K3, K9): titl iz pravog puta (plan.py + korak 7 + isjecci.py render).",
+ "marko": "Ovo su isječci iz govora hrvatskih zastupnika u Europskom parlamentu. Objavit ću ih na svom profilu (Instagram, TikTok, YouTube Shorts). Nemam seriju za ovo.",
+ "isjecci": [
+  {
+   "id": "K4",
+   "od": 2.0,
+   "do": 50.52,
+   "ocjena": 9,
+   "razlog": "Emotivan početak (sport dio identiteta postao sinonim za korupciju), konkretno spominje FIFA-u i Hrvatski nogometni savez i završava parolom „vratimo nogomet onima koji ga igraju” — samostalno i objavljivo odmah.",
+   "naslov": "Nogomet i korupcija",
+   "hook": "Nogomet je postao sinonim za korupciju",
+   "render": {
+    "datoteka": "isjecci/K4_nogomet-i-korupcija.mp4",
+    "trajanje": 48.7,
+    "oblik": "1080x1920",
+    "hook": "Nogomet je postao sinonim za korupciju"
+   },
+   "srt": "1\n00:00:00,476 --> 00:00:05,209\nTužno je što takav sport i neodvojivi\ndio našeg identiteta postaje sinonim za\n\n2\n00:00:05,276 --> 00:00:06,169\nkorupciju.\n\n3\n00:00:06,236 --> 00:00:10,809\nDanas najmanje treba propitivati\nmotive istrage u FIFA-i.\n\n4\n00:00:10,876 --> 00:00:13,849\nDobro je što istraga konačno uopće kreće.\n\n5\n00:00:13,916 --> 00:00:17,148\nIndicije nažalost samo\npotvrđuju sve loše pretpostavke.\n\n6\n00:00:17,215 --> 00:00:20,649\nKorupcija se ne obazire\nna djelatnosti i nacionalne granice.\n\n7\n00:00:20,716 --> 00:00:22,409\nNogomet nije iznimka.\n\n8\n00:00:22,476 --> 00:00:26,969\nTakođer trebamo nastavak istraga i na\nnacionalnim razinama jer su mnoge pružale\n\n9\n00:00:27,036 --> 00:00:29,049\nlegitimitet FIFA-inom vodstvu.\n\n10\n00:00:29,116 --> 00:00:33,049\nPodržavam inicijativu da se konačno\nraščiste sporne radnje u FIFA-i,\n\n11\n00:00:33,116 --> 00:00:37,849\nu UEFA-i, ali i našem Hrvatskom nogometnom\nsavezu jer je zahvaljujući nekim njegovim\n\n12\n00:00:37,916 --> 00:00:42,729\nistaknutim protagonistima izgubio\nlegitimitet izazivajući bojkot i odbojnost\n\n13\n00:00:42,796 --> 00:00:43,497\njavnosti.\n\n14\n00:00:43,564 --> 00:00:48,600\nVratimo nogomet onima koji ga\nigraju i onima koji u igri uživaju.\n\n"
+  },
+  {
+   "id": "K3",
+   "od": 54.53,
+   "do": 111.56,
+   "ocjena": 8,
+   "razlog": "Oštra prva rečenica o BiH kao protektoratu, slikovita poanta o nadogradnji Daytona skuhanoj u stranim kuhinjama i zaokružen kraj o trima narodima — hrvatskoj publici blisko i potiče komentare.",
+   "naslov": "Dayton skuhan u stranim kuhinjama",
+   "hook": "BiH nije protektorat",
+   "render": {
+    "datoteka": "isjecci/K3_dayton-skuhan-u-stranim-kuhinjama.mp4",
+    "trajanje": 55.4,
+    "oblik": "1080x1920",
+    "hook": "BiH nije protektorat"
+   },
+   "srt": "1\n00:00:00,066 --> 00:00:03,713\nDugo je Bosna i Hercegovina\nbila tretirana kao protektorat.\n\n2\n00:00:03,780 --> 00:00:08,573\nVisoki su predstavnici u više navrata\ni jednostrano mijenjali izvorni Daytonski\n\n3\n00:00:08,640 --> 00:00:13,273\nsporazum i tako narušili teško\npostignuti dogovor među trima narodima.\n\n4\n00:00:13,340 --> 00:00:18,073\nSlažem se da je Daytonu trebalo i još mu\nuvijek treba nadogradnja jer je duboko\n\n5\n00:00:18,140 --> 00:00:23,113\nnepravedan prema Hrvatima, ali ta nadogradnja\nne smije biti nametnuta i skuhana u\n\n6\n00:00:23,180 --> 00:00:24,258\nstranim kuhinjama.\n\n7\n00:00:24,324 --> 00:00:29,618\nZato žalim što neki slabo informirani\nkolege i dalje inzistiraju na međunarodnom\n\n8\n00:00:29,684 --> 00:00:35,084\ntutorstvu koje je dosad rezultiralo samo\nneodgovornošću i nesposobnošću domaćih\n\n9\n00:00:35,151 --> 00:00:40,364\npolitičara koji nikada nisu bili prisiljeni\ndonijeti ključne odluke za budućnost\n\n10\n00:00:40,431 --> 00:00:41,244\nzemlje.\n\n11\n00:00:41,311 --> 00:00:47,288\nUmjesto njih donosili su ih slabo\ninformirani ili navijački raspoloženi stranci\n\n12\n00:00:47,355 --> 00:00:50,008\nčesto iz potpuno pogrešnih motiva,\n\n13\n00:00:50,075 --> 00:00:55,333\nbez da su vodili računa o interesima\nsvih triju konstitutivnih naroda.\n\n"
+  },
+  {
+   "id": "K9",
+   "od": 115.57,
+   "do": 137.09,
+   "ocjena": 7,
+   "razlog": "Kratak i samostalan, obraća se gledatelju („kako ste došli do novca”) i završava pamtljivom rečenicom da se kriminalca hvata kad troši.",
+   "naslov": "Kriminalca se hvata kad troši",
+   "hook": "Nitko nema toliko policajaca",
+   "render": {
+    "datoteka": "isjecci/K9_kriminalca-se-hvata-kad-trosi.mp4",
+    "trajanje": 21.7,
+    "oblik": "1080x1920",
+    "hook": "Nitko nema toliko policajaca"
+   },
+   "srt": "1\n00:00:00,069 --> 00:00:05,281\nU mnogim vas zemljama, ako niste uhvaćeni\nu počinjenju kaznenog djela neće pitati\n\n2\n00:00:05,348 --> 00:00:09,800\nkako ste došli do novca i kupili\nimovinu nekretninu na primjer.\n\n3\n00:00:09,867 --> 00:00:14,562\nNaravno, sasvim je nemoguće\nuhvatiti svakog lopova dok krade.\n\n4\n00:00:14,629 --> 00:00:18,162\nNitko nema i nitko ne treba\nimati toliko policajaca.\n\n5\n00:00:18,229 --> 00:00:21,667\nAli se kriminalca može uhvatiti kad troši.\n\n"
+  }
+ ]
+}

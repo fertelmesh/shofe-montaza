@@ -31,7 +31,7 @@ import sys
 from pathlib import Path
 
 from common import data_dir, die, load_json, save_json, video_info
-from sadrzaj import fold
+from sadrzaj import fold, tokens
 
 DATOTEKA = "objava.json"
 SERIJE = "objava_serije.json"
@@ -571,6 +571,35 @@ def _brojevi_u_govoru(govor):
     return out
 
 
+# Citat u tekstu (M13.1a): ono u navodnicima čitatelj čita kao doslovne riječi iz videa
+CITAT_RE = re.compile(r'„([^“”"„]{3,300})[“”"]|“([^“”"]{3,300})”|"([^"\n]{3,300})"|»([^«»]{3,300})«')
+CITAT_MIN_RIJECI = 3     # „skuhana“ ili „Dayton“ u navodnicima je naziv/izraz, ne citat
+
+
+def citati(text):
+    """Tekstovi u navodnicima („…“, „…”, “…”, "…", »…«) s barem CITAT_MIN_RIJECI riječi."""
+    out = []
+    for m in CITAT_RE.finditer(text or ""):
+        c = next(g for g in m.groups() if g is not None).strip()
+        if len(tokens(c)) >= CITAT_MIN_RIJECI:
+            out.append(c)
+    return out
+
+
+def citat_u_govoru(citat, govor_tok):
+    """Je li citat doslovno u govoru: svaki dio između „…“ (izostavljeno) je niz uzastopnih riječi govora
+    (bez obzira na velika slova, interpunkciju i kvačice)."""
+    n = len(govor_tok)
+    for dio in re.split(r"…|\.\.\.|\[…\]|\(…\)", citat):
+        t = tokens(dio)
+        if not t:
+            continue
+        k = len(t)
+        if not any(govor_tok[i:i + k] == t for i in range(n - k + 1)):
+            return False
+    return True
+
+
 def poglavlja(n):
     return f"{n} poglavlje" if n % 10 == 1 and n % 100 != 11 else f"{n} poglavlja"
 
@@ -629,6 +658,9 @@ def provjeri(e, serija):
         _brojevi(e.get("naslov_isjecka", "")) | set(e.get("brojevi_govora") or []) | \
         _brojevi(" ".join(t.get("naslov", "") + " " + t.get("sazetak", "") for t in e.get("teme") or [])) | \
         _brojevi(" ".join(e.get("pjesme") or []))
+    govor = e.get("govor") or ""
+    # epizoda ima samo početak govora u objava.json → citate ne provjeravamo (cijeli tekst je u SRT-u)
+    govor_tok = tokens(govor) if govor.strip() and "(početak; cijeli govor" not in govor else None
     for m in popis:
         n = (e.get("mreze") or {}).get(m) or {}
         ime = IME_MREZE[m]
@@ -642,6 +674,12 @@ def provjeri(e, serija):
         for polje, t in (("naslov", naslov), ("opis", n.get("opis"))):
             if t and ZAMJENSKI_RE.search(t):
                 gr.append(f"{ime}: {polje} ima zamjenski tekst „{ZAMJENSKI_RE.search(t).group(0)}” — napiši pravi tekst")
+        if govor_tok is not None:
+            for c in citati((naslov or "") + "\n" + (n.get("opis") or "")):
+                if not citat_u_govoru(c, govor_tok):
+                    kratko = c if len(c) <= 60 else c[:57] + "…"
+                    up.append(f"{ime}: citat „{kratko}” nije doslovno iz videa — u navodnicima prepiši točno kako "
+                              "je rečeno (izostavljeno označi s …) ili makni navodnike i prepričaj")
         for t in (naslov or "", n.get("opis") or ""):
             for b in sorted(_brojevi(t) - govor_br - {"1", str(n.get("broj") or "").strip()}):
                 up.append(f"{ime}: broj {b} se ne čuje u videu — provjeri da je točan (ne izmišljaj cijene i brojke)")
