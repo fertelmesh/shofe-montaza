@@ -130,3 +130,122 @@ def test_m11b_bolje_od_m11a_u_oba_modela():
     assert (pog("m11b_sonnet") + pog("m11b_sonnet2")) / 2 < pog("sonnet")
     assert max(pokv("m11b_opus"), pokv("m11b_opus2")) <= max(pokv("opus"), pokv("opus2"))
     assert max(pokv("m11b_sonnet"), pokv("m11b_sonnet2")) <= pokv("sonnet")
+
+
+# --- M11.1d: jednakovrijedni zapisi i drugi čitač ---------------------------------------------------------
+
+@pytest.mark.parametrize("a,b", [
+    ("Rata za neovisnost trinaest je država", "rata za neovisnost 13 je država"),
+    ("izgradili u trećem stoljeću", "izgradili u 3. stoljeću"),
+    ("dimenzija 29¾ sa 24½ inča", "dimenzija 29 i 3 četvrtine sa 24,5 inča"),
+    ("24 i pol", "24 ,5"),
+    ("između 22:00 i 23:00 h MDT", "između 22 i 23 sata MDT"),
+    ("brzinu od 70 km/h", "brzinu od 70 kilometara na sat"),
+    ("poslije (10 – 60 minuta)", "poslije 10 do 60 minuta"),
+    ("upozorenje za cunami", "upozorenje za tsunami"),
+    ("posjedujete schengensku vizu", "posjedujete šengensku vizu"),
+    ("Bishkeka su opisali", "Biškeka su opisali"),
+    ("panoramu Hong Konga", "panoramu Hongkonga"),
+    ("na Trgu sv. Petra", "na trgu Svetog Petra"),
+    ("fotografija itd. osumnjičenih", "fotografija i tako dalje osumnjičenih"),
+    ("otprilike 10.000 godina", "otprilike 10 .000 godina"),
+    ("otprilike 10.000 godina", "otprilike deset tisuća godina"),
+    ("u tisuću devetsto četrdesetoj", "u 1940."),
+    ("dvadeset i tri posto", "23 %"),
+    ("hodaju na dvjema stražnjim nogama", "hodaju na 2 stražnjim nogama"),
+    ("budite spemni na sve", "budite spremni na sve"),  # tipfeler u FLEURS tekstu
+])
+def test_jednakovrijedni_zapisi(a, b):
+    assert mi.jednakovrijedno(a) == mi.jednakovrijedno(b)
+
+
+@pytest.mark.parametrize("a,b", [
+    ("bježali gazeći jedni druge", "bježali gazeći jedne druge"),   # padež / rod — prava pogreška
+    ("iako je kasno", "i ako je kasno"),
+    ("osumnjičenih", "osumničenih"),                                   # kvačice
+    ("u luci Victoria", "u luci Viktorija"),                           # strano ime izvorno (SKILL.md)
+    ("pet i šest", "11"),
+    ("svi mogli pristupiti", "svi mogli prisustvovati"),
+])
+def test_razlicito_ostaje_pogreska(a, b):
+    assert mi.jednakovrijedno(a) != mi.jednakovrijedno(b)
+
+
+def test_ocjena_bez_jednakovrijednih():
+    r = _reel()
+    o = mi.ocijeni_reel(r, {"5": "Broj prisutnih bio je toliki da nisu svi mogli pristupiti sprovodu na Trgu"})
+    assert o["pogresaka"] == 1 and o["jednakovrijedno"] == 0  # „Svetog" = „sv."
+
+
+def _rad_s_citanjima(tmp_path):
+    rad = tmp_path / "reel_c"
+    (rad / "projekt").mkdir(parents=True)
+    rec = "Ljudi su panično vrištali i bježali gazeći jedni druge."
+    uz = [{"s": 0.0, "e": 3.0, "misao": 1, "uloga": "pokusaj", "isto_citanje": False, "recenica": rec, "udio": 1.0},
+          {"s": 3.5, "e": 6.0, "misao": 1, "uloga": "zadrzi", "isto_citanje": True, "recenica": rec, "t": rec},
+          {"s": 6.5, "e": 7.5, "misao": 2, "uloga": "pokusaj", "isto_citanje": True, "recenica": "Zatim tuča.",
+           "udio": 0.5},
+          {"s": 8.0, "e": 9.0, "misao": 2, "uloga": "zadrzi", "isto_citanje": True, "recenica": "Zatim tuča.",
+           "t": "Zatim tuča."}]
+    ref = {"uzimanja": uz, "recenice": [{"t": rec, "s": 3.5, "e": 6.0}, {"t": "Zatim tuča.", "s": 8.0, "e": 9.0}]}
+    (rad / "referenca.json").write_text(json.dumps(ref, ensure_ascii=False), encoding="utf-8")
+    drugi = "Ljudi su panično vrištali i bježali gazići jedne druge."
+    nas = "Ljudi su panično vrištali i bježali gazeći jedne druge. Zatim tuča."
+    words = [{"w": w, "s": 0.3 * i, "e": 0.3 * i + 0.2} for i, w in enumerate(drugi.split())]
+    words += [{"w": w, "s": 3.6 + 0.3 * i, "e": 3.8 + 0.3 * i} for i, w in enumerate(nas.split()[:9])]
+    words += [{"w": "Zatim", "s": 6.6, "e": 7.0}, {"w": "Zatim", "s": 8.1, "e": 8.4}, {"w": "tuča.", "s": 8.5, "e": 8.9}]
+    (rad / "projekt" / "transcript.json").write_text(json.dumps({"words": words}, ensure_ascii=False),
+                                                     encoding="utf-8")
+    (rad / "projekt" / "edit.json").write_text(json.dumps({"odsjecci": [
+        {"id": 1, "od": 3.5, "do": 6.0, "tekst": " ".join(nas.split()[:9])},
+        {"id": 2, "od": 8.0, "do": 9.0, "tekst": "Zatim tuča."}]}, ensure_ascii=False), encoding="utf-8")
+    (rad / "projekt" / "transcript.txt").write_text("   #1 …\n   #2 …\n", encoding="utf-8")
+    return rad
+
+
+def test_druga_citanja_i_citac(tmp_path):
+    """Pokušaj iz DRUGE snimke iste rečenice ulazi u `druga_citanja` (iz iste snimke ne). Pogreška koju drugi
+    čitač ima jednako („jedne druge") je „drugi isto", a ona koju nema („gazići") je „drugi kao tekst"."""
+    s = mi.pripremi([_rad_s_citanjima(tmp_path)])["reel_c"]
+    assert s["druga_citanja"] == [{"recenica": 0, "tekst": "Ljudi su panično vrištali i bježali gazići jedne druge.",
+                                   "udio": 1.0}]
+    assert s["recenice"][1] == "Zatim tuča."
+    z, p = mi.citac(s)
+    assert z["drugi isto"] == 1 and p["drugi isto"] == ["jedni → jedne"]
+    assert z["drugi kao tekst"] == 0 and z["nema"] == 0
+    z, p = mi.citac(s, {"1": "Ljudi su panično vrištali i bježali gazili jedni druge."})
+    assert p["drugi treće"] == ["gazeći → gazili"]
+    o = mi.ocijeni_reel(s)
+    assert o["citac"]["drugi isto"] == 1
+
+
+def test_citac_lazni_pocetak_ne_pokriva_kraj():
+    """Lažni početak (udio < 1) ne govori ništa o kraju rečenice — „nema"."""
+    r = {"minuta": 0.1, "referenca": "Koze su prvi put pripitomljene prije otprilike deset tisuća godina.",
+         "recenice": ["Koze su prvi put pripitomljene prije otprilike deset tisuća godina."],
+         "druga_citanja": [{"recenica": 0, "tekst": "Koze su prvi puta pripitomljene", "udio": 0.4}],
+         "odsjecci": [{"id": 1, "od": 0, "do": 3, "tekst": "Koze su prvi puta pripitomljene prije otprilike 10.000 godine."}]}
+    z, p = mi.citac(r)
+    assert p["drugi isto"] == ["put → puta"]
+    assert p["nema"] == ["godina → godine"]
+
+
+def test_dno_mjerenja_na_skupu_143():
+    """M11.1d: na skupu #143 dio „pogrešaka" su jednakovrijedni zapisi (13/trinaest, tsunami/cunami, 24,5/24½,
+    Šengen/Schengen …). Opus s koracima iz M11.1b: 50 / 45 → 25 / 22 stvarnih; drugi čitač pokriva malo."""
+    skup = json.loads((FIX / "skup_pokusaji143.json").read_text(encoding="utf-8"))
+    isp = {n: json.loads((FIX / f"ispravci_{n}.json").read_text(encoding="utf-8"))
+           for n in ["m11b_opus", "m11b_opus2", "m11b_sonnet"]}
+    rez = mi.ocijeni(skup, isp)
+
+    def zb(n, polje):
+        return sum(o[n][polje] for o in rez.values())
+
+    assert zb("prije", "pogresaka") == 174 and zb("prije", "jednakovrijedno") == 151
+    assert (zb("m11b_opus", "jednakovrijedno"), zb("m11b_opus2", "jednakovrijedno")) == (25, 22)
+    assert zb("m11b_sonnet", "jednakovrijedno") < zb("m11b_sonnet", "pogresaka")
+    for n in ["prije", "m11b_opus"]:
+        c = {k: sum(o[n]["citac"][k] for o in rez.values()) for k in ("drugi isto", "drugi kao tekst", "drugi treće", "nema")}
+        assert sum(c.values()) >= zb(n, "jednakovrijedno")  # svaka pogreška razvrstana (višak/manjak broji max)
+    t = mi.tablica(rez, list(isp))
+    assert "Dno mjerenja" in t and "bez jednakovrijednih zapisa" in t and "drugi isto" in t

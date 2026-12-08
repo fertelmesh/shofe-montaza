@@ -19,6 +19,16 @@ zadržane — FLEURS hr iz `pokusaji.yml`), bez whispera i bez Claudea u CI-ju:
 Pogrešne riječi = Levenshtein na razini riječi (mala slova, bez interpunkcije — kao WER u ostalim mjerenjima):
 toliko bi riječi Marko morao ispraviti, dodati ili maknuti. Granica: FLEURS čitači ponekad pročitaju drukčije
 od teksta (to se broji kao pogreška, iako je titl vjeran govoru), pa je ovo gornja granica.
+
+M11.1d — dno mjerenja (odjeljak „Dno mjerenja" u tablici):
+  * „bez jednakovrijednih zapisa": `jednakovrijedno` svede referencu i titl na isti zapis (13 = trinaest,
+    trećem = 3., 24½ = 24,5 = 24 i pol, 22:00 = 22, km/h = kilometara na sat, sv. = svetog, itd. = i tako dalje,
+    tsunami = cunami, Schengen = Šengen, Hong Kong = Hongkong, poznati tipfeleri u FLEURS tekstu) — to Marko ne
+    bi ispravljao;
+  * drugi čitač (`citac`): `pripremi` iz referenca.json uzme pokušaje koje je pročitao DRUGI čitač iste rečenice
+    (`druga_citanja`: što je whisper tamo zapisao). Pogreška koju whisper na drugom glasu ima JEDNAKO („drugi
+    isto") vjerojatno je do teksta/čitača, ne do whispera ni Claudea; „drugi kao tekst" je samo ova snimka;
+    „nema" = rečenica nema drugog čitanja (ili lažni početak ne stiže do tog mjesta).
 """
 import argparse
 import difflib
@@ -70,10 +80,32 @@ def pripremi_reel(rad):
         **({"titl": titl} if titl is not None else {}),
         "minuta": round(sum(r["e"] - r["s"] for r in rec) / 60, 2),
         "referenca": " ".join(r["t"] for r in rec),
+        "recenice": [r["t"] for r in rec],
+        "druga_citanja": druga_citanja(rad / "projekt", ref),
         "odsjecci": [{"id": s["id"], "od": s["od"], "do": s["do"], "tekst": s["tekst"]} for s in _kept(edit)],
         "transcript_txt": txt,
         "izvor": ref.get("izvor"),
     }
+
+
+def druga_citanja(proj, ref):
+    """M11.1d: što je whisper zapisao u pokušajima koje je pročitao DRUGI čitač iste rečenice (make_pokusaji.py:
+    pokušaj je drugo čitanje kad FLEURS ga ima). → [{recenica: indeks zadržane rečenice, tekst, udio}]. Pokušaj
+    iz iste snimke se preskače (isti glas — ne govori ništa o čitaču)."""
+    t = proj / "transcript.json"
+    if not t.exists():
+        return []
+    words = json.loads(t.read_text(encoding="utf-8")).get("words") or []
+    uzimanja = ref.get("uzimanja") or []
+    zadrzane = [u for u in uzimanja if u["uloga"] == "zadrzi"]
+    indeks = {u["misao"]: k for k, u in enumerate(zadrzane)}
+    out = []
+    for u in uzimanja:
+        if u["uloga"] != "pokusaj" or u.get("isto_citanje") or u["misao"] not in indeks:
+            continue
+        tekst = " ".join(w["w"] for w in words if (w["s"] + w["e"]) / 2 >= u["s"] and (w["s"] + w["e"]) / 2 < u["e"])
+        out.append({"recenica": indeks[u["misao"]], "tekst": tekst, "udio": u.get("udio", 1.0)})
+    return out
 
 
 def _titl(proj, edit):
@@ -167,6 +199,247 @@ def oblik(tekst):
     return {ime: rx(tekst) if callable(rx) else len(rx.findall(tekst)) for ime, rx in OBLIK}
 
 
+# --- M11.1d: jednakovrijedni zapisi -------------------------------------------------------------------------
+# Titl koji kaže „13" umjesto „trinaest", „tsunami" umjesto „cunami" ili „svetog" umjesto „sv." vjeran je
+# govoru i Marko ga ne bi ispravljao — to nije pogreška. Obje strane (referenca i titl) se svedu na isti zapis.
+# Namjerno NE: kvačice, padeži, strana imena po izgovoru („Viktorija" za Victoria — SKILL.md traži izvorno),
+# „jedan/drugi" (i „jedni druge" ≠ „jedne druge"), „i ako"/„iako".
+
+_JEDINICE = {
+    "nula": 0, "dva": 2, "dvije": 2, "dvaju": 2, "dviju": 2, "dvama": 2, "dvjema": 2, "dvijema": 2, "dvoje": 2,
+    "tri": 3, "triju": 3, "trima": 3, "troje": 3, "četiri": 4, "četiriju": 4, "četirima": 4, "četvero": 4,
+    "pet": 5, "šest": 6, "sedam": 7, "osam": 8, "devet": 9, "deset": 10, "jedanaest": 11, "dvanaest": 12,
+    "trinaest": 13, "četrnaest": 14, "petnaest": 15, "šesnaest": 16, "sedamnaest": 17, "osamnaest": 18,
+    "devetnaest": 19,
+}
+_DESETICE = {"dvadeset": 20, "trideset": 30, "četrdeset": 40, "pedeset": 50, "šezdeset": 60, "sedamdeset": 70,
+             "osamdeset": 80, "devedeset": 90}
+_STOTICE = {"sto": 100, "stotinu": 100, "dvjesto": 200, "dvjesta": 200, "tristo": 300, "trista": 300,
+            "četiristo": 400, "petsto": 500, "šeststo": 600, "sedamsto": 700, "osamsto": 800, "devetsto": 900}
+_PUTA = {**dict.fromkeys(["tisuća", "tisuće", "tisuću", "tisuci", "tisućama"], 1000),
+         **dict.fromkeys(["milijun", "milijuna", "milijuni", "milijunima"], 10 ** 6),
+         **dict.fromkeys(["milijarda", "milijarde", "milijardi", "milijardu"], 10 ** 9)}
+_JEDAN = {"jedan", "jedna", "jedno", "jednu", "jednog", "jednoga", "jednom", "jednoj"}  # samo iza desetice
+# redni brojevi: osnova + pridjevski nastavak („trećem stoljeću" = „3. stoljeću"); „drugi" namjerno ne
+_REDNI = {"prv": 1, "treć": 3, "četvrt": 4, "pet": 5, "šest": 6, "sedm": 7, "osm": 8, "devet": 9, "deset": 10,
+          **{k: v for k, v in _JEDINICE.items() if v > 10}, **_DESETICE, "stot": 100, "tisućit": 1000}
+_NASTAVCI = ("i", "a", "o", "e", "og", "oga", "om", "ome", "omu", "oj", "u", "ih", "im", "ima",
+             "eg", "ega", "em", "emu")
+_KRATICE = {"itd": ["i", "tako", "dalje"], "tj": ["to", "jest"], "npr": ["na", "primjer"]}
+_SVETI = {"sv", "sveti", "svetog", "svetoga", "svetom", "svetome", "svetu", "sveta", "svete", "svetoj", "svetih",
+          "svetim"}
+_KM = {"kilometar", "kilometra", "kilometara", "kilometre", "kilometrima", "kilometru"}
+# poznate tipfelere u FLEURS tekstu (čitač je rekao ispravno, titl je ispravan)
+_TIPFELERI_REFERENCE = {"spemni": "spremni"}
+_VARIJANTE = (  # pravopisne inačice istog (Hrvatski jezični portal / Hrvatski pravopis IHJJ)
+    (re.compile(r"^tsunam"), "cunam"),
+    (re.compile(r"^schengen"), "šengen"),
+    (re.compile(r"^bishkek"), "biškek"),
+)
+
+
+def _redni(tok):
+    for osnova, v in _REDNI.items():
+        if tok.startswith(osnova) and tok[len(osnova):] in _NASTAVCI:
+            return v
+    return None
+
+
+def _broj_rijecima(tokeni, i):
+    """Broj napisan riječima od tokeni[i] → (vrijednost, sljedeći indeks) ili None. „dvadeset i tri" = 23,
+    „tisuću devetsto četrdesete" = 1940, „šesto" bez broja iza = 6. (redni)."""
+    ukupno, cur, j, zadnje = 0, 0, i, None
+    while j < len(tokeni):
+        t = tokeni[j]
+        nxt = tokeni[j + 1] if j + 1 < len(tokeni) else ""
+        if t == "šesto" and not (nxt in _JEDINICE or nxt in _DESETICE or nxt in _PUTA):
+            t = "šesti"  # „šesto" = redni (6.), osim ispred broja (600)
+        if t in _STOTICE or t == "šesto":
+            cur += _STOTICE.get(t, 600)
+            zadnje = "sto"
+        elif t in _DESETICE and zadnje in (None, "sto"):
+            cur += _DESETICE[t]
+            zadnje = "des"
+        elif t in _JEDINICE and zadnje in (None, "sto", "des") and not (zadnje == "des" and _JEDINICE[t] >= 10):
+            cur += _JEDINICE[t]
+            zadnje = "jed"
+        elif t in _JEDAN and zadnje == "des":
+            cur += 1
+            zadnje = "jed"
+        elif t == "i" and zadnje == "des" and (nxt in _JEDAN or _JEDINICE.get(nxt, 99) < 10 or
+                                                 (_redni(nxt) or 99) < 10):
+            j += 1
+            continue
+        elif t in _PUTA and (cur or zadnje is None):
+            ukupno += max(cur, 1) * _PUTA[t]
+            cur, zadnje = 0, None
+            j += 1
+            if nxt in _JEDINICE or nxt in _DESETICE or nxt in _STOTICE or _redni(nxt):
+                continue
+            return ukupno, j
+        elif _redni(t) is not None and not (zadnje == "jed") and not (zadnje == "des" and _redni(t) >= 10):
+            return ukupno + cur + _redni(t), j + 1
+        else:
+            break
+        j += 1
+    if j == i:
+        return None
+    return ukupno + cur, j
+
+
+def jednakovrijedno(tekst):
+    """Riječi za usporedbu kao `mt.normaliziraj`, ali jednakovrijedni zapisi svedeni na isti: brojevi riječima
+    → znamenke (i redni), „10.000" = „10000", „24,5" = „24½" = „24 i pol", „29¾" = „29 i tri četvrtine",
+    „22:00" = „22", „23 sata" = „23 h", „10 – 60" = „10 do 60", „km/h" = „kilometara na sat", „%" = „posto", „itd." = „i tako dalje",
+    „sv." = „svetog", „Hong Kong" = „Hongkong", „tsunami" = „cunami", „Schengen" = „Šengen"."""
+    import unicodedata
+    t = unicodedata.normalize("NFC", tekst.lower())
+    t = re.sub(r"(\d)\s?([¼½¾])", r"\1\2", t)
+    t = re.sub(r"(?<!\d)([¼½¾])", r"0\1", t)
+    t = t.replace("¼", ",25").replace("½", ",5").replace("¾", ",75")
+    for _ in range(3):
+        t = re.sub(r"(\d) ?\. ?(\d{3})(?!\d)", r"\1\2", t)  # 10.000 / 10 .000
+        t = re.sub(r"(?<![\d,])(\d{1,3}) (\d{3})(?![\d,])", r"\1\2", t)  # 10 000
+    t = re.sub(r"(\d) ?, ?(\d)", r"\1,\2", t)  # decimalni zarez (i whisperov „29 ,3")
+    t = re.sub(r"\b(\d{1,2})[:.]00\b", r"\1", t)  # 22:00
+    t = re.sub(r"(\d) ?[–—-] ?(\d)", r"\1 do \2", t)  # 10 – 60 minuta = 10 do 60
+    t = re.sub(r"(\d) ?%", r"\1 posto", t)
+    t = re.sub(r"\bkm ?/ ?h\b", "km na sat", t)
+    tok = re.findall(r"\d+(?:,\d+)?|[^\W\d_]+", t)
+    # riječi → zapis
+    out = []
+    for w in tok:
+        w = _TIPFELERI_REFERENCE.get(w, w)
+        for rx, zamjena in _VARIJANTE:
+            w = rx.sub(zamjena, w)
+        if w in _KRATICE:
+            out.extend(_KRATICE[w])
+        elif w in _SVETI:
+            out.append("sv")
+        elif w in _KM:
+            out.append("km")
+        else:
+            out.append(w)
+    # Hong Kong(a) → hongkong(a)
+    tok, out = out, []
+    for w in tok:
+        if out and out[-1] == "hong" and w.startswith("kong"):
+            out[-1] = "hong" + w
+        else:
+            out.append(w)
+    # brojevi riječima
+    tok, out, i = out, [], 0
+    while i < len(tok):
+        b = _broj_rijecima(tok, i)
+        if b is None:
+            out.append(tok[i])
+            i += 1
+        else:
+            out.append(str(b[0]))
+            i = b[1]
+    # „N i pol", „N i 3 četvrtine", „N sata" / „N h"
+    tok, out, i = out, [], 0
+    while i < len(tok):
+        w = tok[i]
+        if w.isdigit() and tok[i + 1:i + 3] == ["i", "pol"]:
+            out.append(w + ",5")
+            i += 3
+        elif w.isdigit() and len(tok) > i + 3 and tok[i + 1] == "i" and tok[i + 2] in ("1", "3") \
+                and tok[i + 3].startswith("četvrtin"):
+            out.append(w + (",25" if tok[i + 2] == "1" else ",75"))
+            i += 4
+        elif w in ("h", "sat", "sata", "sati") and out and out[-1][:1].isdigit():
+            out.append("h")
+            i += 1
+        else:
+            out.append(w)
+            i += 1
+    return out
+
+
+# --- M11.1d: drugi čitač iste rečenice ----------------------------------------------------------------------
+
+def _ref_po_recenicama(r):
+    """[(token, indeks rečenice, indeks u rečenici)] — referenca po rečenicama (jednakovrijedni zapis)."""
+    rec = r.get("recenice") or [r["referenca"]]
+    return [(w, k, i) for k, t in enumerate(rec) for i, w in enumerate(jednakovrijedno(t))]
+
+
+def _poravnaj(a, b):
+    return difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes()
+
+
+def _sto_kaze_drugi(rec_tok, a1, a2, drugi_tok, udio=1.0):
+    """Što je drugi čitač (whisperom) rekao na mjestu rec_tok[a1:a2] (a1 == a2: između a1-1 i a1).
+    → („nema" | lista tokena). „nema" = pokušaj nije stigao do tog mjesta (lažni početak)."""
+    ops = _poravnaj(rec_tok, drugi_tok)
+    if udio < 0.999:  # lažni početak: samo do zadnjeg dijela koji se poklapa s tekstom
+        pokriveno = max((op[2] for op in ops if op[0] == "equal"), default=0)
+        if a2 > pokriveno or (a1 == a2 and a1 >= pokriveno):
+            return "nema"
+    out = []
+    for op, i1, i2, j1, j2 in ops:
+        if a1 == a2:
+            if op in ("insert", "replace") and i1 <= a1 <= i2 and (op == "insert" or i1 == a1 == i2):
+                out.extend(drugi_tok[j1:j2])
+            continue
+        if i2 <= a1 or i1 >= a2:
+            continue
+        if op == "equal":
+            out.extend(drugi_tok[j1 + max(a1, i1) - i1:j1 + min(a2, i2) - i1])
+        elif op == "replace" and i2 - i1 == j2 - j1:  # riječ za riječ
+            out.extend(drugi_tok[j1 + max(a1, i1) - i1:j1 + min(a2, i2) - i1])
+        elif op == "replace":
+            out.extend(drugi_tok[j1:j2])  # cijela zamjena (ne zna se koja riječ ide kojoj)
+    return out
+
+
+def citac(r, ispravci=None):
+    """M11.1d: svaka preostala pogreška titla (jednakovrijedni zapis) prema DRUGOM čitaču iste rečenice:
+      * „drugi isto" — whisper na drugom glasu zapisao je ISTO što piše u titlu → čitači tu rečenicu ne čitaju
+        kao u tekstu (ili whisper to uvijek tako piše): vjerojatno nije pogreška titla nego teksta/čitača;
+      * „drugi kao tekst" — drugi čitač je zapisan točno kao tekst → pogreška je samo u ovoj snimci (whisper je
+        krivo čuo ili je ovaj čitač pogriješio — iz teksta se ne razlikuje);
+      * „drugi treće" — drugi čitač ni kao tekst ni kao titl; „nema" — nema drugog čitanja tog mjesta.
+    → {vrsta: broj riječi}, primjeri."""
+    ref = _ref_po_recenicama(r)
+    rt = [w for w, _, _ in ref]
+    hyp = jednakovrijedno(_tekst(r, ispravci))
+    drugi = {}
+    for d in r.get("druga_citanja") or []:
+        drugi.setdefault(d["recenica"], []).append((jednakovrijedno(d["tekst"]), d.get("udio", 1.0)))
+    rec_tok = {}
+    for w, k, _ in ref:
+        rec_tok.setdefault(k, []).append(w)
+    zbroj = {"drugi isto": 0, "drugi kao tekst": 0, "drugi treće": 0, "nema": 0}
+    primjeri = {k: [] for k in zbroj}
+    for op, a1, a2, b1, b2 in _poravnaj(rt, hyp):
+        if op == "equal":
+            continue
+        n = max(a2 - a1, b2 - b1)
+        if a1 < len(ref):
+            k, i1 = ref[a1][1], ref[a1][2]
+        else:  # višak iza zadnje riječi
+            k = ref[-1][1]
+            i1 = len(rec_tok[k])
+        i2 = i1 + sum(1 for x in range(a1, a2) if ref[x][1] == k)  # preko granice rečenica: dio u prvoj
+        nasi = hyp[b1:b2]
+        vrsta = "nema"
+        for dt, udio in drugi.get(k, []):
+            kaze = _sto_kaze_drugi(rec_tok[k], i1, i2, dt, udio)
+            if kaze == "nema":
+                continue
+            if kaze == nasi:
+                vrsta = "drugi isto"
+                break
+            v = "drugi kao tekst" if kaze == rec_tok[k][i1:i2] else "drugi treće"
+            if vrsta == "nema" or v == "drugi kao tekst":
+                vrsta = v
+        zbroj[vrsta] += n
+        primjeri[vrsta].append(f"{' '.join(rt[a1:a2]) or '∅'} → {' '.join(nasi) or '∅'}")
+    return zbroj, primjeri
+
+
 def promjene(r, ispravci):
     """Svaka Claudeova promjena odsječka: koliko pogrešaka reela promijeni sama (−2 = popravila dvije)."""
     ref = mt.normaliziraj(r["referenca"])
@@ -211,9 +484,14 @@ def ocijeni_reel(r, ispravci=None):
     v, primjeri = vrste(r["referenca"], tekst)
     # oblik prije Claudea: titl kako ga render složi (M11.1f), ako je spremljen u skupu
     izgled = r["titl"] if ispravci is None and r.get("titl") else tekst
-    return {"pogresaka": n, "rijeci": len(ref), "wer": round(n / max(1, len(ref)), 4),
-            "u_minuti": round(n / max(1e-6, r["minuta"]), 1), "vrste": v, "oblik": oblik(izgled),
-            "primjeri": primjeri}
+    # M11.1d: bez jednakovrijednih zapisa (13 = trinaest, tsunami = cunami …) i prema drugom čitaču
+    jed = mt.udaljenost(jednakovrijedno(r["referenca"]), jednakovrijedno(tekst))
+    out = {"pogresaka": n, "rijeci": len(ref), "wer": round(n / max(1, len(ref)), 4),
+           "u_minuti": round(n / max(1e-6, r["minuta"]), 1), "vrste": v, "oblik": oblik(izgled),
+           "primjeri": primjeri, "jednakovrijedno": jed}
+    if r.get("druga_citanja") is not None:
+        out["citac"], out["citac_primjeri"] = citac(r, ispravci)
+    return out
 
 
 def ocijeni(skup, ispravci_po_nazivu):
@@ -245,7 +523,9 @@ def tablica(rez, nazivi):
     red.append(f"| **ukupno** | {minuta:.1f} | {rijeci} | "
                + " | ".join(f"{_zbroj(rez, s, 'pogresaka')} ({_zbroj(rez, s, 'pogresaka') / max(1, rijeci):.0%}, "
                             f"{_zbroj(rez, s, 'pogresaka') / max(1e-6, minuta):.1f}/min)" for s in stanja) + " |")
-    red += ["", f"Cilj: ≤ {CILJ} pogrešne riječi po reelu.", "", "### Vrste pogrešaka", ""]
+    red += ["", f"Cilj: ≤ {CILJ} pogrešne riječi po reelu.", ""]
+    red += _tablica_dna(rez, stanja, minuta)
+    red += ["", "### Vrste pogrešaka", ""]
     kljucevi = list(next(iter(rez.values()))["prije"]["vrste"])
     red += ["| vrsta | " + " | ".join(stanja) + " |", "|" + "---|" * (1 + len(stanja))]
     for k in kljucevi:
@@ -268,6 +548,33 @@ def tablica(rez, nazivi):
     for ime, o in rez.items():
         red.append(f"- {ime}: " + "; ".join(o[zadnje]["primjeri"]))
     return "\n".join(red)
+
+
+def _tablica_dna(rez, stanja, minuta):
+    """M11.1d: koliko je od pogrešaka stvarno za ispraviti — bez jednakovrijednih zapisa, i koliko ih drugi
+    čitač iste rečenice ima jednako (vjerojatno čitač/tekst, ne whisper ni Claude)."""
+    n = len(rez)
+    red = ["### Dno mjerenja (M11.1d)", "",
+           "| | " + " | ".join(stanja) + " |", "|" + "---|" * (1 + len(stanja))]
+
+    def po_reelu(x):
+        return f"{x} ({x / max(1, n):.1f}/reel, {x / max(1e-6, minuta):.1f}/min)"
+
+    red.append("| pogrešnih riječi | " + " | ".join(po_reelu(_zbroj(rez, s, "pogresaka")) for s in stanja) + " |")
+    red.append("| bez jednakovrijednih zapisa | "
+               + " | ".join(po_reelu(_zbroj(rez, s, "jednakovrijedno")) for s in stanja) + " |")
+    if all("citac" in o["prije"] for o in rez.values()):
+        for vrsta in ("drugi isto", "drugi kao tekst", "drugi treće", "nema"):
+            red.append(f"| — {vrsta} | " + " | ".join(str(sum(o[s]["citac"][vrsta] for o in rez.values()))
+                                                    for s in stanja) + " |")
+        red.append("| = procjena bez čitača (bez „drugi isto\") | " + " | ".join(
+            po_reelu(_zbroj(rez, s, "jednakovrijedno") - sum(o[s]["citac"]["drugi isto"] for o in rez.values()))
+            for s in stanja) + " |")
+        red += ["", "„drugi isto\": whisper je na DRUGOM glasu iste rečenice zapisao isto što piše u titlu — čitači "
+                "tu ne čitaju kao tekst (ili whisper to uvijek tako piše). „drugi kao tekst\": samo ova snimka "
+                "(whisper ili ovaj čitač — ne razlikuje se). Primjeri „drugi isto\" (zadnje stanje): "
+                + "; ".join(p for o in rez.values() for p in o[stanja[-1]]["citac_primjeri"]["drugi isto"])]
+    return red
 
 
 def main(argv=None):
