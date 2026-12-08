@@ -1599,3 +1599,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #154. SKILL.md (isjecci.py korak 2), README (Isječci za mreže), verzija 0.99.4.
 - Za Marka: ništa novo; issue #137 (Pregled M10) i #38 (prave snimke) i dalje vrijede.
 - Sljedeće: **M12.1c** — Claude sam traži nove isječke kad ima < 5 dobrih (Sonnet nije), izmjeriti na istom paketu; zatim M12.2 (pregled za Marka).
+
+## 2026-12-08 13:30 — M12.1c Claude jednom sam traži nove isječke kad ima < 5 dobrih
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137 bez Markova odgovora.
+- Novo (proizvod, 0.99.5): `isjecci.py provjeri` s manje od 5 isječaka ≥ 7 izađe s exit 1 i kaže Claudeu da jednom pokrene `novi` i ocijeni nove (samo dok Claude bira, samo jednom — `novi_pokrenut` — i samo kad snimka ima mjesta); poslije prolazi i traži iskren popis. Upozorenja na početak: „Naime, …“ (rečenica nastavlja prethodnu) i pozdrav do zareza („Hvala lijepa gospodine …, osnovna ideja“ → gotov `izrezi`). Trajanje u upozorenju računa izreze. SKILL.md korak 4, README (Isječci za mreže). ODLUKE.md.
+- Mjerenje: šest novih agenata na paketu #153 (`mjerenje_isjecaka.py` sad sprema i ispisuje `novi_pokrenut` i broj kandidata). **Svi koji su imali < 5 dobrih (3 / 6) sami su jednom pokrenuli `novi`** ✅, ali nijedan od 15 novih nije dobio ≥ 7 (suhi govori) → ≥ 7 i po pravilima Opus 5 / 3, Sonnet 5 / 6 / 4 / 3 od 10; po pravilima s konačnom verzijom 9–10 / 10. Cilj „≥ 5 kod svih“ nije dosegnut — granica je ukus i snimka; ostatak čeka Marka (M12.2). Agenti su usput sami javili da `provjeri` ne računa izreze u trajanje → popravljeno.
+- Testovi: novi `tests/test_isjecci_novi.py` (13: „Naime“, pozdrav do zareza i izrez, ne-pozdravi, trajanje s izrezima, spremljeni agenti — tko je imao < 5 pokrenuo je `novi` točno jednom, brojke M12.1c, upozorenja na radu svih šest agenata = točno dva prava promašaja); `test_isjecci.py` +3 (exit 1 i jednom, ne kad korisnik bira ili nema mjesta, 5 dobrih bez napomene). Lokalno isječci, mjerenje, pjesme, uspravno, verzija zeleni; cijeli paket u CI-ju.
+- PR #155. Verzija 0.99.5.
+- Za Marka: ništa novo; issue #137 (Pregled M10) i #38 (prave snimke) i dalje vrijede.
+- Sljedeće: **M12.2** — pregled M12 / M11 za Marka (demo titla s drugim čitanjem + 2–3 isječka s pravog govora, issue s konkretnim pitanjima).

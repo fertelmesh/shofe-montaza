@@ -1,0 +1,632 @@
+{
+ "ime": "m12c_opus2",
+ "model": "Claude Opus 5.5",
+ "snimka": "g1",
+ "shofe": "0.99.5",
+ "novi_pokrenut": 1,
+ "teme": [
+  {
+   "od": 0,
+   "do": 73.5,
+   "naslov": "Sporazum s Kanadom",
+   "sazetak": "Zastupnica traži da se trgovinski sporazum s Kanadom sklopi bez klauzula o demokraciji i ljudskim pravima."
+  },
+  {
+   "od": 73.5,
+   "do": 136.2,
+   "naslov": "Samozapošljavanje mladih",
+   "sazetak": "Samozapošljavanje treba biti hrabar prvi korak prema tvrtki, a ne trajno rješenje koje netko mora financirati."
+  },
+  {
+   "od": 136.2,
+   "do": 200.0,
+   "naslov": "BiH i Daytonski sporazum",
+   "sazetak": "Kritika međunarodnog tutorstva u BiH i nametnutih izmjena Daytona koji je nepravedan prema Hrvatima."
+  },
+  {
+   "od": 200.0,
+   "do": 254.8,
+   "naslov": "Porezne oaze i multinacionalke",
+   "sazetak": "Porezi se moraju plaćati, ali multinacionalke ne treba pretjerano oporezivati za tuđe političke promašaje."
+  },
+  {
+   "od": 254.8,
+   "do": 313.3,
+   "naslov": "Ljudska prava i razvoj",
+   "sazetak": "Politika ljudskih prava Unije, zaštita nerođene djece i gospodarski razvoj slabijih država umjesto samo pomoći."
+  },
+  {
+   "od": 313.3,
+   "do": 401.5,
+   "naslov": "Kohezijska politika",
+   "sazetak": "Slične startne pozicije država članica preduvjet su europske integracije; kohezija mora preživjeti i Brexit."
+  },
+  {
+   "od": 401.5,
+   "do": 450.5,
+   "naslov": "Ribarstvo i plivarice u Jadranu",
+   "sazetak": "Nova uredba o tehničkim mjerama prvi je korak prema izmjeni mediteranske uredbe koja koči ribolov plivaricama u Jadranu."
+  },
+  {
+   "od": 450.5,
+   "do": 499.5,
+   "naslov": "Proračun nakon Brexita",
+   "sazetak": "Novi financijski okvir oduzima novac koheziji, a baš su kohezijski projekti ono opipljivo što građani vežu uz EU."
+  },
+  {
+   "od": 499.5,
+   "do": 570.7,
+   "naslov": "Zaštita radnika i inspekcije",
+   "sazetak": "Jačanje državnih inspektorata i europska agencija za prekograničnu zaštitu radnika."
+  },
+  {
+   "od": 570.7,
+   "do": 625.5,
+   "naslov": "Autorska prava u digitalnom dobu",
+   "sazetak": "Demonopolizacija društava za kolektivno upravljanje autorskim pravima i jedinstveno digitalno tržište."
+  },
+  {
+   "od": 625.5,
+   "do": 691.5,
+   "naslov": "Zaštita potrošača i oglašavanje",
+   "sazetak": "Instrumenti tržišnog natjecanja, udruge potrošača i borba protiv obmanjujućeg oglašavanja na internetu."
+  },
+  {
+   "od": 691.5,
+   "do": 787.0,
+   "naslov": "Istočno partnerstvo i Rusija",
+   "sazetak": "Summit u Vilniusu kao strateški proboj slobodne trgovine prema Istoku unatoč pritisku Moskve."
+  },
+  {
+   "od": 787.0,
+   "do": 848.5,
+   "naslov": "Odnosi EU i Kube",
+   "sazetak": "Sporazum s Kubom ne smije zaboraviti političke zatvorenike ni dopustiti da otvaranje koristi samo eliti."
+  },
+  {
+   "od": 848.5,
+   "do": 915.8,
+   "naslov": "Vanjska politika i Zapadni Balkan",
+   "sazetak": "Uz Ukrajinu, Unija treba više pozornosti posvetiti Zapadnom Balkanu, osobito BiH."
+  },
+  {
+   "od": 915.8,
+   "do": 985.95,
+   "naslov": "FIFA i korupcija u nogometu",
+   "sazetak": "Nogomet je postao sinonim za korupciju; treba raščistiti FIFA-u, UEFA-u i HNS i vratiti nogomet ljudima."
+  },
+  {
+   "od": 985.95,
+   "do": 1040.8,
+   "naslov": "Europske igre u Azerbajdžanu",
+   "sazetak": "Podrška sportašima uz upozorenje na kršenje ljudskih prava u Azerbajdžanu, ali bez izolacije zemlje."
+  },
+  {
+   "od": 1040.8,
+   "do": 1103.9,
+   "naslov": "Djeca u prekograničnim razvodima",
+   "sazetak": "U sukobima roditelja stradavaju djeca, pa EU treba pravu regulativu za obitelji iz različitih država."
+  },
+  {
+   "od": 1103.9,
+   "do": 1166.6,
+   "naslov": "Poljoprivreda i sigurnost hrane",
+   "sazetak": "Visoki standardi zaštite okoliša i sigurnosti hrane preduvjet su konkurentnosti europskog gospodarstva."
+  },
+  {
+   "od": 1166.6,
+   "do": 1228.5,
+   "naslov": "Jadransko-jonska euroregija",
+   "sazetak": "Iskustvo predsjedanja euroregijom pokazuje važnost lokalne i regionalne razine u makroregionalnoj strategiji."
+  },
+  {
+   "od": 1228.5,
+   "do": 1280.0,
+   "naslov": "Tržišne manipulacije",
+   "sazetak": "Podrška kaznenom sankcioniranju tržišnih manipulacija i trgovanja povlaštenim informacijama."
+  },
+  {
+   "od": 1280.0,
+   "do": 1338.0,
+   "naslov": "Reforme i ekonomski oporavak",
+   "sazetak": "Oporavak EU je slabašan; bez reformi i konsolidacije financija nema ni socijalnih prava."
+  },
+  {
+   "od": 1338.0,
+   "do": 1402.0,
+   "naslov": "Pranje novca i porezne vlasti",
+   "sazetak": "Nema organiziranog kriminala bez korupcije; kriminalca treba uhvatiti kad troši, a porezne vlasti imovinu često samo legaliziraju."
+  },
+  {
+   "od": 1402.0,
+   "do": 1468.3,
+   "naslov": "Zaštita od dampinga",
+   "sazetak": "Uredba o zaštiti od dampinškog i subvencioniranog uvoza kao instrument obrane trgovinskih interesa EU."
+  },
+  {
+   "od": 1468.3,
+   "do": 1531.9,
+   "naslov": "Europol i Lisabonski ugovor",
+   "sazetak": "Usklađivanje rada Europola s Lisabonskim ugovorom uz transparentnost i zaštitu podataka."
+  },
+  {
+   "od": 1531.9,
+   "do": 1640.0,
+   "naslov": "Sljedivost govedine i klonirano meso",
+   "sazetak": "Prevencija je bolja od liječenja: potrošači trebaju više informacija o hrani, a klonirane životinje nisu označene."
+  }
+ ],
+ "trenuci": [
+  {
+   "od": 50.08,
+   "do": 57.36,
+   "vrsta": "citat",
+   "ocjena": 4,
+   "opis": "Jasna poruka: tako se posao ne sklapa, a ovo je dobar posao za obje strane."
+  },
+  {
+   "od": 57.63,
+   "do": 64.11,
+   "vrsta": "emocija",
+   "ocjena": 4,
+   "opis": "Kontroverzna tvrdnja da su u Kanadi demokracija i ljudska prava na višem nivou nego u EU."
+  },
+  {
+   "od": 121.44,
+   "do": 133.44,
+   "vrsta": "poanta",
+   "ocjena": 4,
+   "opis": "Socijalna prava moraju biti na respektabilnoj razini, ali ta prava netko mora i financirati."
+  },
+  {
+   "od": 138.45,
+   "do": 151.69,
+   "vrsta": "hook",
+   "ocjena": 4,
+   "opis": "Snažan početak: BiH je dugo tretirana kao protektorat, visoki predstavnici jednostrano mijenjali Dayton."
+  },
+  {
+   "od": 159.37,
+   "do": 163.47,
+   "vrsta": "citat",
+   "ocjena": 4,
+   "opis": "Slikovita izjava: nadogradnja Daytona ne smije biti skuhana u stranim kuhinjama."
+  },
+  {
+   "od": 181.33,
+   "do": 195.47,
+   "vrsta": "poanta",
+   "ocjena": 3,
+   "opis": "Odluke umjesto domaćih političara donosili su slabo informirani ili navijački raspoloženi stranci."
+  },
+  {
+   "od": 205.41,
+   "do": 219.09,
+   "vrsta": "hook",
+   "ocjena": 3,
+   "opis": "Afera Panama Papers kao povod: porezi se moraju plaćati da bi države ostale funkcionalne."
+  },
+  {
+   "od": 239.79,
+   "do": 254.59,
+   "vrsta": "poanta",
+   "ocjena": 4,
+   "opis": "Nepošteno je multinacionalke pretjerano oporezivati i tjerati da plaćaju tuđe političke promašaje umjesto da ulažu u radna mjesta."
+  },
+  {
+   "od": 390.85,
+   "do": 401.01,
+   "vrsta": "citat",
+   "ocjena": 3,
+   "opis": "Jačanje administracije ne smije značiti više administracije, nego veću učinkovitost."
+  },
+  {
+   "od": 441.12,
+   "do": 450.08,
+   "vrsta": "ostalo",
+   "ocjena": 3,
+   "opis": "Konkretno za Hrvatsku: ribolov plivaricama u Jadranu trenutno nije moguć zbog regulative."
+  },
+  {
+   "od": 469.74,
+   "do": 476.78,
+   "vrsta": "hook",
+   "ocjena": 4,
+   "opis": "Retoričko upozorenje: budućnost Unije nije blistava ako ne smanjimo razlike među članicama."
+  },
+  {
+   "od": 488.5,
+   "do": 498.9,
+   "vrsta": "poanta",
+   "ocjena": 3,
+   "opis": "Kohezijski projekti su ono opipljivo i stvarno što građani povezuju s EU."
+  },
+  {
+   "od": 828.03,
+   "do": 838.75,
+   "vrsta": "emocija",
+   "ocjena": 3,
+   "opis": "Ne smijemo zaboraviti političke zatvorenike na Kubi."
+  },
+  {
+   "od": 937.38,
+   "do": 945.4,
+   "vrsta": "emocija",
+   "ocjena": 4,
+   "opis": "Tužno je što sport koji je dio identiteta postaje sinonim za korupciju."
+  },
+  {
+   "od": 954.74,
+   "do": 959.86,
+   "vrsta": "citat",
+   "ocjena": 4,
+   "opis": "Korupcija se ne obazire na granice — nogomet nije iznimka."
+  },
+  {
+   "od": 963.0,
+   "do": 975.0,
+   "vrsta": "poanta",
+   "ocjena": 4,
+   "opis": "Traži da se raščiste sporne radnje u FIFA-i, UEFA-i i u Hrvatskom nogometnom savezu — lokalno zanimljivo."
+  },
+  {
+   "od": 980.94,
+   "do": 985.9,
+   "vrsta": "citat",
+   "ocjena": 5,
+   "opis": "Kratka i emotivna poruka: vratimo nogomet onima koji ga igraju i onima koji u igri uživaju."
+  },
+  {
+   "od": 1041.22,
+   "do": 1063.7,
+   "vrsta": "emocija",
+   "ocjena": 4,
+   "opis": "Emotivno: u sukobima roditelja u pravilu stradavaju djeca, a ljubav roditelja ne mora biti i pravedna."
+  },
+  {
+   "od": 1287.96,
+   "do": 1296.6,
+   "vrsta": "citat",
+   "ocjena": 4,
+   "opis": "Slikovit citat kolege: na ekonomskom groblju ne može se graditi socijalni raj."
+  },
+  {
+   "od": 1323.2,
+   "do": 1336.78,
+   "vrsta": "citat",
+   "ocjena": 3,
+   "opis": "Plodovi političke mlakosti bit će još više duga, nezaposlenosti i siromaštva."
+  },
+  {
+   "od": 1338.94,
+   "do": 1349.42,
+   "vrsta": "hook",
+   "ocjena": 5,
+   "opis": "Udarna prva rečenica: nema organiziranog kriminala bez korupcije, a završni korak je uvijek pranje novca."
+  },
+  {
+   "od": 1367.49,
+   "do": 1380.13,
+   "vrsta": "poanta",
+   "ocjena": 5,
+   "opis": "Provokativno pitanje i odgovor: kad imovina naglo poraste, porezne vlasti je samo oporezuju i time legaliziraju."
+  },
+  {
+   "od": 1389.87,
+   "do": 1401.79,
+   "vrsta": "citat",
+   "ocjena": 5,
+   "opis": "Pamtljiva misao: nemoguće je uhvatiti svakog lopova dok radi, ali kriminalca se može uhvatiti kad troši."
+  },
+  {
+   "od": 1532.23,
+   "do": 1536.23,
+   "vrsta": "citat",
+   "ocjena": 3,
+   "opis": "Kratki moto: prevencija je bolja od liječenja."
+  },
+  {
+   "od": 1563.62,
+   "do": 1581.78,
+   "vrsta": "hook",
+   "ocjena": 4,
+   "opis": "Iznenađujuća informacija za gledatelje: klonirane životinje i njihovi potomci neće se označavati."
+  }
+ ],
+ "isjecci": [
+  {
+   "id": "K3",
+   "od": 937.38,
+   "do": 985.9,
+   "trajanje": 48.8,
+   "ocjena": 8,
+   "razlog": "Emotivan i razumljiv bez konteksta: nogomet kao sinonim za korupciju, prozivka FIFA-e i HNS-a i snažan završetak „Vratimo nogomet onima koji ga igraju”.",
+   "naslov": "Vratimo nogomet ljudima",
+   "hook": "Nogomet je postao sinonim za korupciju",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Tužno je što takav sport i ne odvoji dio našeg identiteta postaje sinonim za korupciju.",
+   "kraj": "Vratimo nogomet onima koji ga igraju i onima koji u igri uživaju.",
+   "tekst": "Tužno je što takav sport i ne odvoji dio našeg identiteta postaje sinonim za korupciju. Danas najmanje treba propitivati motive istrage u FIFI. Dobro je što istraga konačno uopće kreće. Indici je nažalost samo potvrđuju sve loše pretpostavke. Korupcija se ne obazire na djelatnosti i nacionalne granice. Nogomet nije iznimka. Također trebamo nastavak istraga i na nacionalnim razinama jer su mnoge pružale legitimitet fifinom vodstvu. Podržavam inicijativu da se konačno raščiste sporne radnje u FIFI, u EFI, ali i našem hrvatskom nogometnom savezu jer je zahvaljujući nekim njegovim istaknutim protagonistima izgubio legitimitet izazivajući bojkot i odbojnost javnosti. Vratimo nogomet onima koji ga igraju i onima koji u igri uživaju.",
+   "heuristika": {
+    "ocjena": 8.23
+   }
+  },
+  {
+   "id": "K1",
+   "od": 1338.94,
+   "do": 1401.79,
+   "trajanje": 63.1,
+   "ocjena": 8,
+   "razlog": "Udarna prva rečenica o korupciji i pranju novca vodi do pitanja što rade porezne vlasti i završava pamtljivom poantom da se kriminalca hvata kad troši.",
+   "naslov": "Kriminalca hvataš kad troši",
+   "hook": "Nema kriminala bez korupcije",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Naslog ovog izvješća obuhvaća tri aspekta iste pojve, nema organiziranog kriminala bez korupcije, a završni korak uvijek je pranje novca.",
+   "kraj": "Ali se kriminalca može uhvatiti kad troši.",
+   "izrezi": [
+    {
+     "od": 1362.29,
+     "do": 1367.49
+    }
+   ],
+   "tekst": "Naslog ovog izvješća obuhvaća tri aspekta iste pojve, nema organiziranog kriminala bez korupcije, a završni korak uvijek je pranje novca. Nažalost u Europi još uvijek postoje zemlje u kojima je ovaj zadnji korak praktično nepotreban. Naime, temeljni posao poreznih vlasti u svakoj državi trebao bi biti ubiranje poreza. Utvrđeni su jasni sustavi i tehnike kad se radi o legitimnom poslovanju. No, kad se dogodi situacija da imovina osobe naglo poraste i dobije na vrijednosti, što rade porezne vlasti. U najboljem slučaju naplaćuje porez na tu imovinu i tako ju legaliziraju. U mnogim vam zemljama, ako niste uhvaćeni u počinjenju kaznenog djela neće pitati kako ste došli do novca i kupili imovinu nekretninu naprimjer. Naravno, sasvim je nemoguće uhvatiti svakog lopova dok rade. Nitko nema i nitko ne treba imati toliko policajaca. Ali se kriminalca može uhvatiti kad troši.",
+   "heuristika": {
+    "ocjena": 7.9
+   }
+  },
+  {
+   "id": "K4",
+   "od": 138.45,
+   "do": 195.47,
+   "trajanje": 56.4,
+   "ocjena": 7,
+   "razlog": "Jake i slikovite izjave o BiH kao protektoratu i Daytonu „skuhanom u stranim kuhinjama” zaokružene su mišlju o strancima koji odlučuju, ali tema je politički osjetljiva.",
+   "naslov": "Dayton iz stranih kuhinja",
+   "hook": "BiH je dugo bila protektorat",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Dugo je Bosna i Hercegovina bila tretirana kao protektorat.",
+   "kraj": "Umjesto njih donosili su ih slabo informirani ili navijački raspoloženi stranci često iz potpuno pogrešnih motiva, bez da su vodili računa o interesima svih triju konstitutivnih naroda.",
+   "tekst": "Dugo je Bosna i Hercegovina bila tretirana kao protektorat. Visoki su predstavnici u više navrata i jednostrano mijenjali izvorni dejtonski sporazum i tako narušili teško postignuti dogovor među trima narodima. Slažem se da je Dejtonu trebalo i još mu uvijek treba nadogradnja jer je duboko nepravedan prema Hrvatima, ali ta nadogradnja ne smije biti nametnuta i skuhana u stranim kuhinjama. Zato žalim što neki slabo informirani kolege i dalje inzistiraju na međunarodnom tutorstvu koje je dosad rezultiralo samo neodgovornošću i nesposobnošću domaćih političara koji nikada nisu bili prisiljeni donijeti ključne odluke za budućnost zemlje. Umjesto njih donosili su ih slabo informirani ili navijački raspoloženi stranci često iz potpuno pogrešnih motiva, bez da su vodili računa o interesima svih triju konstitutivnih naroda.",
+   "heuristika": {
+    "ocjena": 7.5
+   }
+  },
+  {
+   "id": "K7",
+   "od": 200.43,
+   "do": 254.59,
+   "trajanje": 54.1,
+   "ocjena": 6,
+   "razlog": "Jasan stav da multinacionalke ne treba kažnjavati za tuđe promašaje, ali uvod o poreznim oazama i Panama Papersima je dugačak i tema je pomalo zastarjela.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Porez oaze i izbjegavanje plaćanja poreza uvijek su aktualna tema A odjek afere Panama Papers među građanima stavlja na nas još veći pritisak da naplatu poreza konačno stavimo pod kontrolu.",
+   "kraj": "Multinacionalne bi kompanije svakako trebale vraćati dio zarade društvima u kojima posluju i zarađuju, ali mislim da je krajnje nepošteno, pretjerano ih oporezati i tjerati da plaćaju za tuče političke promašaje i socijalne eksperimente umjesto da taj novac ulože u istraživanje, razvoj i otvaranje novih radnih mjesta.",
+   "tekst": "Porez oaze i izbjegavanje plaćanja poreza uvijek su aktualna tema A odjek afere Panama Papers među građanima stavlja na nas još veći pritisak da naplatu poreza konačno stavimo pod kontrolu. Porezi se moraju plaćati, želimo li da naše države ostanu funkcionalne, a EU uspješna i bogata? No bojim se da neke političke snage ovo koriste kako bi promovirale izrazito represivnu poreznu politiku koju u određenoj mjeri propagira i Europska komisija. Multinacionalne bi kompanije svakako trebale vraćati dio zarade društvima u kojima posluju i zarađuju, ali mislim da je krajnje nepošteno, pretjerano ih oporezati i tjerati da plaćaju za tuče političke promašaje i socijalne eksperimente umjesto da taj novac ulože u istraživanje, razvoj i otvaranje novih radnih mjesta.",
+   "heuristika": {
+    "ocjena": 7.58
+   }
+  },
+  {
+   "id": "K8",
+   "od": 19.78,
+   "do": 57.36,
+   "trajanje": 37.5,
+   "ocjena": 6,
+   "razlog": "Završetak „tako se posao ne sklapa” je dobar, ali početak je spor, a teza da sporazum s Kanadom treba bez klauzula o ljudskim pravima traži kontekst.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Posebno bi naglasila važnost trgovinskog povezivanja, jer su obostrani gospodarski interesi uvijek najkonkretniji temelj za izgradnju stabilnih partnerskih odnosa.",
+   "kraj": "Tako se posao ne sklapa, a sve oko ovog sporazuma je upravo to posao i to dobar posao za obje strane.",
+   "tekst": "Posebno bi naglasila važnost trgovinskog povezivanja, jer su obostrani gospodarski interesi uvijek najkonkretniji temelj za izgradnju stabilnih partnerskih odnosa. Moramo stoga ustrajati na finalizaciji sveobuhvatnog sporazuma o gospodarstvu i trgovini, te u dobroj vjeri nastaviti graditi naše odnose, bez da ih ograničavamo nepotrebnim klauzulama poput one o demokraciji i ljudskim pravima kojima a priori dajemo do znanja svom partneru kako ga smatramo lošim od sebe. Tako se posao ne sklapa, a sve oko ovog sporazuma je upravo to posao i to dobar posao za obje strane.",
+   "heuristika": {
+    "ocjena": 7.54
+   }
+  },
+  {
+   "id": "K9",
+   "od": 95.58,
+   "do": 133.44,
+   "trajanje": 38.2,
+   "ocjena": 6,
+   "razlog": "Razumljiva teza sa zaokruženom poantom „ta prava netko mora i financirati”, ali početak „Apsolutno razumijem potrebu…” ne drži pažnju.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Apsolutno razumijem potrebu za zaštitom socijalnih prava samozaposlenih osoba, ali smatram kako ne smijemo upasti u klopku tako što ćemo dugoročnu samozaposlenost učiniti prihvatljivim ili čak primamljivim životnim rješenjem.",
+   "kraj": "Vjerujem kako ćemo se svi složiti da socijalna prava svih društvenih kategorija u EU moraju biti na respektabilnoj razini, no pri tome moramo stalno imati u vidu kako ta prava netko mora i financirati.",
+   "tekst": "Apsolutno razumijem potrebu za zaštitom socijalnih prava samozaposlenih osoba, ali smatram kako ne smijemo upasti u klopku tako što ćemo dugoročnu samozaposlenost učiniti prihvatljivim ili čak primamljivim životnim rješenjem. Samozaposlene ljude moramo motivirati da svoje poduzetničke projekte realiziraju otvarajući tvrtke i zapošljavajući ostale čime bi se aktivno uključili i u financiranje sustava socijalne zaštite. Vjerujem kako ćemo se svi složiti da socijalna prava svih društvenih kategorija u EU moraju biti na respektabilnoj razini, no pri tome moramo stalno imati u vidu kako ta prava netko mora i financirati.",
+   "heuristika": {
+    "ocjena": 7.27
+   }
+  },
+  {
+   "id": "K6",
+   "od": 1041.22,
+   "do": 1082.11,
+   "trajanje": 41.0,
+   "ocjena": 6,
+   "razlog": "Početak o djeci koja stradavaju u sukobima roditelja je emotivan, ali drugi dio se ponavlja („mobilnost”) i završava općenitim zahtjevom za regulativom.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "U konfliktnoj situaciji kada dođe do problema među brać parovima, roditeljima, u pravilu stradavaju djeca, u pravilu su roditelji sebišni i jednostavno često štite samo svoj osobni interes ili svoju ljubav prema djetetu, ali ona često ne mora biti i pravedna.",
+   "kraj": "Zato ono što najmanje trebamo mi učiniti je da kad već imamo mobilnost i kada već imamo život različitih familija iz različitih država ili kad se radi u raznim državama i kad imamo našu mobilnost mi moramo zaista učiniti sve da imamo i pravu zakonsku regulativu na europskom nivou.",
+   "tekst": "U konfliktnoj situaciji kada dođe do problema među brać parovima, roditeljima, u pravilu stradavaju djeca, u pravilu su roditelji sebišni i jednostavno često štite samo svoj osobni interes ili svoju ljubav prema djetetu, ali ona često ne mora biti i pravedna. Zato ono što najmanje trebamo mi učiniti je da kad već imamo mobilnost i kada već imamo život različitih familija iz različitih država ili kad se radi u raznim državama i kad imamo našu mobilnost mi moramo zaista učiniti sve da imamo i pravu zakonsku regulativu na europskom nivou.",
+   "heuristika": {
+    "ocjena": 6.8
+   }
+  },
+  {
+   "id": "K11",
+   "od": 1532.23,
+   "do": 1581.78,
+   "trajanje": 49.0,
+   "ocjena": 6,
+   "razlog": "Potrošačima zanimljiva informacija da se klonirane životinje neće označavati, ali dolazi tek na kraju, a sredina o sustavima podataka je suha.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "claude",
+   "status": "prijedlog",
+   "pocetak": "Prevencija bolja od liječenja, to je moto kojim se trebamo voditi u svome radu.",
+   "kraj": "Propustila se prilika da se uvedu bolje kontrole s obzirom na količine mesa koje EU uvozi iz treće i zemalja, smatra nam da moramo pritisnuti Komisiju na dodatne napore u kvalitetnoj regulaciji tog područja",
+   "tekst": "Prevencija bolja od liječenja, to je moto kojim se trebamo voditi u svome radu. Osobno smatram da je sigurnost potrošača jedan od temeljnih obveza europskih institucija. Što više informacija građani u hrani imaju koji konzumiraju, to je veće povjerenje u nas. Sustav transporta govjedine se temelji na papirama za životinje te nacionalnim sustavima podataka koji nisu međusobno usklađeni. Krajnje je čast da industrija i zakonodavstvo krenu u korak s razvojem tehnologije. Pri tome je važno ostaviti prijelazni period za stočare kako bi se prilagodili sustavu u ekonomskom i operativnom smislu. Međutim, nedostatak ovog prijedloga je što se klonirane životinje i njihovi potomci neće označavati kao takve. Propustila se prilika da se uvedu bolje kontrole s obzirom na količine mesa koje EU uvozi iz treće i zemalja, smatra nam da moramo pritisnuti Komisiju na dodatne napore u kvalitetnoj regulaciji tog područja",
+   "heuristika": {
+    "ocjena": 5.95
+   }
+  },
+  {
+   "id": "K2",
+   "od": 469.74,
+   "do": 498.9,
+   "trajanje": 29.4,
+   "ocjena": 5,
+   "razlog": "Retoričko pitanje na početku drži pažnju, ali ostatak o financijskom okviru i kohezijskim fondovima previše je apstraktan za mreže.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Budućnost ove zajednice nije blistava, ne smanjimo li razlike između najrazvijenijih članica i onih koje zaostaju?",
+   "kraj": "Projekti financirani iz kohezijskih fondova predstavljaju pravu dodatnu vrijednost, oni su ono nešto opipljivo i stvarno što građani asociraju s EU.",
+   "tekst": "Budućnost ove zajednice nije blistava, ne smanjimo li razlike između najrazvijenijih članica i onih koje zaostaju? Nažalost, novi višegodišnji financijski okvir podbacuje upravo u tom segmentu jer oduzima sredstva kohezijskoj politici koja je ključna za ujednačeni razvoj. Projekti financirani iz kohezijskih fondova predstavljaju pravu dodatnu vrijednost, oni su ono nešto opipljivo i stvarno što građani asociraju s EU.",
+   "heuristika": {
+    "ocjena": 9.02
+   }
+  },
+  {
+   "id": "K5",
+   "od": 1283.08,
+   "do": 1323.2,
+   "trajanje": 40.0,
+   "ocjena": 5,
+   "razlog": "Citat o ekonomskom groblju je dobar, ali riječ je odrezana („socijalni ra”), a nastavak o reformama i konsolidaciji financija je suh.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "S velikom sam pažnjom pratio raspravu koja se jutros vodila u ovom izvješću i moram reći da je kolega De Baker sa pravom ošto kritizirao EU, Komisiju i sjajno poentirao da se na ekonomskom groblju ne može graditi socijalni ra Suočimo se s činjenicom da je ekonomski oporavak EU još uvijek vrlo slabašan i da strukturne reforme u zemljama članicama nisu provedene sa dovolnim entuzijazmom.",
+   "kraj": "Vjerujem da nam je svima jasno da bez dugoročne konsolidacije javnih financija na europskoj razini nećemo moći osigurati socijalna prava koja nastojimo zaštititi.",
+   "tekst": "S velikom sam pažnjom pratio raspravu koja se jutros vodila u ovom izvješću i moram reći da je kolega De Baker sa pravom ošto kritizirao EU, Komisiju i sjajno poentirao da se na ekonomskom groblju ne može graditi socijalni ra Suočimo se s činjenicom da je ekonomski oporavak EU još uvijek vrlo slabašan i da strukturne reforme u zemljama članicama nisu provedene sa dovolnim entuzijazmom. Nemojmo se zavaravati i jasno recimo i da je u nekim segmentima očito nedostajalo i političke volje da se to učini. Vjerujem da nam je svima jasno da bez dugoročne konsolidacije javnih financija na europskoj razini nećemo moći osigurati socijalna prava koja nastojimo zaštititi.",
+   "heuristika": {
+    "ocjena": 7.96
+   }
+  },
+  {
+   "id": "K10",
+   "od": 820.86,
+   "do": 847.87,
+   "trajanje": 27.3,
+   "ocjena": 5,
+   "razlog": "Ispravna, ali predvidljiva poruka o ljudskim pravima na Kubi bez jakog početka i bez osobne ili emotivne note.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Ulogom Europe mora i dalje biti promicanje ljudskih prava i njihovo poštivanje, što nažalost još nije slučaj u Kubi.",
+   "kraj": "Jednako važno je da u postupnom otvaranju kubanske ekonomije koristi od tog otvaranja ne budu samo za vladajuću elitu kastrizma kao što je često bio slučaj u postkomunističkim društvima u istočno Europi.",
+   "tekst": "Ulogom Europe mora i dalje biti promicanje ljudskih prava i njihovo poštivanje, što nažalost još nije slučaj u Kubi. Ne želimo i ne smijemo zaboraviti dobitnike Saharove nagrade, političke disidenti, političke zatvorenike, a njih i dalje ima u Kubi. Jednako važno je da u postupnom otvaranju kubanske ekonomije koristi od tog otvaranja ne budu samo za vladajuću elitu kastrizma kao što je često bio slučaj u postkomunističkim društvima u istočno Europi.",
+   "heuristika": {
+    "ocjena": 7.03
+   }
+  },
+  {
+   "id": "K14",
+   "od": 425.76,
+   "do": 450.08,
+   "trajanje": 24.6,
+   "ocjena": 5,
+   "razlog": "Plivarice u Jadranu su konkretna i domaća tema, ali počinje čestitanjem izvjestitelju i traži poznavanje uredbi.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "U tom smislu moram čestitati izvjestitelju Mati i svim kolegama izvjestiteljima u sjeni na ovom sjajnom izvješću.",
+   "kraj": "Prema trenutno važećoj regulativi, ribolov mrežama plivaricama u Jadranu nije moguć zbog njegovih specifičnosti koje regulativa ne uvažava.",
+   "tekst": "U tom smislu moram čestitati izvjestitelju Mati i svim kolegama izvjestiteljima u sjeni na ovom sjajnom izvješću. Ovo je prvi korak koji će nas nedvojbeno dovesti do izmjene mediteranske uredbe, što sam i predložila svojim amandmanem koji je usvojen. Prema trenutno važećoj regulativi, ribolov mrežama plivaricama u Jadranu nije moguć zbog njegovih specifičnosti koje regulativa ne uvažava.",
+   "heuristika": {
+    "ocjena": 6.24
+   }
+  },
+  {
+   "id": "K15",
+   "od": 986.14,
+   "do": 1035.97,
+   "trajanje": 49.4,
+   "ocjena": 5,
+   "razlog": "Spoj želja sportašima i kritike Azerbajdžana bez jasne poante, a početak „U svim igrama želim uspjeh” ne drži pažnju.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "U svim igrama želim uspjeh svim sportašima i kao član Hrvatskog olimpijskog odbora mogu reći da zaista se nadam da će prve Europske igre biti velika manifestacija sporta, uspjeha europskog sporta koji kao što znamo ima fantastične sportaše i sportašice.",
+   "kraj": "Međutim, ono što ovdje treba definitivno reći, Azerbejdžan je sigurno zemlja u kojoj se i dalje krše ljudska prava i sloboda medija i sve ono što su naše europske vrijednosti i zato je ova debata neophodna ovdje u Parlamentu, ali isto tako kao zemlja koja u svojoj regiji igra jednu bitnu ulogu, slažem se sa stavom vijeća da Azerbajdžan ne treba doživjeti našu izolaciju jer to sigurno ni kratkoročno, ni dugoročno ne bi bilo dobro.",
+   "tekst": "U svim igrama želim uspjeh svim sportašima i kao član Hrvatskog olimpijskog odbora mogu reći da zaista se nadam da će prve Europske igre biti velika manifestacija sporta, uspjeha europskog sporta koji kao što znamo ima fantastične sportaše i sportašice. Međutim, ono što ovdje treba definitivno reći, Azerbejdžan je sigurno zemlja u kojoj se i dalje krše ljudska prava i sloboda medija i sve ono što su naše europske vrijednosti i zato je ova debata neophodna ovdje u Parlamentu, ali isto tako kao zemlja koja u svojoj regiji igra jednu bitnu ulogu, slažem se sa stavom vijeća da Azerbajdžan ne treba doživjeti našu izolaciju jer to sigurno ni kratkoročno, ni dugoročno ne bi bilo dobro.",
+   "heuristika": {
+    "ocjena": 4.94
+   }
+  },
+  {
+   "id": "K12",
+   "od": 360.66,
+   "do": 401.01,
+   "trajanje": 40.5,
+   "ocjena": 4,
+   "razlog": "Niz općenitih stavova o kohezijskoj politici bez jakog početka i bez emocije, zanimljiv samo onima koji prate fondove EU.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Cilj je na principu solidarnosti stvoriti Europu jednake mogućnosti i od toga ne smijemo odustati.",
+   "kraj": "Podržavam i jačanje administrativnih kapaciteta, ali naglašavam kako to ne smije značiti povećanje opsega administracije nego povećanje njezine učinkovitosti.",
+   "tekst": "Cilj je na principu solidarnosti stvoriti Europu jednake mogućnosti i od toga ne smijemo odustati. Kohezijska politika mora biti sačuvana unatoč političkim krizama poput Brexita, treba biti lišena administrativnih barijera i maksimalno pojednostavljena. Sredstva iz različitih fondova moramo integrirati, a programe unaprijed pripremati na razini regija i država članica kako se ne bi ponovila loša iskustva iz prethodnog financijskog razdoblja. Podržavam i jačanje administrativnih kapaciteta, ali naglašavam kako to ne smije značiti povećanje opsega administracije nego povećanje njezine učinkovitosti.",
+   "heuristika": {
+    "ocjena": 6.79
+   }
+  },
+  {
+   "id": "K16",
+   "od": 1167.78,
+   "do": 1209.97,
+   "trajanje": 41.7,
+   "ocjena": 4,
+   "razlog": "Nabrajanje institucija euroregije s nejasno prepoznatim riječima i bez poante za gledatelje izvan struke.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Imamo sam čast osam godina predsjedavati Jadransko-jonskom euroregijom i mogu vam reći gospođo povjerenice da ta euroregija koja je nastala upravo voljom gradova i voljom regija na Jadranu i na Jonskom moru, saživjela je i kao makro strategija EU nakon naše inicijative koje smo imali u Bruxellesu.",
+   "kraj": "Ali isto tako poznato mi je da imamo i koordinaciju sveučilišta u Niadrion, imamo također savez gradova, imamo također i savez gospodarskih komora.",
+   "tekst": "Imamo sam čast osam godina predsjedavati Jadransko-jonskom euroregijom i mogu vam reći gospođo povjerenice da ta euroregija koja je nastala upravo voljom gradova i voljom regija na Jadranu i na Jonskom moru, saživjela je i kao makro strategija EU nakon naše inicijative koje smo imali u Bruxellesu. To vam sve govorim upravo zbog toga i Da vam podcrtam koliko je bitno upravo sve ono što se dešava na lokalnom i regionalnom nivou. Ali isto tako poznato mi je da imamo i koordinaciju sveučilišta u Niadrion, imamo također savez gradova, imamo također i savez gospodarskih komora.",
+   "heuristika": {
+    "ocjena": 5.98
+   }
+  },
+  {
+   "id": "K13",
+   "od": 57.63,
+   "do": 95.1,
+   "trajanje": 35.1,
+   "ocjena": 3,
+   "razlog": "Spaja kraj govora o Kanadi i početak govora o samozapošljavanju s prozivkom predsjedavajućeg u sredini, pa ne čini jednu cjelinu.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Poštujmo tu činjenicu i poštujmo Kanadu, zemlju u kojoj su i demokracija i ljudska prava na višem nivu nego u EU jer jedino tako možemo graditi buduće partnerske odnose.",
+   "kraj": "Držim kako u vremenu u kojem buktine zaposlenost kod mladih u EU samozapošljavanje predstavlja odlučan i hrabar prvi korak u ostvarenju poduzetničkih potencijala kod mladih Europlana.",
+   "tekst": "Poštujmo tu činjenicu i poštujmo Kanadu, zemlju u kojoj su i demokracija i ljudska prava na višem nivu nego u EU jer jedino tako možemo graditi buduće partnerske odnose. Mrs. Tomasic. Stekla sam dojam da izvjestiteljica na samozapošljavanje gleda s dozom empatije, smatrajući takav vrat gotovo isključivo posljedicom teške životne situacije. Držim kako u vremenu u kojem buktine zaposlenost kod mladih u EU samozapošljavanje predstavlja odlučan i hrabar prvi korak u ostvarenju poduzetničkih potencijala kod mladih Europlana.",
+   "heuristika": {
+    "ocjena": 6.26
+   }
+  }
+ ]
+}

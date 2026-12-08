@@ -26,6 +26,8 @@ Postupak (isti duh kao Spotifyjevi pregledi epizoda i PodReels, vidi ODLUKE.md):
   5. Claude pročita svaki kandidat i upiše "ocjena" (1–10), "razlog" (jedna rečenica), po želji
      "naslov" i "hook"; može dodati svoje kandidate (dodaj) ili pomaknuti granice (od/do).
   6. provjeri: konačni poredak po Claudeovoj ocjeni (heuristika samo kod jednakih ocjena).
+  7. manje od 5 s ocjenom ≥ 7 dok Claude bira: provjeri traži da jednom sam pokrene `novi` i ocijeni
+     nove prije nego javi popis (M12.1c; exit 1), osim kad snimka nema više mjesta.
 Pjesme (nastupi.json): isječak govora ne ide preko pjesme, a iz svake pjesme Shofe predloži jedan isječak
 (vrsta „pjesma"): najbolji refren 30–60 s, na udarcu, do kraja refrena ili pjesme; bez titlova.
 """
@@ -48,6 +50,7 @@ from sadrzaj import SENT_END, fold, kraj_recenice
 
 MIN_S, MAX_S = 20.0, 60.0
 PJESMA_S = (30.0, 60.0)  # isječak iz pjesme (refren.py)
+DOBRIH = 5   # SPEC modul 7: od 10 prijedloga barem 5 za objavu → manje od toga = Claude jednom traži nove
 IDEAL = (25.0, 45.0)
 PAUZA_REZ = 0.35        # pauza dulja od ovoga se u isječku skrati na ovoliko (procjena trajanja)
 PAUZA_GRANICA = 1.0     # pauza prije/poslije koja znači prirodan početak/kraj
@@ -648,14 +651,17 @@ def provjeri(sn, data, min_s=MIN_S, max_s=MAX_S):
             continue
         if c.get("status") not in STATUSI:
             gr.append(f"{cid}: status mora biti {', '.join(STATUSI)}")
-        d = c["trajanje"]
+        d = trajanje_s_izrezima(c)   # izrezi skrate isječak (M12.1c: „provjeri javlja 63 s, a izrezao sam 5 s")
         lo, hi = (PJESMA_S if je_pjesma(c) else (min_s, max_s))
+        uz = f" (s izrezima; bez njih {c['trajanje']:.0f} s)" if d < c["trajanje"] - 0.5 else ""
         if d < 10 or d > 90:
-            gr.append(f"{cid}: traje {d:.0f} s — isječak mora imati 10–90 s (cilj {lo:.0f}–{hi:.0f})")
+            gr.append(f"{cid}: traje {d:.0f} s{uz} — isječak mora imati 10–90 s (cilj {lo:.0f}–{hi:.0f})")
         elif d < lo or d > hi:
-            up.append(f"{cid}: traje {d:.0f} s (cilj {lo:.0f}–{hi:.0f} s)")
+            up.append(f"{cid}: traje {d:.0f} s{uz} (cilj {lo:.0f}–{hi:.0f} s)")
         if c.get("status") == "odbacen":
             continue
+        if not je_pjesma(c):
+            up += upozorenja_pocetka(sn, c)
         oc = c.get("ocjena")
         if oc is None or oc == "":
             gr.append(f"{cid}: nema Claudeove ocjene (1–10)")
@@ -680,6 +686,62 @@ def provjeri(sn, data, min_s=MIN_S, max_s=MAX_S):
                 up.append(f"{x['id']} i {y['id']} se uvelike preklapaju — odbaci jedan ako govore isto")
     data["isjecci"].sort(key=lambda c: (c.get("status") == "odbacen", tuple(-v for v in konacna(c))))
     return gr, up
+
+
+def trajanje_s_izrezima(c):
+    """Trajanje isječka kad se izbace njegovi `izrezi` (dijelovi unutar od–do, preklapanja jednom)."""
+    od, do = float(c["od"]), float(c["do"])
+    iz = []
+    for x in c.get("izrezi") or []:
+        try:
+            a, b = max(float(x["od"]), od), min(float(x["do"]), do)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if b > a:
+            iz.append((a, b))
+    izbaceno, kraj = 0.0, od
+    for a, b in sorted(iz):
+        a = max(a, kraj)
+        if b > a:
+            izbaceno += b - a
+            kraj = b
+    return round(float(c["trajanje"]) - izbaceno, 1)
+
+
+def pozdrav_na_pocetku(words, a, b):
+    """Rečenica počinje pozdravom/obraćanjem do zareza, a sadržaj ide iza („Hvala lijepa gospodine
+    predsjedavajući, osnovna ideja…") → indeks zadnje riječi pozdrava ili None. Granice idu po cijelim
+    rečenicama, pa se takav početak makne izrezom (M12.1c)."""
+    fa, fb = _first_sentence(words, a, b)
+    for k in range(fa, min(fa + 6, fb)):
+        if words[k]["w"].rstrip("\"'”“»)").endswith((",", ":", "!")):
+            toks = _toks(words, fa, k)
+            if toks and 2 * sum(t in POZDRAV for t in toks) >= len(toks) and len(_toks(words, k + 1, fb)) >= 3:
+                return k
+            return None
+    return None
+
+
+def upozorenja_pocetka(sn, c):
+    """Početak koji gledatelj ne razumije bez onoga prije (M12.1c: Claudeove nove granice znale su početi s
+    „Naime, …" ili „Hvala lijepa gospodine …, osnovna ideja") → upozorenja s točnim popravkom."""
+    w = sn.words
+    a, b = (c.get("rijeci") or [None, None])[:2]
+    if a is None or b is None or not 0 <= a <= b < len(w):
+        return []
+    up = []
+    if sn.nastavlja(a):
+        up.append(f"{c['id']}: počinje s „{w[a]['w']}“ — rečenica nastavlja prethodnu, gledatelj ne zna na što se "
+                  f"odnosi; pomakni početak (dodaj --od … --umjesto {c['id']}) ili spusti ocjenu")
+    k = pozdrav_na_pocetku(w, a, b)
+    if k is not None:
+        od, do = round(w[a]["s"] - 0.05, 2), round((w[k]["e"] + w[k + 1]["s"]) / 2, 2)
+        if not any(float(x.get("od", 1e9)) <= od + 0.1 and float(x.get("do", -1)) >= do - 0.1
+                   for x in c.get("izrezi") or []):
+            pozdrav = " ".join(x["w"] for x in w[a:k + 1])
+            up.append(f"{c['id']}: počinje pozdravom „{pozdrav}“ — makni ga izrezom: "
+                      f"\"izrezi\": [{{\"od\": {od}, \"do\": {do}}}] (isječak tada počinje s „{w[k + 1]['w']}“)")
+    return up
 
 
 def tekst_popisa(data, cijeli=True):
@@ -801,8 +863,27 @@ def cmd_provjeri(proj, sn, a, quiet=False):
     live = [c for c in data["isjecci"] if c["status"] != "odbacen"]
     top = [c["id"] for c in live if c["ocjena"] >= 7]
     print(f"\nU redu: {len(live)} isječaka ocijenjeno. Za objavu (ocjena ≥ 7): {', '.join(top) or 'nijedan'}.")
-    if len(top) < 5 and len(live) >= 5:
-        print("Manje od 5 dobrih — predloži još: isjecci.py novi")
+    if len(top) < DOBRIH:
+        return treba_novih(proj, sn, data, len(top))
+    return 0
+
+
+def treba_novih(proj, sn, data, dobrih):
+    """Manje od DOBRIH isječaka s ocjenom ≥ 7 (M12.1c): dok Claude bira (nitko još nije odobrio ni odbacio) i
+    `novi` još nije pokrenut, a snimka ima još mjesta → exit 1: Claude jednom sam traži nove prije nego javi popis.
+    Inače samo napomena (exit 0) — ocjene se nikad ne dižu da bi ih bilo 5."""
+    cs = data.get("isjecci") or []
+    bira_claude = not any(c.get("status") in ("odobren", "odbacen") for c in cs)
+    if bira_claude and not data.get("novi_pokrenut"):
+        st = data.get("postavke") or {}
+        zauzeto = [(c["od"], c["do"]) for c in cs]
+        if odaberi(sn, svi_prozori(sn, st.get("min_s", MIN_S), st.get("max_s", MAX_S)), 1, zauzeto):
+            print(f"\nSamo {dobrih} od {DOBRIH} ima ocjenu ≥ 7. Claude: prije nego javiš popis, jednom pokreni "
+                  f"`isjecci.py {proj} novi`, ocijeni nove (kao prve: ne diži ocjene da bi ih bilo {DOBRIH}) "
+                  f"i opet provjeri.")
+            return 1
+    print(f"Manje od {DOBRIH} dobrih ({dobrih}) — javi popis takav kakav jest i reci koliko jakih dijelova snimka "
+          f"ima; korisnik može tražiti još (isjecci.py novi) ili dodati svoj (dodaj --od … --do …).")
     return 0
 
 
@@ -814,6 +895,7 @@ def cmd_novi(proj, sn, a):
     lo, hi = st.get("min_s", a.min), st.get("max_s", a.max)
     zauzeto = [(c["od"], c["do"]) for c in data.get("isjecci", [])]
     chosen = odaberi(sn, svi_prozori(sn, lo, hi), a.broj, zauzeto)
+    data["novi_pokrenut"] = int(data.get("novi_pokrenut") or 0) + 1   # provjeri više ne traži nove (M12.1c)
     pj = kandidati_pjesama(sn, data)
     for c in pj:
         c["id"] = f"K{next_id(data)}"
@@ -823,6 +905,7 @@ def cmd_novi(proj, sn, a):
         print(f"Dodano {len(pj)} isječaka iz pjesama: {', '.join(c['id'] for c in pj)}")
         return 0
     if not chosen:
+        spremi(proj, data)
         print("Nema novih isječaka koji se ne preklapaju s postojećima (i odbačenima). "
               "Dodaj svoj: isjecci.py dodaj --od … --do …")
         return 0
