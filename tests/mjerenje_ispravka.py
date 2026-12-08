@@ -29,6 +29,11 @@ M11.1d — dno mjerenja (odjeljak „Dno mjerenja" u tablici):
     (`druga_citanja`: što je whisper tamo zapisao). Pogreška koju whisper na drugom glasu ima JEDNAKO („drugi
     isto") vjerojatno je do teksta/čitača, ne do whispera ni Claudea; „drugi kao tekst" je samo ova snimka;
     „nema" = rečenica nema drugog čitanja (ili lažni početak ne stiže do tog mjesta).
+
+M11.1g — svi čitači (`sva_citanja` iz `mjerenje_citaca.py`, CI `citaci.yml`): whisper na SVAKOM FLEURS čitanju
+zadržane rečenice zasebno → `citaci` (svi / neki drugi isto, drugi kao tekst, treće, nema), `ista_snimka`
+(glavno čitanje bez pokušaja ispred) i `odstupanja_teksta` (svi čitači jednako drukčije od teksta — na skupu #143
+gotovo uvijek sustavna whisperova pogreška, ne tekst). Očite pogreške teksta na razini fraze: `_ISPRAVCI_TEKSTA`.
 """
 import argparse
 import difflib
@@ -231,6 +236,9 @@ _SVETI = {"sv", "sveti", "svetog", "svetoga", "svetom", "svetome", "svetu", "sve
 _KM = {"kilometar", "kilometra", "kilometara", "kilometre", "kilometrima", "kilometru"}
 # poznate tipfelere u FLEURS tekstu (čitač je rekao ispravno, titl je ispravan)
 _TIPFELERI_REFERENCE = {"spemni": "spremni"}
+# M11.1g: očite pogreške FLEURS teksta na razini fraze (riječ sama nije pogrešna, „gotove" postoji). Samo kad je
+# rečenica bez njih negramatična i whisper na svakom prijepisu čuje ispravno — svaka je provjerena ručno.
+_ISPRAVCI_TEKSTA = ((re.compile(r"\bgotove sve su plaže\b"), "gotovo sve su plaže"),)
 _VARIJANTE = (  # pravopisne inačice istog (Hrvatski jezični portal / Hrvatski pravopis IHJJ)
     (re.compile(r"^tsunam"), "cunam"),
     (re.compile(r"^schengen"), "šengen"),
@@ -294,6 +302,8 @@ def jednakovrijedno(tekst):
     „sv." = „svetog", „Hong Kong" = „Hongkong", „tsunami" = „cunami", „Schengen" = „Šengen"."""
     import unicodedata
     t = unicodedata.normalize("NFC", tekst.lower())
+    for rx, zamjena in _ISPRAVCI_TEKSTA:
+        t = rx.sub(zamjena, t)
     t = re.sub(r"(\d)\s?([¼½¾])", r"\1\2", t)
     t = re.sub(r"(?<!\d)([¼½¾])", r"0\1", t)
     t = t.replace("¼", ",25").replace("½", ",5").replace("¾", ",75")
@@ -461,7 +471,8 @@ def _drugi_citaci(r):
 def citaci(r, ispravci=None):
     """M11.1g: svaka preostala pogreška titla (jednakovrijedni zapis) prema SVIM drugim čitačima iste rečenice
     (whisper na svakom FLEURS čitanju zasebno, `sva_citanja`):
-      * „svi drugi isto" — svaki drugi čitač zapisan je isto kao titl → gotovo sigurno tekst/izgovor, ne whisper;
+      * „svi drugi isto" — svaki drugi čitač zapisan je isto kao titl → tekst/čitač ILI sustavna whisperova
+        pogreška (na skupu #143 većinom ovo drugo: „kanđe", „stražnim", „Dandiju") — gornja granica „do čitača";
       * „neki drugi isto" — barem jedan (ne svi) zapisan je isto kao titl;
       * „drugi kao tekst" — nijedan isto, barem jedan točno kao tekst → pogreška ove snimke;
       * „drugi treće" — drugi čitači ni kao tekst ni kao titl; „nema" — rečenica ima samo jedno čitanje.
@@ -510,8 +521,10 @@ def citaci(r, ispravci=None):
 
 def odstupanja_teksta(r, najmanje=2):
     """M11.1g: mjesta gdje SVI čitači rečenice (glavni prepisan zasebno + drugi, barem `najmanje`) odstupaju od
-    FLEURS teksta jednako — kandidati za pogrešku u tekstu reference (npr. „Gotove sve su plaže", svi čitaju
-    „Gotovo"). → [„tekst → svi"] za ručnu provjeru (u `_TIPFELERI_REFERENCE` ide tek kad je očito)."""
+    FLEURS teksta jednako. Kandidati za pogrešku u tekstu reference — ali na skupu #143 to su gotovo sve
+    SUSTAVNE whisperove pogreške (pravopis: „dolazku", „Njemcima", „namjenjeno", „spiste"; strana imena po
+    izgovoru), koje Marko ispravlja. → [„tekst → svi"] za ručnu provjeru (u `_TIPFELERI_REFERENCE` ide samo
+    očita pogreška teksta)."""
     drugi, glavna = _drugi_citaci(r)
     rec = r.get("recenice") or []
     out = []
@@ -687,14 +700,18 @@ def _tablica_dna(rez, stanja, minuta):
             f"{sum(o[s]['ista_snimka']['isto'] for o in rez.values())} / "
             f"{sum(o[s]['ista_snimka']['drukčije'] for o in rez.values())}" for s in stanja) + " |")
         z = stanja[-1]
-        red += ["", "Whisper na SVAKOM FLEURS čitanju iste rečenice zasebno. „svi drugi isto\": svaki drugi čitač je "
-                "zapisan isto kao titl — tekst/izgovor, ne whisper ni Claude. Primjeri (zadnje stanje): "
-                + "; ".join(p for o in rez.values() for v in ("svi drugi isto", "neki drugi isto")
-                            for p in o[z]["citaci_primjeri"][v])]
+        red += ["", "Whisper na SVAKOM FLEURS čitanju iste rečenice zasebno. „svi drugi isto\": svaki drugi glas je "
+                "zapisan isto kao titl — ILI tekst/čitač ILI sustavna whisperova pogreška (pravopis „kanđe\", "
+                "„stražnim\"; strano ime po izgovoru „Dandiju\") koju Marko ipak ispravlja; zato je „sigurno\" "
+                "gornja granica onoga što je do čitača, a ne procjena titla. „ista snimka\": glavno čitanje "
+                "prepisano bez pokušaja ispred — „drukčije\" = pogreška ovisi o okolini ili slučaju.", ""]
+        for v in ("svi drugi isto", "neki drugi isto"):
+            red.append(f"- {v} ({z}): " + ("; ".join(p for o in rez.values() for p in o[z]["citaci_primjeri"][v])
+                                         or "—"))
         odst = [x for o in rez.values() for x in o.get("odstupanja_teksta", [])]
         if odst:
-            red += ["", "Svi čitači jednako drukčije od teksta (kandidati za pogrešku u FLEURS tekstu): "
-                    + "; ".join(odst)]
+            red += ["", "Svi čitači jednako drukčije od teksta (pogreška u FLEURS tekstu ILI sustavna whisperova "
+                    "pogreška — provjeriti ručno): " + "; ".join(odst)]
     return red
 
 

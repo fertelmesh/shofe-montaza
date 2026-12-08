@@ -130,9 +130,34 @@ def test_tablica_sa_svim_citacima():
 def test_skup_bez_svih_citanja_kao_prije():
     """Skup bez `sva_citanja` (M11.1d) ocjenjuje se kao prije — bez nove tablice."""
     skup = json.loads((FIX / "skup_pokusaji143.json").read_text(encoding="utf-8"))
+    skup = {k: {x: y for x, y in r.items() if x != "sva_citanja"} for k, r in skup.items()}
     rez = mi.ocijeni(skup, {})
     assert "citaci" not in next(iter(rez.values()))["prije"]
     assert "M11.1g" not in mi.tablica(rez, [])
+
+
+def test_svi_citaci_na_skupu_143():
+    """M11.1g (citaci.yml, whisper na svih 138 FLEURS čitanja 62 rečenice): bez drugog čitača ostaje 41 od 149
+    pogreške (M11.1d: 116 od 149). Prije Claudea svi drugi glasovi isto kao titl samo 10, neki 9; Opus 23 / 20 →
+    najviše 2–5 riječi „do čitača". Trećina pogrešaka prije Claudea ovisi o okolini (ista snimka zasebno)."""
+    skup = json.loads((FIX / "skup_pokusaji143.json").read_text(encoding="utf-8"))
+    assert sum(len(r["sva_citanja"]) for r in skup.values()) == 138
+    isp = {n: json.loads((FIX / f"ispravci_{n}.json").read_text(encoding="utf-8")) for n in ["m11b_opus", "m11b_opus2"]}
+    rez = mi.ocijeni(skup, isp)
+
+    def zb(n, v):
+        return sum(o[n]["citaci"][v] for o in rez.values())
+
+    assert [zb("prije", v) for v in mi.CITACI] == [10, 9, 67, 22, 41]
+    assert sum(zb("prije", v) for v in mi.CITACI) >= sum(o["prije"]["jednakovrijedno"] for o in rez.values())
+    assert sum(o["prije"]["citac"]["nema"] for o in rez.values()) == 116
+    assert (zb("m11b_opus", "svi drugi isto"), zb("m11b_opus2", "svi drugi isto")) == (2, 1)
+    ista = [sum(o["prije"]["ista_snimka"][k] for o in rez.values()) for k in ("isto", "drukčije")]
+    assert ista == [95, 54]
+    t = mi.tablica(rez, list(isp))
+    assert "#### Svi čitači iste rečenice (M11.1g)" in t and "- svi drugi isto (m11b_opus2)" in t
+    odst = [x for o in rez.values() for x in o["odstupanja_teksta"]]
+    assert any(x.startswith("dolasku → dolazku") for x in odst)  # sustavna whisperova pogreška, ne tekst
 
 
 def _lazni_fleurs(mapa):
@@ -172,3 +197,10 @@ def test_slozi_cli_na_laznom_fleursu(tmp_path):
     assert [(s["recenica"], s["datoteka"]) for s in seg] == [(0, "a1.wav"), (1, "a2.wav"), (2, "c3.wav"),
                                                             (0, "b1.wav"), (2, "a3.wav")]
     assert (tmp_path / "c" / "reel_reel1" / "govor.wav").stat().st_size > 5 * 2 * SR * 2
+
+
+def test_ispravak_teksta_gotove():
+    """„Gotove sve su plaže" je očita pogreška FLEURS teksta (whisper na svakom prijepisu: „Gotovo"); sama riječ
+    „gotove" drugdje ostaje."""
+    assert mi.jednakovrijedno("Gotove sve su plaže pješčane.") == mi.jednakovrijedno("Gotovo sve su plaže pješčane.")
+    assert mi.jednakovrijedno("Gotove torte su u hladnjaku.") == ["gotove", "torte", "su", "u", "hladnjaku"]
