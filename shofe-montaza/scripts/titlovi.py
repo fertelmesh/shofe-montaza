@@ -5,6 +5,8 @@
   python titlovi.py shofe_projekt --verzija 2      za reel_v2
   python titlovi.py shofe_projekt --trenutno       iz trenutnog edit.json (još nerenderirane izmjene)
   python titlovi.py shofe_projekt --ispis          ispiši titlove u konzolu
+  python titlovi.py shofe_projekt --recenice       tekst titla iz trenutnog edit.json, rečenica po retku, „#N" gdje
+                                                   počinje odsječak N (Claudeovo drugo čitanje, SKILL.md korak 7)
 
 render.py sam napravi reel_vN.srt uz svaki video, pa ovo treba samo za VTT, stariju verziju ili ispis.
 Engleski prijevod: prijevod.py (reel_vN.en.srt).
@@ -19,7 +21,7 @@ import re
 import sys
 from pathlib import Path
 
-from common import die, fmt_time, load_json
+from common import die, fmt_time, je_kraj_recenice, load_json
 
 MAX_LINE = 42          # znakova po retku (Netflix/BBC praksa za latinicu)
 MAX_LINES = 2
@@ -159,6 +161,33 @@ def write_vtt(path, cues):
         f.write(vtt_text(cues))
 
 
+# ---------------------------------------------------------------- rečenice za drugo čitanje (M11.1i)
+def recenice(segs):
+    """Zadržani odsječci [{id, tekst}] → retci „#3 Na drugom kraju … koji misli da se #4 mora promijeniti …"
+    — jedna rečenica po retku (redak završava kad odsječak završi rečenicom: . ! ?, ali ne redni broj ni
+    kratica — „u 3." | „stoljeću" ostaje jedan redak), `#N` gdje počinje odsječak N.
+    Tako Claude pročita titl kako ga gledatelj čita: cijele rečenice preko granica odsječaka, bez vremena,
+    izbačenih pokušaja i oznaka iz transcript.txt."""
+    out, cur = [], []
+    for s in segs:
+        t = " ".join(str(s.get("tekst") or "").split())
+        if not t:
+            continue
+        cur.append(f"#{s['id']} {t}")
+        if je_kraj_recenice(t.split()[-1]):
+            out.append(" ".join(cur))
+            cur = []
+    if cur:
+        out.append(" ".join(cur))
+    return out
+
+
+def kept_segments(edit):
+    """Odsječci koji idu u titl, redom (zadrzi ≠ false), s tekstom kakav je u edit.json."""
+    segs = [s for s in edit.get("odsjecci") or [] if s.get("zadrzi", True) is not False]
+    return sorted(segs, key=lambda s: float(s.get("od") or 0))
+
+
 # ---------------------------------------------------------------- iz projekta
 def finished_words(proj, edit, pj, words):
     """Riječi u vremenu gotovog videa, s tekstom kakav je u titlovima (ispravci, izbaci, izrezi, brzina)."""
@@ -208,7 +237,19 @@ def main():
     ap.add_argument("--trenutno", action="store_true", help="iz trenutnog edit.json")
     ap.add_argument("--izlaz", default=None, help="ime datoteke bez nastavka (zadano reel_vN)")
     ap.add_argument("--ispis", action="store_true", help="ispiši titlove")
+    ap.add_argument("--recenice", action="store_true",
+                    help="samo ispiši tekst titla iz trenutnog edit.json po rečenicama (#N = odsječak), bez datoteka")
     a = ap.parse_args()
+
+    if a.recenice:
+        proj = Path(a.projekt).resolve()
+        if not (proj / "edit.json").exists():
+            die(f"nedostaje {proj / 'edit.json'}")
+        redovi = recenice(kept_segments(load_json(proj / "edit.json")))
+        if not redovi:
+            die("nema zadržanog teksta (svi odsječci su isključeni?)")
+        print("\n".join(redovi))
+        return
 
     proj = Path(a.projekt).resolve()
     edit, base, what = pick(proj, a.verzija, a.trenutno)

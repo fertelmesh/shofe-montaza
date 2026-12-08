@@ -21,3 +21,8 @@
 
 Ocjena: `python tests/mjerenje_ispravka.py ocijeni tests/fixtures/ispravak/skup_pokusaji143.json
 --ispravci opus=tests/fixtures/ispravak/ispravci_opus.json …`
+- `drugo_m11i_*.json` — DRUGO čitanje (M11.1i, verzija 0.99.3): zasebni agent dobio je samo `mjerenje_ispravka.py drugo`
+  (korak 7 s podtočkom „Read it again as the viewer will" + gotove rečenice titla nakon prvog prolaza
+  `ispravci_m11h_<isti naziv>.json`, kako ih ispiše `titlovi.py --recenice`), bez transcript.txt i bez reference.
+  Sadrži samo odsječke koje je drugo čitanje promijenilo; ocjena zajedno s prvim prolazom:
+  `--ispravci o1=ispravci_m11h_opus.json+drugo_m11i_opus.json`.

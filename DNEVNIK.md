@@ -1567,3 +1567,15 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #151. README (Titlovi), verzija 0.99.2.
 - Za Marka: ništa novo; issue #137 (Pregled M10) i #38 (prave snimke za M11.2) i dalje vrijede.
 - Sljedeće: novi **M11.1i** — preostali padeži/oblici (drugi prolaz cijelim rečenicama?); ako ne donese ≥ 2 riječi, M11.1 se zatvara do Markova reela.
+
+## 2026-12-08 08:45 — M11.1i Drugo čitanje titla kao gledatelj
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137 bez Markova odgovora.
+- Novo (proizvod, 0.99.3): `titlovi.py shofe_projekt --recenice` — tekst titla iz trenutnog edit.json, rečenica po retku, `#N` gdje počinje odsječak N (redni broj i kratica ne završavaju redak), bez vremena i datoteka. SKILL.md korak 7: zadnja podtočka **Read it again as the viewer will** (nakon ispravaka pokreni `--recenice` i pročitaj svaku rečenicu još jednom: sročnost preko granice odsječaka, prijedlog + padež, riječ bez smisla u cijeloj rečenici, udvostručena/izgubljena kratka riječ); `--recenice` i u odjeljku „Subtitle files". ODLUKE.md.
+- Mjerenje: `mjerenje_ispravka.py drugo` (zadatak: korak 7 + gotove rečenice nakon prvog prolaza, bez transcript.txt i reference), `ocijeni --ispravci N=prvi.json+drugo.json`. Četiri nova agenta na prvom prolazu M11.1h istog modela.
+- **Rezultat (skup #143, 10 min):** Opus 48 / 46 → **44 / 42**, bez jednakovrijednih 21 / 19 → **19 / 16 (1,6–1,9 u minuti)**; Sonnet 79 / 79 → 71 / 74 (bez jednakovrijednih 56 / 55 → 48 / 52). Bolje u sva četiri pokretanja; kod Opusa ≥ 2 riječi → usvojeno. Pokvareno: Opus +1 dvojbeno („nazivamo kora" → „korom"). Preostalo su većinom oblici gdje je čitač rekao drukčije ili su oba ispravna → **M11.1 zatvoren** do Markova reela (M11.2).
+- Testovi: novi `tests/test_drugo_citanje.py` (12: rečenice preko granica, redni broj/kratica, prazni odsječci, izbačeni odsječci, CLI `--recenice`, primjeri u SKILL.md nisu iz skupa, zadatak bez reference, spajanje ispravaka, CLI `drugo` + `ocijeni` s „+", brojke M11.1i). Lokalno 104 testa (mjerenje, titlovi, SKILL/README, verzija) zelena; cijeli paket u CI-ju.
+- ROADMAP: nema više neodrađenih zadataka bez Marka → novi **M12 Isječci na pravom govoru** (SPEC modul 7), M12.1 mjerenje, M12.2 pregled.
+- PR #PR. README (Rječnik), verzija 0.99.3.
+- Za Marka: ništa novo; issue #137 (Pregled M10) i #38 (prave snimke za M11.2) i dalje vrijede.
+- Sljedeće: **M12.1** — mjerenje isječaka na pravom govoru.
+
