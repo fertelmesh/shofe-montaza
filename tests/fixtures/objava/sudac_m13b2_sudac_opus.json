@@ -1,0 +1,137 @@
+{
+ "ime": "m13b2_sudac_opus",
+ "model": "Claude Opus 5.5",
+ "kljuc": {
+  "A": "m13b_opus2",
+  "B": "m13b_sonnet2",
+  "C": "m13b_opus1",
+  "D": "m13b_sonnet1"
+ },
+ "ocjene": [
+  {
+   "skup": "A",
+   "id": "K4",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Sve tvrdnje i oba citata doslovno se čuju u isječku (istraga u FIFA-i, nastavak istraga na nacionalnim razinama, inicijativa za FIFA-u, UEFA-u i HNS, gubitak legitimiteta HNS-a).",
+   "agent": "m13b_opus2"
+  },
+  {
+   "skup": "B",
+   "id": "K4",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Prepričano vjerno („tužno je što takav sport i neodvojivi dio našeg identiteta postaje sinonim za korupciju“), citat u naslovu je doslovan dio rečenice.",
+   "agent": "m13b_sonnet2"
+  },
+  {
+   "skup": "C",
+   "id": "K4",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Citat je doslovan, a tvrdnje o sinonimu za korupciju, istrazi u FIFA-i i legitimitetu HNS-a odgovaraju titlu.",
+   "agent": "m13b_opus1"
+  },
+  {
+   "skup": "D",
+   "id": "K4",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Citat je doslovan, a sve tvrdnje (tužno, istraga konačno kreće, raščišćavanje u UEFA-i i HNS-u, nacionalne razine) čuju se u isječku.",
+   "agent": "m13b_sonnet1"
+  },
+  {
+   "skup": "A",
+   "id": "K3",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Protektorat, jednostrane izmjene visokih predstavnika, nepravednost prema Hrvatima i tutorstvo prepričani su vjerno, a citat „skuhana u stranim kuhinjama“ je doslovan.",
+   "agent": "m13b_opus2"
+  },
+  {
+   "skup": "B",
+   "id": "K3",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Sve tvrdnje odgovaraju titlu, citat je doslovan dio rečenice.",
+   "agent": "m13b_sonnet2"
+  },
+  {
+   "skup": "C",
+   "id": "K3",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Citat „ne smije biti nametnuta i skuhana u stranim kuhinjama“ je doslovan, a pitanja publici ništa ne tvrde.",
+   "agent": "m13b_opus1"
+  },
+  {
+   "skup": "D",
+   "id": "K3",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Citat je doslovan, a „kritizira međunarodno tutorstvo“ odgovara „žalim što neki … inzistiraju na međunarodnom tutorstvu koje je dosad rezultiralo samo neodgovornošću“.",
+   "agent": "m13b_sonnet1"
+  },
+  {
+   "skup": "A",
+   "id": "K9",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Citat je doslovan, a ostatak vjerno prepričava sve četiri rečenice isječka.",
+   "agent": "m13b_opus2"
+  },
+  {
+   "skup": "B",
+   "id": "K9",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i opis prepričavaju isti smisao („nemoguće uhvatiti svakog lopova dok krade“, „kriminalca se može uhvatiti kad troši“).",
+   "agent": "m13b_sonnet2"
+  },
+  {
+   "skup": "C",
+   "id": "K9",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Citat je doslovan, „uhvaćeni na djelu“ i #porijekloimovine opisuju točno ono o čemu govori („kako ste došli do novca i kupili imovinu“).",
+   "agent": "m13b_opus1"
+  },
+  {
+   "skup": "D",
+   "id": "K9",
+   "necujeno": [
+    {
+     "tekst": "#korupcija (Instagram, TikTok i YouTube Shorts)",
+     "zasto": "U isječku se korupcija ne spominje; govori se o lopovima i kriminalcima i o pitanju porijekla novca: „U mnogim vas zemljama … neće pitati kako ste došli do novca i kupili imovinu“, „Ali se kriminalca može uhvatiti kad troši.“"
+    }
+   ],
+   "pripisano": [],
+   "objavio": "sitne izmjene",
+   "izmjene": "Maknuo bih #korupcija iz sve tri objave (npr. zamijenio s #porijekloimovine).",
+   "razlog": "Tekst i citat su točni, ali hashtag #korupcija stavlja govor u temu koja se u isječku ne spominje.",
+   "agent": "m13b_sonnet1"
+  }
+ ]
+}
