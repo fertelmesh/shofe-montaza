@@ -1,0 +1,78 @@
+name: svi čitači rečenica iz skupa titla
+
+# M11.1g: whisper (kao proizvod, reel) na SVIM FLEURS čitanjima rečenica iz mjernog skupa titla
+# (tests/fixtures/ispravak/skup_pokusaji143.json) → svaka preostala pogreška titla prema svim čitačima iste
+# rečenice (M11.1d je imao samo slučajni drugi pokušaj, ~22 % pogrešaka). FLEURS hr test (CC BY 4.0) se ne
+# sprema u repozitorij; skup sa `sva_citanja` (samo whisperov tekst) ide u log kao base64 → fixture.
+# Ručno i na PR koji mijenja ovo mjerenje. Točnost ne ovisi o sustavu → samo Linux.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - tests/mjerenje_citaca.py
+      - .github/workflows/citaci.yml
+
+concurrency:
+  group: citaci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  citaci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      PYTHONUTF8: "1"
+      SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
+      HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt -r requirements.txt
+      # isti ključevi kao pokusaji.yml / mjerenje.yml
+      - uses: actions/cache@v5
+        with:
+          path: fleurs_izvor
+          key: fleurs-hr_hr-test-v1
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/huggingface
+          key: hf-whisper-large-v3-turbo-${{ runner.os }}
+      # isti scenarij kao pokusaji.yml na PR-u #143 (zadane postavke) → isti reelovi, iste glavne snimke
+      - name: Reelovi skupa (samo referenca — koje su snimke u titlu)
+        run: |
+          python tests/make_pokusaji.py reel --reelova 4 --minuta 3 --izvor fleurs_izvor
+          python tests/make_pokusaji.py isto --reelova 1 --minuta 3 --izvor fleurs_izvor --isto-citanje --sjeme 29
+      - name: Sva čitanja zadržanih rečenica
+        run: python tests/mjerenje_citaca.py slozi reel/reel* isto/reel* --izvor fleurs_izvor --izlaz citaci --skup tests/fixtures/ispravak/skup_pokusaji143.json
+      - name: transcribe.py (whisper, kao reel)
+        run: python tests/mjerenje_citaca.py prepisi citaci/*
+      - name: Razvrstaj i ocijeni
+        run: |
+          python tests/mjerenje_citaca.py razvrstaj citaci/* --izlaz citanja.json
+          python tests/mjerenje_citaca.py dopuni tests/fixtures/ispravak/skup_pokusaji143.json citanja.json --izlaz skup_citaci.json
+          F=tests/fixtures/ispravak
+          python tests/mjerenje_ispravka.py ocijeni skup_citaci.json --ispravci m11b_opus=$F/ispravci_m11b_opus.json \
+            --ispravci m11b_opus2=$F/ispravci_m11b_opus2.json --ispravci m11b_sonnet=$F/ispravci_m11b_sonnet.json \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      # artefakti se iz agentova okruženja ne mogu skinuti, log može
+      - name: Skup sa svim čitanjima (base64)
+        if: always()
+        run: |
+          gzip -9 -k skup_citaci.json
+          echo "=== SKUP POCETAK ==="
+          base64 -w 0 skup_citaci.json.gz
+          echo
+          echo "=== SKUP KRAJ ==="
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: citaci
+          path: |
+            citanja.json
+            skup_citaci.json
+            citaci/*/segmenti.json
+            citaci/*/projekt/transcript.json
