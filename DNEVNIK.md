@@ -1525,3 +1525,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #147. Verzija 0.99.0. SKILL.md (korak 7, oblik), README.
 - Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
 - Sljedeće: **M11.1d** — jednakovrijedni zapisi i FLEURS čitač u mjerenju; zatim M11.1e (pristranost od rječnika u promptu).
+
+## 2026-12-08 00:10 — M11.1d Dno mjerenja titla (jednakovrijedni zapisi, drugi čitač)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137 bez Markova odgovora.
+- Novo (mjerenje, proizvod isti): `mjerenje_ispravka.py` — `jednakovrijedno` (brojevi riječima ↔ znamenke, redni, 24½ = 24,5, 22:00 = 22, „10 – 60" = „10 do 60", km/h, %, itd./sv., tsunami/cunami, Schengen/Šengen, Bishkek/Biškek, Hongkong, tipfeler „spemni" u FLEURS tekstu) i `citac` (svaka pogreška prema drugom FLEURS čitaču iste rečenice: „drugi isto" / „kao tekst" / „treće" / „nema"). `pripremi` sprema `recenice` i `druga_citanja`; tablica ima odjeljak „Dno mjerenja" (i u CI koraku „Titl prije Claudea"). Skup #143 dopunjen tim poljima iz istog paketa (log #143), ostalo isto. ODLUKE.md.
+- **Rezultat (skup #143):** prije Claudea 174 → **151** stvarnih; Opus (M11.1b) 50 / 45 → **25 / 22** (≈ 5 po reelu od 2 min, **2,2–2,5 u minuti**); Sonnet 83 / 89 → 62 / 68. Svježi paket #147: 168 → 143. Drugi čitač pokriva samo ~22 % pogrešaka; od pokrivenih „drugi isto" 15 % → čitač/tekst ≈ 10–15 % preostalih (Opus ~22 → ~19–20). Očita pogreška FLEURS teksta: „Gotove sve su plaže" (svi pišu „Gotovo").
+- Zaključak: s Opusom je titl bliže cilju nego što se činilo — na reelu od ~1 min to je ~2–2,5 riječi (cilj ≤ 2); preostalo su padeži/oblici („mnogim", „psihologiju", „raspuštanjem") i nekoliko krivo čutih riječi.
+- Testovi: `tests/test_mjerenje_ispravka.py` +29 (19 jednakovrijednih parova, 6 koji ostaju pogreška, ocjena, druga čitanja iz rada, čitač na lažnom početku, brojke na skupu #143). Lokalno 67 testova oko mjerenja zeleno; cijeli paket u CI-ju.
+- PR #148. README (Rječnik): stvarno za ispraviti ~2–2,5 riječi u minuti s Opusom. Bez nove verzije.
+- Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
+- Sljedeće: **M11.1e** — pristranost od rječnika u promptu („Kutine mačke"); zatim novi M11.1g (whisper na svim čitanjima istih rečenica — pouzdanija procjena čitača).
