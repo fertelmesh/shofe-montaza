@@ -241,8 +241,8 @@ def test_dno_mjerenja_na_skupu_143():
     def zb(n, polje):
         return sum(o[n][polje] for o in rez.values())
 
-    assert zb("prije", "pogresaka") == 174 and zb("prije", "jednakovrijedno") == 151
-    assert (zb("m11b_opus", "jednakovrijedno"), zb("m11b_opus2", "jednakovrijedno")) == (25, 22)
+    assert zb("prije", "pogresaka") == 174 and zb("prije", "jednakovrijedno") == 149  # M11.1g: „Gotove sve su plaže" ×2
+    assert (zb("m11b_opus", "jednakovrijedno"), zb("m11b_opus2", "jednakovrijedno")) == (23, 20)
     assert zb("m11b_sonnet", "jednakovrijedno") < zb("m11b_sonnet", "pogresaka")
     for n in ["prije", "m11b_opus"]:
         c = {k: sum(o[n]["citac"][k] for o in rez.values()) for k in ("drugi isto", "drugi kao tekst", "drugi treće", "nema")}

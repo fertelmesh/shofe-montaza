@@ -7,6 +7,10 @@
   M11.1d: dodana polja `recenice` (referenca po rečenicama) i `druga_citanja` (whisper na pokušajima koje je pročitao
   drugi čitač iste rečenice) — iz istog paketa #143 (`mjerenje_pokusaja.py uvoz` → `mjerenje_ispravka.py pripremi`),
   ostala polja nepromijenjena (spremljeni ispravci vrijede).
+  M11.1g: dodano polje `sva_citanja` — whisper (transcribe.py, whisper turbo kao reel) na SVIM FLEURS čitanjima
+  svake zadržane rečenice (138 čitanja 62 rečenice, svako zasebno, „u krug"), `glavna` = snimka koja je u titlu;
+  iz `citaci.yml` na PR-u #150 (`mjerenje_citaca.py slozi` → `prepisi` → `razvrstaj` → `dopuni`), ostala polja
+  nepromijenjena.
 - `ispravci_*.json` — Claudeov korak 7 iz SKILL.md na tim reelovima (zasebni agent koji je vidio samo
   `mjerenje_ispravka.py zadatak`, bez reference): `opus` i `opus2` = Claude Opus 5.5 (dva neovisna pokretanja),
   `sonnet` = Claude Sonnet 5.5.

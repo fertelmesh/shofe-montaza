@@ -1545,3 +1545,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - SKILL.md (rječnik u upitu), README (Rječnik), verzija 0.99.1.
 - Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
 - Sljedeće: **M11.1g** — whisper na svim FLEURS čitanjima istih rečenica (pouzdanija procjena čitača).
+
+## 2026-12-08 04:55 — M11.1g Svi čitači iste rečenice u mjerenju titla
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137 bez Markova odgovora.
+- Na početku je PR #149 (M11.1e) bio otvoren, `mjeri (windows)` još je radio; sve zeleno (11 uspjeha, 1 preskočen) → spojen (04:36).
+- Novo (mjerenje, proizvod isti): `tests/mjerenje_citaca.py` (`slozi` / `prepisi` / `razvrstaj` / `dopuni`) i CI `citaci.yml` — whisper kroz pravi transcribe.py (kao reel) na svih 138 FLEURS čitanja 62 zadržane rečenice skupa #143, redoslijed „u krug" (ista rečenica nikad zaredom). Skup provjeri da su regenerirani reelovi isti kao u skupu. Trajanje ~13 min. Rezultat je polje `sva_citanja` u `skup_pokusaji143.json` (ostalo isto). `mjerenje_ispravka.py`: `citaci`, `ista_snimka`, `odstupanja_teksta`, tablica „Svi čitači iste rečenice"; `_ISPRAVCI_TEKSTA` („Gotove sve su plaže" → „Gotovo"). ODLUKE.md.
+- **Rezultat:** bez drugog čitača ostaje 41 od 149 pogrešaka (prije 116). Svi drugi glasovi isto kao titl: prije 10, Opus 2 / 1 → do čitača najviše 2–5 riječi. Opus (M11.1b) bez jednakovrijednih **23 / 20 (2,0–2,3 u minuti, ≈ 2 na reelu od minute)**, Sonnet 60 / 66.
+- Naučeno: „svi čitači jednako drukčije od teksta" nisu pogreške teksta nego **sustavne whisperove pogreške** (dolazku, Njemcima, namjenjeno, spiste, kanđe, stražnim; Dandiju, Apija, Viktorija) — M11.1d je bio preblag. Opus ih većinu popravi, ostatak je novi zadatak **M11.1h**. Trećina pogrešaka prije Claudea nestane kad se ista snimka prepiše bez pokušaja ispred (ovisi o okolini).
+- Testovi: novi `tests/test_mjerenje_citaca.py` (13: redoslijed u krug, provjera skupa, slaganje zvuka i razvrstavanje, CLI na lažnom FLEURS-u, kategorije čitača, ista snimka, odstupanja teksta, tablica, brojke skupa #143, „Gotove"); `test_mjerenje_ispravka.py` brojke 151 → 149, 25 / 22 → 23 / 20. Lokalno 57 testova oko mjerenja zeleno; cijeli paket u CI-ju.
+- PR #150. README (Rječnik): ~2 riječi u minuti s Opusom, većinom pravi promašaji. Bez nove verzije.
+- Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
+- Sljedeće: **M11.1h** — sustavne whisperove pogreške pravopisa i stranih imena koje Opus ne ispravi (podtočka koraka 7 ili pravopisni rječnik), mjereno novim agentima.
