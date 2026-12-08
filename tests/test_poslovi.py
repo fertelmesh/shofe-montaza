@@ -77,6 +77,34 @@ def test_napredak(tmp_path, monkeypatch):
     assert napredak.procitaj(tmp_path / "nema")["udio"] is None
 
 
+def test_napredak_faza_kad_stranica_cita(tmp_path, monkeypatch):
+    """Windows: os.replace padne (PermissionError) dok stranica čita faza.json — nova faza se ipak upiše."""
+    m = tmp_path / "posao"
+    monkeypatch.setenv(napredak.VARIJABLA, str(m))
+    monkeypatch.setattr(napredak, "_stanje", {"faza": "", "trajanje": None, "korak": 1, "koraka": 1, "izlazi": [],
+                                              "od": 0.0, "raspon": None})
+    napredak.faza("Pripremam", raspon=(0, 0))
+    pravi, pokusaji = os.replace, []
+
+    def zauzeto(a, b):
+        pokusaji.append(1)
+        if len(pokusaji) <= 3:
+            raise PermissionError(13, "Pristup odbijen")
+        return pravi(a, b)
+
+    monkeypatch.setattr(napredak.os, "replace", zauzeto)
+    napredak.faza("Renderiram reel_v1.mp4", 10.0, raspon=(0, 0.9))
+    assert len(pokusaji) == 4
+    assert napredak.procitaj(m)["faza"] == "Renderiram reel_v1.mp4"
+    (m / "ffmpeg.txt").write_text("out_time_us=5000000\n", encoding="utf-8")
+    assert napredak.procitaj(m)["udio"] == pytest.approx(0.45)
+    # trajno zauzeto: render ne pada, ostaje stara faza
+    monkeypatch.setattr(napredak.os, "replace", lambda a, b: (_ for _ in ()).throw(PermissionError(13, "x")))
+    monkeypatch.setattr(napredak.time, "sleep", lambda s: None)
+    napredak.faza("Druga faza")
+    assert napredak.procitaj(m)["faza"] == "Renderiram reel_v1.mp4"
+
+
 def test_ffmpeg_pise_tijek(tmp_path, monkeypatch):
     """common.run doda -progress samo ffmpegu i samo dok faza ima trajanje; ffmpeg zaista piše out_time_us."""
     import common

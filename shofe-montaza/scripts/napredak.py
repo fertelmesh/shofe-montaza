@@ -38,7 +38,16 @@ def _spremi():
         m.mkdir(parents=True, exist_ok=True)
         tmp = m / (FAZA + ".tmp")
         tmp.write_text(json.dumps(_stanje, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, m / FAZA)
+        # Windows: zamjena ne uspije (PermissionError) dok stranica baš čita faza.json — kratko ponovi, inače bi
+        # ostala stara faza i postotak zapne (npr. na „Pripremam" s 0 %)
+        for i in range(20):
+            try:
+                os.replace(tmp, m / FAZA)
+                break
+            except PermissionError:
+                if i == 19:
+                    raise
+                time.sleep(0.01 * (i + 1))
     except OSError:
         pass   # tijek je samo prikaz; render ne smije pasti zbog njega
 
