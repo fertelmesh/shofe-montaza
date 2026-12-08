@@ -328,3 +328,19 @@ def test_tudje_rijeci_na_rubu_i_ne_preko_govora():
         w3[i]["w"] = "xx" + w3[i]["w"]
     r = mi.ocijeni_isjecak(_isjecak(w3, a + 2, b), w3, mi.poravnaj(w3, rr), rr)
     assert r["pogreske"] == []
+
+
+def test_kraj_receno_drukcije_je_i_dalje_kraj():
+    """„… što građani asociraju s EU." za „… s Europskom unijom." (paket #153): kraj rečenice, ne „kraj (1 r.)"."""
+    ref = _ref()
+    rr, words = mi.ref_rijeci(ref), _rijeci(ref)
+    a, b = _po_rijecima(words, rr, 1, 2)          # „… nisu mogle platiti račune."
+    w2 = [dict(w) for w in words]
+    w2[b - 1]["w"], w2[b]["w"] = "platit", "račun."  # oba zadnja drukčije
+    del w2[b]                                       # … i jedna riječ manje
+    w2[b - 1]["w"] = "platiti-račune."
+    r = mi.ocijeni_isjecak(_isjecak(w2, a, b - 1), w2, mi.poravnaj(w2, rr), rr)
+    assert r["pogreske"] == []
+    # ali stvarno odrezan kraj (riječi postoje dalje u transkriptu) ostaje pogreška
+    r = mi.ocijeni_isjecak(_isjecak(words, a, b - 2), words, mi.poravnaj(words, rr), rr)
+    assert r["pogreske"] == ["kraj"] and r["kraj_pomak"] == 2

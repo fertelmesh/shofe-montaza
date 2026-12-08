@@ -52,6 +52,7 @@ VEZNICI_POCETKA = {"a", "i", "ali", "al", "pa", "te", "no", "nego", "vec", "jer"
 OBRACANJE = re.compile(r"^(gospod|gospoj|predsjed|povjeren|kolege|kolegic|kolega|postovan|cijenjen|dame|hvala|"
                        r"lijepa|lijepo|puno|velika|zastupni|ministr|vijecnic|potpredsjed|predstavni|uvazen|dragi|"
                        r"drage|g$|i$|te$)")
+DRUKCIJE = 2            # toliko riječi reference na rubu smije biti rečeno drukčije (EU / Europska unija)
 TUDJE_RIJECI = 3        # toliko riječi zaredom na rubu isječka kojih nema u govoru (predsjedavajući, prevoditelj)
 PRAVILA = (("pocetak", "počinje usred rečenice"), ("veznik", "počinje veznikom"),
            ("obracanje", "počinje obraćanjem („Gospodine predsjedniče,“)"),
@@ -166,13 +167,19 @@ def ocijeni_isjecak(c, words, mapa, rr, ostali=()):
         out.update({"govor_od": A["govor"], "govor_do": B["govor"], "poc_govora": A["poc_govora"],
                     "kraj_govora": rb + 1 >= len(rr) or rr[rb + 1]["govor"] != B["govor"],
                     "recenica": [A["rec"], B["rec"]]})
+        # do granice rečenice ostalo ≤ 2 riječi reference koje nijedna riječ transkripta ne pokriva: whisper ih je
+        # rekao drukčije („s EU." za „s Europskom unijom.") — isječak je na granici
+        pokrivene = {m for m in mapa if m is not None}
         if not A["poc"]:
-            pogreske.append("pocetak")
-            # koliko riječi rečenice nedostaje / koliko je viška do kraja (za popravak)
-            out["pocetak_pomak"] = ra - next(k for k in range(ra, -1, -1) if rr[k]["poc"])
+            p = next(k for k in range(ra, -1, -1) if rr[k]["poc"])
+            if ra - p > DRUKCIJE or any(k in pokrivene for k in range(p, ra)):
+                pogreske.append("pocetak")
+                out["pocetak_pomak"] = ra - p  # koliko riječi rečenice nedostaje (za popravak)
         if not B["kraj"]:
-            pogreske.append("kraj")
-            out["kraj_pomak"] = next(k for k in range(rb, len(rr)) if rr[k]["kraj"]) - rb
+            e = next(k for k in range(rb, len(rr)) if rr[k]["kraj"])
+            if e - rb > DRUKCIJE or any(k in pokrivene for k in range(rb + 1, e + 1)):
+                pogreske.append("kraj")
+                out["kraj_pomak"] = e - rb
         if A["govor"] != B["govor"]:
             pogreske.append("teme")
         if fold(words[a]["w"]) in VEZNICI_POCETKA and not A["poc_govora"]:

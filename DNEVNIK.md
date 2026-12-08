@@ -1579,3 +1579,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo; issue #137 (Pregled M10) i #38 (prave snimke za M11.2) i dalje vrijede.
 - Sljedeće: **M12.1** — mjerenje isječaka na pravom govoru.
 
+## 2026-12-08 11:15 — M12.1a Mjerenje isječaka na pravom govoru (po pravilima)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137 bez Markova odgovora.
+- M12.1 podijeljen: M12.1a pravila (ovaj krug), M12.1b ukus (zaseban Claude ocijeni prijedloge).
+- Novo (mjerenje, proizvod isti): `tests/make_govori.py` — snimka od cijelih govora zastupnika iz VoxPopuli hr (CC0), snimke govora redom po id-u, samo govori bez rupe; `tests/mjerenje_isjecaka.py` — pravi transcribe.py + analyze.py + isjecci.py predlozi (bez Claudea), poravnanje riječi s tekstom govora, pravila „objavljivo bez izmjena" (početak/kraj rečenice, veznik, obraćanje, preko dva govora, tuđe riječi na rubu, trajanje, stanka, preklapanje), paket u logu; `isjecci.yml`. ODLUKE.md.
+- Prvo pokretanje: 4 / 10 — ali gotovo sve „pogreške" bile su u referenci: trećina VoxPopuli hr govora ima pokvaren tekst („gospoo predsjednice granini spor"), isti govor pod dva id-a, obraćanje („Gospođo predsjednice,") brojeno kao početak rečenice, „s EU." za „s Europskom unijom." kao odrezan kraj. Sve popravljeno u mjerenju, s testovima.
+- **Rezultat (26,4 min, 25 govora, 9 zastupnika): objavljivo po pravilima 9 / 10 ✅** (cilj ≥ 5). Jedini promašaj: predsjedavajući na kraju govora („And now Mrs. Tomacik.") — drugi glas; kod Marka to hvata govornici.py. Parakeet je 26 min prepisao za 3 min.
+- Testovi: novi `tests/test_mjerenje_isjecaka.py` (20: id govora, cijeli govori bez rupe, pokvaren tekst, dvostruki govor, rečenice preko snimki, slaganje, obraćanje, poravnanje, svako pravilo, tuđe vs. krivo čute riječi, „rečeno drukčije", cijeli put s pravim isjecci.py, paket, CLI). Lokalno zeleni; cijeli paket u CI-ju.
+- PR #153. Bez nove verzije (proizvod isti).
+- Za Marka: ništa novo; issue #137 (Pregled M10) i #38 (prave snimke) i dalje vrijede.
+- Sljedeće: **M12.1b** — zaseban Claude ocijeni ovih 10 prijedloga (paket iz loga #153) kao kod Marka; koliko ih je ≥ 7 i objavljivo po pravilima.
