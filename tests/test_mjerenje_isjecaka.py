@@ -126,7 +126,8 @@ def test_napravi_s_laznim_izvorom(tmp_path, monkeypatch):
 
 def test_ref_rijeci():
     rr = mi.ref_rijeci(_ref())
-    assert rr[0] == {"w": "gospodine", "govor": 0, "rec": 0, "poc": True, "kraj": False, "poc_govora": True}
+    assert rr[0] == {"w": "gospodine", "govor": 0, "rec": 0, "poc": True, "kraj": False, "poc_govora": True,
+                     "obracanje": True}
     assert rr[5]["kraj"] and rr[5]["w"] == "energiji"
     assert rr[6]["poc"] and not rr[6]["poc_govora"]
     prvi_drugog = next(x for x in rr if x["govor"] == 1)
@@ -159,8 +160,8 @@ def test_ocjena_cijeli_govor_objavljiv():
     ref = _ref()
     rr, words = mi.ref_rijeci(ref), _rijeci(ref)
     a, b = _po_rijecima(words, rr, 0, 6)
-    r = mi.ocijeni_isjecak(_isjecak(words, a, b), words, mi.poravnaj(words, rr), rr)
-    assert r["pogreske"] == [] and r["objavljivo"] and r["poc_govora"] and r["kraj_govora"]
+    r = mi.ocijeni_isjecak(_isjecak(words, a + 2, b), words, mi.poravnaj(words, rr), rr)   # iza „Gospodine predsjedniče,"
+    assert r["pogreske"] == [] and r["objavljivo"] and not r["poc_govora"] and r["kraj_govora"]
     assert r["poravnato"] == 1.0
 
 
@@ -196,6 +197,7 @@ def test_ocjena_trajanje_stanka_preklop():
     rr, words = mi.ref_rijeci(ref), _rijeci(ref)
     mapa = mi.poravnaj(words, rr)
     a, b = _po_rijecima(words, rr, 0, 6)
+    a += 2
     assert mi.ocijeni_isjecak(_isjecak(words, a, b, trajanje=12.0), words, mapa, rr)["pogreske"] == ["trajanje"]
     assert mi.ocijeni_isjecak(_isjecak(words, a, b, trajanje=61.0), words, mapa, rr)["pogreske"] == ["trajanje"]
     w2 = [dict(w) for w in words]
@@ -215,7 +217,7 @@ def test_ocijeni_zbroj_i_pjesma_se_ne_broji():
     rr, words = mi.ref_rijeci(ref), _rijeci(ref)
     a, b = _po_rijecima(words, rr, 0, 6)
     a2, b2 = _po_rijecima(words, rr, 8, 9)
-    isj = [_isjecak(words, a, b, id="K1"), _isjecak(words, a2 + 1, b2, id="K2"),
+    isj = [_isjecak(words, a + 2, b, id="K1"), _isjecak(words, a2 + 1, b2, id="K2"),
            {"id": "K3", "vrsta": "pjesma", "od": 0, "do": 40}]
     z = mi.ocijeni(isj, words, ref)
     assert (z["isjecaka"], z["objavljivo"], z["na_10"]) == (2, 1, 5.0) and z["prolazi"]
@@ -230,7 +232,8 @@ def _dugi_govori():
     """Šest govora po ~40–50 s kad se riječi izgovore (lažni transkript) — dovoljno za isječke od 20–60 s."""
     out = []
     for k in range(6):
-        out += [g[:2] + [g[2] + " " + g[1]] + g[3:] for g in GOVORI][k % 3:k % 3 + 1]
+        g = GOVORI[k % 3]
+        out.append(g[:2] + [g[2] + " " + g[1]] + g[3:] + [f"Ovo je moj {k + 1}. govor ovdje."])
     return out
 
 
@@ -261,3 +264,67 @@ def test_cijeli_put_pravi_isjecci(tmp_path):
     assert mi.main(["predlozi", str(novi[0])]) == 0
     assert mi.main(["tablica", str(novi[0]), "--json", str(tmp_path / "t.json")]) == 0
     assert json.loads((tmp_path / "t.json").read_text(encoding="utf-8"))[0]["isjecaka"] == z["isjecaka"]
+
+
+# --- nađeno na prvom pokretanju (#153): pokvareni raw_text, isti govor dvaput, obraćanje, predsjedavajući ------
+
+def test_citljiv_tekst_pokvaren_voxpopuli():
+    assert mg.citljiv_tekst("Gospođo predsjednice, dugo je Bosna i Hercegovina bila tretirana kao protektorat.")
+    assert mg.citljiv_tekst("Smatram kako su upravo ta prava morala biti i preduvjet za potpisivanje ugovora.")
+    assert mg.citljiv_tekst("Poštovani g. predsjedniče, stekla sam dojam. Držim kako")
+    assert mg.citljiv_tekst("zaštite naših gospodarskih interesa.")
+    assert mg.citljiv_tekst("Na 2. sjednici smo odlučili.")
+    assert not mg.citljiv_tekst("Europa treba ove zemlje i ove zemlje trebaju Europu. ove zemlje jo uvijek pokazuju")
+    assert not mg.citljiv_tekst("gospoo predsjednice granini spor hrvatske i slovenije predugo optereuje odnose dviju")
+    assert mg.govor_citljiv(["Korupcija se ne obazire na djelatnosti i nacionalne granice.", "Hvala."])
+    assert not mg.govor_citljiv(["gospodine predsjednie korporacije bi trebale vraati drutvu dio onoga to uprihoduju "
+                                 "prodajui svoje proizvode i usluge njegovim pripadnicima i jos malo teksta ovdje"])
+
+
+def test_isti_govor_pod_dva_ida_jednom_i_pokvareni_van():
+    redci = _redci()
+    kopija = [dict(r, id=r["id"].replace("PLENARY-3-hr", "PLENARY-hr")) for r in redci if "PLENARY-3-" in r["id"]]
+    assert len(mg.cijeli_govori(redci + kopija)) == 3
+    pokvaren = [dict(r, tekst=r["tekst"].lower().replace("č", "").replace("ž", "")) if "PLENARY-2-" in r["id"] else r
+                for r in redci]
+    assert len(mg.cijeli_govori(pokvaren)) == 2
+
+
+def test_duljina_obracanja():
+    d = lambda t: mi.duljina_obracanja(t.split())  # noqa: E731
+    assert d("Gospođo predsjednice, dugo je Bosna") == 2
+    assert d("Hvala lijepa, gospodine predsjedavajući. Donošenje uredbe") == 4
+    assert d("Poštovani g. predsjedniče, stekla sam") == 3
+    assert d("Gospodine predsjedavajući, gospođo povjerenice, Iran je") == 4
+    assert d("Osobno smatram da bi") == 0
+    assert d("Gospodine predsjedniče, danas govorimo o energiji.") == 2
+
+
+def test_obracanje_i_pocetak_iza_njega():
+    ref = _ref()
+    rr, words = mi.ref_rijeci(ref), _rijeci(ref)
+    assert rr[0]["obracanje"] and rr[1]["obracanje"] and not rr[2]["obracanje"]
+    assert rr[2]["poc"] and rr[2]["w"] == "danas"
+    mapa = mi.poravnaj(words, rr)
+    a, b = _po_rijecima(words, rr, 0, 6)
+    assert mi.ocijeni_isjecak(_isjecak(words, a, b), words, mapa, rr)["pogreske"] == ["obracanje"]
+    assert mi.ocijeni_isjecak(_isjecak(words, a + 2, b), words, mapa, rr)["pogreske"] == []
+    assert mi.ocijeni_isjecak(_isjecak(words, a + 3, b), words, mapa, rr)["pogreske"] == ["pocetak"]
+
+
+def test_tudje_rijeci_na_rubu_i_ne_preko_govora():
+    ref = _ref()
+    rr, words = mi.ref_rijeci(ref), _rijeci(ref)
+    a, b = _po_rijecima(words, rr, 0, 6)
+    t = words[b]["e"]
+    kraj = [{"w": w, "s": t + 0.4 + 0.3 * k, "e": t + 0.6 + 0.3 * k} for k, w in enumerate("And now Mrs. Tomacik.".split())]
+    w2 = words[:b + 1] + kraj + [dict(w, s=w["s"] + 2, e=w["e"] + 2) for w in words[b + 1:]]
+    mapa = mi.poravnaj(w2, rr)
+    r = mi.ocijeni_isjecak(_isjecak(w2, a + 2, b + 4), w2, mapa, rr)
+    assert r["pogreske"] == ["tudje"] and r["tudje"] == [0, 4] and r["govor_do"] == 0 and r["kraj_govora"]
+    # krivo čute riječi (zamjena, ne višak) nisu tuđe
+    w3 = [dict(w) for w in words]
+    for i in range(a + 2, a + 5):
+        w3[i]["w"] = "xx" + w3[i]["w"]
+    r = mi.ocijeni_isjecak(_isjecak(w3, a + 2, b), w3, mi.poravnaj(w3, rr), rr)
+    assert r["pogreske"] == []

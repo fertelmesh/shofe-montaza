@@ -28,6 +28,7 @@ import argparse
 import difflib
 import gzip
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -46,24 +47,52 @@ PREKLAPANJE = 0.15
 CILJ = 5                # od 10
 VEZNICI_POCETKA = {"a", "i", "ali", "al", "pa", "te", "no", "nego", "vec", "jer", "dakle", "zato", "stoga",
                    "medjutim", "takodjer", "onda", "naime", "inace", "ili", "osim", "zbog"}
+# obraćanje na početku govora („Gospođo predsjednice,", „Hvala lijepa, gospodine predsjedavajući.") — kao Markovo
+# „Bok ljudi": isječak ne smije njime početi, a prva riječ iza njega je dobar početak (iako iza zareza)
+OBRACANJE = re.compile(r"^(gospod|gospoj|predsjed|povjeren|kolege|kolegic|kolega|postovan|cijenjen|dame|hvala|"
+                       r"lijepa|lijepo|puno|velika|zastupni|ministr|vijecnic|potpredsjed|predstavni|uvazen|dragi|"
+                       r"drage|g$|i$|te$)")
+TUDJE_RIJECI = 3        # toliko riječi zaredom na rubu isječka kojih nema u govoru (predsjedavajući, prevoditelj)
 PRAVILA = (("pocetak", "počinje usred rečenice"), ("veznik", "počinje veznikom"),
+           ("obracanje", "počinje obraćanjem („Gospodine predsjedniče,“)"),
            ("kraj", "završava prije kraja rečenice"), ("teme", "preko dva govora (tema)"),
+           ("tudje", "na rubu tuđe riječi (predsjedavajući)"),
            ("trajanje", "izvan 20–60 s"), ("stanka", "stanka > 1,5 s unutra"), ("preklop", "preklapa se s drugim"))
 
 
 # --- referenca ----------------------------------------------------------------------------------------------
 
+def duljina_obracanja(rijeci):
+    """Koliko prvih riječi govora je obraćanje: dijelovi do zareza/točke (najviše 5 riječi) od samih riječi
+    obraćanja. „Gospođo predsjednice, dugo je …" → 2; „Hvala lijepa, gospodine predsjedavajući. Donošenje" → 4."""
+    n, dio = 0, []
+    for k, x in enumerate(rijeci):
+        dio.append(x)
+        if re.search(r"[,.!:;]$", x):
+            f = [fold(y) for y in dio]
+            if len(dio) > 5 or not all(y and OBRACANJE.match(y) for y in f):
+                break
+            n, dio = k + 1, []
+    return n
+
+
 def ref_rijeci(ref):
-    """Riječi reference redom: [{w (bez kvačica), govor, rec, poc, kraj, poc_govora}] iz `recenice`."""
+    """Riječi reference redom: [{w (bez kvačica), govor, rec, poc, kraj, poc_govora, obracanje}] iz `recenice`.
+    Iza obraćanja na početku govora `poc` je True (tamo isječak smije početi)."""
     out = []
     prosli_govor = None
+    obr = 0
     for ri, r in enumerate(ref.get("recenice") or []):
-        toks = [fold(x) for x in str(r["t"]).split()]
-        toks = [x for x in toks if x]
-        for k, w in enumerate(toks):
-            out.append({"w": w, "govor": r["govor"], "rec": ri, "poc": k == 0, "kraj": k == len(toks) - 1,
-                        "poc_govora": k == 0 and r["govor"] != prosli_govor})
-        if toks:
+        sirove = [x for x in str(r["t"]).split() if fold(x)]
+        if r["govor"] != prosli_govor:
+            sve = [x for q in ref["recenice"] if q["govor"] == r["govor"] for x in str(q["t"]).split() if fold(x)]
+            obr = duljina_obracanja(sve)
+        for k, x in enumerate(sirove):
+            out.append({"w": fold(x), "govor": r["govor"], "rec": ri, "poc": k == 0 or (obr > 0 and k == obr),
+                        "kraj": k == len(sirove) - 1, "poc_govora": k == 0 and r["govor"] != prosli_govor,
+                        "obracanje": k < obr})
+        obr = max(0, obr - len(sirove))
+        if sirove:
             prosli_govor = r["govor"]
     return out
 
@@ -80,19 +109,29 @@ def poravnaj(words, rr):
     return mapa
 
 
-def _granica(mapa, a, b, smjer):
-    """Riječ reference na početku (smjer +1) ili kraju (−1) raspona riječi transkripta [a, b]. Neporavnate
-    riječi na rubu (whisper krivo čuo / dodao) pomaknu procjenu za toliko riječi, ali ne preko susjedne poravnate."""
+def _granica(mapa, a, b, smjer, rr=None):
+    """(riječ reference na početku (smjer +1) ili kraju (−1) raspona riječi transkripta [a, b], tuđih riječi).
+    Neporavnate riječi na rubu su krivo čute riječi govora (pomaknu procjenu za toliko riječi, ali ne preko
+    susjedne poravnate ni u drugi govor) ili riječi kojih u govoru nema — „tuđe" (predsjedavajući, prevoditelj)."""
     rng = range(a, b + 1) if smjer > 0 else range(b, a - 1, -1)
     for k, i in enumerate(rng):
         if mapa[i] is not None:
-            j = mapa[i] - smjer * k
+            m = mapa[i]
             if smjer > 0:
                 prije = next((mapa[x] for x in range(a - 1, -1, -1) if mapa[x] is not None), -1)
-                return max(j, prije + 1, 0)
+                dno = prije + 1
+                if rr is not None:
+                    dno = max(dno, next((x for x in range(m, -1, -1) if x == 0 or rr[x - 1]["govor"] != rr[m]["govor"]), 0))
+                j = max(m - k, dno)
+                return j, k - (m - j)
             poslije = next((mapa[x] for x in range(b + 1, len(mapa)) if mapa[x] is not None), None)
-            return j if poslije is None else min(j, poslije - 1)
-    return None
+            vrh = (poslije - 1) if poslije is not None else (len(rr) - 1 if rr is not None else m + k)
+            if rr is not None:
+                vrh = min(vrh, next((x for x in range(m, len(rr)) if x + 1 >= len(rr) or rr[x + 1]["govor"] != rr[m]["govor"]),
+                                    len(rr) - 1))
+            j = min(m + k, vrh)
+            return j, k - (j - m)
+    return None, 0
 
 
 # --- ocjena -------------------------------------------------------------------------------------------------
@@ -116,7 +155,7 @@ def ocijeni_isjecak(c, words, mapa, rr, ostali=()):
     if a is None:
         out.update({"pogreske": ["pocetak", "kraj"], "objavljivo": False})
         return out
-    ra, rb = _granica(mapa, a, b, +1), _granica(mapa, a, b, -1)
+    (ra, tudje_a), (rb, tudje_b) = _granica(mapa, a, b, +1, rr), _granica(mapa, a, b, -1, rr)
     out["pocetak_teksta"] = " ".join(words[i]["w"] for i in range(a, min(b, a + 7) + 1))
     out["kraj_teksta"] = " ".join(words[i]["w"] for i in range(max(a, b - 6), b + 1))
     out["poravnato"] = round(sum(mapa[i] is not None for i in range(a, b + 1)) / (b - a + 1), 2)
@@ -138,6 +177,11 @@ def ocijeni_isjecak(c, words, mapa, rr, ostali=()):
             pogreske.append("teme")
         if fold(words[a]["w"]) in VEZNICI_POCETKA and not A["poc_govora"]:
             pogreske.append("veznik")
+        if A.get("obracanje"):
+            pogreske.append("obracanje")
+    if max(tudje_a, tudje_b) >= TUDJE_RIJECI:
+        pogreske.append("tudje")
+        out["tudje"] = [tudje_a, tudje_b]
     t = c.get("trajanje")
     if t is None or not (MIN_S - 0.5 <= float(t) <= MAX_S + 0.5):
         pogreske.append("trajanje")
@@ -256,6 +300,7 @@ def tablica(zapisi, primjera=12):
             gov = (f"{r.get('govor_od')}" + ("" if r.get("govor_od") == r.get("govor_do") else f"→{r.get('govor_do')}")
                    + (" (od početka)" if r.get("poc_govora") else ""))
             pog = ", ".join(k + (f" ({r['pocetak_pomak']} r.)" if k == "pocetak" and "pocetak_pomak" in r else "")
+                            + (f" ({r['tudje'][0]} + {r['tudje'][1]})" if k == "tudje" and "tudje" in r else "")
                             + (f" ({r['kraj_pomak']} r.)" if k == "kraj" and "kraj_pomak" in r else "")
                             + (f" ({r['najdulja_stanka']:g} s)" if k == "stanka" and "najdulja_stanka" in r else "")
                             for k in r["pogreske"]) or "✅"

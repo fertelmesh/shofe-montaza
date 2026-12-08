@@ -53,8 +53,35 @@ def kljuc_govora(rid):
     return (g, int(n)) if n.isdigit() else (None, None)
 
 
+_KVACICE = set("čćžšđČĆŽŠĐ")
+
+
+_KRATICE = {"g", "gđa", "gđo", "gđe", "tj", "npr", "itd", "itsl", "br", "dr", "st", "sv", "mr", "prof", "god", "tzv",
+            "odn", "usp", "str", "čl", "toč", "mil", "mlrd", "kn", "min", "sl"}
+
+
+def citljiv_tekst(tekst):
+    """False za pokvaren raw_text snimke (dio VoxPopulija: mala slova, slova s kvačicama izbačena — „gospoo
+    predsjednice granini spor", „Europu. ove zemlje jo uvijek", „two. thousand and nine"): malo slovo iza točke
+    (osim iza kratice „g.", „tj." …) ili, na tekstu od 60 znakova naviše, ni velikog slova ni kvačice."""
+    t = str(tekst)
+    for m in re.finditer(r"(\S*)[.!?] [a-zčćžšđ]", t):
+        prije = m.group(1).lower().strip("(\"'„“")
+        if prije not in _KRATICE and not prije.isdigit():  # „g. predsjedniče", „2. sjednica" su u redu
+            return False
+    return len(t) < 60 or any(c.isupper() or c in _KVACICE for c in t)
+
+
+def govor_citljiv(snimke_teksta):
+    """Sve snimke govora čitljive, a dulji govor ima barem jednu kvačicu (cijeli govor bez kvačica = pokvaren)."""
+    t = " ".join(snimke_teksta)
+    return all(citljiv_tekst(x) for x in snimke_teksta) and (len(t) < 150 or any(c in _KVACICE for c in t))
+
+
 def cijeli_govori(redci, najmanje=NAJMANJE_SNIMKI):
-    """{govor: [redak, …]} — samo govori sa snimkama 0, 1, …, n-1 bez rupe (n ≥ `najmanje`) i jednim govornikom."""
+    """{govor: [redak, …]} — samo govori sa snimkama 0, 1, …, n-1 bez rupe (n ≥ `najmanje`), jednim govornikom i
+    čitljivim tekstom. Isti govor pod dva id-a („…PLENARY-13-hr_20180612-16:32:33" i „…PLENARY-hr_20180612-16:32:33",
+    isti tekst) ostaje jednom."""
     po = {}
     for r in redci:
         g, n = kljuc_govora(r["id"])
@@ -66,10 +93,16 @@ def cijeli_govori(redci, najmanje=NAJMANJE_SNIMKI):
         if n < najmanje or sorted(d) != list(range(n)):
             continue
         rs = [d[i] for i in range(n)]
-        if len({r["govornik"] for r in rs}) != 1:
+        if len({r["govornik"] for r in rs}) != 1 or not govor_citljiv([r["tekst"] for r in rs]):
             continue
         out[g] = rs
-    return out
+    vidjeni, jednom = set(), {}
+    for g in sorted(out):
+        k = (out[g][0]["govornik"], " ".join(r["tekst"] for r in out[g]))
+        if k not in vidjeni:
+            vidjeni.add(k)
+            jednom[g] = out[g]
+    return jednom
 
 
 def odaberi_govore(govori, minuta, sjeme=5, prosjek_s=12.0):
