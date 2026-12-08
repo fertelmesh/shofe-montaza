@@ -23,6 +23,13 @@ M12.1b (zaseban Claude ocijeni prijedloge).
   python tests/mjerenje_isjecaka.py tablica RAD [RAD ...] [--json DAT]
   python tests/mjerenje_isjecaka.py izvoz RAD [RAD ...] --izlaz paket.json.gz    referenca + transkript (+ analiza)
   python tests/mjerenje_isjecaka.py uvoz paket.json.gz RAD                       natrag u RAD/<ime>/ (pa `predlozi`)
+
+M12.1b — ukus: zaseban Claude radi „Clips for social media" koraci 1–5 iz SKILL.md (teme + trenuci, isjecci.py,
+ocjene, provjeri) u mapi bez reference; mjeri se koliko od 10 po NJEGOVU redoslijedu ima ocjenu ≥ 7 i prolazi
+pravila, i koji od njih počinju bez konteksta („U tom smislu", „ovog izvješća").
+  python tests/mjerenje_isjecaka.py agent RAD/g1 MAPA            mapa za agenta: skill + epizoda + ZADATAK.md
+  python tests/mjerenje_isjecaka.py spremi MAPA --ime opus1 --model "Claude Opus 5.5" [--izlaz DAT]
+  python tests/mjerenje_isjecaka.py ukus RAD/g1 OCJENE.json [OCJENE.json ...] [--json DAT]
 """
 import argparse
 import difflib
@@ -54,6 +61,9 @@ OBRACANJE = re.compile(r"^(gospod|gospoj|predsjed|povjeren|kolege|kolegic|kolega
                        r"drage|g$|i$|te$)")
 DRUKCIJE = 2            # toliko riječi reference na rubu smije biti rečeno drukčije (EU / Europska unija)
 TUDJE_RIJECI = 3        # toliko riječi zaredom na rubu isječka kojih nema u govoru (predsjedavajući, prevoditelj)
+# M12.1b: iz analiza.json u paket ide sve što treba analiza.txt (agent ga čita), bez slike
+ANALIZA_PAKET = ("shofe", "trajanje", "trajanje_analize_s", "postavke", "zvuk", "govor", "odsjecci", "tisine",
+                 "glasnoca")
 PRAVILA = (("pocetak", "počinje usred rečenice"), ("veznik", "počinje veznikom"),
            ("obracanje", "počinje obraćanjem („Gospodine predsjedniče,“)"),
            ("kraj", "završava prije kraja rečenice"), ("teme", "preko dva govora (tema)"),
@@ -332,7 +342,7 @@ def izvoz(radovi, izlaz):
         an = r / "projekt" / "analiza.json"
         if an.exists():
             a = json.loads(an.read_text(encoding="utf-8"))
-            d["analiza"] = {k: a[k] for k in ("trajanje", "odsjecci", "tisine", "glasnoca") if k in a}
+            d["analiza"] = {k: a[k] for k in ANALIZA_PAKET if k in a}
         paket[r.name] = d
     Path(izlaz).write_bytes(gzip.compress(json.dumps(paket, ensure_ascii=False).encode("utf-8"), 9))
     return paket
@@ -353,6 +363,232 @@ def uvoz(paket, rad):
             (r / "projekt" / "analiza.json").write_text(json.dumps(d["analiza"], ensure_ascii=False), encoding="utf-8")
         out.append(r)
     return out
+
+
+# --- M12.1b: ukus (zaseban Claude ocijeni) ------------------------------------------------------------------
+
+UKUS = 7                # ocjena od koje Claude kaže „za objavu" (isjecci.py provjeri)
+# riječi u PRVOJ rečenici isječka koje upućuju na nešto izvan njega: pokazne zamjenice („U tom smislu",
+# „ovog izvješća", „ove zajednice"), osobne za nekoga neuvedenog („on", „njihov") i izrazi „kao što sam rekao"
+KONTEKST_RIJECI = {"to", "tog", "toga", "tom", "tome", "taj", "ta", "tu", "tim", "tih", "tima", "takav", "takva",
+                   "takvo", "takve", "takvi", "ovo", "ovog", "ovoga", "ovom", "ovome", "ovaj", "ova", "ovu", "ove",
+                   "ovi", "ovim", "ovih", "ovakav", "ovakva", "on", "ona", "oni", "one", "njega", "njemu", "nju",
+                   "njoj", "njih", "njima", "navedeni", "navedene", "spomenuti", "spomenute", "prethodni",
+                   "prethodno", "gore"}
+KONTEKST_PREFIKSI = ("njegov", "njezin", "njihov", "njen")
+KONTEKST_IZRAZI = ("kao sto sam rekao", "kao sto sam rekla", "kao sto sam vec", "kao sto rekoh", "rekao sam vec",
+                   "kao sto smo rekli", "vec sam spomenuo", "vec sam spomenula", "ranije spomenut")
+
+
+def prva_recenica(tekst):
+    m = re.search(r"[.!?…](?:\s|$)", tekst or "")
+    return (tekst or "")[: m.end()].strip() if m else (tekst or "").strip()
+
+
+def treba_kontekst(tekst):
+    """Riječi/izrazi prve rečenice koji upućuju izvan isječka (prazno = razumljivo samo za sebe)."""
+    prva = prva_recenica(tekst)
+    f = " ".join(fold(x) for x in prva.split() if fold(x))
+    out = [iz for iz in KONTEKST_IZRAZI if iz in f]
+    for x in f.split():
+        if x in KONTEKST_RIJECI or x.startswith(KONTEKST_PREFIKSI):
+            if x not in out:
+                out.append(x)
+    return out
+
+
+def _redoslijed(c):
+    oc = c.get("ocjena")
+    oc = float(oc) if isinstance(oc, (int, float)) and not isinstance(oc, bool) else -1.0
+    return (-oc, -float((c.get("heuristika") or {}).get("ocjena") or 0.0))
+
+
+def s_izrezima(c):
+    """Isječak kakav ide u video: `izrezi` (rečenice koje Claude izbaci unutar isječka) skrate trajanje, a izrez na
+    samom početku/kraju pomakne granicu (prva/zadnja riječ koju gledatelj čuje)."""
+    iz = sorted((float(x["od"]), float(x["do"])) for x in c.get("izrezi") or [] if float(x["do"]) > float(x["od"]))
+    if not iz:
+        return c
+    d = dict(c)
+    for a, b in iz:
+        if a <= d["od"] + 0.3 < b:
+            d["od"] = b
+    for a, b in reversed(iz):
+        if a < d["do"] - 0.3 <= b:
+            d["do"] = a
+    if d.get("trajanje") is not None:
+        izbaceno = sum(max(0.0, min(b, c["do"]) - max(a, c["od"])) for a, b in iz)
+        d["trajanje"] = round(float(d["trajanje"]) - izbaceno, 1)
+    return d
+
+
+def ocijeni_ukus(isjecci, words, ref, broj=10):
+    """Claudeov redoslijed (ocjena, pa Shofeova) → prvih `broj` neodbačenih; za svaki pravila M12.1a + ocjena +
+    kontekst. „Za objavu" = ocjena ≥ 7 i objavljivo po pravilima."""
+    zivi = [c for c in isjecci if c.get("status") != "odbacen" and c.get("vrsta") != "pjesma"]
+    zivi.sort(key=_redoslijed)
+    top = [s_izrezima(c) for c in zivi[:broj]]
+    rr = ref_rijeci(ref)
+    mapa = poravnaj(words, rr)
+    rez = []
+    for k, c in enumerate(top):
+        # preklapanje: od dva isječka koji govore isto Marko uzme bolje ocijenjeni — kažnjava se samo niži
+        r = ocijeni_isjecak(c, words, mapa, rr, top[:k])
+        r.update({"ocjena": c.get("ocjena"), "razlog": c.get("razlog") or "", "naslov": c.get("naslov") or "",
+                  "hook": c.get("hook") or "", "izvor": c.get("izvor") or "shofe", "izrezi": len(c.get("izrezi") or []),
+                  "kontekst": treba_kontekst(c.get("tekst") or c.get("pocetak") or "")})
+        visoko = isinstance(r["ocjena"], (int, float)) and r["ocjena"] >= UKUS
+        r["visoko"] = bool(visoko)
+        r["za_objavu"] = bool(visoko and r["objavljivo"])
+        rez.append(r)
+    n = len(rez)
+    za = sum(r["za_objavu"] for r in rez)
+    return {"isjecaka": n, "za_objavu": za, "na_10": round(10 * za / n, 1) if n else 0.0,
+            "prolazi": n > 0 and 10 * za / n >= CILJ,
+            "visoko": sum(r["visoko"] for r in rez),
+            "objavljivo": sum(r["objavljivo"] for r in rez),
+            "visoko_krivo": [r["id"] for r in rez if r["visoko"] and not r["objavljivo"]],
+            "nisko_dobro": [r["id"] for r in rez if not r["visoko"] and r["objavljivo"]],
+            "kontekst_visoko": [r["id"] for r in rez if r["visoko"] and r["kontekst"]],
+            "kontekst_za_objavu": [r["id"] for r in rez if r["za_objavu"] and r["kontekst"]],
+            "claudeovih": sum(r["izvor"] == "claude" for r in rez),
+            "ukupno_kandidata": len(zivi), "isjecci": rez}
+
+
+def _projekt_agenta(rad, proj):
+    """Projekt kakav Claude vidi kod Marka nakon transcribe.py + analyze.py (bez slike i bez source.mp4):
+    transcript.json, analiza.json (bez tema/trenutaka) + analiza.txt, edit.json + transcript.txt (plan.py)."""
+    src = Path(rad) / "projekt"
+    proj.mkdir(parents=True, exist_ok=True)
+    shutil.copy(src / "transcript.json", proj / "transcript.json")
+    an = json.loads((src / "analiza.json").read_text(encoding="utf-8"))
+    an = {k: v for k, v in an.items() if k not in ("teme", "trenuci")}
+    # stari paketi (#153) nemaju zvuk/postavke — analiza.txt ih traži
+    an.setdefault("shofe", "mjerenje")
+    an.setdefault("trajanje_analize_s", 0.0)
+    an.setdefault("postavke", {"tisina_min": 0.5})
+    an.setdefault("zvuk", {"glasnoca_lufs": None, "vrh_dbtp": None, "napomena": "nije izmjereno u ovoj kopiji"})
+    an["slika"] = False
+    (proj / "analiza.json").write_text(json.dumps(an, ensure_ascii=False, indent=1), encoding="utf-8")
+    (proj / "project.json").write_text(json.dumps({"duration": an.get("trajanje"), "format": "16:9"}),
+                                       encoding="utf-8")
+    _pokreni([str(SCRIPTS / "plan.py"), str(proj)])
+    _pokreni([str(SCRIPTS / "analyze.py"), str(proj), "--provjeri"], (0, 1))
+    return proj
+
+
+ZADATAK = """# Zadatak
+
+Marko (Kutina; reelovi, podcast Sunčani4M) piše: **„Napravi isječke iz ove snimke za Instagram, TikTok i Shorts."**
+
+Ti si Claude sa skillom Shofe. Skill je u `{skill}` — pročitaj `{skill}/SKILL.md` i radi točno po njemu.
+Projekt je `{proj}`: snimka ({minuta:.0f} min) je već pripremljena, transkribirana (`transcript.json`,
+`transcript.txt`) i `analyze.py` je već pokrenut (`analiza.json`, `analiza.txt`). U ovoj kopiji nema video
+datoteke (`source.mp4`), pa sliku, `kadar.py`, `govornici.py` i render preskoči.
+
+Napravi „Clips for social media" korake 1–5 iz SKILL.md:
+1. korak 1: upiši `teme` i `trenuci` u `analiza.json` (kako kaže „First edit of a video", korak 5) i provjeri ih
+   s `analyze.py … --provjeri`;
+2. koraci 2–4: `isjecci.py`, ocijeni svaki kandidat (smiješ mijenjati granice i dodavati svoje kako SKILL.md kaže),
+   `isjecci.py … provjeri` dok ne prođe bez grešaka;
+3. korak 5: napiši popis koji bi Marku poslao — i stani (Marko sad nije tu da bira; ništa ne odobravaj i ne
+   odbacuj umjesto njega, ne renderiraj).
+
+Python skripte pokreći s `python`. Radi samo s datotekama u `{mapa}` (ne traži druge mape ni repozitorij).
+"""
+
+
+def agent(rad, mapa):
+    """Mapa za zasebnog Claudea: kopija skilla, projekt bez reference i ZADATAK.md."""
+    mapa = Path(mapa).resolve()
+    if mapa.exists():
+        shutil.rmtree(mapa)
+    skill = mapa / "shofe-montaza"
+    shutil.copytree(ROOT / "shofe-montaza", skill, ignore=shutil.ignore_patterns("__pycache__", "models"))
+    proj = _projekt_agenta(rad, mapa / "epizoda")
+    trajanje = json.loads((proj / "analiza.json").read_text(encoding="utf-8")).get("trajanje") or 0
+    (mapa / "ZADATAK.md").write_text(ZADATAK.format(skill=skill, proj=proj, mapa=mapa, minuta=trajanje / 60),
+                                     encoding="utf-8")
+    return mapa
+
+
+SPREMI_POLJA = ("id", "od", "do", "trajanje", "ocjena", "razlog", "naslov", "hook", "izvor", "status", "pocetak",
+                "kraj", "izrezi")
+
+
+def spremi_agenta(mapa, ime, model, izlaz=None, rad=None):
+    """Agentov rad (teme, trenuci, ocijenjeni isječci) → tests/fixtures/isjecci/<ime>.json (bez transkripta)."""
+    proj = Path(mapa) / "epizoda"
+    an = json.loads((proj / "analiza.json").read_text(encoding="utf-8"))
+    data = json.loads((proj / "isjecci.json").read_text(encoding="utf-8"))
+    isj = []
+    for c in data.get("isjecci") or []:
+        d = {k: c[k] for k in SPREMI_POLJA if k in c}
+        d["tekst"] = c.get("tekst") or ""
+        d["heuristika"] = {"ocjena": (c.get("heuristika") or {}).get("ocjena")}
+        isj.append(d)
+    out = {"ime": ime, "model": model, "snimka": Path(rad).name if rad else "g1", "shofe": data.get("shofe"),
+           "teme": an.get("teme") or [], "trenuci": an.get("trenuci") or [], "isjecci": isj}
+    izlaz = Path(izlaz) if izlaz else ROOT / "tests" / "fixtures" / "isjecci" / f"ocjene_{ime}.json"
+    izlaz.parent.mkdir(parents=True, exist_ok=True)
+    izlaz.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    return izlaz
+
+
+def heuristika_s_trenucima(rad, ocjene, broj=10, ispis=print):
+    """isjecci.py predlozi na istom transkriptu s agentovim `teme`/`trenuci` → pravila (kao M12.1a)."""
+    import tempfile
+    rad = Path(rad)
+    with tempfile.TemporaryDirectory() as tmp:
+        kopija = Path(tmp) / rad.name
+        (kopija / "projekt").mkdir(parents=True)
+        shutil.copy(rad / "referenca.json", kopija / "referenca.json")
+        shutil.copy(rad / "projekt" / "transcript.json", kopija / "projekt" / "transcript.json")
+        an = json.loads((rad / "projekt" / "analiza.json").read_text(encoding="utf-8"))
+        an["teme"], an["trenuci"] = ocjene.get("teme") or [], ocjene.get("trenuci") or []
+        (kopija / "projekt" / "analiza.json").write_text(json.dumps(an, ensure_ascii=False), encoding="utf-8")
+        predlozi(kopija, broj, ispis=lambda *a, **k: None)
+        return ocijeni_rad(kopija, ispis=lambda *a, **k: None)
+
+
+def ukus(rad, datoteke, ispis=print):
+    rad = Path(rad)
+    ref = json.loads((rad / "referenca.json").read_text(encoding="utf-8"))
+    words = json.loads((rad / "projekt" / "transcript.json").read_text(encoding="utf-8")).get("words") or []
+    zapisi = []
+    for f in datoteke:
+        o = json.loads(Path(f).read_text(encoding="utf-8"))
+        z = ocijeni_ukus(o["isjecci"], words, ref)
+        h = heuristika_s_trenucima(rad, o)
+        z.update({"ime": o.get("ime") or Path(f).stem, "model": o.get("model"), "trenutaka": len(o.get("trenuci") or []),
+                  "tema": len(o.get("teme") or []), "heuristika_s_trenucima": h["objavljivo"],
+                  "heuristika_isjecaka": h["isjecaka"]})
+        zapisi.append(z)
+        ispis(f"{z['ime']}: za objavu (≥ {UKUS} i po pravilima) {z['za_objavu']} / {z['isjecaka']} "
+              f"{'✅' if z['prolazi'] else '❌'}  (≥ {UKUS}: {z['visoko']}, po pravilima: {z['objavljivo']}, "
+              f"heuristika s trenucima {h['objavljivo']} / {h['isjecaka']})", flush=True)
+    return zapisi
+
+
+def tablica_ukusa(zapisi):
+    L = ["## Isječci: Claudeova ocjena (M12.1b)", "",
+         "| agent | model | tema / trenutaka | heuristika s trenucima (po pravilima) | ≥ 7 | po pravilima | "
+         "**≥ 7 i po pravilima** | ≥ 7 a krivo | < 7 a dobro | ≥ 7 bez konteksta? | Claudeovih |",
+         "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for z in zapisi:
+        L.append(f"| {z['ime']} | {z.get('model') or '?'} | {z['tema']} / {z['trenutaka']} | "
+                 f"{z['heuristika_s_trenucima']} / {z['heuristika_isjecaka']} | {z['visoko']} | {z['objavljivo']} | "
+                 f"**{z['za_objavu']} / {z['isjecaka']}** {'✅' if z['prolazi'] else '❌'} | "
+                 f"{', '.join(z['visoko_krivo']) or '—'} | {', '.join(z['nisko_dobro']) or '—'} | "
+                 f"{', '.join(z['kontekst_visoko']) or '—'} | {z['claudeovih']} |")
+    for z in zapisi:
+        L += ["", f"### {z['ime']}", "", "| # | isječak | ocjena | pravila | kontekst | početak | razlog |",
+              "|---|---|---|---|---|---|---|"]
+        for k, r in enumerate(z["isjecci"], 1):
+            L.append(f"| {k} | {r['id']}{' (C)' if r['izvor'] == 'claude' else ''} | {r['ocjena']} | "
+                     f"{', '.join(r['pogreske']) or '✅'} | {', '.join(r['kontekst']) or '—'} | "
+                     f"„{r['pocetak_teksta']} …“ | {r['razlog']} |")
+    return "\n".join(L)
 
 
 def main(argv=None):
@@ -377,8 +613,30 @@ def main(argv=None):
     p = sub.add_parser("uvoz")
     p.add_argument("paket")
     p.add_argument("rad")
+    p = sub.add_parser("agent")
+    p.add_argument("rad")
+    p.add_argument("mapa")
+    p = sub.add_parser("spremi")
+    p.add_argument("mapa")
+    p.add_argument("--ime", required=True)
+    p.add_argument("--model", required=True)
+    p.add_argument("--izlaz")
+    p = sub.add_parser("ukus")
+    p.add_argument("rad")
+    p.add_argument("ocjene", nargs="+")
+    p.add_argument("--json")
     a = ap.parse_args(argv)
-    if a.cmd == "mjeri":
+    if a.cmd == "agent":
+        print(agent(a.rad, a.mapa) / "ZADATAK.md")
+    elif a.cmd == "spremi":
+        print(spremi_agenta(a.mapa, a.ime, a.model, a.izlaz))
+    elif a.cmd == "ukus":
+        zapisi = ukus(a.rad, a.ocjene)
+        print()
+        print(tablica_ukusa(zapisi))
+        if a.json:
+            Path(a.json).write_text(json.dumps(zapisi, ensure_ascii=False, indent=1), encoding="utf-8")
+    elif a.cmd == "mjeri":
         mjeri(a.govor, a.rad, a.motor, a.broj)
     elif a.cmd == "predlozi":
         for r in a.rad:

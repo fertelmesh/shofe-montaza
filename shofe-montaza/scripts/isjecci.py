@@ -74,6 +74,15 @@ CAVRLJANJE = {"bok", "pozdrav", "snima", "snimamo", "dobrodosli", "cujes", "cuje
 ZAMJENICE = {"on", "ona", "oni", "one", "ono", "to", "taj", "ta", "tu", "tamo", "njega", "njoj", "njih", "tog",
              "toga", "tome", "ovo", "ovaj", "ova", "onaj", "onda"}
 POSTAPALICE = re.compile(r"^(e+|e+m+|m+|mhm|hm+|a+m+|ovaj+|ono+|znaci|eto|mislim|znas|kao)$")
+# M12.1b: rečenica koja je samo pozdrav ili obraćanje („Hvala lijepa.", „Bok ljudi.", „Poštovana gospođo
+# predsjedavajuća.", „Grazie, onorevole presidente.") — isječak počinje tek iza nje
+POZDRAV = {"hvala", "lijepa", "lijepo", "puno", "velika", "bok", "pozdrav", "pozdravljam", "pozdravljamo", "dobar",
+           "dobro", "dan", "vecer", "jutro", "ekipa", "ljudi", "dragi", "drage", "draga", "postovani", "postovana",
+           "postovane", "uvazeni", "uvazena", "cijenjeni", "gospodo", "gospodine", "gospodjo", "gospodo",
+           "predsjedavajuca", "predsjedavajuci", "predsjednice", "predsjednice", "predsjednicke", "povjerenice",
+           "povjereniche", "povjereniche", "kolege", "kolegice", "dobrodosli", "evo", "eto", "svima", "vam", "i", "svi",
+           "grazie", "onorevole", "presidente", "thank", "you", "thanks", "mr", "mrs", "madam", "president", "merci",
+           "danke", "dame", "gospodo", "zastupnici", "zastupnice", "ministre", "ministrice"}
 ODJAVA = {"hvala", "vidimo", "bok", "pozdrav", "pozdravljamo", "slusamo", "cujemo", "doslusanja"}
 GRANICA_UNUTRA = 1.5    # pauza unutar isječka dulja od ovoga = vjerojatno dvije odvojene cjeline
 NASTAVAK_PAUZA = 1.2    # rečenica s veznikom iza dulje pauze (ili drugog govornika) ne nastavlja misao
@@ -187,6 +196,49 @@ class Snimka:
         return self.words[b + 1]["s"] - self.words[b]["e"] if b + 1 < len(self.words) else 99.0
 
 
+def je_pozdrav(words, a, b):
+    """Rečenica [a, b] je samo pozdrav/obraćanje (≤ 6 riječi, barem pola iz POZDRAV, nije pitanje) ili jedna
+    riječ bez upitnika/uskličnika („Tomašić.", „Dobro.") — ne nosi ništa, a isječak njome ne smije početi."""
+    toks = _toks(words, a, b)
+    zadnja = words[b]["w"].rstrip("\"'”“»)")
+    if not toks or zadnja.endswith(("?", "!")):
+        return False
+    if len(toks) == 1:
+        return bool(SENT_END.search(zadnja))
+    return len(toks) <= 6 and 2 * sum(t in POZDRAV for t in toks) >= len(toks)
+
+
+def preskoci_pozdrav(words, a, b):
+    """Prvi indeks iza rečenica-pozdrava na početku raspona [a, b] (najviše 3); a ako takvih nema."""
+    for _ in range(3):
+        fa, fb = _first_sentence(words, a, b)
+        if fb >= b or not kraj_recenice(words, fb) or not je_pozdrav(words, fa, fb):
+            break
+        a = fb + 1
+    return a
+
+
+def samo_pozdrav(words, a, b):
+    """Cijeli raspon [a, b] su rečenice-pozdravi („Hvala lijepa. Poštovana gospođo predsjedavajuća.")."""
+    while a <= b:
+        fa, fb = _first_sentence(words, a, b)
+        if not je_pozdrav(words, fa, fb):
+            return False
+        a = fb + 1
+    return True
+
+
+def odrezi_pozdrav(words, a, b):
+    """Zadnji indeks prije rečenica-pozdrava na kraju raspona [a, b] („… kad troši. Gospođo predsjedavajuća.",
+    „… Hvala.") — najviše 3; b ako takvih nema."""
+    for _ in range(3):
+        la, lb = _last_sentence(words, a, b)
+        if la <= a or not je_pozdrav(words, la, lb):
+            break
+        b = la - 1
+    return b
+
+
 # ---------------------------------------------------------------- ocjena
 def ocijeni(sn, a, b):
     """Heuristička ocjena isječka [a, b] (indeksi riječi) → (0–10, dijelovi, razlozi)."""
@@ -223,6 +275,9 @@ def ocijeni(sn, a, b):
         if any(t in CAVRLJANJE for t in first):
             p -= 0.3
             r_minus.append("čavrljanje na početku")
+        if fb < b and je_pozdrav(w, fa, fb):
+            p -= 0.3
+            r_minus.append("počinje pozdravom/obraćanjem")
     trenuci = sn.an.get("trenuci") or []
     for t in trenuci:
         try:
@@ -394,8 +449,11 @@ def svi_prozori(sn, min_s=MIN_S, max_s=MAX_S):
         a = m0.idx[0]
         if sn.nastavlja(a):
             continue  # počinje rečenicom koja ovisi o prethodnoj
+        if samo_pozdrav(sn.words, a, m0.idx[-1]):
+            continue  # misao je samo pozdrav — isječak počinje sljedećom
+        a = preskoci_pozdrav(sn.words, a, m0.idx[-1])  # „Hvala lijepa. Dugo je …" → od „Dugo je …"
         for k1 in range(k0, len(M)):
-            b = M[k1].idx[-1]
+            b = odrezi_pozdrav(sn.words, a, M[k1].idx[-1])
             d = sn.est(a, b)
             if d > max_s:
                 break

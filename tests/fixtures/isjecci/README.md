@@ -1,0 +1,12 @@
+# Isječci na pravom govoru (M12.1b)
+
+- `paket_g1.json.gz` — paket iz loga `isjecci.yml` na PR-u #153 (run 48041528317): referenca (tekst govora po
+  rečenicama, granice govora) i transkript (Parakeet kroz pravi transcribe.py) snimke od 25 cijelih govora
+  zastupnika iz VoxPopuli hr (CC0, https://huggingface.co/datasets/facebook/voxpopuli), 26,4 min. Zvuk se ne sprema.
+  `python tests/mjerenje_isjecaka.py uvoz tests/fixtures/isjecci/paket_g1.json.gz RAD` → `RAD/g1/`.
+- `ocjene_*.json` — rad zasebnog agenta koji je dobio samo `mjerenje_isjecaka.py agent` (kopija skilla + projekt
+  bez reference + ZADATAK.md: „Clips for social media" koraci 1–5): njegove `teme`, `trenuci` i isječci s
+  ocjenom, razlogom, naslovom, hookom i promijenjenim granicama/izrezima (`spremi`). `opus1`, `opus2` = Claude
+  Opus 5.5, `sonnet1`, `sonnet2` = Claude Sonnet 5.5 (shofe 0.99.3).
+
+Ocjena: `python tests/mjerenje_isjecaka.py ukus RAD/g1 tests/fixtures/isjecci/ocjene_*.json`
