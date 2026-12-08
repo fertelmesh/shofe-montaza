@@ -1556,3 +1556,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #150. README (Rječnik): ~2 riječi u minuti s Opusom, većinom pravi promašaji. Bez nove verzije.
 - Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
 - Sljedeće: **M11.1h** — sustavne whisperove pogreške pravopisa i stranih imena koje Opus ne ispravi (podtočka koraka 7 ili pravopisni rječnik), mjereno novim agentima.
+
+## 2026-12-08 06:45 — M11.1h Pravopis po zvuku i strana imena u koraku 7
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137 bez Markova odgovora.
+- Novo (proizvod, 0.99.2): SKILL.md korak 7 — podtočka **Spelling** (whisper piše po zvuku: ije/je, č/ć, dž/đ, lj/nj, jednačenje, „će" iza infinitiva, slijepljeni prijedlog; nestandardni zapis je uvijek pogrešan) i pravilo „izvorni oblik" za svako stvarno ime koje model prepozna (luka, sveučilište, osoba…); „u dvojbi whisperova riječ" ne vrijedi za krivi pravopis. Primjeri nisu iz mjernog skupa. Maknut stari primjer „itd. osumničenih — keep" (whisperov krivi pravopis iz skupa u samim uputama).
+- Mjerenje: `mjerenje_ispravka.py` — nova vrsta „pravopis" (`izgovor`: ista riječ napisana po zvuku; „obradu/obratu" ostaje zamjena). Prije Claudea 17 takvih u skupu #143.
+- **Rezultat (4 nova agenta, vide samo zadatak):** bez jednakovrijednih Opus 23 / 20 → **21 / 19 (1,9–2,1 u minuti)**, Sonnet 60 / 66 → **56 / 55**; pravopisnih nakon Opusa 8 / 4 → 5 / 5 („stražnim", „Apija", „sačin" nestali; „osumničenih", „dvijema" ostali). Pokvareno Opus 1 → 2 (dvojbeno „Višijevske" → „Vichyjevske"), Sonnet 4 / 5 → 2 / 3. Dobitak mali (kod Opusa unutar šuma), ali isti smjer u sva četiri pokretanja.
+- Istraživanje: pravopisni rječnik odbačen zbog licence (hunspell hr_HR LGPL, hrLex 1.3 CC BY-SA 4.0). ODLUKE.md.
+- Testovi: `tests/test_mjerenje_ispravka.py` +26 (15 parova istog izgovora, 7 koji nisu pravopis, vrste, primjeri u uputama nisu iz skupa, M11.1h bolje od M11.1b u oba modela, spremljeni ispravci ponovljivi). Lokalno 105 testova u povezanim datotekama zeleno; cijeli paket u CI-ju (lokalno predug).
+- PR #151. README (Titlovi), verzija 0.99.2.
+- Za Marka: ništa novo; issue #137 (Pregled M10) i #38 (prave snimke za M11.2) i dalje vrijede.
+- Sljedeće: novi **M11.1i** — preostali padeži/oblici (drugi prolaz cijelim rečenicama?); ako ne donese ≥ 2 riječi, M11.1 se zatvara do Markova reela.

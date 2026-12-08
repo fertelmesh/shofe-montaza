@@ -64,7 +64,8 @@ def test_pripremi_iz_rada(tmp_path):
     assert mi.ocijeni_reel(s["reel_x"])["pogresaka"] == 0
 
 
-@pytest.mark.parametrize("naziv", ["opus", "opus2", "sonnet", "m11b_opus", "m11b_opus2", "m11b_sonnet", "m11b_sonnet2"])
+@pytest.mark.parametrize("naziv", ["opus", "opus2", "sonnet", "m11b_opus", "m11b_opus2", "m11b_sonnet", "m11b_sonnet2",
+                                   "m11h_opus", "m11h_opus2", "m11h_sonnet", "m11h_sonnet2"])
 def test_spremljeni_ispravci_smanje_pogreske(naziv):
     """Rezultat M11.1a/b ostaje ponovljiv: Claudeov ispravak bitno smanji pogreške i rijetko pokvari."""
     skup = json.loads((FIX / "skup_pokusaji143.json").read_text(encoding="utf-8"))
@@ -249,3 +250,79 @@ def test_dno_mjerenja_na_skupu_143():
         assert sum(c.values()) >= zb(n, "jednakovrijedno")  # svaka pogreška razvrstana (višak/manjak broji max)
     t = mi.tablica(rez, list(isp))
     assert "Dno mjerenja" in t and "bez jednakovrijednih zapisa" in t and "drugi isto" in t
+
+
+# --- M11.1h: pravopis (whisper piše po zvuku) i strana imena -------------------------------------------------
+@pytest.mark.parametrize("a, b", [
+    ("kandže", "kanđe"), ("stražnjim", "stražnim"), ("dvjema", "dvijema"), ("dolasku", "dolazku"),
+    ("pretkršćanskom", "predkršćanskom"), ("nijemcima", "njemcima"), ("namijenjeno", "namjenjeno"),
+    ("plijen", "pljen"), ("osumnjičenih", "osumničenih"), ("victoria", "viktorija"), ("apia", "apija"),
+    ("joga", "yoga"), ("pohutukawa", "pohutukava"), ("sachin", "sačin"), ("središnju", "središnu"),
+])
+def test_isti_izgovor_je_pravopis(a, b):
+    assert mi.je_pravopis(a, b) and mi.je_pravopis(b, a)
+
+
+@pytest.mark.parametrize("a, b", [
+    ("obradu", "obratu"),  # zvučni/bezvučni bez suglasnika iza: krivo čuto, ne pravopis
+    ("mnogobrojniji", "mnogobrojni"), ("svrhu", "svrhe"), ("kuća", "kuča"),  # kuča = kvačice, ne pravopis
+    ("dundeeju", "dandiju"), ("cesta", "kesta"), ("kuća", "kuća"),
+])
+def test_drukcija_rijec_nije_pravopis(a, b):
+    assert not mi.je_pravopis(a, b)
+
+
+def test_vrste_broje_pravopis():
+    v, _ = mi.vrste("hodaju na dvjema stražnjim nogama", "hodaju na dvijema stražnim nogama")
+    assert v["pravopis"] == 2 and v["zamjena"] == 0
+    v, _ = mi.vrste("u čast dolasku proljeća", "u čas dolazku proljeća")
+    assert v["pravopis"] == 1 and v["zamjena"] == 1
+
+
+def test_korak7_ima_pravopis_bez_primjera_iz_skupa():
+    """M11.1h: podtočka „Spelling" ide u zadatak; njeni primjeri nisu iz mjernog skupa (inače mjerenje laže)."""
+    k = mi.korak7()
+    assert "**Spelling.**" in k and "never the safe choice" in k
+    skup = json.loads((FIX / "skup_pokusaji143.json").read_text(encoding="utf-8"))
+    tekst = json.dumps(skup, ensure_ascii=False).lower()
+    pravopis = next(l for l in k.splitlines() if "**Spelling.**" in l)
+    import re
+    for primjer in re.findall(r"`([^`]+)`", pravopis):
+        for rijec in re.findall(r"\w{4,}", primjer.lower()):
+            assert rijec not in tekst, rijec
+    assert "osumničenih" not in k  # stari primjer u „Form" bio je whisperov pravopis iz skupa
+
+
+def test_m11h_pravopis_manje_u_oba_modela():
+    """M11.1h: s podtočkom „Spelling" i stranim imenima (po dva nova agenta po modelu) — manje pravopisnih
+    pogrešaka i manje stvarnih pogrešaka (bez jednakovrijednih) u oba modela; pokvarenih ne više od M11.1b
+    osim dvojbenog „Vichyjevske"."""
+    skup = json.loads((FIX / "skup_pokusaji143.json").read_text(encoding="utf-8"))
+    nazivi = ["m11b_opus", "m11b_opus2", "m11b_sonnet", "m11b_sonnet2",
+              "m11h_opus", "m11h_opus2", "m11h_sonnet", "m11h_sonnet2"]
+    isp = {n: json.loads((FIX / f"ispravci_{n}.json").read_text(encoding="utf-8")) for n in nazivi}
+    rez = mi.ocijeni(skup, isp)
+
+    def zb(n, polje):
+        return sum(o[n][polje] for o in rez.values())
+
+    def pravopis(n):
+        return sum(o[n]["vrste"]["pravopis"] for o in rez.values())
+
+    def pokv(n):
+        return sum(p["pogresaka"] for o in rez.values() for p in o[n]["promjene"] if p["pogresaka"] > 0)
+
+    assert pravopis("prije") == 17
+    assert (pravopis("m11h_opus"), pravopis("m11h_opus2")) == (5, 5)
+    for m in ("opus", "sonnet"):
+        b, h = (f"m11b_{m}", f"m11b_{m}2"), (f"m11h_{m}", f"m11h_{m}2")
+        assert sum(map(lambda n: zb(n, "jednakovrijedno"), h)) < sum(map(lambda n: zb(n, "jednakovrijedno"), b))
+        assert sum(map(pravopis, h)) <= sum(map(pravopis, b))
+        # Opus +1: „Višijevske" → „Vichyjevske" (FLEURS tekst ima fonetski oblik; pravopis piše izvorno ime +
+        # nastavak, kao „Kennedyjev") — posljedica pravila o stranim imenima, dvojbeno, ne pogreška modela
+        assert max(map(pokv, h)) <= max(map(pokv, b)) + (1 if m == "opus" else 0)
+    vichy = [p for n in ("m11h_opus", "m11h_opus2") for o in rez.values() for p in o[n]["promjene"]
+             if p["pogresaka"] > 0 and "Vichy" in p["u"]]
+    assert len(vichy) == 2
+    assert (zb("m11h_opus", "jednakovrijedno"), zb("m11h_opus2", "jednakovrijedno")) == (21, 19)
+    assert "| pravopis |" in mi.tablica(rez, nazivi)

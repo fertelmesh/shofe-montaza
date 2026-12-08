@@ -170,11 +170,39 @@ def _tekst(r, ispravci=None):
     return " ".join(isp.get(str(s["id"]), s["tekst"]) for s in r["odsjecci"])
 
 
+# M11.1h: pravopisna pogreška = whisper je čuo dobro, ali napisao po zvuku (ije/je, dž/đ, lj/nj bez j,
+# jednačenje po zvučnosti, strano ime po izgovoru). Obje riječi se svedu na „izgovor" i usporede.
+_STRANO = (("sch", "š"), ("sh", "š"), ("ch", "č"), ("th", "t"), ("ph", "f"), ("ck", "k"), ("ee", "i"),
+           ("oo", "u"), ("w", "v"), ("y", "j"), ("x", "ks"), ("q", "k"))
+_ZVUCNI = str.maketrans({"b": "p", "d": "t", "g": "k", "z": "s", "ž": "š", "đ": "ć"})
+
+
+def izgovor(rijec):
+    """Približan izgovor riječi za usporedbu zapisa (ne za WER): „kandže" = „kanđe", „stražnjim" = „stražnim",
+    „dvjema" = „dvijema", „dolasku" = „dolazku", „Victoria" = „Viktorija", „Apia" = „Apija"."""
+    w = rijec.lower()
+    for a, b in _STRANO:
+        w = w.replace(a, b)
+    w = re.sub(r"c(?=[aoulrtk])", "k", w)  # strano c ispred a/o/u/suglasnika („Victoria")
+    w = w.replace("dž", "đ").replace("ije", "je").replace("lj", "l").replace("nj", "n")
+    w = re.sub(r"ij(?=[aou])", "i", w)  # „Apija" = „Apia"
+    # jednačenje po zvučnosti samo ispred suglasnika („dolazku" = „dolasku"); „obratu" ≠ „obradu" (krivo čuto)
+    w = re.sub(r"[bdgzžđ](?=[^aeiou])", lambda m: m.group().translate(_ZVUCNI), w)
+    w = w.translate(mt._KVACICE)
+    return re.sub(r"(.)\1+", r"\1", w)
+
+
+def je_pravopis(x, y):
+    """Ista riječ različito napisana (ne samo kvačice): pravopisna pogreška ili strano ime po izgovoru."""
+    return x != y and x.translate(mt._KVACICE) != y.translate(mt._KVACICE) and izgovor(x) == izgovor(y)
+
+
 def vrste(ref, hyp):
-    """Pogreške po vrsti iz poravnanja riječi (difflib): kvačice, spojeno/rastavljeno, broj, zamjena,
-    ispušteno, višak. Zbroj ≈ Levenshtein (difflib nije uvijek najkraći put)."""
+    """Pogreške po vrsti iz poravnanja riječi (difflib): kvačice, pravopis (isti izgovor, M11.1h),
+    spojeno/rastavljeno, broj, zamjena, ispušteno, višak. Zbroj ≈ Levenshtein (difflib nije uvijek najkraći put)."""
     r, h = mt.normaliziraj(ref), mt.normaliziraj(hyp)
-    out = {"kvacice": 0, "spojeno_rastavljeno": 0, "broj": 0, "zamjena": 0, "ispusteno": 0, "visak": 0}
+    out = {"kvacice": 0, "pravopis": 0, "spojeno_rastavljeno": 0, "broj": 0, "zamjena": 0, "ispusteno": 0,
+           "visak": 0}
     primjeri = []
     for op, a1, a2, b1, b2 in difflib.SequenceMatcher(None, r, h, autojunk=False).get_opcodes():
         if op == "equal":
@@ -192,6 +220,8 @@ def vrste(ref, hyp):
                     out["broj"] += 1
                 elif x.translate(mt._KVACICE) == y.translate(mt._KVACICE):
                     out["kvacice"] += 1
+                elif je_pravopis(x, y):
+                    out["pravopis"] += 1
                 else:
                     out["zamjena"] += 1
             out["ispusteno"] += max(0, len(ra) - len(hb))
