@@ -27,18 +27,19 @@ def _w(lista):
     return [{"w": w, "s": s, "e": e, "p": p} for w, s, e, p in lista]
 
 
-# --- pokus u transcribe.py ------------------------------------------------------------------------------------
+# --- upit samo u glavnoj transkripciji (zadano) i pokusi ------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("v,ocekivano", [("", ""), ("glavni", "glavni"), ("BEZ", "bez"), (" bez ", "bez"),
-                                         ("nesto", "")])
+@pytest.mark.parametrize("v,ocekivano", [("", "glavni"), ("glavni", "glavni"), ("svi", "svi"), ("BEZ", "bez"),
+                                         (" bez ", "bez"), ("nesto", "glavni")])
 def test_upit_nacin(monkeypatch, v, ocekivano):
     monkeypatch.setenv("SHOFE_UPIT", v)
     assert T.upit_nacin() == ocekivano
 
 
 def test_upit_nacin_bez_okoline(monkeypatch):
+    """Zadano (M11.1e): upit rječnika samo u glavnoj transkripciji."""
     monkeypatch.delenv("SHOFE_UPIT", raising=False)
-    assert T.upit_nacin() == ""
+    assert T.upit_nacin() == "glavni"
 
 
 class _A:
@@ -46,9 +47,9 @@ class _A:
         self.prompt = prompt
 
 
-@pytest.mark.parametrize("nacin", ["", "glavni"])
+@pytest.mark.parametrize("nacin", ["", "glavni", "svi"])
 def test_upit_glavni_rjecnik(monkeypatch, nacin):
-    """Kao proizvod i uz „glavni": glavna transkripcija dobije upit rječnika."""
+    """Zadano i uz „svi": glavna transkripcija dobije upit rječnika."""
     monkeypatch.setenv("SHOFE_UPIT", nacin)
     monkeypatch.setattr(T, "vocabulary_prompt", lambda model=None: "Kutina, SF klima.")
     assert T.upit_glavni(_A(), None) == "Kutina, SF klima."
@@ -60,7 +61,7 @@ def test_upit_glavni_bez(monkeypatch):
     assert T.upit_glavni(_A(), None) is None
 
 
-@pytest.mark.parametrize("nacin", ["", "glavni", "bez"])
+@pytest.mark.parametrize("nacin", ["", "svi", "bez"])
 def test_izricit_prompt_uvijek_u_glavnoj(monkeypatch, nacin):
     """`--prompt` je Markov izbor za projekt — glavna transkripcija ga dobije i u pokusu."""
     monkeypatch.setenv("SHOFE_UPIT", nacin)
@@ -69,16 +70,16 @@ def test_izricit_prompt_uvijek_u_glavnoj(monkeypatch, nacin):
 
 def test_opcije_popravka(monkeypatch):
     op = {"language": "hr", "initial_prompt": "Kutina.", "beam_size": 5}
-    monkeypatch.setenv("SHOFE_UPIT", "")
+    monkeypatch.setenv("SHOFE_UPIT", "svi")
     assert T.opcije_popravka(op) is op
-    for v in ("glavni", "bez"):
+    for v in ("", "glavni", "bez"):
         monkeypatch.setenv("SHOFE_UPIT", v)
         novo = T.opcije_popravka(op)
         assert novo["initial_prompt"] is None and novo["language"] == "hr" and novo["beam_size"] == 5
         assert op["initial_prompt"] == "Kutina."          # izvorne opcije se ne mijenjaju
 
 
-@pytest.mark.parametrize("nacin,ocekivano", [("", "Kutina."), ("glavni", None)])
+@pytest.mark.parametrize("nacin,ocekivano", [("svi", "Kutina."), ("", None), ("glavni", None)])
 def test_obradi_dio_popravci_bez_upita(monkeypatch, nacin, ocekivano):
     """Rupe, skriveni govor i izmišljotine dobiju opcije popravka; glavna transkripcija izvorne."""
     monkeypatch.setenv("SHOFE_UPIT", nacin)
@@ -150,11 +151,19 @@ def _transcribe(tmp_path, nacin):
     return tr, [json.loads(x) for x in upiti.read_text(encoding="utf-8").splitlines()]
 
 
-def test_transcribe_proizvod_upit_rjecnika(tmp_path):
-    """Kao proizvod: upit rječnika, imena se ne diraju nakon transkripcije, `obrada` bez `upit`."""
+def test_transcribe_zadano_upit_i_imena_poslije(tmp_path):
+    """Zadano (M11.1e): glavna transkripcija s upitom rječnika, imena se poprave i nakon nje."""
     tr, upiti = _transcribe(tmp_path, "")
     assert upiti and all(u and "Kutina" in u for u in upiti)
-    assert "upit" not in tr["obrada"] and "rjecnik" not in tr["obrada"]
+    assert tr["obrada"]["upit"] == "glavni" and tr["obrada"]["rjecnik"]["zamjena"] >= 1
+    assert [w["w"] for w in tr["words"]][3] == "Fertelmeš"
+
+
+def test_transcribe_svi_kao_prije(tmp_path):
+    """SHOFE_UPIT=svi = kao do M11.1e: upit u svakom prolazu, imena se nakon transkripcije ne diraju."""
+    tr, upiti = _transcribe(tmp_path, "svi")
+    assert upiti and all(u and "Kutina" in u for u in upiti)
+    assert tr["obrada"]["upit"] == "svi" and "rjecnik" not in tr["obrada"]
     assert [w["w"] for w in tr["words"]][3] == "Fertelmes"
 
 
@@ -254,3 +263,15 @@ def test_osnovni_rjecnik_ima_pojmove():
     assert mu.pojam_rijeci("Kutine", rr) == "Kutina"
     assert mu.pojam_rijeci("Fertelmeš", rr) == "Marko Fertelmeš"
     assert "put" not in rr
+
+
+def test_otisak_nastavka_pazi_na_upit_i_nacin(tmp_path):
+    """Nastavak prekinute transkripcije: drukčiji upit ILI drukčiji način upita → spremljeni dijelovi ne vrijede
+    (ključ načina ne smije pregaziti sažetak samog upita)."""
+    src = tmp_path / "source.mp4"
+    src.write_bytes(b"x" * 100)
+    o = lambda upit, nacin: T.otisak_posla(src, "large-v3-turbo", "hr", upit, True, 600.0,  # noqa: E731
+                                          dodatno={"upit_nacin": nacin})
+    assert o("Sunčani4M", "glavni") == o("Sunčani4M", "glavni")
+    assert o("Sunčani4M", "glavni") != o("Sunčani4M, Kutina", "glavni")
+    assert o("Sunčani4M", "glavni") != o("Sunčani4M", "bez")

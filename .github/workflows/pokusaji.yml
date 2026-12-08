@@ -20,8 +20,8 @@ name: ponovljeni pokušaji na pravom govoru
 # (zamijeni / izbaci / zadrži); tablica ih ocijeni prema referenci. Ulaz `izmisljotine` = 0 = kao prije M10.8.
 # M11.1e: riječi iz rječnika (upit: Marko Fertelmeš, Kutina, SF klima …) koje nisu izgovorene — „Kutine mačke"
 # umjesto „kućne mačke", prepisan upit — u svakom pokretanju (`mjerenje_upita.py`). Ulaz `upit` (glavni / bez):
-# isti reelovi još jednom s pokusom SHOFE_UPIT (upit samo u glavnoj transkripciji / nigdje; imena iz rječnika
-# nakon transkripcije) u rad_upit/ — iste tablice, usporedba na istom stroju.
+# isti reelovi još jednom sa SHOFE_UPIT u rad_upit/ — iste tablice, usporedba na istom stroju. Pokus (run 47969858317, 9 reelova):
+# upit samo u glavnoj transkripciji → 0 mjesta (svi prolazi: 3) → zadano od M11.1e; `svi` = kao prije, `bez` = nigdje.
 
 on:
   schedule:
@@ -50,7 +50,7 @@ on:
         description: "M10.8: prazno = kao proizvod (izmišljotine u prijepisu se prepišu ponovno); 0 = isključeno"
         default: ""
       upit:
-        description: "M11.1e: prazno = samo proizvod; glavni / bez = još jednom s pokusom SHOFE_UPIT (usporedba)"
+        description: "M11.1e: prazno = samo proizvod (upit samo u glavnoj transkripciji); svi / bez = još jednom s SHOFE_UPIT (usporedba)"
         default: ""
   pull_request:
     paths:

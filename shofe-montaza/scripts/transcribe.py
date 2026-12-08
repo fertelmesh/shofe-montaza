@@ -657,16 +657,19 @@ def izmisljotine_ukljucene():
 # --- M11.1e: rječnik u whisperovu upitu ------------------------------------------------------------------------
 # Upit rječnika (Marko Fertelmeš, Kutina, SF klima, …) whisper na nejasnom zvuku zna prepisati u tekst: „kućne
 # mačke" → „Kutine mačke", „Pamela Ferguson" → „Pamela Mark Ferguson", a na ponovnom početku cijeli upit
-# („Saturno Fertelmeš, Kutina, SF klima uređercu je jedinstvena kultura"). Pokus (SHOFE_UPIT, mjerenje u
-# pokusaji.yml): '' = kao proizvod (upit u svakom prolazu), 'glavni' = upit samo u glavnoj transkripciji (ponovno
-# prepisivanje kratkih dijelova — rupe, skriveni govor, izmišljotine — bez upita), 'bez' = bez upita rječnika.
-# U oba pokusa imena iz rječnika poprave se nakon transkripcije po sličnosti (rjecnik.popravi_imena, kao Parakeet).
-UPIT_NACINI = ("", "glavni", "bez")
+# („Saturno Fertelmeš, Kutina, SF klima uređercu je jedinstvena kultura"). Sva takva mjesta (pokusaji.yml, 4 u
+# ~524 min) nastala su u PONOVNOM prepisivanju kratkih dijelova (rupe, skriveni govor) — kratak, nejasan zvuk bez
+# konteksta, pa upit prevlada. Zato (M11.1e, zadano 'glavni'): upit rječnika samo u glavnoj transkripciji, a
+# rupe, skriveni govor i izmišljotine prepisuju se bez upita; imena iz rječnika zatim se poprave po sličnosti
+# (rjecnik.popravi_imena, kao Parakeet). SHOFE_UPIT (mjerenje): 'svi' = kao do M11.1e (upit u svakom prolazu),
+# 'bez' = bez upita rječnika i u glavnoj transkripciji.
+UPIT_NACINI = ("svi", "glavni", "bez")
+UPIT_ZADANO = "glavni"
 
 
 def upit_nacin():
     v = os.environ.get("SHOFE_UPIT", "").strip().lower()
-    return v if v in UPIT_NACINI else ""
+    return v if v in UPIT_NACINI else UPIT_ZADANO
 
 
 def upit_glavni(a, model):
@@ -1939,7 +1942,7 @@ def main():
                                        **({"kratke": False} if popravak and not kratke_ukljucene() else {}),
                                        **({"izmisljotine": False} if popravak and not izmisljotine_ukljucene()
                                           else {}),
-                                       **({"upit": upit_nacin()} if upit_nacin() else {})} or None)
+                                       **({"upit_nacin": upit_nacin()} if upit_nacin() != "svi" else {})} or None)
         dijelovi, govor, gotovi, vad_sekundi, razlog = pripremi_nastavak(mapa, otisak, trajanje,
                                                                          lambda: govor_vad(audio))
         if razlog == "drugi":
@@ -2008,8 +2011,8 @@ def main():
     if dijagnoza:
         obrada["dijagnoza"] = dijagnoza.broj
     obrada["priprema_zvuka"] = priprema
-    if upit_nacin():   # M11.1e (pokus): imena iz rječnika nakon transkripcije, kao Parakeet
-        obrada["upit"] = upit_nacin()
+    obrada["upit"] = upit_nacin()
+    if upit_nacin() != "svi":   # M11.1e: imena iz rječnika nakon transkripcije (i u dijelovima bez upita)
         words, obrada["rjecnik"] = imena_iz_rjecnika(a, words)
     words = ocisti_bez_trajanja(words, obrada)
     zapisi_kratke(obrada, [z for d in redom for z in d.get("kratke") or []],
