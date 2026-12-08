@@ -1575,7 +1575,7 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Rezultat (skup #143, 10 min):** Opus 48 / 46 → **44 / 42**, bez jednakovrijednih 21 / 19 → **19 / 16 (1,6–1,9 u minuti)**; Sonnet 79 / 79 → 71 / 74 (bez jednakovrijednih 56 / 55 → 48 / 52). Bolje u sva četiri pokretanja; kod Opusa ≥ 2 riječi → usvojeno. Pokvareno: Opus +1 dvojbeno („nazivamo kora" → „korom"). Preostalo su većinom oblici gdje je čitač rekao drukčije ili su oba ispravna → **M11.1 zatvoren** do Markova reela (M11.2).
 - Testovi: novi `tests/test_drugo_citanje.py` (12: rečenice preko granica, redni broj/kratica, prazni odsječci, izbačeni odsječci, CLI `--recenice`, primjeri u SKILL.md nisu iz skupa, zadatak bez reference, spajanje ispravaka, CLI `drugo` + `ocijeni` s „+", brojke M11.1i). Lokalno 104 testa (mjerenje, titlovi, SKILL/README, verzija) zelena; cijeli paket u CI-ju.
 - ROADMAP: nema više neodrađenih zadataka bez Marka → novi **M12 Isječci na pravom govoru** (SPEC modul 7), M12.1 mjerenje, M12.2 pregled.
-- PR #PR. README (Rječnik), verzija 0.99.3.
+- PR #152. README (Rječnik), verzija 0.99.3.
 - Za Marka: ništa novo; issue #137 (Pregled M10) i #38 (prave snimke za M11.2) i dalje vrijede.
 - Sljedeće: **M12.1** — mjerenje isječaka na pravom govoru.
 
