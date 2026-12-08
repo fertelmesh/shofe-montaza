@@ -11,6 +11,9 @@ zadržane — FLEURS hr iz `pokusaji.yml`), bez whispera i bez Claudea u CI-ju:
       i referenca. Reference Claude koji ispravlja NE smije vidjeti.
   python tests/mjerenje_ispravka.py zadatak skup.json --izlaz zadatak.md
       tekst za Claudea koji ispravlja: korak 7 iz SKILL.md doslovno + transcript.txt svakog reela, bez reference
+  python tests/mjerenje_ispravka.py drugo skup.json --ispravci prvi.json --izlaz zadatak2.md
+      M11.1i: zadatak za DRUGO čitanje — korak 7 + gotove rečenice titla nakon prvog prolaza (`titlovi.recenice`,
+      kao `titlovi.py --recenice`), bez transcript.txt; ocjena: --ispravci NAZIV=prvi.json+drugo.json
   python tests/mjerenje_ispravka.py ocijeni skup.json [--ispravci NAZIV=ispravci.json ...] [--json DAT]
       ispravci.json = {reel: {id odsječka: ispravljeni tekst}} (samo promijenjeni). Tablica: pogrešnih riječi
       po reelu i po minuti prije / poslije, vrste pogrešaka, koje je promjene Claude napravio (popravio /
@@ -161,6 +164,43 @@ def zadatak(skup):
     for ime, r in skup.items():
         dijelovi += [f"## {ime}", "", "```", r["transcript_txt"].rstrip(), "```", ""]
     return "\n".join(dijelovi)
+
+
+DRUGO_CITANJE = "Read it again as the viewer will"
+
+
+def drugo_citanje(skup, ispravci):
+    """M11.1i: zadatak za DRUGO čitanje — Claude dobije samo gotove rečenice titla nakon prvog ispravka
+    (`titlovi.recenice`, isto što ispiše `titlovi.py --recenice`), bez transcript.txt, i radi zadnju podtočku
+    koraka 7. `ispravci` = prvi prolaz {reel: {id: tekst}}."""
+    import titlovi
+    upute = korak7()
+    if DRUGO_CITANJE not in upute:
+        raise SystemExit("SKILL.md korak 7: nema podtočke „Read it again as the viewer will“")
+    dijelovi = [
+        "Ti si Claude u Shofeu (montaža reelova na hrvatskom). Whisper je transkribirao reel, a ti si već ispravio",
+        "riječi u `tekst` odsječaka prema koraku 7 iz SKILL.md (upute ispod). Sad radiš ZADNJU podtočku koraka 7,",
+        f"„{DRUGO_CITANJE}“: ispod je ispis `titlovi.py shofe_projekt --recenice` za svaki reel.",
+        "",
+        *("> " + l for l in upute.splitlines()),
+        "",
+        "Vrati samo JSON: {\"<reel>\": {\"<id odsječka>\": \"<cijeli novi tekst tog odsječka>\"}} — samo odsječke",
+        "koje mijenjaš (tekst odsječka je dio retka od njegove oznake #N do sljedeće oznake, bez same oznake).",
+        "",
+    ]
+    for ime, r in skup.items():
+        isp = {str(k): v for k, v in (ispravci.get(ime) or {}).items()}
+        segs = [{"id": s["id"], "tekst": isp.get(str(s["id"]), s["tekst"])} for s in r["odsjecci"]]
+        dijelovi += [f"## {ime}", "", "```", *titlovi.recenice(segs), "```", ""]
+    return "\n".join(dijelovi)
+
+
+def spoji_ispravke(prvi, drugi):
+    """Prvi prolaz + drugo čitanje → jedan {reel: {id: tekst}} (drugo čitanje pregazi prvi za isti odsječak)."""
+    out = {ime: {str(k): v for k, v in isp.items()} for ime, isp in (prvi or {}).items()}
+    for ime, isp in (drugi or {}).items():
+        out.setdefault(ime, {}).update({str(k): v for k, v in isp.items()})
+    return out
 
 
 # --- ocjena -----------------------------------------------------------------------------------------------
@@ -754,9 +794,14 @@ def main(argv=None):
     z = sub.add_parser("zadatak")
     z.add_argument("skup")
     z.add_argument("--izlaz", required=True)
+    d = sub.add_parser("drugo")
+    d.add_argument("skup")
+    d.add_argument("--ispravci", required=True, help="prvi prolaz (ispravci.json)")
+    d.add_argument("--izlaz", required=True)
     o = sub.add_parser("ocijeni")
     o.add_argument("skup")
-    o.add_argument("--ispravci", action="append", default=[], help="NAZIV=ispravci.json")
+    o.add_argument("--ispravci", action="append", default=[],
+                   help="NAZIV=ispravci.json ili NAZIV=prvi.json+drugo.json (drugo čitanje, M11.1i)")
     o.add_argument("--json")
     a = ap.parse_args(argv)
     if a.cmd == "pripremi":
@@ -764,12 +809,17 @@ def main(argv=None):
     elif a.cmd == "zadatak":
         skup = json.loads(Path(a.skup).read_text(encoding="utf-8"))
         Path(a.izlaz).write_text(zadatak(skup), encoding="utf-8")
+    elif a.cmd == "drugo":
+        skup = json.loads(Path(a.skup).read_text(encoding="utf-8"))
+        prvi = json.loads(Path(a.ispravci).read_text(encoding="utf-8"))
+        Path(a.izlaz).write_text(drugo_citanje(skup, prvi), encoding="utf-8")
     else:
         skup = json.loads(Path(a.skup).read_text(encoding="utf-8"))
         isp = {}
         for x in a.ispravci:
             naziv, _, put = x.partition("=")
-            isp[naziv] = json.loads(Path(put).read_text(encoding="utf-8"))
+            dijelovi = [json.loads(Path(d).read_text(encoding="utf-8")) for d in put.split("+")]
+            isp[naziv] = dijelovi[0] if len(dijelovi) == 1 else spoji_ispravke(*dijelovi)
         rez = ocijeni(skup, isp)
         print(tablica(rez, list(isp)))
         if a.json:
