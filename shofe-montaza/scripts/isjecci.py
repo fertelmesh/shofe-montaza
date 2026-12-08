@@ -677,6 +677,7 @@ def provjeri(sn, data, min_s=MIN_S, max_s=MAX_S):
         hook = (c.get("hook") or "").strip()
         if hook and len(hook.split()) > 8:
             up.append(f"{cid}: hook ima {len(hook.split())} riječi (3–7 je najbolje)")
+        up += upozorenja_navodnika(sn, c)
     # preklapanja među onima koji nisu odbačeni
     live = [c for c in data.get("isjecci", []) if c.get("status") != "odbacen" and "trajanje" in c]
     for i, x in enumerate(live):
@@ -741,6 +742,26 @@ def upozorenja_pocetka(sn, c):
             pozdrav = " ".join(x["w"] for x in w[a:k + 1])
             up.append(f"{c['id']}: počinje pozdravom „{pozdrav}“ — makni ga izrezom: "
                       f"\"izrezi\": [{{\"od\": {od}, \"do\": {do}}}] (isječak tada počinje s „{w[k + 1]['w']}“)")
+    return up
+
+
+def upozorenja_navodnika(sn, c):
+    """Naslov ili hook u navodnicima čita se kao doslovne riječi govornika (M13.1c): citat od 3+ riječi mora biti
+    niz uzastopnih riječi koje se u isječku čuju (bez izrezanih), inače upozorenje."""
+    from objava import citat_u_govoru, citati
+    w = sn.words
+    a, b = (c.get("rijeci") or [None, None])[:2]
+    if a is None or b is None or not 0 <= a <= b < len(w):
+        return []
+    iz = [(float(x["od"]), float(x["do"])) for x in c.get("izrezi") or [] if "od" in x and "do" in x]
+    cuje = " ".join(x["w"] for x in w[a:b + 1] if not any(p <= (x["s"] + x["e"]) / 2 <= q for p, q in iz))
+    tok = sadrzaj.tokens(cuje)
+    up = []
+    for polje in ("naslov", "hook"):
+        for cit in citati(c.get(polje) or ""):
+            if not citat_u_govoru(cit, tok):
+                up.append(f"{c['id']}: {polje} „{cit}” je u navodnicima, a nije doslovno iz isječka — prepiši točno "
+                          "kako je rečeno (izostavljeno s …) ili makni navodnike")
     return up
 
 

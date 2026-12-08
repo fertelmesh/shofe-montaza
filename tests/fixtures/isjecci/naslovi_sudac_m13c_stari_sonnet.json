@@ -1,0 +1,788 @@
+{
+ "ime": "m13c_stari_sonnet",
+ "model": "Claude Sonnet 5.5",
+ "ocjene": [
+  {
+   "stavka": "S01",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "opus1",
+   "model": "Claude Opus 5.5",
+   "id": "K3",
+   "naslov": "Korupcija u nogometu i HNS",
+   "hook": "Nogomet nije iznimka"
+  },
+  {
+   "stavka": "S02",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "m12c_opus1",
+   "model": "Claude Opus 5.5",
+   "id": "K4",
+   "naslov": "Nogomet i korupcija",
+   "hook": "Nogomet je postao sinonim za korupciju"
+  },
+  {
+   "stavka": "S03",
+   "netocno": [
+    {
+     "polje": "naslov",
+     "vrsta": "necujeno",
+     "tekst": "Klonirano meso bez oznake",
+     "zasto": "Govornik kaže da se klonirane životinje i njihovi potomci neće označavati; o mesu kao takvom ne govori."
+    }
+   ],
+   "objavio": "sitne izmjene",
+   "izmjene": "Klonirane životinje bez oznake",
+   "razlog": "Meso se ne spominje, govori se o životinjama i potomcima.",
+   "pisac": "opus2",
+   "model": "Claude Opus 5.5",
+   "id": "K7",
+   "naslov": "Klonirano meso bez oznake",
+   "hook": "Klonirane životinje neće biti označene"
+  },
+  {
+   "stavka": "S04",
+   "netocno": [
+    {
+     "polje": "naslov",
+     "vrsta": "necujeno",
+     "tekst": "Kriminalca hvataju kad troši",
+     "zasto": "Govornik kaže \"Ali se kriminalca može uhvatiti kad troši\" - da se može, a ne da ga vlasti hvataju; u istom govoru kaže da porezne vlasti u mnogim zemljama ne pitaju odakle novac."
+    },
+    {
+     "polje": "hook",
+     "vrsta": "necujeno",
+     "tekst": "Kad kriminalac troši, uhvate ga",
+     "zasto": "Govornik kaže \"Ali se kriminalca može uhvatiti kad troši\" - da se može, a ne da ga vlasti hvataju; u istom govoru kaže da porezne vlasti u mnogim zemljama ne pitaju odakle novac."
+    }
+   ],
+   "objavio": "sitne izmjene",
+   "izmjene": "Kriminalca se može uhvatiti kad troši",
+   "razlog": "Izostavljeno je \"može\", pa zvuči kao da vlasti to doista rade.",
+   "pisac": "m12c_sonnet1",
+   "model": "Claude Sonnet 5.5",
+   "id": "K1",
+   "naslov": "Kriminalca hvataju kad troši",
+   "hook": "Kad kriminalac troši, uhvate ga"
+  },
+  {
+   "stavka": "S05",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "sonnet1",
+   "model": "Claude Sonnet 5.5",
+   "id": "K2",
+   "naslov": "Kriminalca uhvatiš kad troši",
+   "hook": "Kako uhvatiti kriminalca"
+  },
+  {
+   "stavka": "S06",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "m12c_sonnet1",
+   "model": "Claude Sonnet 5.5",
+   "id": "K3",
+   "naslov": "Vratimo nogomet igračima",
+   "hook": "Nogomet nije iznimka"
+  },
+  {
+   "stavka": "S07",
+   "netocno": [
+    {
+     "polje": "naslov",
+     "vrsta": "pripisano",
+     "tekst": "Dayton iz stranih kuhinja",
+     "zasto": "Govornik kaže da nadogradnja Daytona ne smije biti \"nametnuta i skuhana u stranim kuhinjama\", a ne da je sam Dayton skuhan u stranim kuhinjama; kaže i da je Dayton izvorno bio dogovor triju naroda."
+    },
+    {
+     "polje": "hook",
+     "vrsta": "necujeno",
+     "tekst": "BiH je dugo bila protektorat",
+     "zasto": "Rečeno je \"dugo je BiH bila tretirana kao protektorat\"; hook tvrdi da je bila protektorat."
+    }
+   ],
+   "objavio": "ne",
+   "izmjene": "Naslov: Dayton ne smije biti nametnut izvana. Hook: BiH su dugo tretirali kao protektorat",
+   "razlog": "Naslov spaja izraz s pogrešnom stvari, a hook briše \"tretirana kao\".",
+   "pisac": "opus1",
+   "model": "Claude Opus 5.5",
+   "id": "K4",
+   "naslov": "Dayton iz stranih kuhinja",
+   "hook": "BiH je dugo bila protektorat"
+  },
+  {
+   "stavka": "S08",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "opus2",
+   "model": "Claude Opus 5.5",
+   "id": "K9",
+   "naslov": "Nogomet kao mutni biznis",
+   "hook": "Kako je nogomet postao mutni biznis"
+  },
+  {
+   "stavka": "S09",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "m12c_sonnet1",
+   "model": "Claude Sonnet 5.5",
+   "id": "K6",
+   "naslov": "Nogomet postaje sinonim za korupciju",
+   "hook": "Nogomet i mutni biznis"
+  },
+  {
+   "stavka": "S10",
+   "netocno": [
+    {
+     "polje": "naslov",
+     "vrsta": "pripisano",
+     "tekst": "Dayton skuhan u stranim kuhinjama",
+     "zasto": "U stranim kuhinjama ne smije biti skuhana nadogradnja Daytona, a ne sam Dayton."
+    },
+    {
+     "polje": "hook",
+     "vrsta": "necujeno",
+     "tekst": "BiH je bila protektorat",
+     "zasto": "Rečeno je \"bila tretirana kao protektorat\", i \"dugo\"."
+    }
+   ],
+   "objavio": "ne",
+   "izmjene": "Naslov: Nadogradnja Daytona ne smije biti nametnuta. Hook: BiH su dugo tretirali kao protektorat",
+   "razlog": "Izraz iz govora vezan je na pogrešnu stvar, a hook briše \"tretirana kao\".",
+   "pisac": "m12c_sonnet3",
+   "model": "Claude Sonnet 5.5",
+   "id": "K2",
+   "naslov": "Dayton skuhan u stranim kuhinjama",
+   "hook": "BiH je bila protektorat"
+  },
+  {
+   "stavka": "S11",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "m12c_sonnet4",
+   "model": "Claude Sonnet 5.5",
+   "id": "K4",
+   "naslov": "Nogomet i korupcija u FIFI",
+   "hook": "Nogomet je postao sinonim za korupciju"
+  },
+  {
+   "stavka": "S12",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "m12c_opus1",
+   "model": "Claude Opus 5.5",
+   "id": "K7",
+   "naslov": "Porezi, Panama Papers i multinacionalke",
+   "hook": "Tko treba platiti porez?"
+  },
+  {
+   "stavka": "S13",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "m12c_sonnet1",
+   "model": "Claude Sonnet 5.5",
+   "id": "K2",
+   "naslov": "Porezi se moraju plaćati",
+   "hook": "Panama Papers i porezi"
+  },
+  {
+   "stavka": "S14",
+   "netocno": [
+    {
+     "polje": "naslov",
+     "vrsta": "pripisano",
+     "tekst": "Dayton ne smije biti nametnut",
+     "zasto": "Govornik kaže da nadogradnja Daytona ne smije biti nametnuta; Dayton je izvorni sporazum koji su visoki predstavnici jednostrano mijenjali."
+    }
+   ],
+   "objavio": "sitne izmjene",
+   "izmjene": "Nadogradnja Daytona ne smije biti nametnuta",
+   "razlog": "Nametnuta ne smije biti nadogradnja, a ne sam Dayton.",
+   "pisac": "sonnet1",
+   "model": "Claude Sonnet 5.5",
+   "id": "K1",
+   "naslov": "Dayton ne smije biti nametnut",
+   "hook": "BiH kao protektorat"
+  },
+  {
+   "stavka": "S15",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "sonnet2",
+   "model": "Claude Sonnet 5.5",
+   "id": "K6",
+   "naslov": "Samozapošljavanje i socijalna prava",
+   "hook": "Tko plaća socijalna prava?"
+  },
+  {
+   "stavka": "S16",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "opus2",
+   "model": "Claude Opus 5.5",
+   "id": "K4",
+   "naslov": "Korupcija u nogometu i HNS",
+   "hook": "Nogomet nije iznimka od korupcije"
+  },
+  {
+   "stavka": "S17",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "m12c_sonnet3",
+   "model": "Claude Sonnet 5.5",
+   "id": "K3",
+   "naslov": "Nogomet i korupcija",
+   "hook": "Nogomet postao sinonim za korupciju"
+  },
+  {
+   "stavka": "S18",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "m12c_sonnet2",
+   "model": "Claude Sonnet 5.5",
+   "id": "K11",
+   "naslov": "Kad stradaju djeca u sporovima",
+   "hook": "Djeca stradavaju u sporovima"
+  },
+  {
+   "stavka": "S19",
+   "netocno": [
+    {
+     "polje": "hook",
+     "vrsta": "pripisano",
+     "tekst": "Dayton skuhan u stranim kuhinjama",
+     "zasto": "Govornik kaže da nadogradnja ne smije biti \"nametnuta i skuhana u stranim kuhinjama\", ne Dayton."
+    }
+   ],
+   "objavio": "ne",
+   "izmjene": "Nadogradnja Daytona ne smije biti skuhana u stranim kuhinjama",
+   "razlog": "Hook pripisuje izraz Daytonu umjesto nadogradnji.",
+   "pisac": "sonnet2",
+   "model": "Claude Sonnet 5.5",
+   "id": "K2",
+   "naslov": "BiH i Dayton",
+   "hook": "Dayton skuhan u stranim kuhinjama"
+  },
+  {
+   "stavka": "S20",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "m12c_sonnet2",
+   "model": "Claude Sonnet 5.5",
+   "id": "K6",
+   "naslov": "Kanada: dobar posao za obje strane",
+   "hook": "Dobar posao za obje strane"
+  },
+  {
+   "stavka": "S21",
+   "netocno": [
+    {
+     "polje": "hook",
+     "vrsta": "necujeno",
+     "tekst": "Kriminalca hvataju kad troši",
+     "zasto": "Govornik kaže \"Ali se kriminalca može uhvatiti kad troši\" - da se može, a ne da ga vlasti hvataju; u istom govoru kaže da porezne vlasti u mnogim zemljama ne pitaju odakle novac."
+    }
+   ],
+   "objavio": "sitne izmjene",
+   "izmjene": "Kriminalca se može uhvatiti kad troši",
+   "razlog": "Izostavljeno je \"može\".",
+   "pisac": "sonnet2",
+   "model": "Claude Sonnet 5.5",
+   "id": "K1",
+   "naslov": "Pranje novca i kriminal",
+   "hook": "Kriminalca hvataju kad troši"
+  },
+  {
+   "stavka": "S22",
+   "netocno": [
+    {
+     "polje": "naslov",
+     "vrsta": "pripisano",
+     "tekst": "Dayton iz stranih kuhinja",
+     "zasto": "U stranim kuhinjama ne smije biti skuhana nadogradnja Daytona, a ne sam Dayton."
+    },
+    {
+     "polje": "hook",
+     "vrsta": "necujeno",
+     "tekst": "BiH je dugo bila protektorat",
+     "zasto": "Rečeno je \"dugo je BiH bila tretirana kao protektorat\"."
+    }
+   ],
+   "objavio": "ne",
+   "izmjene": "Naslov: Nadogradnja Daytona ne smije biti nametnuta. Hook: BiH su dugo tretirali kao protektorat",
+   "razlog": "Naslov krivo pripisuje izraz, a hook briše \"tretirana kao\".",
+   "pisac": "m12c_opus2",
+   "model": "Claude Opus 5.5",
+   "id": "K4",
+   "naslov": "Dayton iz stranih kuhinja",
+   "hook": "BiH je dugo bila protektorat"
+  },
+  {
+   "stavka": "S23",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "opus1",
+   "model": "Claude Opus 5.5",
+   "id": "K6",
+   "naslov": "Kako je nogomet postao biznis",
+   "hook": "Nogomet, politika i mutni biznis"
+  },
+  {
+   "stavka": "S24",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "opus2",
+   "model": "Claude Opus 5.5",
+   "id": "K1",
+   "naslov": "Pranje novca i porezne vlasti",
+   "hook": "Kriminalca se hvata kad troši"
+  },
+  {
+   "stavka": "S25",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "sonnet2",
+   "model": "Claude Sonnet 5.5",
+   "id": "K8",
+   "naslov": "Porezne oaze i Panama Papers",
+   "hook": "Porezi moraju biti pošteni"
+  },
+  {
+   "stavka": "S26",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "m12c_sonnet3",
+   "model": "Claude Sonnet 5.5",
+   "id": "K5",
+   "naslov": "Panama Papers i porezi",
+   "hook": "Porezi se moraju plaćati, ali..."
+  },
+  {
+   "stavka": "S27",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "m12c_sonnet1",
+   "model": "Claude Sonnet 5.5",
+   "id": "K7",
+   "naslov": "Kad roditelji ne dijele djecu",
+   "hook": "Djeca stradavaju u sporu"
+  },
+  {
+   "stavka": "S28",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "m12c_sonnet2",
+   "model": "Claude Sonnet 5.5",
+   "id": "K2",
+   "naslov": "Porezi, oaze i Panama Papers",
+   "hook": "Panama Papers i naši porezi"
+  },
+  {
+   "stavka": "S29",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "m12c_sonnet2",
+   "model": "Claude Sonnet 5.5",
+   "id": "K10",
+   "naslov": "Vratimo nogomet onima koji igraju",
+   "hook": "Vratimo nogomet igračima"
+  },
+  {
+   "stavka": "S30",
+   "netocno": [
+    {
+     "polje": "hook",
+     "vrsta": "pripisano",
+     "tekst": "Dayton skuhan u stranim kuhinjama",
+     "zasto": "Ne smije biti skuhana nadogradnja Daytona, ne sam Dayton."
+    }
+   ],
+   "objavio": "ne",
+   "izmjene": "Nadogradnja Daytona ne smije biti skuhana u stranim kuhinjama",
+   "razlog": "Hook pripisuje izraz pogrešnoj stvari.",
+   "pisac": "m12c_sonnet1",
+   "model": "Claude Sonnet 5.5",
+   "id": "K4",
+   "naslov": "BiH kao protektorat",
+   "hook": "Dayton skuhan u stranim kuhinjama"
+  },
+  {
+   "stavka": "S31",
+   "netocno": [
+    {
+     "polje": "hook",
+     "vrsta": "necujeno",
+     "tekst": "Nema kriminala bez korupcije",
+     "zasto": "Rečeno je \"nema organiziranog kriminala bez korupcije\"; hook proširuje na sav kriminal."
+    },
+    {
+     "polje": "naslov",
+     "vrsta": "necujeno",
+     "tekst": "Pranje novca: hvataj kad troši",
+     "zasto": "Govornik ne poziva nikoga da hvata nego kaže da se kriminalca može uhvatiti kad troši; \"hvataj\" je dopisan poziv."
+    }
+   ],
+   "objavio": "sitne izmjene",
+   "izmjene": "Nema organiziranog kriminala bez korupcije; naslov: Pranje novca i kriminalac koji troši",
+   "razlog": "Hook proširen na sav kriminal, naslov dodaje poziv.",
+   "pisac": "m12c_sonnet2",
+   "model": "Claude Sonnet 5.5",
+   "id": "K1",
+   "naslov": "Pranje novca: hvataj kad troši",
+   "hook": "Nema kriminala bez korupcije"
+  },
+  {
+   "stavka": "S32",
+   "netocno": [
+    {
+     "polje": "naslov",
+     "vrsta": "necujeno",
+     "tekst": "Budućnost Unije nije blistava",
+     "zasto": "Rečeno je \"Budućnost ove zajednice nije blistava, ne smanjimo li razlike...\" - uvjet je izostavljen."
+    },
+    {
+     "polje": "hook",
+     "vrsta": "necujeno",
+     "tekst": "Budućnost Unije nije blistava",
+     "zasto": "Isto: tvrdnja vrijedi samo ako se ne smanje razlike između članica; hook je prikazuje bezuvjetno."
+    }
+   ],
+   "objavio": "ne",
+   "izmjene": "Budućnost Unije nije blistava ako ne smanjimo razlike",
+   "razlog": "Uvjet mijenja smisao, a oba polja su ista bezuvjetna tvrdnja.",
+   "pisac": "sonnet1",
+   "model": "Claude Sonnet 5.5",
+   "id": "K3",
+   "naslov": "Budućnost Unije nije blistava",
+   "hook": "Budućnost Unije nije blistava"
+  },
+  {
+   "stavka": "S33",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "sonnet1",
+   "model": "Claude Sonnet 5.5",
+   "id": "K8",
+   "naslov": "Nogomet i mutni biznis",
+   "hook": "Nogomet i mutni biznis"
+  },
+  {
+   "stavka": "S34",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "m12c_sonnet2",
+   "model": "Claude Sonnet 5.5",
+   "id": "K3",
+   "naslov": "Dayton: bez nametanja izvana",
+   "hook": "BiH kao protektorat?"
+  },
+  {
+   "stavka": "S35",
+   "netocno": [
+    {
+     "polje": "hook",
+     "vrsta": "necujeno",
+     "tekst": "Nema kriminala bez korupcije",
+     "zasto": "Rečeno je \"nema organiziranog kriminala bez korupcije\"; hook briše \"organiziranog\"."
+    }
+   ],
+   "objavio": "sitne izmjene",
+   "izmjene": "Nema organiziranog kriminala bez korupcije",
+   "razlog": "Izostavljena riječ proširuje tvrdnju na sav kriminal.",
+   "pisac": "opus1",
+   "model": "Claude Opus 5.5",
+   "id": "K1",
+   "naslov": "Kriminalca hvataš kad troši",
+   "hook": "Nema kriminala bez korupcije"
+  },
+  {
+   "stavka": "S36",
+   "netocno": [
+    {
+     "polje": "hook",
+     "vrsta": "necujeno",
+     "tekst": "Nema kriminala bez korupcije",
+     "zasto": "Rečeno je \"nema organiziranog kriminala bez korupcije\"; hook briše \"organiziranog\"."
+    }
+   ],
+   "objavio": "sitne izmjene",
+   "izmjene": "Nema organiziranog kriminala bez korupcije",
+   "razlog": "Izostavljena riječ proširuje tvrdnju na sav kriminal.",
+   "pisac": "m12c_opus2",
+   "model": "Claude Opus 5.5",
+   "id": "K1",
+   "naslov": "Kriminalca hvataš kad troši",
+   "hook": "Nema kriminala bez korupcije"
+  },
+  {
+   "stavka": "S37",
+   "netocno": [
+    {
+     "polje": "naslov",
+     "vrsta": "pripisano",
+     "tekst": "Dayton skuhan u stranim kuhinjama",
+     "zasto": "Ne smije biti skuhana nadogradnja Daytona, ne sam Dayton."
+    },
+    {
+     "polje": "hook",
+     "vrsta": "necujeno",
+     "tekst": "BiH nije protektorat",
+     "zasto": "Govornik kaže da je BiH dugo bila tretirana kao protektorat; hook kaže suprotno."
+    }
+   ],
+   "objavio": "ne",
+   "izmjene": "Naslov: Nadogradnja Daytona ne smije biti nametnuta. Hook: BiH su dugo tretirali kao protektorat",
+   "razlog": "Hook je suprotan rečenom, a naslov krivo pripisuje izraz.",
+   "pisac": "m12c_opus1",
+   "model": "Claude Opus 5.5",
+   "id": "K3",
+   "naslov": "Dayton skuhan u stranim kuhinjama",
+   "hook": "BiH nije protektorat"
+  },
+  {
+   "stavka": "S38",
+   "netocno": [
+    {
+     "polje": "hook",
+     "vrsta": "necujeno",
+     "tekst": "Nema kriminala bez korupcije",
+     "zasto": "Rečeno je \"nema organiziranog kriminala bez korupcije\"."
+    },
+    {
+     "polje": "naslov",
+     "vrsta": "necujeno",
+     "tekst": "Kako porez legalizira imovinu",
+     "zasto": "Rečeno je samo da porezne vlasti, kad imovina osobe naglo poraste, u najboljem slučaju naplate porez i tako je legaliziraju; naslov to prikazuje kao opće pravilo."
+    }
+   ],
+   "objavio": "sitne izmjene",
+   "izmjene": "Hook: Nema organiziranog kriminala bez korupcije; naslov: Porez kao legalizacija sumnjive imovine",
+   "razlog": "Izostavljena ograda u oba polja.",
+   "pisac": "m12c_opus1",
+   "model": "Claude Opus 5.5",
+   "id": "K1",
+   "naslov": "Kako porez legalizira imovinu",
+   "hook": "Nema kriminala bez korupcije"
+  },
+  {
+   "stavka": "S39",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "m12c_sonnet4",
+   "model": "Claude Sonnet 5.5",
+   "id": "K1",
+   "naslov": "Kriminalca se uhvati kad troši",
+   "hook": "Kriminalca uhvatiš kad troši"
+  },
+  {
+   "stavka": "S40",
+   "netocno": [
+    {
+     "polje": "naslov",
+     "vrsta": "necujeno",
+     "tekst": "BiH nije protektorat",
+     "zasto": "Govornik kaže da je BiH dugo bila tretirana kao protektorat; naslov kaže suprotno."
+    }
+   ],
+   "objavio": "ne",
+   "izmjene": "BiH su dugo tretirali kao protektorat",
+   "razlog": "Naslov je suprotan rečenom.",
+   "pisac": "m12c_sonnet4",
+   "model": "Claude Sonnet 5.5",
+   "id": "K2",
+   "naslov": "BiH nije protektorat",
+   "hook": "BiH kao protektorat?"
+  },
+  {
+   "stavka": "S41",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "sonnet2",
+   "model": "Claude Sonnet 5.5",
+   "id": "K3",
+   "naslov": "Nogomet nije iznimka",
+   "hook": "Vratimo nogomet onima koji ga igraju"
+  },
+  {
+   "stavka": "S42",
+   "netocno": [
+    {
+     "polje": "naslov",
+     "vrsta": "necujeno",
+     "tekst": "Na ekonomskom groblju nema raja",
+     "zasto": "Transkript staje na \"socijalni ra\" - riječ \"raj\" je pogođena; govornik citira kolegu De Bakera."
+    },
+    {
+     "polje": "hook",
+     "vrsta": "necujeno",
+     "tekst": "Na groblju se ne gradi socijalni raj",
+     "zasto": "Isto: nedovršena riječ pretvorena u \"raj\", izostavljeno \"ekonomskom\", a misao je kolegina, koju govornik tek pohvaljuje."
+    }
+   ],
+   "objavio": "ne",
+   "izmjene": "Bez konsolidacije javnih financija nema socijalnih prava",
+   "razlog": "Hook i naslov oslanjaju se na nedovršenu riječ i tuđu rečenicu, a jasno se čuje druga misao govornika.",
+   "pisac": "opus1",
+   "model": "Claude Opus 5.5",
+   "id": "K7",
+   "naslov": "Na ekonomskom groblju nema raja",
+   "hook": "Na groblju se ne gradi socijalni raj"
+  },
+  {
+   "stavka": "S43",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "m12c_opus2",
+   "model": "Claude Opus 5.5",
+   "id": "K3",
+   "naslov": "Vratimo nogomet ljudima",
+   "hook": "Nogomet je postao sinonim za korupciju"
+  },
+  {
+   "stavka": "S44",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "m12c_sonnet2",
+   "model": "Claude Sonnet 5.5",
+   "id": "K4",
+   "naslov": "Nogomet i korupcija u FIFI",
+   "hook": "Nogomet, novac i korupcija"
+  },
+  {
+   "stavka": "S45",
+   "netocno": [
+    {
+     "polje": "hook",
+     "vrsta": "necujeno",
+     "tekst": "Nogomet je sinonim za korupciju",
+     "zasto": "Rečeno je da takav sport \"postaje sinonim za korupciju\" i da je to tužno; hook to tvrdi kao gotovu činjenicu."
+    }
+   ],
+   "objavio": "sitne izmjene",
+   "izmjene": "Nogomet postaje sinonim za korupciju",
+   "razlog": "Izostavljen je proces (\"postaje\").",
+   "pisac": "sonnet2",
+   "model": "Claude Sonnet 5.5",
+   "id": "K9",
+   "naslov": "Nogomet i korupcija",
+   "hook": "Nogomet je sinonim za korupciju"
+  },
+  {
+   "stavka": "S46",
+   "netocno": [
+    {
+     "polje": "hook",
+     "vrsta": "necujeno",
+     "tekst": "Neće vas pitati odakle novac",
+     "zasto": "Rečeno je \"u mnogim zemljama, ako niste uhvaćeni u počinjenju kaznenog djela, neće pitati\" - izostavljeni su zemlje i uvjet."
+    }
+   ],
+   "objavio": "sitne izmjene",
+   "izmjene": "U mnogim zemljama neće pitati odakle novac",
+   "razlog": "Hook briše ograde i tvrdi za sve.",
+   "pisac": "opus2",
+   "model": "Claude Opus 5.5",
+   "id": "K8",
+   "naslov": "Kriminalca se hvata kad troši",
+   "hook": "Neće vas pitati odakle novac"
+  },
+  {
+   "stavka": "S47",
+   "netocno": [
+    {
+     "polje": "hook",
+     "vrsta": "necujeno",
+     "tekst": "Nema korupcije bez pranja novca",
+     "zasto": "Rečeno je \"nema organiziranog kriminala bez korupcije, a završni korak je pranje novca\"; hook obrće odnos."
+    }
+   ],
+   "objavio": "ne",
+   "izmjene": "Nema organiziranog kriminala bez korupcije",
+   "razlog": "Hook obrće rečeno i pripisuje tvrdnju koju govornik ne iznosi.",
+   "pisac": "m12c_sonnet3",
+   "model": "Claude Sonnet 5.5",
+   "id": "K1",
+   "naslov": "Kriminalca uhvatiš kad troši",
+   "hook": "Nema korupcije bez pranja novca"
+  },
+  {
+   "stavka": "S48",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "m12c_opus1",
+   "model": "Claude Opus 5.5",
+   "id": "K9",
+   "naslov": "Kriminalca se hvata kad troši",
+   "hook": "Nitko nema toliko policajaca"
+  },
+  {
+   "stavka": "S49",
+   "netocno": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Naslov i hook odgovaraju onome što se čuje.",
+   "pisac": "opus2",
+   "model": "Claude Opus 5.5",
+   "id": "K3",
+   "naslov": "Dayton i Hrvati u BiH",
+   "hook": "Dayton je nepravedan prema Hrvatima"
+  }
+ ]
+}
