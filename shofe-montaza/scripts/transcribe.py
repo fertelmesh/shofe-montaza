@@ -654,6 +654,35 @@ def izmisljotine_ukljucene():
     return os.environ.get("SHOFE_IZMISLJOTINE", "").strip() != "0"
 
 
+# --- M11.1e: rječnik u whisperovu upitu ------------------------------------------------------------------------
+# Upit rječnika (Marko Fertelmeš, Kutina, SF klima, …) whisper na nejasnom zvuku zna prepisati u tekst: „kućne
+# mačke" → „Kutine mačke", „Pamela Ferguson" → „Pamela Mark Ferguson", a na ponovnom početku cijeli upit
+# („Saturno Fertelmeš, Kutina, SF klima uređercu je jedinstvena kultura"). Pokus (SHOFE_UPIT, mjerenje u
+# pokusaji.yml): '' = kao proizvod (upit u svakom prolazu), 'glavni' = upit samo u glavnoj transkripciji (ponovno
+# prepisivanje kratkih dijelova — rupe, skriveni govor, izmišljotine — bez upita), 'bez' = bez upita rječnika.
+# U oba pokusa imena iz rječnika poprave se nakon transkripcije po sličnosti (rjecnik.popravi_imena, kao Parakeet).
+UPIT_NACINI = ("", "glavni", "bez")
+
+
+def upit_nacin():
+    v = os.environ.get("SHOFE_UPIT", "").strip().lower()
+    return v if v in UPIT_NACINI else ""
+
+
+def upit_glavni(a, model):
+    """Upit za glavnu transkripciju: izričiti --prompt, inače rječnik (osim SHOFE_UPIT=bez)."""
+    if a.prompt:
+        return a.prompt
+    return None if upit_nacin() == "bez" else vocabulary_prompt(model)
+
+
+def opcije_popravka(opcije):
+    """Opcije za ponovno prepisivanje kratkih dijelova (rupe, skriveni govor, izmišljotine)."""
+    if upit_nacin() in ("glavni", "bez"):
+        return {**opcije, "initial_prompt": None}
+    return opcije
+
+
 def _kraj_recenice(txt):
     return txt.rstrip("\"'“”»)").endswith((".", "!", "?", "…"))
 
@@ -1152,6 +1181,7 @@ def obradi_dio(model, audio, nacin, skupina, opcije, tijek, pomak, govor, poprav
         nacin, skupina = "serijski", 1
         words, info = transkribiraj(model, audio, nacin, skupina, opcije, tijek, pomak)
     stat = None
+    opcije = opcije_popravka(opcije)   # M11.1e: pokus bez upita u ponovnom prepisivanju
     if popravak and govor is not None:
         words, stat = popravi_rupe(model, audio, words, opcije, govor=govor)
     skr = None
@@ -1409,7 +1439,7 @@ def sigurnosna_mreza(a, audio, words, dijelovi, govor, niti, trajanje, ispis=pri
     if a.nacin == "serijski":
         skupina = 1
     opcije = dict(language=None if a.jezik == "auto" else a.jezik, word_timestamps=True,
-                  condition_on_previous_text=False, initial_prompt=a.prompt or vocabulary_prompt(model), beam_size=5)
+                  condition_on_previous_text=False, initial_prompt=upit_glavni(a, model), beam_size=5)
     t2 = time.perf_counter()
     rez = whisper_za_dijelove(model, audio, [dijelovi[i] for i, _r in oznaceni], opcije, skupina)
     whisper = {i: rez[k] for k, (i, _r) in enumerate(oznaceni)}
@@ -1429,7 +1459,7 @@ def sigurnosna_mreza(a, audio, words, dijelovi, govor, niti, trajanje, ispis=pri
         t3 = time.perf_counter()
         # M10.7b: kratke rupe ovdje samo uz SHOFE_KRATKE_RUPE=1 — mjerene su na whisperovim riječima, a
         # Parakeetova vremena riječi su drukčija (više kratkih „rupa" uz stvarne riječi → dvostruke riječi?)
-        novo, stat = popravi_rupe(model, audio, novo, opcije, govor=govor, ispis=ispis,
+        novo, stat = popravi_rupe(model, audio, novo, opcije_popravka(opcije), govor=govor, ispis=ispis,
                                   kratke=kratke_ukljucene(zadano=False))
         info["popravak"] = stat
         info["popravak_s"] = round(time.perf_counter() - t3, 1)
@@ -1655,7 +1685,7 @@ def main_hibrid(a, proj, src):
         if a.nacin == "serijski":
             skupina = 1
         opcije = dict(language=None if a.jezik == "auto" else a.jezik, word_timestamps=True,
-                      condition_on_previous_text=False, initial_prompt=a.prompt or vocabulary_prompt(model),
+                      condition_on_previous_text=False, initial_prompt=upit_glavni(a, model),
                       beam_size=5)
         t2 = time.perf_counter()
         dijelovi_w = [po_dijelu[i][0] for i in za_whisper]
@@ -1884,7 +1914,7 @@ def main():
     print(f"Model {a.model} učitan ({time.time() - t0:.0f}s). Snimka {fmt_time(trajanje)[:-3]} · {uredaj} · "
           f"{opis}{ram_txt}.", flush=True)
 
-    upit = a.prompt or vocabulary_prompt(model)
+    upit = upit_glavni(a, model)
     opcije = dict(
         language=None if a.jezik == "auto" else a.jezik,
         word_timestamps=True,
@@ -1908,7 +1938,8 @@ def main():
                                        **({"skriveno": False} if popravak and not skriveno else {}),
                                        **({"kratke": False} if popravak and not kratke_ukljucene() else {}),
                                        **({"izmisljotine": False} if popravak and not izmisljotine_ukljucene()
-                                          else {})} or None)
+                                          else {}),
+                                       **({"upit": upit_nacin()} if upit_nacin() else {})} or None)
         dijelovi, govor, gotovi, vad_sekundi, razlog = pripremi_nastavak(mapa, otisak, trajanje,
                                                                          lambda: govor_vad(audio))
         if razlog == "drugi":
@@ -1977,6 +2008,9 @@ def main():
     if dijagnoza:
         obrada["dijagnoza"] = dijagnoza.broj
     obrada["priprema_zvuka"] = priprema
+    if upit_nacin():   # M11.1e (pokus): imena iz rječnika nakon transkripcije, kao Parakeet
+        obrada["upit"] = upit_nacin()
+        words, obrada["rjecnik"] = imena_iz_rjecnika(a, words)
     words = ocisti_bez_trajanja(words, obrada)
     zapisi_kratke(obrada, [z for d in redom for z in d.get("kratke") or []],
                   ukljuceno=popravak and kratke_ukljucene())
