@@ -16,6 +16,8 @@
   `sonnet` = Claude Sonnet 5.5.
 - `ispravci_m11b_*.json` — isto, s izričitijim korakom 7 iz M11.1b (redak „Fix misheard words" s podtočkama, verzija
   0.97.0): `m11b_opus`, `m11b_opus2` = Opus 5.5, `m11b_sonnet`, `m11b_sonnet2` = Sonnet 5.5 (po dva neovisna pokretanja).
+- `ispravci_m11h_*.json` — isto, s podtočkom „Spelling" (pravopis po zvuku) i stranim imenima koja model prepozna iz
+  rečenice (M11.1h, verzija 0.99.2): `m11h_opus`, `m11h_opus2` = Opus 5.5, `m11h_sonnet`, `m11h_sonnet2` = Sonnet 5.5.
 
 Ocjena: `python tests/mjerenje_ispravka.py ocijeni tests/fixtures/ispravak/skup_pokusaji143.json
 --ispravci opus=tests/fixtures/ispravak/ispravci_opus.json …`
