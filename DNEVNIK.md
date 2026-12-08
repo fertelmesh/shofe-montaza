@@ -1641,6 +1641,6 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Nove upute: četiri nova pisca (2 × Opus, 2 × Sonnet), dva nova suca: prolazi 3, 3, 2, 3 / 3 kod oba** ✅ (22 / 24), nula krivo pripisanih, nijedno „ne bi objavio"; jedina netočnost (oba suca): `#korupcija` na K9. Po pravilima mreža i dalje 3 / 3 svi.
 - Pisci su usput sami javili: naslov isječka „Dayton skuhan u stranim kuhinjama" i hook „BiH nije protektorat" nisu vjerni govoru → novi zadatak M13.1c. Cijena pravila: tekstovi su „novinskiji" („Hrvatski zastupnik u EP-u…" na svakoj mreži) → pitanje za Marka u M13.2.
 - Testovi: novi `tests/test_mjerenje_objave_sudac.py` (15: anonimna mapa i ključ izvan nje, sjeme, provjera ocjena, spremi-suca i presudi, prolazi, stare upute padaju kod oba suca, nove prolaze bez krivog pripisivanja, novi tekstovi po pravilima i s govornikom na svakoj mreži, pravila u SKILL.md bez primjera iz testa, CLI exit 0/1). Lokalno mjerenje objave, objava, verzija zeleni; cijeli paket u CI-ju.
-- PR #PR. Verzija 0.99.7.
+- PR #159. Verzija 0.99.7.
 - Za Marka: ništa novo; #157 (Pregled M12 / M11) i #38 (prave snimke) i dalje vrijede.
 - Sljedeće: **M13.1c** — naslov i hook isječka vjerni govoru (ista pravila u „Clips for social media"), hashtag samo za temu koja se čuje; zatim M13.2 pregled.
