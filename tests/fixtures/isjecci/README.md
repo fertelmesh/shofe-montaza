@@ -10,3 +10,7 @@
   Opus 5.5, `sonnet1`, `sonnet2` = Claude Sonnet 5.5 (shofe 0.99.3).
 
 Ocjena: `python tests/mjerenje_isjecaka.py ukus RAD/g1 tests/fixtures/isjecci/ocjene_*.json`
+- `ocjene_m12c_*.json` — isto za M12.1c (shofe 0.99.5: `provjeri` traži jedan krug `novi` kad je < 5 ocjena ≥ 7;
+  polje `novi_pokrenut`). `m12c_opus1`, `m12c_opus2` = Opus 5.5; `m12c_sonnet1`, `m12c_sonnet2` = Sonnet 5.5 prije
+  upozorenja na početak („Naime", pozdrav do zareza); `m12c_sonnet3`, `m12c_sonnet4` = Sonnet 5.5 s konačnom verzijom.
+  Ocjena: `python tests/mjerenje_isjecaka.py ukus RAD/g1 tests/fixtures/isjecci/ocjene_m12c_*.json`

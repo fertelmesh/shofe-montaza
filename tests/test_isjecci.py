@@ -247,7 +247,7 @@ def test_rucne_granice_se_poravnaju(projekt):
     c["od"] = round((words[a + 12]["s"] + words[a + 12]["e"]) / 2, 2)
     c["do"] = round(words[b - 2]["e"] - 0.01, 2)
     save(proj / "isjecci.json", data)
-    r = run(proj, "provjeri", code=0)
+    r = run(proj, "provjeri", code=None)   # 1: manje od 5 dobrih, a skraćeni K1 ostavi mjesta za novi (M12.1c)
     assert "granice poravnate na cijele rečenice" in r.stdout
     c2 = next(x for x in load(proj / "isjecci.json")["isjecci"] if x["id"] == c["id"])
     a2, b2 = c2["rijeci"]
@@ -320,6 +320,68 @@ def test_odobri_odbaci_novi(tmp_path):
     assert next(c for c in load(proj / "isjecci.json")["isjecci"] if c["id"] == "K2")["status"] == "prijedlog"
     r = run(proj, "odobri", "K42", code=1)
     assert "nema isječka K42" in r.stderr
+
+
+# ---------------------------------------------------------------- M12.1c: manje od 5 dobrih → Claude jednom traži nove
+def test_malo_dobrih_claude_jednom_trazi_nove(tmp_path):
+    proj = tmp_path / "p"
+    write_project(proj)
+    run(proj, "predlozi", "--broj", "2", code=1)
+    ocijeni_sve(proj, {"K1": 8, "K2": 6})
+    r = run(proj, "provjeri", code=1)   # snimka ima još mjesta, novi još nije pokrenut
+    assert "Samo 1 od 5 ima ocjenu ≥ 7" in r.stdout and "jednom pokreni" in r.stdout and " novi`" in r.stdout
+    assert "ne diži ocjene" in r.stdout and "U redu: 2" in r.stdout
+    assert I.DOBRIH == 5
+    r = run(proj, "novi", "--broj", "2", code=1)
+    data = load(proj / "isjecci.json")
+    assert data["novi_pokrenut"] == 1 and len(data["isjecci"]) == 4
+    ocijeni_sve(proj, {"K1": 8, "K2": 6, "K3": 6, "K4": 5})
+    r = run(proj, "provjeri", code=0)   # novi je već pokrenut → samo napomena, popis ide korisniku
+    assert "Manje od 5 dobrih (1)" in r.stdout and "javi popis takav kakav jest" in r.stdout
+    assert "jednom pokreni" not in r.stdout
+    # „daj još" od korisnika i dalje radi i broji
+    run(proj, "novi", "--broj", "1", code=None)
+    assert load(proj / "isjecci.json")["novi_pokrenut"] == 2
+
+
+def test_malo_dobrih_bez_mjesta_ili_kad_korisnik_bira(tmp_path):
+    proj = tmp_path / "p"
+    write_project(proj)
+    run(proj, "predlozi", "--broj", "2", code=1)
+    ocijeni_sve(proj, {"K1": 8, "K2": 6})
+    # korisnik je već odbacio jedan → bira on, Claude ne traži sam nove
+    run(proj, "odbaci", "K2", code=0)
+    r = run(proj, "provjeri", code=0)
+    assert "Manje od 5 dobrih" in r.stdout and "jednom pokreni" not in r.stdout
+    # snimka nema više mjesta (jedan isječak preko cijele snimke) → napomena, exit 0
+    sn = I.ucitaj(proj)
+    data = {"isjecci": [{"id": "K1", "od": 0.0, "do": sn.words[-1]["e"] + 1, "status": "prijedlog", "ocjena": 6}]}
+    assert I.treba_novih(proj, sn, data, 0) == 0
+    data["isjecci"][0]["do"] = 1.0   # sad ima mjesta
+    assert I.treba_novih(proj, sn, data, 0) == 1
+    data["novi_pokrenut"] = 1
+    assert I.treba_novih(proj, sn, data, 0) == 0
+
+
+def test_pet_dobrih_bez_napomene(tmp_path):
+    proj = tmp_path / "p"
+    proj.mkdir()
+    words, blocks, end = make_words(ponavljanja=2)   # osam dobrih mjesta
+    save(proj / "transcript.json", {"language": "hr", "model": "mock", "words": words})
+    save(proj / "project.json", {"fps": 30, "duration": round(end + 0.5, 3), "clips": []})
+    run(proj, "predlozi", code=1)
+    data = load(proj / "isjecci.json")
+    assert len(data["isjecci"]) >= 5
+    ocijeni_sve(proj, {c["id"]: (8 if n < 5 else 4) for n, c in enumerate(data["isjecci"])})
+    r = run(proj, "provjeri", code=0)
+    assert "Manje od 5" not in r.stdout and "jednom pokreni" not in r.stdout
+    # sva mjesta zauzeta, a samo 4 dobra → napomena bez traženja novih
+    proj4 = tmp_path / "p4"
+    write_project(proj4)
+    run(proj4, "predlozi", code=1)
+    ocijeni_sve(proj4, {c["id"]: 8 for c in load(proj4 / "isjecci.json")["isjecci"]})
+    r = run(proj4, "provjeri", code=0)
+    assert "Manje od 5 dobrih (4)" in r.stdout and "jednom pokreni" not in r.stdout
 
 
 def test_sat_snimke_brzo():

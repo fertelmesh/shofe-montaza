@@ -528,6 +528,7 @@ def spremi_agenta(mapa, ime, model, izlaz=None, rad=None):
         d["heuristika"] = {"ocjena": (c.get("heuristika") or {}).get("ocjena")}
         isj.append(d)
     out = {"ime": ime, "model": model, "snimka": Path(rad).name if rad else "g1", "shofe": data.get("shofe"),
+           "novi_pokrenut": int(data.get("novi_pokrenut") or 0),
            "teme": an.get("teme") or [], "trenuci": an.get("trenuci") or [], "isjecci": isj}
     izlaz = Path(izlaz) if izlaz else ROOT / "tests" / "fixtures" / "isjecci" / f"ocjene_{ime}.json"
     izlaz.parent.mkdir(parents=True, exist_ok=True)
@@ -562,25 +563,28 @@ def ukus(rad, datoteke, ispis=print):
         h = heuristika_s_trenucima(rad, o)
         z.update({"ime": o.get("ime") or Path(f).stem, "model": o.get("model"), "trenutaka": len(o.get("trenuci") or []),
                   "tema": len(o.get("teme") or []), "heuristika_s_trenucima": h["objavljivo"],
+                  "novi": int(o.get("novi_pokrenut") or 0),
                   "heuristika_isjecaka": h["isjecaka"]})
         zapisi.append(z)
         ispis(f"{z['ime']}: za objavu (≥ {UKUS} i po pravilima) {z['za_objavu']} / {z['isjecaka']} "
               f"{'✅' if z['prolazi'] else '❌'}  (≥ {UKUS}: {z['visoko']}, po pravilima: {z['objavljivo']}, "
+              f"kandidata {z['ukupno_kandidata']}, novi {z['novi']}×, "
               f"heuristika s trenucima {h['objavljivo']} / {h['isjecaka']})", flush=True)
     return zapisi
 
 
 def tablica_ukusa(zapisi):
-    L = ["## Isječci: Claudeova ocjena (M12.1b)", "",
+    L = ["## Isječci: Claudeova ocjena (M12.1b/c)", "",
          "| agent | model | tema / trenutaka | heuristika s trenucima (po pravilima) | ≥ 7 | po pravilima | "
-         "**≥ 7 i po pravilima** | ≥ 7 a krivo | < 7 a dobro | ≥ 7 bez konteksta? | Claudeovih |",
-         "|---|---|---|---|---|---|---|---|---|---|---|"]
+         "**≥ 7 i po pravilima** | ≥ 7 a krivo | < 7 a dobro | ≥ 7 bez konteksta? | Claudeovih | kandidata | novi |",
+         "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for z in zapisi:
         L.append(f"| {z['ime']} | {z.get('model') or '?'} | {z['tema']} / {z['trenutaka']} | "
                  f"{z['heuristika_s_trenucima']} / {z['heuristika_isjecaka']} | {z['visoko']} | {z['objavljivo']} | "
                  f"**{z['za_objavu']} / {z['isjecaka']}** {'✅' if z['prolazi'] else '❌'} | "
                  f"{', '.join(z['visoko_krivo']) or '—'} | {', '.join(z['nisko_dobro']) or '—'} | "
-                 f"{', '.join(z['kontekst_visoko']) or '—'} | {z['claudeovih']} |")
+                 f"{', '.join(z['kontekst_visoko']) or '—'} | {z['claudeovih']} | {z.get('ukupno_kandidata', '?')} | "
+                 f"{z.get('novi', 0)}× |")
     for z in zapisi:
         L += ["", f"### {z['ime']}", "", "| # | isječak | ocjena | pravila | kontekst | početak | razlog |",
               "|---|---|---|---|---|---|---|"]
