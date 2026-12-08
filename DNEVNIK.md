@@ -1532,6 +1532,6 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Rezultat (skup #143):** prije Claudea 174 → **151** stvarnih; Opus (M11.1b) 50 / 45 → **25 / 22** (≈ 5 po reelu od 2 min, **2,2–2,5 u minuti**); Sonnet 83 / 89 → 62 / 68. Svježi paket #147: 168 → 143. Drugi čitač pokriva samo ~22 % pogrešaka; od pokrivenih „drugi isto" 15 % → čitač/tekst ≈ 10–15 % preostalih (Opus ~22 → ~19–20). Očita pogreška FLEURS teksta: „Gotove sve su plaže" (svi pišu „Gotovo").
 - Zaključak: s Opusom je titl bliže cilju nego što se činilo — na reelu od ~1 min to je ~2–2,5 riječi (cilj ≤ 2); preostalo su padeži/oblici („mnogim", „psihologiju", „raspuštanjem") i nekoliko krivo čutih riječi.
 - Testovi: `tests/test_mjerenje_ispravka.py` +29 (19 jednakovrijednih parova, 6 koji ostaju pogreška, ocjena, druga čitanja iz rada, čitač na lažnom početku, brojke na skupu #143). Lokalno 67 testova oko mjerenja zeleno; cijeli paket u CI-ju.
-- README (Rječnik): stvarno za ispraviti ~2–2,5 riječi u minuti s Opusom. Bez nove verzije.
+- PR #148. README (Rječnik): stvarno za ispraviti ~2–2,5 riječi u minuti s Opusom. Bez nove verzije.
 - Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
 - Sljedeće: **M11.1e** — pristranost od rječnika u promptu („Kutine mačke"); zatim novi M11.1g (whisper na svim čitanjima istih rečenica — pouzdanija procjena čitača).
