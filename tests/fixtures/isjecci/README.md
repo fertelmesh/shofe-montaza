@@ -14,3 +14,6 @@ Ocjena: `python tests/mjerenje_isjecaka.py ukus RAD/g1 tests/fixtures/isjecci/oc
   polje `novi_pokrenut`). `m12c_opus1`, `m12c_opus2` = Opus 5.5; `m12c_sonnet1`, `m12c_sonnet2` = Sonnet 5.5 prije
   upozorenja na početak („Naime", pozdrav do zareza); `m12c_sonnet3`, `m12c_sonnet4` = Sonnet 5.5 s konačnom verzijom.
   Ocjena: `python tests/mjerenje_isjecaka.py ukus RAD/g1 tests/fixtures/isjecci/ocjene_m12c_*.json`
+- `ispravci_demo_m12.json` — korak 7 (ispravak teksta) na projektu dema M12.2 (tri dijela snimke oko K4, K3, K9): zaseban Claude
+  (Opus 5.5) koji je vidio samo upute koraka 7 iz SKILL.md i `transcript.txt` projekta, bez reference.
+  `{id odsječka: tekst}`; koristi ga `tests/make_demo_m12.py video`.

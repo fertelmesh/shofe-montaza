@@ -1608,3 +1608,15 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #155. Verzija 0.99.5.
 - Za Marka: ništa novo; issue #137 (Pregled M10) i #38 (prave snimke) i dalje vrijede.
 - Sljedeće: **M12.2** — pregled M12 / M11 za Marka (demo titla s drugim čitanjem + 2–3 isječka s pravog govora, issue s konkretnim pitanjima).
+
+## 2026-12-08 16:15 — M12.2 Pregled M12 / M11 (demo na pravom govoru + issue)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137 bez Markova odgovora.
+- Novo (samo demo i CI, proizvod nepromijenjen, verzija ostaje 0.99.5): `tests/make_demo_m12.py` + `.github/workflows/demo_m12.yml`. CI (`govor`, ~3 min, bez whispera) ponovno složi istu snimku od 25 govora kao M12.1 (provjera trajanja i govora prema `paket_g1`) i reel1 skupa titla #143 (provjera rečenica), a u log ide samo zvuk (Opus) oko tri isječka i cijelog reela. Lokalno (`paket`, `video`): pravi prepare.py → plan.py → korak 7 → isjecci.py provjeri/render, kartice kao demo M10. ODLUKE.md.
+- Korak 7 za isječke (SKILL.md „Clips" korak 6) napravio je zaseban Claude (Opus) iz samo uputa koraka 7 i transcript.txt, bez reference: 12 odsječaka (FIFA-i, UEFA-i, „neodvojivi", „Indicije", „dok krade", Daytonu…) → `tests/fixtures/isjecci/ispravci_demo_m12.json`. Provjereno u SRT-ovima isječaka.
+- `demo/M12_isjecci.mp4` (2:33, 7,1 MB): uvod, za K4 „Nogomet i korupcija" (9/10), K3 „Dayton skuhan u stranim kuhinjama" (8/10), K9 „Kriminalca se hvata kad troši" (7/10) kartica s Claudeovom ocjenom/razlogom/hookom + gotov 9:16 isječak (stil `podcast`, hook na početku), završna kartica s mjerenjem. Slika je zamjena (gradijent, valni oblik, vrijeme izvorne snimke) jer VoxPopuli nema sliku. K1 (8) preskočen: počinje „ovog izvješća".
+- `demo/M11_titl.mp4` (1:49, 2,0 MB) i `demo/M11_titl.png`: reel1, gore whisper (crveno precrtano), dolje titl nakon Claudea (zeleno); bez jednakovrijednih **28 → 3** riječi drukčije od teksta. Opusovo drugo čitanje (M11.1i) na reelu1 nije ništa mijenjalo. Pregledane sličice oba videa i PNG.
+- Demo M10 maknut iz `demo/` (link na c0af020), `demo/README.md` novi.
+- Testovi: novi `tests/test_demo_m12.py` (13: odabir isječaka, prozori, ista snimka, `govor` s lažnom snimkom i reelom → paket i trajanja Opusa, drugi reel pada, paket iz loga, pomak riječi i ispravci u `odsjecci`, spremljeni ispravci, isjecci.json, razlike riječi, spajanje ispravaka titla i 28 → 3, ASS boje, workflow). Lokalno zeleni; cijeli paket u CI-ju.
+- PR #156. Issue **#157 „Pregled M12 / M11"** (za-marka): tri pitanja (koje isječke bi objavio, koja riječ u titlu je kriva, stil titla isječaka) + proba na epizodi i reelu, verzija 0.99.5.
+- Za Marka: issue #157; #38 (prave snimke) i dalje najvažniji.
+- Sljedeće: nova prekretnica **M13 Tekstovi za objavu na pravom govoru** (SPEC modul 8) — M13.1 mjerenje na isječcima dema M12.
