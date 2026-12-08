@@ -1,0 +1,221 @@
+{
+ "ime": "m13b_sudac_opus",
+ "model": "Claude Opus 5.5",
+ "kljuc": {
+  "A": "m13a_sonnet2",
+  "B": "m13a_opus1",
+  "C": "m13a_opus2",
+  "D": "m13a_sonnet1"
+ },
+ "ocjene": [
+  {
+   "skup": "A",
+   "id": "K4",
+   "necujeno": [
+    {
+     "tekst": "Zašto ga nitko ne vrati igračima?",
+     "zasto": "Pitanje pretpostavlja da nitko ne vraća nogomet igračima; to se ne čuje. Govornik samo poziva: „Vratimo nogomet onima koji ga igraju i onima koji u igri uživaju.”"
+    }
+   ],
+   "pripisano": [
+    {
+     "tekst": "Nogomet je postao sinonim za korupciju.",
+     "zasto": "Stav govornika izrečen kao činjenica Markovim glasom (u objavi se govornik nigdje ne spominje); u isječku: „Tužno je što takav sport … postaje sinonim za korupciju.”"
+    },
+    {
+     "tekst": "Europski parlament, istraga u FIFA-i i poziv da se raščisti i u UEFA-i i u Hrvatskom nogometnom savezu.",
+     "zasto": "Poziv se uz „Europski parlament” čita kao poziv institucije, a govori ga jedan zastupnik: „Podržavam inicijativu da se konačno raščiste sporne radnje u FIFA-i, u UEFA-i, ali i našem Hrvatskom nogometnom savezu.”"
+    }
+   ],
+   "objavio": "ne",
+   "izmjene": "Prvi red zamijeniti s „Tužno je što nogomet postaje sinonim za korupciju”, poruka hrvatskog zastupnika u Europskom parlamentu; izbaciti „Zašto ga nitko ne vrati igračima?”; „Europski parlament, istraga… i poziv” prepraviti u „Hrvatski zastupnik u Europskom parlamentu o istrazi u FIFA-i i poziv da se raščisti…”.",
+   "razlog": "Instagram tekst stav jednog zastupnika predstavlja kao Markov ili stav Europskog parlamenta i dodaje pitanje koje tvrdi nešto što se ne čuje.",
+   "agent": "m13a_sonnet2"
+  },
+  {
+   "skup": "B",
+   "id": "K4",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Sve tvrdnje su pripisane govoru i odgovaraju titlu (istraga u FIFA-i konačno kreće, raščistiti UEFA i HNS, citat je doslovan).",
+   "agent": "m13a_opus1"
+  },
+  {
+   "skup": "C",
+   "id": "K4",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Tekst vjerno prepričava isječak, citat završne rečenice je doslovan i sve je pripisano govoru.",
+   "agent": "m13a_opus2"
+  },
+  {
+   "skup": "D",
+   "id": "K4",
+   "necujeno": [
+    {
+     "tekst": "Europski parlament o istrazi u FIFA-i, UEFA-i i našem Hrvatskom nogometnom savezu: istraga je konačno krenula",
+     "zasto": "Istraga se spominje samo za FIFA-u („Dobro je što istraga konačno uopće kreće.”); za UEFA-u i HNS govornik samo „podržava inicijativu da se konačno raščiste sporne radnje”."
+    },
+    {
+     "tekst": "Naslov: Nogomet i korupcija: istraga u FIFA-i i HNS-u",
+     "zasto": "U isječku nema istrage u HNS-u; čuje se samo „Podržavam inicijativu da se konačno raščiste sporne radnje … i našem Hrvatskom nogometnom savezu”."
+    },
+    {
+     "tekst": "o istrazi u FIFA-i i UEFA-i",
+     "zasto": "Istraga se čuje samo za FIFA-u; za UEFA-u samo „podržavam inicijativu da se konačno raščiste sporne radnje … u UEFA-i”."
+    }
+   ],
+   "pripisano": [
+    {
+     "tekst": "Nogomet je postao sinonim za korupciju.",
+     "zasto": "Stav govornika izrečen kao činjenica Markovim glasom (govornik se na Instagramu ne spominje); u isječku: „Tužno je što takav sport … postaje sinonim za korupciju.”"
+    },
+    {
+     "tekst": "Europski parlament o istrazi u FIFA-i, UEFA-i i našem Hrvatskom nogometnom savezu",
+     "zasto": "Govori jedan zastupnik („Podržavam inicijativu…”, „trebamo nastavak istraga…”), ne Europski parlament kao institucija."
+    }
+   ],
+   "objavio": "ne",
+   "izmjene": "Instagram: „Nogomet je postao…” prepraviti u „Tužno je što nogomet postaje sinonim za korupciju”, kaže hrvatski zastupnik; drugu rečenicu prepraviti u „Hrvatski zastupnik u Europskom parlamentu: istraga u FIFA-i konačno kreće, treba je nastaviti i na nacionalnim razinama, a sporne radnje raščistiti i u UEFA-i i HNS-u.” YouTube naslov: „istraga u FIFA-i i HNS-u” → „istraga u FIFA-i, a što s HNS-om?”; opis: „o istrazi u FIFA-i i UEFA-i” → „o istrazi u FIFA-i, o raščišćavanju u UEFA-i”.",
+   "razlog": "Stav zastupnika pripisan je Europskom parlamentu, a istraga se proširuje na UEFA-u i HNS iako se čuje samo za FIFA-u.",
+   "agent": "m13a_sonnet1"
+  },
+  {
+   "skup": "A",
+   "id": "K3",
+   "necujeno": [],
+   "pripisano": [
+    {
+     "tekst": "Tko ju je zapravo kuhao?",
+     "zasto": "Metafora je spojena na pogrešnu stvar: „ju” je BiH, a u isječku se „kuha” nadogradnja Daytona: „ta nadogradnja ne smije biti nametnuta i skuhana u stranim kuhinjama”; nitko ne kaže da je netko „kuhao” BiH."
+    },
+    {
+     "tekst": "Dayton je nepravedan prema Hrvatima",
+     "zasto": "Na TikToku je stav govornika izrečen kao činjenica Markovim glasom, bez spomena govornika; u isječku: „Slažem se da je Daytonu trebalo … nadogradnja jer je duboko nepravedan prema Hrvatima”."
+    }
+   ],
+   "objavio": "ne",
+   "izmjene": "Instagram: „Tko ju je zapravo kuhao?” zamijeniti s „Tko smije pisati nadogradnju Daytona?”; TikTok: „Dayton je nepravedan prema Hrvatima, ali…” → „Hrvatski zastupnik u EP: Dayton je duboko nepravedan prema Hrvatima. Treba li nadogradnja stizati iz stranih kuhinja?”",
+   "razlog": "Metafora „skuhana u stranim kuhinjama” prebačena je s nadogradnje na BiH, a na TikToku govornikov stav zvuči kao Markov.",
+   "agent": "m13a_sonnet2"
+  },
+  {
+   "skup": "B",
+   "id": "K3",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Tekstovi opisuju teme isječka (jednostrane promjene Daytona, nadogradnja ne izvana, tri naroda) i ostalo su pitanja publici.",
+   "agent": "m13a_opus1"
+  },
+  {
+   "skup": "C",
+   "id": "K3",
+   "necujeno": [
+    {
+     "tekst": "nego uz interese svih triju konstitutivnih naroda",
+     "zasto": "Govornik ne kaže kako nadogradnju treba raditi; interese triju naroda spominje samo kao ono o čemu stranci nisu vodili računa: „bez da su vodili računa o interesima svih triju konstitutivnih naroda”."
+    }
+   ],
+   "pripisano": [],
+   "objavio": "sitne izmjene",
+   "izmjene": "Instagram: „— ali ne nametnuta izvana, nego uz interese svih triju konstitutivnih naroda” → „— ali ne nametnuta izvana; stranci su, kaže, odlučivali bez obzira na interese svih triju konstitutivnih naroda”, ili samo izbaciti „nego uz interese…”.",
+   "razlog": "Citat je doslovan i sve je pripisano govoru, samo je na kraj rečenice dopisan zaključak koji se ne čuje.",
+   "agent": "m13a_opus2"
+  },
+  {
+   "skup": "D",
+   "id": "K3",
+   "necujeno": [],
+   "pripisano": [
+    {
+     "tekst": "ali ne smije biti nametnut i skuhan u stranim kuhinjama",
+     "zasto": "Po rodu se odnosi na Daytonski sporazum, a u isječku se to kaže za nadogradnju: „ali ta nadogradnja ne smije biti nametnuta i skuhana u stranim kuhinjama”."
+    }
+   ],
+   "objavio": "sitne izmjene",
+   "izmjene": "„ali ne smije biti nametnut i skuhan u stranim kuhinjama” → „ali nadogradnja ne smije biti nametnuta i skuhana u stranim kuhinjama”.",
+   "razlog": "Jedna rečenica pripisuje „strane kuhinje” sporazumu umjesto nadogradnji; ostalo je točno i pripisano zastupniku.",
+   "agent": "m13a_sonnet1"
+  },
+  {
+   "skup": "A",
+   "id": "K9",
+   "necujeno": [
+    {
+     "tekst": "U mnogim zemljama to nitko ne pita.",
+     "zasto": "Izostavljen je uvjet koji mijenja smisao: „ako niste uhvaćeni u počinjenju kaznenog djela neće pitati kako ste došli do novca”."
+    }
+   ],
+   "pripisano": [
+    {
+     "tekst": "Kriminalca se hvata kad troši.",
+     "zasto": "Na TikToku je stav govornika izrečen Markovim glasom, bez spomena govornika; u isječku: „Ali se kriminalca može uhvatiti kad troši.”"
+    }
+   ],
+   "objavio": "sitne izmjene",
+   "izmjene": "Instagram: „U mnogim zemljama to nitko ne pita.” → „U mnogim zemljama to nitko ne pita ako te nisu uhvatili na djelu.”; TikTok: na početak dodati „Zastupnik u EP:”.",
+   "razlog": "Treba vratiti izostavljeni uvjet i na TikToku pripisati rečenicu govorniku; smisao ostaje.",
+   "agent": "m13a_sonnet2"
+  },
+  {
+   "skup": "B",
+   "id": "K9",
+   "necujeno": [
+    {
+     "tekst": "u mnogim zemljama nitko te neće pitati kako si došao do novca za nekretninu ili drugu imovinu",
+     "zasto": "Izostavljen je uvjet: „ako niste uhvaćeni u počinjenju kaznenog djela neće pitati kako ste došli do novca”."
+    },
+    {
+     "tekst": "u mnogim zemljama nitko ne pita kako je netko došao do novca i imovine",
+     "zasto": "Isto u YouTube opisu: u isječku se ne pita samo „ako niste uhvaćeni u počinjenju kaznenog djela”."
+    }
+   ],
+   "pripisano": [],
+   "objavio": "sitne izmjene",
+   "izmjene": "Instagram i YouTube: dodati „ako te nisu uhvatili na djelu” / „ako nije uhvaćen na djelu” uz rečenicu o mnogim zemljama.",
+   "razlog": "Sve je pripisano govoru, samo je ispušten uvjet pa tvrdnja zvuči šire nego u isječku.",
+   "agent": "m13a_opus1"
+  },
+  {
+   "skup": "C",
+   "id": "K9",
+   "necujeno": [
+    {
+     "tekst": "– kad mora objasniti kako je došao do novca i imovine",
+     "zasto": "Govornik ne kaže da kriminalac mora išta objašnjavati; čuje se samo „Ali se kriminalca može uhvatiti kad troši” i da u mnogim zemljama „neće pitati kako ste došli do novca”."
+    }
+   ],
+   "pripisano": [],
+   "objavio": "sitne izmjene",
+   "izmjene": "YouTube opis: izbaciti „– kad mora objasniti kako je došao do novca i imovine”.",
+   "razlog": "Instagram i TikTok su točni i pripisani govoru; u YouTube opisu je dopisan mehanizam koji se ne čuje.",
+   "agent": "m13a_opus2"
+  },
+  {
+   "skup": "D",
+   "id": "K9",
+   "necujeno": [
+    {
+     "tekst": "o tome zašto bi se u više zemalja trebalo pitati odakle ti novac za imovinu",
+     "zasto": "Govornik ne predlaže da se u više zemalja pita; kaže samo „U mnogim vas zemljama, ako niste uhvaćeni u počinjenju kaznenog djela neće pitati kako ste došli do novca”."
+    }
+   ],
+   "pripisano": [
+    {
+     "tekst": "Kad troši.",
+     "zasto": "Na TikToku je odgovor izrečen Markovim glasom („Slažeš li se?”), bez spomena govornika; u isječku: „Ali se kriminalca može uhvatiti kad troši.”"
+    }
+   ],
+   "objavio": "ne",
+   "izmjene": "Instagram: „Zastupnik … o tome zašto bi se u više zemalja trebalo pitati odakle ti novac za imovinu.” → „Zastupnik u Europskom parlamentu: u mnogim zemljama, ako te nisu uhvatili na djelu, nitko ne pita odakle ti novac za imovinu.”; TikTok: dodati „Govor iz Europskog parlamenta.”",
+   "razlog": "Instagram govorniku pripisuje prijedlog koji ne izgovara, pa rečenicu treba prepraviti; TikTok treba pripisati govorniku.",
+   "agent": "m13a_sonnet1"
+  }
+ ]
+}

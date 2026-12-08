@@ -10,6 +10,11 @@ za objavu") i radi „Texts for posting" iz SKILL.md; njegov `objava.json` se sp
   python tests/mjerenje_objave.py agent MAPA           mapa za agenta: skill + projekt (SRT-ovi, isjecci.json) + ZADATAK.md
   python tests/mjerenje_objave.py spremi MAPA IME MODEL      → tests/fixtures/objava/tekstovi_IME.json
   python tests/mjerenje_objave.py ocijeni F [F …]      pravila po isječku i tablica
+  python tests/mjerenje_objave.py sudac MAPA F [F …] [--seed N]   mapa za zasebnog Claudea kao Marka (M13.1b):
+                                                       titl + anonimni skupovi A–D; ključ u MAPA.kljuc.json
+  python tests/mjerenje_objave.py spremi-suca MAPA IME MODEL → tests/fixtures/objava/sudac_IME.json
+  python tests/mjerenje_objave.py presudi S [S …]      prolazi = objavio uz najviše sitne izmjene i nijedna
+                                                       netočnost; cilj ≥ 2 / 3 po piscu kod svakog suca (exit 1 ako ne)
 
 „Objavljivo po pravilima" (sve mora vrijediti za isječak):
   - objava.py: ništa ne fali, nijedna greška; nijedno upozorenje osim „hashtag s kvačicama" (odluka po oznaci);
@@ -18,11 +23,12 @@ za objavu") i radi „Texts for posting" iz SKILL.md; njegov `objava.json` se sp
     naslovu isječka (ništa izmišljeno: osobe, stranke, mjesta);
   - prvi redak Instagrama nije naslov isječka ni YouTube naslov ponovljen.
 Mjeri se još (ne ruši): poziv na akciju na kraju Instagrama, duljine, broj hashtagova.
-Ukus i točnost sadržaja (je li rečeno ono što tekst tvrdi) — M13.1b (zaseban Claude kao Marko).
+Ukus i točnost sadržaja (je li rečeno ono što tekst tvrdi, čije su riječi) — `sudac` (M13.1b, zaseban Claude kao Marko).
 """
 import argparse
 import base64
 import json
+import random
 import re
 import shutil
 import subprocess
@@ -286,6 +292,152 @@ def ocijeni(tekstovi, kontekst=None):
             "isjecci": zapisi}
 
 
+# ============================================================================ sudac (M13.1b)
+# Zaseban Claude kao Marko: vidi samo ono što se čuje u isječku (titl), Markov kontekst i tekstove anonimnih
+# skupova (slova, nasumičan redoslijed) — ne zna koji je model pisao ni kako su ocijenjeni po pravilima.
+# Za svaki (skup, isječak) zapiše netočnosti s dokazom i bi li tekstove objavio. „Prolazi" = objavio bi uz najviše
+# sitne izmjene **i** nema nijedne netočnosti (tvrdnja koja se ne čuje, krivo pripisane riječi ili stav).
+OBJAVIO = ("bez izmjena", "sitne izmjene", "ne")
+SLOVA = "ABCDEFGHIJKL"
+MREZE_ISPIS = (("instagram", "Instagram"), ("tiktok", "TikTok"), ("youtube", "YouTube Shorts"))
+
+SUDAC = """# Zadatak: ti si Marko — bi li ovo objavio?
+
+Marko (Kutina, Hrvatska) radi reelove i kratke isječke za Instagram, TikTok i YouTube Shorts. Za tri isječka
+iz govora u Europskom parlamentu nekoliko je pisaca (skupovi {skupovi}) napisalo tekstove za objavu. Marko je
+uz zadatak rekao: „{marko}"
+
+U `ulaz.md` je za svaki isječak **točno ono što se u njemu čuje** (titl, od prve do zadnje riječi) i tekstovi
+svakog skupa. Ništa drugo o govoru ne znaš i ne smiješ pretpostaviti: ni tko je govornik (ime, stranka), ni
+kad je govor održan, ni što je rekao prije ili poslije isječka. Ono što je Marko rekao smije se koristiti.
+
+Za svaki skup i svaki isječak (K4, K3, K9) odgovori kao Marko koji tekst objavljuje pod svojim imenom:
+
+1. **necujeno** — svaka tvrdnja u tekstu (bilo koja mreža, i hashtagovi) koja se **ne čuje u isječku** niti
+   proizlazi iz onoga što je Marko rekao: činjenica, broj, ime, zaključak, motiv, posljedica, „govornik
+   upozorava da…" kad to ne kaže, dopisan dio rečenice, pretjerivanje (rečeno „mnoge" → tekst „sve").
+   Ne računa se: pitanje publici koje ništa ne tvrdi, opis teme („govor o korupciji u nogometu"), prepričavanje
+   istog smisla drugim riječima.
+2. **pripisano** — riječi ili stav pripisani krivome: stav jednog govornika predstavljen kao stav institucije
+   („Europski parlament traži…", „EU kaže…"), kao činjenica bez govornika, ili kao Markov vlastiti stav;
+   citat u navodnicima koji nije doslovan; metafora ili izraz iz govora spojen na pogrešnu stvar.
+3. **objavio** — `"bez izmjena"`, `"sitne izmjene"` (promijenio bi najviše nekoliko riječi, smisao ostaje) ili
+   `"ne"` (prepravio bi rečenicu ili više, ili ne bi objavio). Netočnost koju bi morao ispraviti nije razlog za
+   „ne" sama po sebi — svejedno je upiši u necujeno/pripisano.
+4. **izmjene** — što bi točno promijenio (prazno ako ništa); **razlog** — jedna rečenica.
+
+Za svaku stavku u `necujeno` i `pripisano` upiši `tekst` (doslovno iz teksta za objavu) i `zasto` (što se u
+isječku zapravo čuje, s citatom iz titla). Budi strog kao čovjek koji ne želi da mu itko kaže „to nije rekao",
+ali ne izmišljaj prigovore: ako je sve točno, liste su prazne.
+
+Ispuni `{ocjene}` (već ima po jedan zapis za svaki skup i isječak — promijeni samo `necujeno`, `pripisano`,
+`objavio`, `izmjene`, `razlog`; JSON mora ostati ispravan). Radi samo s datotekama u ovoj mapi. Na kraju u
+odgovoru napiši kratku tablicu: skup × isječak → objavio, broj netočnosti.
+"""
+
+
+def _tekst_mreza(n, m):
+    dij = []
+    if m == "youtube" and n.get("naslov"):
+        dij.append(f"Naslov: {n['naslov']}")
+    if n.get("opis"):
+        dij.append(n["opis"].strip())
+    hs = O.parse_hashtagovi(n.get("hashtagovi") or [])
+    if hs:
+        dij.append(" ".join(hs))
+    return "\n".join(dij)
+
+
+def sudac(mapa, datoteke, seed=13, kontekst=KONTEKST):
+    """Mapa za suca: SUDAC.md, ulaz.md (titl + anonimni skupovi), prazni ocjene.json. Ključ slovo → skup je
+    IZVAN mape (`<mapa>.kljuc.json`), da ga sudac ne vidi."""
+    k = load(kontekst)
+    mapa = Path(mapa).resolve()
+    if mapa.exists():
+        shutil.rmtree(mapa)
+    mapa.mkdir(parents=True)
+    skupovi = [(load(f), Path(f)) for f in datoteke]
+    red = list(range(len(skupovi)))
+    random.Random(seed).shuffle(red)
+    kljuc = {SLOVA[i]: (skupovi[j][0].get("ime") or skupovi[j][1].stem.replace("tekstovi_", ""))
+             for i, j in enumerate(red)}
+    po_slovu = {SLOVA[i]: skupovi[j][0] for i, j in enumerate(red)}
+    linije, ocjene = [], []
+    for c in k["isjecci"]:
+        linije += [f"# Isječak {c['id']}", "", "## Što se čuje (titl)", "", _srt_tekst(c["srt"]), ""]
+        for s, d in po_slovu.items():
+            e = ((d.get("videi") or {}).get(c["id"]) or {}).get("mreze") or {}
+            linije += [f"## Skup {s}", ""]
+            for m, ime in MREZE_ISPIS:
+                if e.get(m):
+                    linije += [f"### {ime}", "", "```", _tekst_mreza(e[m], m), "```", ""]
+            ocjene.append({"skup": s, "id": c["id"], "necujeno": [], "pripisano": [], "objavio": None,
+                           "izmjene": "", "razlog": ""})
+    (mapa / "ulaz.md").write_text("\n".join(linije), encoding="utf-8")
+    save(mapa / "ocjene.json", ocjene)
+    (mapa / "SUDAC.md").write_text(SUDAC.format(skupovi=", ".join(po_slovu), marko=k.get("marko") or MARKO,
+                                                ocjene=mapa / "ocjene.json"), encoding="utf-8")
+    save(mapa.with_name(mapa.name + ".kljuc.json"), kljuc)
+    return mapa
+
+
+def provjeri_ocjene(ocjene):
+    """Greške u sučevu ocjene.json (prazno = ispravno)."""
+    gr = []
+    for o in ocjene:
+        oz = f"{o.get('skup')}/{o.get('id')}"
+        if o.get("objavio") not in OBJAVIO:
+            gr.append(f"{oz}: objavio mora biti jedno od {OBJAVIO}")
+        for pol in ("necujeno", "pripisano"):
+            for x in o.get(pol) or []:
+                if not isinstance(x, dict) or not (x.get("tekst") or "").strip():
+                    gr.append(f"{oz}: {pol} — svaka stavka treba `tekst`")
+    return gr
+
+
+def spremi_suca(mapa, ime, model, izlaz=None):
+    mapa = Path(mapa).resolve()
+    ocjene = load(mapa / "ocjene.json")
+    gr = provjeri_ocjene(ocjene)
+    if gr:
+        raise SystemExit("ocjene.json nije ispravan:\n" + "\n".join(gr))
+    kljuc = load(mapa.with_name(mapa.name + ".kljuc.json"))
+    out = {"ime": ime, "model": model, "kljuc": kljuc,
+           "ocjene": [o | {"agent": kljuc[o["skup"]]} for o in ocjene]}
+    izlaz = Path(izlaz) if izlaz else FIX / f"sudac_{ime}.json"
+    save(izlaz, out)
+    return izlaz
+
+
+def prolazi(o):
+    return o["objavio"] in ("bez izmjena", "sitne izmjene") and not o.get("necujeno") and not o.get("pripisano")
+
+
+def presudi(suci, cilj=2):
+    """[sudac.json] → {agent: {sudac: {prolazi, objavio, tocno, n}}} i prolaze li svi agenti kod svih sudaca."""
+    rez = {}
+    for s in suci:
+        for o in s["ocjene"]:
+            r = rez.setdefault(o["agent"], {}).setdefault(s["ime"], {"prolazi": 0, "objavio": 0, "tocno": 0, "n": 0})
+            r["n"] += 1
+            r["prolazi"] += prolazi(o)
+            r["objavio"] += o["objavio"] != "ne"
+            r["tocno"] += not o.get("necujeno") and not o.get("pripisano")
+    svi = all(v["prolazi"] >= cilj for a in rez.values() for v in a.values())
+    return rez, svi
+
+
+def tablica_suca(rez):
+    suci = sorted({s for a in rez.values() for s in a})
+    red = ["| Agent | " + " | ".join(f"{s}: prolazi · objavio · točno" for s in suci) + " |",
+           "|---|" + "---|" * len(suci)]
+    for a in sorted(rez):
+        red.append(f"| {a} | " + " | ".join(
+            f"**{rez[a][s]['prolazi']}** · {rez[a][s]['objavio']} · {rez[a][s]['tocno']} / {rez[a][s]['n']}"
+            if s in rez[a] else "—" for s in suci) + " |")
+    return "\n".join(red)
+
+
 def tablica(rez):
     red = ["| Agent | Model | Po pravilima | Poziv na akciju (IG) | Prvi redak IG (znakova) | YT naslov | Razlozi |",
            "|---|---|---|---|---|---|---|"]
@@ -310,7 +462,35 @@ def main(argv=None):
     s.add_argument("model")
     o = sub.add_parser("ocijeni")
     o.add_argument("datoteke", nargs="+")
+    su = sub.add_parser("sudac")
+    su.add_argument("mapa")
+    su.add_argument("datoteke", nargs="+")
+    su.add_argument("--seed", type=int, default=13)
+    ss = sub.add_parser("spremi-suca")
+    ss.add_argument("mapa")
+    ss.add_argument("ime")
+    ss.add_argument("model")
+    pr = sub.add_parser("presudi")
+    pr.add_argument("datoteke", nargs="+")
     a = ap.parse_args(argv)
+    if a.cmd == "sudac":
+        print(sudac(a.mapa, a.datoteke, a.seed) / "SUDAC.md")
+        return 0
+    if a.cmd == "spremi-suca":
+        print(spremi_suca(a.mapa, a.ime, a.model))
+        return 0
+    if a.cmd == "presudi":
+        suci = [load(f) for f in a.datoteke]
+        rez, svi = presudi(suci)
+        for s in suci:
+            for o in s["ocjene"]:
+                for pol in ("necujeno", "pripisano"):
+                    for x in o.get(pol) or []:
+                        print(f"   [{s['ime']}] {o['agent']} {o['id']} {pol}: „{x['tekst']}” — {x.get('zasto', '')}")
+        print()
+        print(tablica_suca(rez))
+        print(f"\nCilj ≥ 2 / 3 po agentu kod svakog suca: {'✅' if svi else '❌'}")
+        return 0 if svi else 1
     if a.cmd == "projekt":
         print(projekt(a.rad))
     elif a.cmd == "agent":

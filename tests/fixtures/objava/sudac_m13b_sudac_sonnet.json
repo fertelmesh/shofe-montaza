@@ -1,0 +1,188 @@
+{
+ "ime": "m13b_sudac_sonnet",
+ "model": "Claude Sonnet 5.5",
+ "kljuc": {
+  "A": "m13a_opus2",
+  "B": "m13a_sonnet2",
+  "C": "m13a_sonnet1",
+  "D": "m13a_opus1"
+ },
+ "ocjene": [
+  {
+   "skup": "A",
+   "id": "K4",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Sve se čuje u isječku, citat je doslovan, govornik je uredno naveden.",
+   "agent": "m13a_opus2"
+  },
+  {
+   "skup": "B",
+   "id": "K4",
+   "necujeno": [],
+   "pripisano": [
+    {
+     "tekst": "Nogomet je postao sinonim za korupciju.",
+     "zasto": "Govornik kaže: \"Tužno je što takav sport i neodvojivi dio našeg identiteta postaje sinonim za korupciju.\" U tekstu je to gola činjenica/Markov stav bez govornika, a bez tuge i bez \"postaje\"."
+    }
+   ],
+   "objavio": "ne",
+   "izmjene": "Prvu rečenicu bi preformulirao u pitanje ili pripisao zastupniku (\"Zastupnik: tužno je što nogomet postaje sinonim za korupciju\") i izbacio \"Zašto ga nitko ne vrati igračima?\".",
+   "razlog": "Uvodna tvrdnja je izrečena kao moja činjenica, pa bih prepravio uvod.",
+   "agent": "m13a_sonnet2"
+  },
+  {
+   "skup": "C",
+   "id": "K4",
+   "necujeno": [
+    {
+     "tekst": "istraga u FIFA-i, UEFA-i i našem Hrvatskom nogometnom savezu: istraga je konačno krenula",
+     "zasto": "Čuje se samo \"Dobro je što istraga konačno uopće kreće\" (istraga u FIFA-i) i poziv da se \"raščiste sporne radnje u FIFA-i, u UEFA-i, ali i našem Hrvatskom nogometnom savezu\"; istraga u UEFA-i ili HNS-u se ne spominje kao postojeća."
+    },
+    {
+     "tekst": "Naslov: Nogomet i korupcija: istraga u FIFA-i i HNS-u",
+     "zasto": "Istraga se spominje samo u FIFA-i; za HNS govornik traži \"nastavak istraga i na nacionalnim razinama\", ne kaže da istraga u HNS-u teče."
+    }
+   ],
+   "pripisano": [
+    {
+     "tekst": "Nogomet je postao sinonim za korupciju. Tužno, ali istina?",
+     "zasto": "Govornik kaže da je \"tužno je što takav sport ... postaje sinonim za korupciju\"; tekst to iznosi kao činjenicu bez govornika i dodaje \"istina\"."
+    },
+    {
+     "tekst": "Europski parlament o istrazi u FIFA-i, UEFA-i i našem Hrvatskom nogometnom savezu",
+     "zasto": "Govori jedan zastupnik (\"Podržavam inicijativu...\"), ne Europski parlament kao institucija."
+    }
+   ],
+   "objavio": "ne",
+   "izmjene": "Prepravio bih uvod (pripisao zastupniku umjesto \"istina\", \"Europski parlament\" zamijenio sa \"Zastupnik u Europskom parlamentu\"), te istragu ograničio na FIFA-u i poziv na raščišćavanje u UEFA-i i HNS-u (isto u naslovu YouTubea).",
+   "razlog": "Više rečenica krivo pripisuje stav instituciji i sugerira istrage koje se ne čuju.",
+   "agent": "m13a_sonnet1"
+  },
+  {
+   "skup": "D",
+   "id": "K4",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Tekst vjerno prepričava isječak, citat je doslovan dio rečenice, izvor je naveden.",
+   "agent": "m13a_opus1"
+  },
+  {
+   "skup": "A",
+   "id": "K3",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Citat je doslovan, svi navodi se čuju u govoru, a govor je izričito pripisan zastupniku u EP.",
+   "agent": "m13a_opus2"
+  },
+  {
+   "skup": "B",
+   "id": "K3",
+   "necujeno": [],
+   "pripisano": [
+    {
+     "tekst": "Dugo je BiH bila tretirana kao protektorat. Tko ju je zapravo kuhao?",
+     "zasto": "Govornik kaže \"Dugo je Bosna i Hercegovina bila tretirana kao protektorat\", a \"skuhana u stranim kuhinjama\" odnosi se na nadogradnju Daytona, ne na BiH; tvrdnja je i izrečena bez govornika."
+    },
+    {
+     "tekst": "Dayton je nepravedan prema Hrvatima, ali treba li nadogradnja stizati iz stranih kuhinja?",
+     "zasto": "Govornik kaže da je Dayton \"duboko nepravedan prema Hrvatima\"; u TikToku je to Markova gola tvrdnja bez govornika."
+    }
+   ],
+   "objavio": "ne",
+   "izmjene": "Izbacio bih \"Tko ju je zapravo kuhao?\", dodao \"Zastupnik:\" ispred tvrdnje o protektoratu i u TikToku pripisao tvrdnju o nepravednosti Daytona zastupniku.",
+   "razlog": "Metafora iz govora spojena je na krivu stvar, a stavovi su izrečeni kao moje činjenice.",
+   "agent": "m13a_sonnet2"
+  },
+  {
+   "skup": "C",
+   "id": "K3",
+   "necujeno": [],
+   "pripisano": [
+    {
+     "tekst": "Dugo je BiH bila tretirana kao protektorat.",
+     "zasto": "Govornik kaže \"Dugo je Bosna i Hercegovina bila tretirana kao protektorat\"; u tekstu je to činjenica bez govornika, odmah prije \"Zastupnik...\"."
+    }
+   ],
+   "objavio": "sitne izmjene",
+   "izmjene": "Ispred prve rečenice dodao bih \"Zastupnik:\" (\"Zastupnik: dugo je BiH bila tretirana kao protektorat\").",
+   "razlog": "Ostalo je točno; treba samo pripisati tvrdnju o protektoratu govorniku.",
+   "agent": "m13a_sonnet1"
+  },
+  {
+   "skup": "D",
+   "id": "K3",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Sve se čuje u isječku, a govor je pripisan hrvatskom glasu u EP bez dodanih tvrdnji.",
+   "agent": "m13a_opus1"
+  },
+  {
+   "skup": "A",
+   "id": "K9",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Prepričavanje je točno, ključni uvjet (\"ako niste uhvaćeni\") je zadržan, a ostalo su pitanja publici.",
+   "agent": "m13a_opus2"
+  },
+  {
+   "skup": "B",
+   "id": "K9",
+   "necujeno": [
+    {
+     "tekst": "U mnogim zemljama to nitko ne pita.",
+     "zasto": "Govornik kaže da u mnogim zemljama, \"ako niste uhvaćeni u počinjenju kaznenog djela neće pitati\" kako ste došli do novca; uvjet je izostavljen pa tvrdnja postaje opća."
+    }
+   ],
+   "pripisano": [],
+   "objavio": "sitne izmjene",
+   "izmjene": "\"U mnogim zemljama to nitko ne pita\" → \"U mnogim zemljama, ako te ne uhvate na djelu, nitko ne pita\".",
+   "razlog": "Izostavljen je uvjet koji mijenja značenje, ali je ispravak nekoliko riječi.",
+   "agent": "m13a_sonnet2"
+  },
+  {
+   "skup": "C",
+   "id": "K9",
+   "necujeno": [
+    {
+     "tekst": "Zastupnik u Europskom parlamentu o tome zašto bi se u više zemalja trebalo pitati odakle ti novac za imovinu.",
+     "zasto": "Govornik samo kaže da u mnogim zemljama neće pitati kako ste došli do novca ako niste uhvaćeni i da se kriminalca \"može uhvatiti kad troši\"; ne kaže da bi se trebalo pitati."
+    },
+    {
+     "tekst": "zašto pitanje odakle novac za imovinu ima smisla",
+     "zasto": "Govornik ne tvrdi da pitanje o podrijetlu novca \"ima smisla\", samo da se kriminalca može uhvatiti kad troši."
+    }
+   ],
+   "pripisano": [],
+   "objavio": "sitne izmjene",
+   "izmjene": "Zamijenio bih \"zašto bi se u više zemalja trebalo pitati odakle ti novac\" s \"da se u mnogim zemljama ne pita odakle ti novac ako te nisu uhvatili\", i slično u YouTube opisu.",
+   "razlog": "Dopisan je zaključak koji govornik nije izrekao, ali ispravak je mala izmjena.",
+   "agent": "m13a_sonnet1"
+  },
+  {
+   "skup": "D",
+   "id": "K9",
+   "necujeno": [
+    {
+     "tekst": "u mnogim zemljama nitko te neće pitati kako si došao do novca za nekretninu ili drugu imovinu",
+     "zasto": "Govornik kaže: \"ako niste uhvaćeni u počinjenju kaznenog djela neće pitati\"; uvjet je izostavljen pa tvrdnja o \"nitko te neće pitati\" postaje opća (isto u YouTube opisu)."
+    }
+   ],
+   "pripisano": [],
+   "objavio": "sitne izmjene",
+   "izmjene": "Dodao bih uvjet: \"ako te ne uhvate na djelu, nitko te neće pitati...\" (u Instagramu i YouTube opisu).",
+   "razlog": "Izostavljen je uvjet iz govora, ali je ispravak nekoliko riječi.",
+   "agent": "m13a_opus1"
+  }
+ ]
+}

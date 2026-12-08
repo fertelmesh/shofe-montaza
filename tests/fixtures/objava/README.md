@@ -9,3 +9,10 @@
   `m13a_opus1`, `m13a_opus2` = Claude Opus 5.5, `m13a_sonnet1`, `m13a_sonnet2` = Claude Sonnet 5.5 (shofe 0.99.5).
 
 Ocjena: `python tests/mjerenje_objave.py ocijeni tests/fixtures/objava/tekstovi_*.json`
+- `tekstovi_m13b_*.json` — isto, četiri nova pisca (2 × Opus 5.5, 2 × Sonnet 5.5) s pravilima „Say only what is said" i
+  „Whose words" u SKILL.md (shofe 0.99.7).
+- `sudac_*.json` — zaseban Claude kao Marko (M13.1b; `mjerenje_objave.py sudac` → `spremi-suca`): vidi samo titl, Markov
+  kontekst i anonimne skupove A–D; po skupu × isječku `necujeno`, `pripisano` (s dokazom iz titla) i `objavio`; `kljuc`
+  i `agent` dodani pri spremanju. `sudac_m13b_*` ocjenjuju `tekstovi_m13a_*`, `sudac_m13b2_*` ocjenjuju `tekstovi_m13b_*`.
+
+Točnost: `python tests/mjerenje_objave.py presudi tests/fixtures/objava/sudac_m13b2_*.json`

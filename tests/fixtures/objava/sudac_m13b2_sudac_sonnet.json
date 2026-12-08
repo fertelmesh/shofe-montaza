@@ -1,0 +1,137 @@
+{
+ "ime": "m13b2_sudac_sonnet",
+ "model": "Claude Sonnet 5.5",
+ "kljuc": {
+  "A": "m13b_opus2",
+  "B": "m13b_opus1",
+  "C": "m13b_sonnet1",
+  "D": "m13b_sonnet2"
+ },
+ "ocjene": [
+  {
+   "skup": "A",
+   "id": "K4",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Sve tvrdnje i citati odgovaraju titlu, a stavovi su pripisani zastupniku.",
+   "agent": "m13b_opus2"
+  },
+  {
+   "skup": "B",
+   "id": "K4",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Sve tvrdnje i citati odgovaraju titlu, a stavovi su pripisani zastupniku.",
+   "agent": "m13b_opus1"
+  },
+  {
+   "skup": "C",
+   "id": "K4",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Sve tvrdnje i citati odgovaraju titlu, a stavovi su pripisani zastupniku.",
+   "agent": "m13b_sonnet1"
+  },
+  {
+   "skup": "D",
+   "id": "K4",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Sve tvrdnje i citati odgovaraju titlu, a stavovi su pripisani zastupniku.",
+   "agent": "m13b_sonnet2"
+  },
+  {
+   "skup": "A",
+   "id": "K3",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Sve tvrdnje i citati odgovaraju titlu, a stavovi su pripisani zastupniku.",
+   "agent": "m13b_opus2"
+  },
+  {
+   "skup": "B",
+   "id": "K3",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Sve tvrdnje i citati odgovaraju titlu, a stavovi su pripisani zastupniku.",
+   "agent": "m13b_opus1"
+  },
+  {
+   "skup": "C",
+   "id": "K3",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Sve tvrdnje i citati odgovaraju titlu, a stavovi su pripisani zastupniku.",
+   "agent": "m13b_sonnet1"
+  },
+  {
+   "skup": "D",
+   "id": "K3",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Sve tvrdnje i citati odgovaraju titlu, a stavovi su pripisani zastupniku.",
+   "agent": "m13b_sonnet2"
+  },
+  {
+   "skup": "A",
+   "id": "K9",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Sve tvrdnje i citati odgovaraju titlu, a stavovi su pripisani zastupniku.",
+   "agent": "m13b_opus2"
+  },
+  {
+   "skup": "B",
+   "id": "K9",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Sve tvrdnje i citati odgovaraju titlu, a stavovi su pripisani zastupniku.",
+   "agent": "m13b_opus1"
+  },
+  {
+   "skup": "C",
+   "id": "K9",
+   "necujeno": [
+    {
+     "tekst": "#korupcija (hashtag u Instagram, TikTok i YouTube Shorts tekstu)",
+     "zasto": "Isječak govori o hvatanju kriminalca kad troši i o porijeklu imovine ('Ali se kriminalca može uhvatiti kad troši'); riječ ni tema korupcije ne čuju se."
+    }
+   ],
+   "pripisano": [],
+   "objavio": "sitne izmjene",
+   "izmjene": "Maknuo bih hashtag #korupcija (npr. zamijenio s #kriminal koji već stoji).",
+   "razlog": "Tekst je vjeran isječku, osim hashtaga koji govor uokviruje kao korupciju.",
+   "agent": "m13b_sonnet1"
+  },
+  {
+   "skup": "D",
+   "id": "K9",
+   "necujeno": [],
+   "pripisano": [],
+   "objavio": "bez izmjena",
+   "izmjene": "",
+   "razlog": "Sve tvrdnje i citati odgovaraju titlu, a stavovi su pripisani zastupniku.",
+   "agent": "m13b_sonnet2"
+  }
+ ]
+}
