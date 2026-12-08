@@ -524,6 +524,7 @@ Prije rendera Claude pročita cijeli titl, rečenicu po rečenicu, i ispravi kri
 - Ako rječnik nešto krivo ispravi, samo vrati staru riječ u titlovima; Shofe to primijeti i više ne radi taj ispravak.
 - Reci Claudeu: „pokaži rječnik" (što je naučio), „zapamti ime Ivan Horvat" (prije transkripcije gosta), „uvijek piši SF klima umjesto esef klima", „zaboravi ispravak X".
 - `rjecnik.txt` u skillu je osnovni popis imena (Sunčani put, SF klima, Kutina...). Ono što Shofe nauči i što dodaš čuva se u `%LOCALAPPDATA%\Shofe\rjecnik.json`, pa ostaje i kad ponovno instaliraš Shofe.
+- Od verzije 0.99.1: imena iz rječnika whisper dobije kao savjet samo u glavnom prepisivanju. Kad kratak, nejasan komadić (ponovljeni početak, rupa) prepisuje još jednom, radi bez rječnika — tamo je znao napisati riječ iz rječnika umjesto izgovorene („Kutine mačke“ umjesto „kućne mačke“, „Pamela Mark Ferguson“) ili cijeli popis („Fertelmeš, Kutina, SF klima“ usred rečenice). Na 30 minuta govora takvih mjesta je bilo 3, sad 0. Imena koja je whisper ipak malo krivo napisao Shofe nakon prepisivanja ispravi po sličnosti, s pravim padežom („Fertelmesu“ → „Fertelmešu“), kao kod Parakeeta.
 
 ## Glazba
 

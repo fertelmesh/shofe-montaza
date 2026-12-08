@@ -18,6 +18,10 @@ name: ponovljeni pokušaji na pravom govoru
 # ulaz `kratke` = 0 ih isključi (SHOFE_KRATKE_RUPE=0, kao prije M10.7b).
 # M10.8: poznate izmišljotine („Hvala što pratite kanal.") usred prijepisa — transcribe.py taj dio prepiše ponovno
 # (zamijeni / izbaci / zadrži); tablica ih ocijeni prema referenci. Ulaz `izmisljotine` = 0 = kao prije M10.8.
+# M11.1e: riječi iz rječnika (upit: Marko Fertelmeš, Kutina, SF klima …) koje nisu izgovorene — „Kutine mačke"
+# umjesto „kućne mačke", prepisan upit — u svakom pokretanju (`mjerenje_upita.py`). Ulaz `upit` (glavni / bez):
+# isti reelovi još jednom sa SHOFE_UPIT u rad_upit/ — iste tablice, usporedba na istom stroju. Pokus (run 47969858317, 9 reelova):
+# upit samo u glavnoj transkripciji → 0 mjesta (svi prolazi: 3) → zadano od M11.1e; `svi` = kao prije, `bez` = nigdje.
 
 on:
   schedule:
@@ -45,6 +49,9 @@ on:
       izmisljotine:
         description: "M10.8: prazno = kao proizvod (izmišljotine u prijepisu se prepišu ponovno); 0 = isključeno"
         default: ""
+      upit:
+        description: "M11.1e: prazno = samo proizvod (upit samo u glavnoj transkripciji); svi / bez = još jednom s SHOFE_UPIT (usporedba)"
+        default: ""
   pull_request:
     paths:
       - shofe-montaza/scripts/plan.py
@@ -54,10 +61,11 @@ on:
       - shofe-montaza/scripts/uredi.py
       - shofe-montaza/scripts/sadrzaj.py
       - tests/mjerenje_naredbi.py
+      - tests/mjerenje_upita.py
       - .github/workflows/pokusaji.yml
 
 concurrency:
-  group: pokusaji-${{ github.ref }}
+  group: pokusaji-${{ github.ref }}-${{ inputs.upit || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -78,6 +86,7 @@ jobs:
       MINUTA: ${{ inputs.minuta || '3' }}
       MOTOR: ${{ inputs.motor || 'auto' }}
       SHOFE_SKRIVENI_UPIT: ${{ inputs.skriveni_upit || '' }}
+      UPIT: ${{ inputs.upit || '' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -109,6 +118,9 @@ jobs:
       - name: Tablica
         if: always()
         run: python tests/mjerenje_pokusaja.py tablica rad/* --json rad/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Riječi iz rječnika (upit)
+        if: always()
+        run: python tests/mjerenje_upita.py rad rad/* --json rad/upit.json | tee -a "$GITHUB_STEP_SUMMARY"
       # M10.2a: naredbe po sadržaju (makni / zadrži po citatu) na istim transkriptima, svaka od plana
       - name: Naredbe po sadržaju
         if: always()
@@ -127,6 +139,28 @@ jobs:
           echo "## Bez kratkih rupa (isti prijepis, kao proizvod do M10.7b)" | tee -a "$GITHUB_STEP_SUMMARY"
           python tests/mjerenje_pokusaja.py tablica rad_bez/* | tee -a "$GITHUB_STEP_SUMMARY"
           python tests/mjerenje_naredbi.py mjeri rad_bez/*/ --json naredbe_bez.json | tee -a "$GITHUB_STEP_SUMMARY"
+      # M11.1e: isti reelovi s pokusom SHOFE_UPIT (ručno, ulaz `upit`) — iste tablice za usporedbu
+      - name: Pokus upita (transcribe.py + plan.py)
+        if: always() && env.UPIT != ''
+        run: |
+          for d in reel/reel* isto/reel*; do
+            ime="$(basename $(dirname $d))_$(basename $d)"
+            SHOFE_UPIT="$UPIT" python tests/mjerenje_pokusaja.py mjeri "$d" "rad_upit/$ime" --motor "$MOTOR"
+          done
+      - name: Pokus upita (tablice)
+        if: always() && env.UPIT != ''
+        run: |
+          echo "## Pokus SHOFE_UPIT=$UPIT (isti reelovi)" | tee -a "$GITHUB_STEP_SUMMARY"
+          python tests/mjerenje_upita.py rad rad_upit/* --naslov "Riječi iz rječnika — SHOFE_UPIT=$UPIT" | tee -a "$GITHUB_STEP_SUMMARY"
+          python tests/mjerenje_pokusaja.py tablica rad_upit/* | tee -a "$GITHUB_STEP_SUMMARY"
+          python tests/mjerenje_naredbi.py mjeri rad_upit/*/ --json naredbe_upit.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python tests/mjerenje_ispravka.py pripremi rad_upit/*/ --izlaz titl_upit.json
+          python tests/mjerenje_ispravka.py ocijeni titl_upit.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python tests/mjerenje_pokusaja.py izvoz rad_upit/* --izlaz paket_upit.json.gz
+          echo "=== PAKET UPIT POCETAK ==="
+          base64 -w 0 paket_upit.json.gz
+          echo
+          echo "=== PAKET UPIT KRAJ ==="
       # artefakti se iz agentova okruženja ne mogu skinuti, log može: transkripti sažeto (gzip + base64) između
       # oznaka → `base64 -d > paket.json.gz` pa `mjerenje_pokusaja.py uvoz paket.json.gz rad` i `plan rad/*`
       - name: Paket transkripata (base64)

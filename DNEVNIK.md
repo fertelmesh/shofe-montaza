@@ -1535,3 +1535,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #148. README (Rječnik): stvarno za ispraviti ~2–2,5 riječi u minuti s Opusom. Bez nove verzije.
 - Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
 - Sljedeće: **M11.1e** — pristranost od rječnika u promptu („Kutine mačke"); zatim novi M11.1g (whisper na svim čitanjima istih rečenica — pouzdanija procjena čitača).
+
+## 2026-12-08 02:20 — M11.1e Upit rječnika samo u glavnoj transkripciji
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137 bez Markova odgovora. M7.5b5 preskočen (uvjetan: RAM nije problem).
+- Mjerenje: novi `tests/mjerenje_upita.py` — riječ transkripta koja pripada pojmu iz `rjecnik.txt` (ista riječ ili korijen + do 4 slova; „put" ne), a nema je u referenci reela; uz nju sigurnost, uzimanje i je li u videu. U 31 paketu iz logova `pokusaji.yml` (160 prijepisa, ~524 min): **4 različita mjesta** — „ključujući Kutine mačke" (kućne; svako pokretanje, u titlu), „Pamela Mark Ferguson", „Sunčani tis...", „Saturno Fertelmeš, Kutina, SF klima uređercu je jedinstvena kultura" (cijeli upit; zbog njega pokušaj ostao u videu). Sva iz ponovnog prepisivanja kratkih dijelova (rupe, skriveni govor), sigurnost ≤ 0,24.
+- Pokus `SHOFE_UPIT` + ulaz `upit` u `pokusaji.yml` (isti reelovi još jednom, iste tablice, paket u logu). Ručno, 8 + 1 reel (29,6 min): **upit samo u glavnoj** (run 47969858317) 3 → **0 mjesta**, pokušaji 81 → 82 / 82, okrnjene 3 → 1, naredbe 59 / 60 oba, titl prije Claudea 292 → 291; **bez upita** (run 47969862421) 3 → 0, pokušaji 81 / 82, titl 296 → 298 — ne bolje.
+- Novo (proizvod, 0.99.1): upit rječnika samo u glavnoj transkripciji; rupe, kratke rupe, skriveni govor, izmišljotine i popravak rupa u Parakeetovoj mreži bez upita; whisperov transkript zatim prolazi `rjecnik.popravi_imena` (kao Parakeet; `obrada.rjecnik`, `obrada.upit`). Način upita je u otisku nastavka (`upit_nacin` — prva verzija je ključem `upit` pregazila sažetak upita; uhvatio `test_transcribe_nastavak`). `SHOFE_UPIT=svi|bez` samo za mjerenje. ODLUKE.md.
+- PR #149. Testovi: novi `tests/test_upit.py` (45: način, glavni/popravci, obradi_dio, cijeli transcribe.py s lažnim whisperom — zadano i `svi`, otisak nastavka, mjerenje na riječima iz paketa, tablica, stari paket). Lokalno ciljani testovi transkripcije zeleni; cijeli paket u CI-ju.
+- SKILL.md (rječnik u upitu), README (Rječnik), verzija 0.99.1.
+- Za Marka: ništa novo; issue #137 (Pregled M10) i dalje vrijedi.
+- Sljedeće: **M11.1g** — whisper na svim FLEURS čitanjima istih rečenica (pouzdanija procjena čitača).
