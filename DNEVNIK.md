@@ -1645,3 +1645,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #159. Verzija 0.99.7.
 - Za Marka: ništa novo; #157 (Pregled M12 / M11) i #38 (prave snimke) i dalje vrijede.
 - Sljedeće: **M13.1c** — naslov i hook isječka vjerni govoru (ista pravila u „Clips for social media"), hashtag samo za temu koja se čuje; zatim M13.2 pregled.
+
+## 2026-12-08 22:15 — M13.1c Naslov i hook isječka vjerni govoru
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157 bez Markova odgovora.
+- Novo (mjerenje): `tests/mjerenje_naslova.py` — `sudac` (stavke S01… = tekst isječka bez izreza + naslov + hook, anonimno i izmiješano, ključ izvan mape), `spremi-suca`, `presudi [--pisac]`. Prolazi = objavio uz najviše sitne izmjene i nijedna netočnost (s dokazom iz teksta). ODLUKE.md.
+- Novo (proizvod, 0.99.8): SKILL.md „Clips" korak 3 — „Title and hook say only what the clip says" (ništa suprotno ni jače, uvjet ostaje, slika na svom predmetu, ništa dopisano, tuđe mišljenje kao doslovne riječi ili pitanje, doslovan odlomak nije sam po sebi vjeran) + samoprovjera; korak 6 ista pravila; „Texts for posting": hashtag samo za temu koja se čuje. `isjecci.py provjeri` upozori kad naslov/hook u navodnicima nije doslovno iz isječka. README (Isječci za mreže).
+- Četiri nova agenta (2 × Opus, 2 × Sonnet) radila su „Clips" korake 1–5 na paketu #153 s 0.99.8; dva suca (Opus, Sonnet) dobila su njihovih 25 i starih 49 naslova/hookova (M12.1b/c) izmiješano: **stare upute 24 / 49 i 33 / 49, nove 21 / 25 i 23 / 25** ✅ (svaki novi pisac ≥ 80 % kod oba, nijedan „ne bi objavio"). Nema više „BiH nije protektorat", „Dayton skuhan…", „Nema kriminala bez korupcije". Ostalo: doslovni odlomak bez negacije/uvjeta („Skuhana u stranim kuhinjama") i „Sporazum s Kanadom bez klauzula" → dodana rečenica o odlomku (nije ponovno mjereno).
+- Agenti su usput javili: `dodaj --od` početak bez točke ispred tiho vrati na raniju rečenicu (K5 „socijalni ra Suočimo…"); SKILL.md ne kaže oblik ručnog `izrezi` za početak kad `dodaj` ne može — za sljedeći krug ako se ponovi.
+- Testovi: novi `tests/test_mjerenje_naslova.py` (10: tekst bez izreza, stavke ≥ 7, anonimni i nasumični sudac, spremi-suca i provjera, prolazi, spremljene presude — novi ≥ 84 % i stari < 70 % kod oba suca, poznate greške nestale, pravila u SKILL.md bez primjera iz testne snimke, CLI, navodnici u isjecci.py). Lokalno isječci, mjerenja isječaka i objave, objava, verzija, demo M12, stranica zeleni; cijeli paket u CI-ju.
+- PR #160. Verzija 0.99.8.
+- Za Marka: ništa novo; #157 (Pregled M12 / M11) i #38 (prave snimke) i dalje vrijede.
+- Sljedeće: **M13.2** — pregled M13 za Marka (tekstovi tri isječka, stare i nove upute jedan uz drugi; je li „Hrvatski zastupnik u EP-u…" na svakoj mreži presuho).

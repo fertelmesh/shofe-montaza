@@ -17,3 +17,10 @@ Ocjena: `python tests/mjerenje_isjecaka.py ukus RAD/g1 tests/fixtures/isjecci/oc
 - `ispravci_demo_m12.json` — korak 7 (ispravak teksta) na projektu dema M12.2 (tri dijela snimke oko K4, K3, K9): zaseban Claude
   (Opus 5.5) koji je vidio samo upute koraka 7 iz SKILL.md i `transcript.txt` projekta, bez reference.
   `{id odsječka: tekst}`; koristi ga `tests/make_demo_m12.py video`.
+- `ocjene_m13c_*.json` — isto za M13.1c (shofe 0.99.8: pravila „Title and hook say only what the clip says" u SKILL.md
+  korak 3). `m13c_opus1`, `m13c_opus2` = Opus 5.5; `m13c_sonnet1`, `m13c_sonnet2` = Sonnet 5.5.
+- `naslovi_sudac_*.json` — zaseban Claude kao Marko ocijenio je naslov i hook svakog isječka s ocjenom ≥ 7
+  (`python tests/mjerenje_naslova.py sudac RAD/g1 MAPA OCJENE…`, anonimne stavke S01…, nasumičan redoslijed):
+  `netocno` (polje, vrsta necujeno/pripisano, tekst, zašto) i `objavio`. `m13c_stari_opus` / `m13c_stari_sonnet` =
+  samo 49 starih stavki (M12.1b/c); `m13c_mix_opus` / `m13c_mix_sonnet` = svih 74 (stari i novi izmiješani).
+  Presuda: `python tests/mjerenje_naslova.py presudi tests/fixtures/isjecci/naslovi_sudac_m13c_mix_*.json --pisac m13c_`
