@@ -1656,3 +1656,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #160. Verzija 0.99.8.
 - Za Marka: ništa novo; #157 (Pregled M12 / M11) i #38 (prave snimke) i dalje vrijede.
 - Sljedeće: **M13.2** — pregled M13 za Marka (tekstovi tri isječka, stare i nove upute jedan uz drugi; je li „Hrvatski zastupnik u EP-u…" na svakoj mreži presuho).
+
+## 2026-12-09 01:20 — M13.2 Pregled M13 (tekstovi za objavu, stare i nove upute jedan uz drugi)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157 bez Markova odgovora.
+- Novo (samo demo, proizvod nepromijenjen, verzija ostaje 0.99.8): `tests/make_demo_m13.py` — sve iz spremljenih mjerenja M13.1 (tekstovi agenata, presude sudaca, naslovi/hookovi M13.1c), bez Claudea i interneta; isječci se režu iz dema M12 (`git show 085db21:demo/M12_isjecci.mp4`, raspored kartica 6 s / 5 s, provjera trajanja). ODLUKE.md.
+- `demo/M13_tekstovi.mp4` (2:26, 4,7 MB): uvod, za K4, K3, K9 gotov 9:16 isječak lijevo + Instagram tekst novog Sonneta (`m13b_sonnet2`) i novog Opusa (`m13b_opus1`) desno, završna kartica s brojkama izračunatima iz presuda (stare 0–3 / 3, Sonnet 0 / 3; nove 2–3 / 3; naslov/hook 21 i 23 / 25, prije 24 i 33 / 49) i tri pitanja.
+- `demo/M13_K4.png`, `M13_K3.png`, `M13_K9.png`: titl · stare upute (Sonnet `m13a_sonnet1`, isti model) · nove (Sonnet, Opus), sve tri mreže; netočnosti označene na mjestu (9 / 10; kad sudac imenuje mrežu, samo na njoj — „Kad troši." samo na TikToku) + objašnjenja; naslov i hook: stari i svi novi za isti trenutak s presudama, i oni s preostalom greškom. Naslov stranice je početak titla, ne stari naslov (K3 „Dayton skuhan…" sudac je odbio). Pregledane sve tri slike i sličice videa (uvod, K4, K3, kraj).
+- Demo M12/M11 maknut iz `demo/` (link na 4c891e9; pitanja u #157 i dalje vrijede), `demo/README.md` novi.
+- Testovi: novi `tests/test_demo_m13.py` (15: pisci i presude, mreža presude, čišćenje teksta presude, označavanje s preklapanjem i escapeom, „Kad troši." samo na TikToku, 9 / 10 označeno, naslovi stari/novi, početak titla, raspored u demu M12, brojke iz presuda, stranica sa svim tekstovima, kadar samo s novima, ffmpeg kadar s isječkom lijevo, Playwright slika, demo datoteke ≤ 8 MB). Lokalno cijeli paket; CI Linux + Windows.
+- PR #161. Issue **#162 „Pregled M13"** (za-marka): koji tekst bi objavio, je li „Hrvatski zastupnik u EP-u…" presuho (zadano: ostaje), hook doslovan ili rečenica o temi (zadano: Claude bira, vjerno rečenom).
+- Za Marka: #162; #157 i #38 (prave snimke) i dalje vrijede.
+- Sljedeće: nova prekretnica **M14 Podcast iz više izvora na pravom govoru** (SPEC modul 6) — M14.1 sinkronizacija tri izvora na FLEURS razgovoru s bukom auta, odjekom, pomakom i driftom; cilj pogreška ≤ 1 kadar.
