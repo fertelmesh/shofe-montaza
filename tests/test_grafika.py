@@ -126,7 +126,7 @@ def test_pripremi_sve_istodobno(monkeypatch, tmp_path):
             zapis = mjesta[-1]
             sad[0] += 1
             najvise[0] = max(najvise[0], sad[0])
-        time.sleep(0.15)
+        time.sleep(0.3)        # 0,15 s: na zauzetom Windows stroju režija dretvi bila je 0,41 s (PR #165)
         with brava:
             sad[0] -= 1
             zapis[1] = False
@@ -142,7 +142,7 @@ def test_pripremi_sve_istodobno(monkeypatch, tmp_path):
     rez = grafika.pripremi_sve(tmp_path, gs, 270, 480, 30, ispis=True)
     s = time.perf_counter() - t
     assert set(rez) == {f"E{i}" for i in range(1, 7)}                   # E9 (tekst iza osobe) ide kroz osoba.py
-    assert najvise[0] == 3 and s < 0.15 * 6 * 0.75                       # 6 × 0,15 s jedna po jedna
+    assert najvise[0] == 3 and s < 0.3 * 6 * 0.75                        # 6 × 0,3 s jedna po jedna
     assert {m for m, _ in mjesta} == {0, 1, 2}
     assert isinstance(rez["E3"], grafika.Greska) and rez["E1"] == (tmp_path / "E1.mov", True)
     assert rez["E5"][1] is False

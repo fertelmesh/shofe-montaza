@@ -1713,6 +1713,7 @@ Jedan unos po krugu, najnoviji na dnu.
 - Lokalni lanac demo epizode (2 jezgre): sinkro 2,4 / 5,8 / 4,2 ms, drift +85 / −93 / +40 ppm (stvarno −97 za Markovu), govornici 100 %, kamera prati govornika svoj krupni 95 % / široki 5 % / tuđi 0 %, pjesma 99 %, **slika − zvuk 5 / 5, prosjek −6 ms, najviše 23 ms**, poglavlja −0,01…0,66 s ✅; cijeli lanac za 60 min na 2 jezgre ~74 min.
 - Demo M13 maknut iz `demo/` (link na acd9648; pitanja u #162 i dalje vrijede), `demo/README.md` novi.
 - Testovi: novi `tests/test_demo_m14.py` (7: oblik vremena, opis kamere, sinkro naspram istine, izbor isječka razgovora, samo dok snimaju sve kamere, CI brojke, demo datoteke ≤ 8 MB i README); `test_demo_m13.py::test_demo_datoteke` prilagođen. Lokalno demo testovi (M4, M13, M14) zeleni; cijeli paket u CI-ju.
+- CI 1. pokušaj: Linux zelen, Windows 1555 / 1556 — pao samo `test_grafika::test_pripremi_sve_istodobno` na vremenu (0,71 s naspram 0,675 s; tri grafike istodobno su bile, stroj zauzet). Test dobio veću rezervu (0,3 s po grafici umjesto 0,15 s, isti omjer), nije vezan uz ovaj PR.
 - PR #165. Verzija 0.99.10.
 - Za Marka: issue „Pregled M14" — kratki isječak iz Renaulta (dvije kamere + zasebni zvuk) i „napravi epizodu iz ovih snimki"; #162, #157 i #38 i dalje vrijede.
 - Sljedeće: **M14.2b2** — rezultat runa 48258506888 (60 min FLEURS u autu, Linux + Windows) u ROADMAP/DNEVNIK i u `CI_MJERENJA` dema; što padne → popravak.
