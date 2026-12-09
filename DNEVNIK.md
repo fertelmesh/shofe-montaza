@@ -1765,4 +1765,5 @@ Jedan unos po krugu, najnoviji na dnu.
 - Novo (proizvod, 0.99.13): `common.je_poluglas` / `je_jedinica` / `izbacena` — „m" / „mm" iza broja ili napisano samo velikim slovima nije poluglas („Mm," na početku rečenice i „mmm" jesu). Koriste ga `plan.py` (`izbaci` i „samo poštapalica"), `render.build_cuts` (ni „mm" koji Claude upiše u `izbaci` ne odnese „35 mm" u istom odsječku; tekst titla isto), `verzije` (razlog „poštapalica"); `rjecnik.py` uzima isti `HESITATION`. SKILL.md (`izbaci`), README (Korištenje), ODLUKE.md.
 - Novo (mjerenje): `zasto_izrezano` uz odsječak ispisuje i njegov `izbaci`.
 - Testovi: novi `tests/test_jedinice.py` (4: pravilo, plan na rečenici iz runa + „100 m" + „M. Horvat" uz pravi „Mm," i „eee," — jedinice ostaju u rezovima i titlu, poluglasovi van; „mm" sam iza stanke nije „samo poštapalica"; ručni `izbaci: ["mm"]`), `test_lanac_auto::test_zasto_izrezano` proširen. Lokalno plan/pokušaji/rječnik/verzije/naredbe/titlovi/lanac (204) zeleni; cijeli paket u CI-ju.
+- PR #170.
 - Sljedeće: **M14.2b5** — nakon spajanja ručni lanac 60 min (isti ulazi) → 25 / 25 oznaka i poglavlje Teme 7, pa kraj M14; zatim **M15.1b2**.
