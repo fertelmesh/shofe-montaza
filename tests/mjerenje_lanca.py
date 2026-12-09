@@ -184,16 +184,279 @@ def provjera_transkripta(ime, o):
                     + (f" — {'; '.join(greske)}" if greske else "")}
 
 
-def provjera_sinkro(proj):
+def istina_kamera(ref):
+    """{ime: {pomak, brzina, od, do}}: iz reference (M14.2, kamere u autu) ili stalni pomaci ED.KAMERE."""
+    if ref and ref.get("kamere"):
+        return ref["kamere"]
+    return {ime: {"pomak": k["pomak"], "brzina": 1.0} for ime, k in ED.KAMERE.items()}
+
+
+def pogreska_ms(e, ist):
+    """Najveća pogreška vremena u datoteci kamere (ms) na rubovima dijela koji kamera snima (pravac → najveća
+    je na jednom od rubova): (t − p̂)·b̂ − (t − p)·b."""
+    p, b = float(ist["pomak"]), float(ist.get("brzina", 1.0))
+    p_, b_ = float(e["pomak"]), float(e.get("brzina", 1.0))
+    a = max(float(e.get("od", p)), p)
+    z = float(e.get("do", a + 60.0))
+    return max(abs((t - p_) * b_ - (t - p) * b) for t in (a, z)) * 1000
+
+
+def provjera_sinkro(proj, ref=None):
     izv = {e["ime"]: e for e in _load(proj / "sinkro.json")["izvori"]}
+    auto = bool(ref and ref.get("kamere"))
     out = []
-    for ime, k in ED.KAMERE.items():
+    for ime, k in istina_kamera(ref).items():
         e = izv.get(ime)
         got = None if not e or not e.get("pronaden", True) else float(e["pomak"])
         ok = got is not None and abs(got - k["pomak"]) <= SINKRO_TOL
-        out.append({"provjera": f"sinkro {ime}", "ok": ok,
-                    "opis": f"pomak {got if got is None else round(got, 3)} s (točno {k['pomak']})"})
+        opis = f"pomak {got if got is None else round(got, 3)} s (točno {k['pomak']})"
+        p = {"provjera": f"sinkro {ime}", "ok": ok, "opis": opis}
+        if auto and got is not None:
+            ppm = (float(e.get("brzina", 1.0)) - 1) * 1e6
+            ppm_ist = (float(k["brzina"]) - 1) * 1e6
+            ms = pogreska_ms(e, k)
+            p["ok"] = ok and ms <= KADAR_MS
+            p["pogreska_ms"] = round(ms, 1)
+            p["opis"] = (f"{opis}, drift {ppm:+.0f} ppm (točno {ppm_ist:+.0f}), najviše {ms:.1f} ms "
+                         f"(cilj ≤ {KADAR_MS:.0f} ms), sigurnost {e.get('sigurnost', '?')}")
+        out.append(p)
     return out
+
+
+# ------------------------------------------------------------------ M14.2: isti auto do kraja lanca
+KADAR_MS = 1000 / 30       # sinkronizacija: najviše jedan kadar (M14.1)
+AV_CILJ_MS = 45.0          # slika naspram zvuka u gotovom videu (ITU-R BT.1359: zvuk ispred slike primjetan od ~45 ms)
+POGLAVLJE_OKVIR = (-0.1, 1.1)  # s: početak teme u gotovom videu − vrijeme poglavlja (cijele sekunde, prema dolje);
+                               # početak teme = bljesak (sredina prve rečenice) − zadržani govor od početka teme do
+                               # oznake; ±0,1 s = sličica i slika − zvuk
+KAMERA_TUDJA_NAJVISE = 0.10    # udio rečenica u kojima se vidi krupni kadar onoga tko NE govori
+GLAS_KAMERE = {"MVI_0001.MP4": 1, "VID_ivan.mp4": 2}
+
+
+def upisi_teme(ref, proj):
+    """Teme iz reference (vrijeme diktafona) u analiza.json (vrijeme source.mp4) — kao što ih Claude upiše u
+    koraku 5 (SKILL.md). Vrati broj tema."""
+    poc = float(_load(proj / "rezija.json").get("pocetak", 0.0))
+    ap = proj / "analiza.json"
+    an = _load(ap) if ap.exists() else {}
+    an["teme"] = [{"od": round(max(0.0, t["od"] - poc), 3), "do": round(t["do"] - poc, 3), "naslov": t["naslov"],
+                   "sazetak": t.get("sazetak", "")} for t in ref["teme"]]
+    ap.write_text(json.dumps(an, ensure_ascii=False, indent=1), encoding="utf-8")
+    return len(an["teme"])
+
+
+def potvrdi_pokusaje(proj):
+    """Kao Claude u koraku 7 (SKILL.md: „provjeri svaku auto oznaku"): u referenci nema ponovljenih rečenica, pa se
+    odsječci koje je plan.py označio kao ponovljeni pokušaj vrate (sintetske rečenice istog kalupa — „Kolegica s
+    posla … na sajmu u Popovači" — izgledaju kao ponovljeni početak). Vrati broj vraćenih."""
+    ep = proj / "edit.json"
+    ed = _load(ep)
+    n = 0
+    for o in ed.get("odsjecci") or []:
+        if not o.get("zadrzi", True) and "ponovljeno" in (o.get("napomena") or ""):
+            o["zadrzi"] = True
+            o.pop("napomena", None)
+            n += 1
+    ep.write_text(json.dumps(ed, ensure_ascii=False, indent=1), encoding="utf-8")
+    return n
+
+
+def _rezovi(proj, verzija=1):
+    sys.path.insert(0, str(SCRIPTS))
+    import render
+    ev = proj / "verzije" / f"edit_v{verzija}.json"
+    edit = _load(ev if ev.exists() else proj / "edit.json")
+    pj = _load(proj / "project.json")
+    words = _load(proj / "transcript.json")["words"]
+    cuts, _, _ = render.build_cuts(words, edit, render.resolve_style(edit), pj["fps"], pj["duration"])
+    return cuts, float(edit.get("brzina") or 1.0)
+
+
+def zadrzano(proj, parovi, verzija=1):
+    """[(a, b)] u vremenu izvora → koliko je od [a, b) ostalo u gotovom videu (s). Početak teme u gotovom videu
+    = bljesak oznake − zadržano od početka teme do oznake (prva riječ teme može biti iza prvog glasa)."""
+    cuts, brzina = _rezovi(proj, verzija)
+    return [sum(max(0.0, min(b, c["b"]) - max(a, c["a"])) for c in cuts) / brzina for a, b in parovi]
+
+
+def u_gotovom_videu(proj, ts, verzija=1):
+    """Vrijeme izvora (source.mp4) → vrijeme u reel_vN.mp4 po rezovima rendera; None = izrezano. Služi samo da
+    se bljesak u gotovom videu poveže sa svojom oznakom — mjeri se bljesak naspram tona, ne ovo preslikavanje."""
+    cuts, brzina = _rezovi(proj, verzija)
+    out = []
+    for t in ts:
+        c = next((c for c in cuts if c["a"] <= t < c["b"]), None)
+        out.append(None if c is None else (c["o"] + t - c["a"]) / brzina)
+    return out
+
+
+def bljeskovi(video, prag=200.0):
+    """Početci bijelih sličica (s) u videu: srednja svjetlina malog sivog kadra > prag."""
+    import numpy as np
+    w, h = 32, 18
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate",
+                        "-of", "csv=p=0", str(video)], capture_output=True, text=True)
+    a, _, b = r.stdout.strip().partition("/")
+    fps = float(a) / float(b or 1)
+    p = subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), "-an", "-vf", f"scale={w}:{h}:flags=area,format=gray",
+                        "-f", "rawvideo", "-"], capture_output=True)
+    y = np.frombuffer(p.stdout, np.uint8)
+    n = len(y) // (w * h)
+    sv = y[: n * w * h].reshape(n, w * h).mean(axis=1)
+    svijetlo = sv > prag
+    poc = [i for i in range(n) if svijetlo[i] and (i == 0 or not svijetlo[i - 1])]
+    return [round(i / fps, 4) for i in poc], fps
+
+
+def tonovi(video, hz=None, sr=16000, blok_s=60.0):
+    """Početci tona oznake (s) u zvuku videa: udio uskog pojasa oko `hz` u snazi (prozor 10 ms) prijeđe 0,5."""
+    import numpy as np
+    hz = hz or ED.TON_HZ
+    p = subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), "-vn", "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
+                       capture_output=True)
+    x = np.frombuffer(p.stdout, np.float32).astype(np.float64)
+    L = int(0.010 * sr)
+    out = []
+    zadnji = -1.0
+    blok, rub = int(blok_s * sr), sr
+    for a in range(0, len(x), blok):
+        lo, hi = max(0, a - rub), min(len(x), a + blok + rub)
+        seg = x[lo:hi]
+        t = np.arange(lo, hi) / sr
+        z = seg * np.exp(-2j * np.pi * hz * t)
+        k = np.ones(L) / L
+        usko = np.abs(np.convolve(z, k, mode="same")) ** 2 * 2
+        sve = np.convolve(seg ** 2, k, mode="same") + 1e-12
+        omjer = usko / sve
+        da = (omjer > 0.5) & (sve > 1e-5)
+        idx = np.flatnonzero(da[1:] & ~da[:-1]) + 1
+        for i in idx:
+            ts = (lo + i) / sr
+            if a / sr <= ts < (a + blok) / sr and ts - zadnji > 0.5:
+                out.append(round(float(ts), 4))
+                zadnji = ts
+    return out
+
+
+def parovi(bl, to, najvise=0.5):
+    """Bljesak ↔ najbliži ton (≤ 0,5 s) → [(bljesak, ton)]."""
+    out = []
+    for b in bl:
+        t = min(to, key=lambda x: abs(x - b), default=None)
+        if t is not None and abs(t - b) <= najvise:
+            out.append((b, t))
+    return out
+
+
+def poglavlja_txt(path):
+    """reel_vN.poglavlja.txt → [(sekunde, naslov)]."""
+    out = []
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        vr, _, nasl = line.strip().partition(" ")
+        if not vr:
+            continue
+        d = [int(x) for x in vr.split(":")]
+        sek = d[-1] + 60 * d[-2] + (3600 * d[-3] if len(d) > 2 else 0)
+        out.append((sek, nasl.strip()))
+    return out
+
+
+def provjera_oznake(ref, proj):
+    """Gotov video (reel_v1.mp4): svaka oznaka iz reference = bljesak u slici + ton u zvuku. Slika naspram zvuka
+    (ms; cilj ≤ 45 ms) i poglavlja: „Tema n" = početak teme n u gotovom videu (bljesak u prvoj rečenici teme
+    minus zadržani govor do njega), zaokružen na sekundu prema dolje."""
+    video = proj / "reel_v1.mp4"
+    bl, fps = bljeskovi(video)
+    to = tonovi(video)
+    poc = float(_load(proj / "rezija.json").get("pocetak", 0.0))
+    oz = ref["oznake"]
+    ocek = u_gotovom_videu(proj, [o["t"] - poc for o in oz])
+    nadeno, av, izrezane = {}, [], 0
+    for o, p in zip(oz, ocek):
+        if p is None:
+            izrezane += 1
+            continue
+        b = min(bl, key=lambda x: abs(x - p), default=None)
+        if b is None or abs(b - p) > 1.0:
+            continue
+        t = min(to, key=lambda x: abs(x - b), default=None)
+        if t is None or abs(t - b) > 0.5:
+            continue
+        nadeno[o["t"]] = b
+        av.append((b - t) * 1000)
+    n_ocek = len(oz) - izrezane
+    najvise = max((abs(v) for v in av), default=None)
+    ok = izrezane == 0 and len(av) == n_ocek and najvise is not None and najvise <= AV_CILJ_MS
+    sred = sum(av) / len(av) if av else 0.0
+    rez = [{"provjera": "slika = zvuk (bljesak/ton)", "ok": ok, "av_ms": [round(v, 1) for v in av],
+            "opis": f"{len(av)}/{len(oz)} oznaka u gotovom videu"
+                    + (f" ({izrezane} izrezano s govorom)" if izrezane else "")
+                    + f"; slika − zvuk " + (f"prosjek {sred:+.0f} ms, najviše {najvise:.0f} ms "
+                                            f"(cilj ≤ {AV_CILJ_MS:.0f} ms, {fps:g} sl/s)" if av else "—")}]
+    txt = proj / "reel_v1.poglavlja.txt"
+    if not txt.exists():
+        return rez + [{"provjera": "poglavlja na početku teme", "ok": False, "opis": "nema reel_v1.poglavlja.txt"}]
+    ch = {nasl: t for t, nasl in poglavlja_txt(txt)}
+    teme = [o for o in oz if o.get("tema")]
+    do_oznake = zadrzano(proj, [(o.get("od", o["t"]) - poc, o["t"] - poc) for o in teme])
+    redci, losi = [], []
+    for o, z in zip(teme, do_oznake):
+        nasl = f"Tema {o['tema']}"
+        c, b = ch.get(nasl), nadeno.get(o["t"])
+        if c is None or b is None:
+            losi.append(f"{nasl}: {'nema poglavlja' if c is None else 'nema bljeska'}")
+            continue
+        d = b - z - c
+        redci.append(round(d, 2))
+        if o["tema"] == 1:
+            if c != 0:
+                losi.append(f"{nasl} na {c} s (mora 00:00)")
+        elif not POGLAVLJE_OKVIR[0] <= d <= POGLAVLJE_OKVIR[1]:
+            losi.append(f"{nasl}: početak teme {d:+.2f} s od poglavlja")
+    pj = [nasl for nasl in ch if nasl.startswith(("Pjesma", "Nastup benda"))]
+    if ref.get("pjesma") and not pj:
+        losi.append("nema poglavlja pjesme")
+    rez.append({"provjera": "poglavlja na početku teme", "ok": not losi, "razmak_s": redci,
+                "opis": f"{len(ch)} poglavlja ({len(teme)} tema, {len(pj)} pjesma); početak teme iza poglavlja "
+                        + (f"{min(redci):.2f}–{max(redci):.2f} s" if redci else "—")
+                        + f" (dopušteno {POGLAVLJE_OKVIR[0]:g}–{POGLAVLJE_OKVIR[1]:g} s)"
+                        + (f" — {'; '.join(losi)}" if losi else "")})
+    return rez
+
+
+def provjera_kamera_govornik(ref, proj, fleurs=False):
+    """Rez kamere prati govornika: za svaku rečenicu ≥ 1,5 s izvan pjesme, kadar programa u njezinoj sredini —
+    krupni kadar onoga tko govori, široki, ili krupni kadar DRUGOGA (greška)."""
+    rz = _load(proj / "rezija.json")
+    poc = float(rz.get("pocetak", 0.0))
+    shots = rz.get("kadrovi") or []
+    p = ref.get("pjesma") or {}
+    broj = {"svoja": 0, "siroki": 0, "tudja": 0, "ostalo": 0}
+    for r in ref["recenice"]:
+        if r["e"] - r["s"] < 1.5 or (p and p["od"] - 1 <= r["s"] <= p["do"] + 1):
+            continue
+        m = (r["s"] + r["e"]) / 2 - poc
+        sh = next((x for x in shots if x["od"] <= m < x["do"]), None)
+        if not sh:
+            continue
+        glas = GLAS_KAMERE.get(sh.get("kamera"))
+        if sh.get("uloga") == "siroki":
+            broj["siroki"] += 1
+        elif glas == r["govornik"]:
+            broj["svoja"] += 1
+        elif glas is not None:
+            broj["tudja"] += 1
+        else:
+            broj["ostalo"] += 1
+    n = sum(broj.values()) or 1
+    ud = {k: v / n for k, v in broj.items()}
+    pr = {"provjera": "kamera prati govornika", "ok": ud["tudja"] <= KAMERA_TUDJA_NAJVISE,
+          "udio": {k: round(v, 3) for k, v in ud.items()},
+          "opis": f"{n} rečenica: svoj krupni {ud['svoja']:.0%}, široki {ud['siroki']:.0%}, tuđi krupni {ud['tudja']:.0%}"
+                  f" (najviše {KAMERA_TUDJA_NAJVISE:.0%})" + (f", ostalo {ud['ostalo']:.0%}" if broj["ostalo"] else "")}
+    if fleurs:
+        pr.update(informativno=True, napomena=NAPOMENA_FLEURS)
+    return [pr]
 
 
 def govornik_po_recenici(ref, proj):
@@ -445,6 +708,11 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
         k = pokreni(ime, args, rad / "logovi" / f"{ime}.txt", ispis)
         k["opis"] = opis
         rez["koraci"].append(k)
+        if ime == "analiza" and k["ok"] and ref.get("teme"):
+            ispis(f"   teme iz reference u analiza.json: {upisi_teme(ref, proj)} (kao Claude u koraku 5)", flush=True)
+        if ime == "plan" and k["ok"] and ref.get("oznake"):
+            ispis(f"   ponovljeni pokušaji provjereni prema referenci: vraćeno {potvrdi_pokusaje(proj)} (kao Claude u "
+                  "koraku 7)", flush=True)
         if ime.startswith(USPOREDBA):
             # transkript drugog motora sačuvaj za ocjenu; glavni korak napiše svoj transcript.json
             t = proj / "transcript.json"
@@ -476,11 +744,14 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
             # espeak glasu ispušta pola rečenica — M7.5b4c3a; točnost na pravom govoru presuđuje FLEURS)
             pr["informativno"] = True
         rez["provjere"].append(pr)
-    for treba, fn in (("sinkro", lambda: provjera_sinkro(proj)),
+    auto = bool(ref.get("oznake"))
+    for treba, fn in (("sinkro", lambda: provjera_sinkro(proj, ref)),
                       ("govornici", lambda: provjera_govornici(ref, proj)),
                       ("rezija_2", lambda: provjera_rezija(proj, mapa, je_fleurs(ref))),
+                      ("rezija_2", lambda: provjera_kamera_govornik(ref, proj, je_fleurs(ref))),
                       ("nastupi", lambda: provjera_nastupi(ref, proj)),
-                      ("mp3", lambda: provjera_izlaz(proj, ref["trajanje"], ref))):
+                      ("mp3", lambda: provjera_izlaz(proj, ref["trajanje"], ref)),
+                      ("render" if auto else "-", lambda: provjera_oznake(ref, proj))):
         if treba not in gotovi:
             continue
         try:

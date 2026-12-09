@@ -412,12 +412,12 @@ def vf_bend(cam, part, fps, W=W9, H=H9):
             f"{min(by // q, ev(bh) - ev(H))},gblur=sigma=10,"
             f"eq=brightness=-0.10:saturation=0.8,scale={W}:{H}[bg];"
             f"[f0]scale={sw}:{sh}:flags=lanczos,crop={W}:{sh}:{x}:0[fg];"
-            f"[bg][fg]overlay=0:{oy},fps={fps},setsar=1,tpad=stop_mode=clone:stop_duration=2,format=yuv420p[v]")
+            f"[bg][fg]overlay=0:{oy},fps={fps}:start_time=0,setsar=1,tpad=stop_mode=clone:stop_duration=2,format=yuv420p[v]")
 
 
 def vf_dio(cam, part, Wt, Ht, rasp_, fps):
     sw, sh, x, y = geometrija(cam, part, Wt, Ht, rasp_)
-    return (f"scale={sw}:{sh}:flags=lanczos,crop={Wt}:{Ht}:{x}:{y},fps={fps},setsar=1,"
+    return (f"scale={sw}:{sh}:flags=lanczos,crop={Wt}:{Ht}:{x}:{y},fps={fps}:start_time=0,setsar=1,"
             f"tpad=stop_mode=clone:stop_duration=2")
 
 

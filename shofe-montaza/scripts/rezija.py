@@ -632,7 +632,8 @@ def direct(segs, cams, roles, pocetak, dur, names, umetci="povremeno", min_kadar
 
 # ---------------------------------------------------------------- program (source.mp4)
 
-KADAR_SHEMA = 1        # povećaj kad se promijeni način kodiranja kadra (stari spremljeni kadrovi tada ne vrijede)
+KADAR_SHEMA = 2        # povećaj kad se promijeni način kodiranja kadra (stari spremljeni kadrovi tada ne vrijede)
+                       # 2: fps od trenutka ts (start_time=0) — slika više ne bježi do sličice ispred zvuka
 
 
 def file_id(path):
@@ -697,8 +698,10 @@ def encode_shot(job, tmp, W, H, fps, kod=KOD_PUNI):
     else:
         cx, cy = job["cx"], job["cy"]
         vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase:flags={kod['skaliranje']},"
-              f"crop={W}:{H}:(iw-{W})*{cx}:(ih-{H})*{cy},fps={fps},setsar=1,"
+              f"crop={W}:{H}:(iw-{W})*{cx}:(ih-{H})*{cy},fps={fps}:start_time=0,setsar=1,"
               f"tpad=stop_mode=clone:{'stop=-1' if kod.get('kljucne') else 'stop_duration=2'},format=yuv420p")
+        # fps start_time=0: sličica n kadra = trenutak ts + n/fps. Bez toga fps krene od prve sličice kamere iza ts
+        # (do 1/fps_kamere kasnije), a mp4 je pomakne na 0 → cijeli kadar do ~40 ms ispred zvuka (M14.2b)
         # skica: posljednja ključna sličica može biti i 10 s prije kraja snimke → ponavlja se do kraja kadra
         # (kadar mora imati točno nfr sličica, inače bi se slika u spoju pomaknula prema zvuku)
         # samo ključne sličice; -noaccurate_seek zadrži zadnju ključnu prije `ts`, pa u svakom trenutku skice stoji

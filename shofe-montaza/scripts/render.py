@@ -164,6 +164,47 @@ def song_spans(edit):
     return sorted(keep), sorted(drop)
 
 
+# M14.2: afftdn (čišćenje šuma govora) vrati zvuk ZAKAŠNJEN za pola svog prozora (ffmpeg 6.1: 25 ms) i to ne
+# nadoknađuje — govor je u svakom videu kasnio 25 ms za slikom (izmjereno bljeskom i tonom u lanac.yml). Kašnjenje
+# se izmjeri jednom po procesu (ovisi o inačici ffmpega) i oduzme: apad na kraju, atrim na početku.
+AFFTDN = "afftdn=nf=-25"
+AFFTDN_ZADANO_S = 0.025
+_afftdn_kasnjenje = {}
+
+
+def afftdn_kasnjenje(sr=48000):
+    """Kašnjenje (s) koje afftdn doda zvuku: 0,1 s šuma kroz filtar, unakrsna korelacija ulaza i izlaza.
+    Kad mjerenje ne uspije: 25 ms (ffmpeg 6.1, prozor 50 ms)."""
+    if sr in _afftdn_kasnjenje:
+        return _afftdn_kasnjenje[sr]
+    d = AFFTDN_ZADANO_S
+    try:
+        import numpy as np
+        x = np.zeros(sr, np.float32)
+        x[sr // 4: sr // 4 + sr // 10] = np.random.default_rng(5).standard_normal(sr // 10) * 0.3
+        r = subprocess.run([ffmpeg(), "-v", "error", "-f", "f32le", "-ar", str(sr), "-ac", "1", "-i", "-",
+                            "-af", AFFTDN, "-f", "f32le", "-"], input=x.tobytes(), capture_output=True, timeout=60)
+        y = np.frombuffer(r.stdout, np.float32)
+        if r.returncode == 0 and len(y) >= len(x) // 2:
+            n = 1 << int(np.ceil(np.log2(2 * len(x))))
+            c = np.fft.irfft(np.fft.rfft(y, n) * np.conj(np.fft.rfft(x, n)), n)
+            lag = int(np.argmax(c[: sr // 4]))      # samo kašnjenje (0–250 ms), ne prednjačenje
+            if c[lag] > 0.5 * float(np.dot(x, x)):
+                d = lag / sr
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    _afftdn_kasnjenje[sr] = d
+    return d
+
+
+def cisti_govor():
+    """afftdn bez kašnjenja: na kraj se doda tišina duljine kašnjenja, s početka se odreže isto toliko."""
+    d = afftdn_kasnjenje()
+    if d <= 0:
+        return AFFTDN
+    return f"apad=pad_dur={d:.6f},{AFFTDN},atrim=start={d:.6f},asetpts=PTS-STARTPTS"
+
+
 # zvuk pjesme: samo makni tutnjavu (auto) i ukroti vrhove; bez afftdn (pojede činele i jeku) i govornog kompresora
 MUSIC_CHAIN = "highpass=f=30,acompressor=threshold=-14dB:ratio=1.6:attack=25:release=300"
 SONG_RAMP = 0.25
@@ -1503,7 +1544,7 @@ def audio_graph(cuts, st, edit, total, parts, gains, music):
     """Zvučni dio filtergrafa do miksa (bez završne glasnoće) → (filteri, oznaka izlaza).
     parts = pjesme u videu [(od, do, k)], gains = faktor po dijelu pjesme (None = 1), music = ulaz 1:a."""
     g = audio_cut_lines(cuts)
-    clean = ",afftdn=nf=-25" if st.get("zvuk_ciscenje", True) else ""
+    clean = "," + cisti_govor() if st.get("zvuk_ciscenje", True) else ""
     speech_chain = f"highpass=f=70{clean},acompressor=threshold=-21dB:ratio=3:attack=5:release=120:makeup=2"
     spans = [(s, e) for s, e, _ in parts]
     gm = song_gain_expr(spans)

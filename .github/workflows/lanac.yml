@@ -16,6 +16,11 @@ name: mjerenje lanca podcasta
 # (muški / ženski, nizovi od 1–5 rečenica) umjesto espeaka — na njemu se odlučuje o Parakeetu kao zadanom za dugu
 # snimku. PR vrti 15 min FLEURS-a Parakeetom (+ mreža) u lancu, a whisper na istom stroju kao usporedbu.
 # Mjesečno pokretanje ostaje espeak + whisper (bez interneta za govor, isti brojevi kroz vrijeme).
+# M14.2: `auto` = isti „auto" kao mjerenje sinkronizacije (M14.1): kamere s bukom DEMAND TCAR (SNR u govornom
+# pojasu), odjekom kabine, pojasom mikrofona, AGC-om, pomakom do ±28 s i driftom +85 / −97 / +40 ppm, široka
+# ugašena prije kraja; teme (poglavlja) i oznake (bljesak u svim kamerama + ton u diktafonu). Provjere: sinkro
+# ≤ 1 kadar, slika = zvuk u gotovom videu (≤ 45 ms), poglavlja na početku teme, kamera prati govornika.
+# PR vrti 15 min FLEURS-a u autu (0 dB) Parakeetom, bez usporedbe whispera (manje minuta, #36).
 
 on:
   schedule:
@@ -37,6 +42,12 @@ on:
       govor:
         description: "espeak (sintetski glas) ili fleurs (pravi hrvatski govor, FLEURS)"
         default: "espeak"
+      auto:
+        description: "M14.2 kamere u autu: SNR buke u govornom pojasu (dB, npr. 0), 'bez' (bez buke) ili prazno (stare kamere)"
+        default: ""
+      buka:
+        description: "auto: demand (snimka auta), unutrasnjost ili sinteticka"
+        default: "demand"
   pull_request:
     paths:
       - tests/mjerenje_lanca.py
@@ -47,7 +58,9 @@ on:
 env:
   GOVOR: ${{ inputs.govor || (github.event_name == 'pull_request' && 'fleurs' || 'espeak') }}
   MOTOR: ${{ inputs.motor || (github.event_name == 'pull_request' && 'parakeet' || 'whisper') }}
-  USPOREDI: ${{ inputs.usporedi || (github.event_name == 'pull_request' && 'whisper' || 'parakeet') }}
+  USPOREDI: ${{ inputs.usporedi || (github.event_name == 'pull_request' && 'nista' || 'parakeet') }}
+  AUTO: ${{ inputs.auto || (github.event_name == 'pull_request' && '0' || '') }}
+  BUKA: ${{ inputs.buka || 'demand' }}
 
 concurrency:
   group: lanac-${{ github.ref }}
@@ -68,16 +81,26 @@ jobs:
         with:
           path: fleurs_izvor
           key: fleurs-hr_hr-test-v1
+      # M14.2: buka auta (DEMAND TCAR, CC BY 4.0, isti ključ kao sinkro.yml)
+      - uses: actions/cache@v5
+        if: env.AUTO != ''
+        with:
+          path: demand_izvor
+          key: demand-tcar-16k-v1
       - run: sudo apt-get update && sudo apt-get install -y espeak-ng ffmpeg
       - run: python -m pip install numpy
-      - name: Diktafon i referenca
-        run: python tests/make_epizoda_dugo.py zvuk ep --minuta ${{ inputs.minuta || (github.event_name == 'pull_request' && '15' || '60') }} --govor ${{ env.GOVOR }} --izvor fleurs_izvor
+      - name: Diktafon i referenca (+ zvuk kamera u autu)
+        run: >
+          python tests/make_epizoda_dugo.py zvuk ep --minuta ${{ inputs.minuta || (github.event_name == 'pull_request' && '15' || '60') }}
+          --govor ${{ env.GOVOR }} --izvor fleurs_izvor
+          ${{ env.AUTO != '' && format('--auto {0} --buka {1} --buka-izvor demand_izvor', env.AUTO, env.BUKA) || '' }}
       - uses: actions/upload-artifact@v4
         with:
           name: epizoda-zvuk
           path: |
             ep/referenca.json
             ep/snimke/ZOOM0001.WAV
+            ep/_auto
           retention-days: 3
 
   lanac:
@@ -162,4 +185,6 @@ jobs:
             ep/projekt/transcript.txt
             ep/projekt/transcript.json
             ep/projekt/transcript_parakeet.json
+            ep/projekt/reel_v1.poglavlja.txt
+            ep/projekt/sinkro.png
           retention-days: 90
