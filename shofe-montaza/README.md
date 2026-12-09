@@ -377,6 +377,8 @@ Kad epizodu snimaš s 2–3 kamere i možda zasebnim snimačem zvuka, Shofe ih s
 
 Glavna vremenska crta je zasebni zvuk (ako ga ima), inače najdulja kamera. Shofe za svaku kameru izmjeri gdje počinje (na tisućinku sekunde) i koliko joj sat žuri ili kasni (kamere znaju odlutati i desetinku-dvije na sat; Shofe to ispravi). Dobiješ `sinkro_provjera.mp4` — 10 sekundi svih kamera jedna uz drugu sa zvukom: usne moraju pratiti glas — i `sinkro.png`, gdje se vrhovi glasnoće svih izvora moraju poklapati. Snimka koja nije iz iste epizode ili nema zvuka bit će označena za provjeru. Za sat snimke treba oko minutu (najviše traje čitanje zvuka iz videa).
 
+Od verzije 0.99.9 sinkronizacija je provjerena i na pravom hrvatskom govoru u uvjetima auta u vožnji: dvije kamere s bukom motora i ceste, odjekom kabine, različitim mikrofonima (akcijska kamera, mobitel), uključene pola minute prije ili poslije zvuka, s satom koji žuri ili kasni ~0,3 s na sat. Na epizodi od sat vremena svaka minuta je točna na nekoliko tisućinki sekunde (cilj je jedan kadar, 33 ms), i kad je buka motora glasnija od govora. Prije je kamera s jako glasnim motorom znala ostati „nije pronađena".
+
 ### Kamera na onoga tko govori
 
 Nakon sinkronizacije reci npr.:

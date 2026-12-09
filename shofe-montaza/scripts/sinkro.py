@@ -12,11 +12,13 @@ Glavni izvor (vremenska crta epizode) je zasebni zvuk ako postoji (najdulji audi
 Vrijeme u izvoru: t_izvor = (t_glavni − pomak) × brzina.
 
 Kako (vidi ODLUKE.md):
-1. grubo: ovojnica glasnoće (log-energija u 10 ms, bez sporih promjena razine) cijelog izvora i glavnog,
+1. grubo: ovojnica glasnoće govornog pojasa 300–3400 Hz (log-energija u 10 ms, bez sporih promjena razine;
+   buka motora ispod 300 Hz ne smeta) cijelog izvora i glavnog,
    unakrsna korelacija preko FFT-a → pomak na ±10 ms i ocjena istaknutosti vrha (z);
-2. fino: 3–16 prozora od 8 s s najviše govora raspoređenih po cijelom preklapanju, GCC-PHAT na 8 kHz
+2. fino: 3–16 prozora od 8 s s najviše govora raspoređenih po cijelom preklapanju, GCC-PHAT na 8 kHz (300–3800 Hz)
    u ±0,5 s oko grubog pomaka → pomak svakog prozora na ~0,1 ms;
-3. pravac kroz fine pomake (s odbacivanjem odstupanja) → pomak + brzina; sigurnost iz z i slaganja prozora.
+3. pravac kroz fine pomake (s odbacivanjem odstupanja; kroz izravan zvuk, ne ranu refleksiju) → pomak + brzina;
+   sigurnost iz z i slaganja prozora.
 Sve je numpy + ffmpeg, na procesoru; sat snimke ~1 min (najviše traje čitanje zvuka iz videa).
 """
 import argparse
@@ -38,6 +40,8 @@ PRAG_Z = 8.0            # istaknutost grubog vrha za „visoku" sigurnost
 PRAG_Z_MIN = 5.0        # ispod ovoga izvor nije pronađen (osim ako se fini prozori slože)
 PRAG_PROZOR = 6.0       # istaknutost vrha u jednom finom prozoru
 TOL_PROZOR = 0.004      # s; prozor se slaže s pravcem ako je unutar 4 ms
+TOL_TOCNO = 0.0015      # s; pravac samo kroz većinu koja se slaže i na 1,5 ms (izravan zvuk, ne refleksija)
+POJAS_OVOJNICE = (300.0, 3400.0)   # Hz, ovojnica samo iz govornog pojasa (buka auta je ispod 300 Hz)
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm", ".mts", ".3gp", ".insv"}
 AUDIO_EXT = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".wma", ".aif", ".aiff"}
 
@@ -110,13 +114,31 @@ def pick_master(files, infos, glavni=None):
 
 # ---------------------------------------------------------------- mjerenje
 
+def speech_band(x, lo=POJAS_OVOJNICE[0], hi=POJAS_OVOJNICE[1], blok=1 << 20):
+    """Samo govorni pojas (FFT u blokovima s preklapanjem, mekan rub od 1/6 oktave). Buka auta (motor, cesta)
+    je gotovo sva ispod 300 Hz i u autu je širokopojasno i 30–40 dB jača od govora: bez ovoga ovojnica kamere
+    prati motor, a ne govor (M14.1)."""
+    x = np.asarray(x, np.float32)
+    rub = 1 << 12
+    out = np.empty_like(x)
+    for a in range(0, len(x), blok):
+        b = min(len(x), a + blok)
+        s0, s1 = max(0, a - rub), min(len(x), b + rub)
+        seg = x[s0:s1]
+        f = np.fft.rfftfreq(len(seg), 1.0 / SR)
+        g = np.clip(np.log2(np.maximum(f, 1.0) / lo) * 6 + 1, 0, 1) * np.clip(np.log2(hi / np.maximum(f, 1.0)) * 6 + 1, 0, 1)
+        y = np.fft.irfft(np.fft.rfft(seg) * g, len(seg))
+        out[a:b] = y[a - s0: a - s0 + (b - a)]
+    return out
+
+
 def envelope(x):
-    """Log-energija u okvirima od 10 ms bez sporih promjena razine (drugi mikrofon, drugo pojačanje),
-    standardizirana i odrezana na ±3: korelira se oblik govora, ne glasnoća."""
+    """Log-energija govornog pojasa u okvirima od 10 ms bez sporih promjena razine (drugi mikrofon, drugo
+    pojačanje), standardizirana i odrezana na ±3: korelira se oblik govora, ne glasnoća ni buka motora."""
     n = len(x) // HOP
     if n < 4:
         return np.zeros(max(n, 1), np.float32)
-    f = x[: n * HOP].astype(np.float32).reshape(n, HOP)
+    f = speech_band(x[: n * HOP]).reshape(n, HOP)
     e = np.log10(np.mean(f * f, axis=1) + 1.0)
     k = FR  # 1 s pomični prosjek
     c = np.concatenate([[0.0], np.cumsum(e, dtype=np.float64)])
@@ -156,7 +178,7 @@ def coarse(env_ref, env_src, min_overlap=None):
     return {"pomak": lags[i] / FR, "z": float(z), "omjer": float(ratio)}
 
 
-def gcc_phat(ref, src, sr=SR, band=(150.0, 3800.0)):
+def gcc_phat(ref, src, sr=SR, band=(300.0, 3800.0)):
     """Pomak (uzorci) prozora ref unutar duljeg src: src[k + j] ≈ ref[j]. Vraća (k, istaknutost)."""
     nr, ns = len(ref), len(src)
     n = 1 << int(math.ceil(math.log2(nr + ns)))
@@ -231,7 +253,26 @@ def robust_line(ts, tr, tol=TOL_PROZOR):
         if best is None or key > best[0]:
             best = (key, inl)
     inl = best[1]
-    if inl.sum() >= 3 and np.ptp(ts[inl]) > 30:
+    # Unutar 4 ms mogu biti dvije skupine: prozori koji su uhvatili izravan zvuk i oni koji su uhvatili jaku
+    # ranu refleksiju (staklo, krov; 1–6 ms kasnije, M14.1). Pravac kroz obje je nagnut (krivi drift). Ako se
+    # većina složnih slaže i na 1,5 ms, pravac ide samo kroz njih; složni (za sigurnost) ostaju svi.
+    fit = inl
+    if inl.sum() >= 6:
+        best2 = None
+        for a, b in cands:
+            d = np.abs(tr - (a + b * ts))
+            t2 = inl & (d <= TOL_TOCNO)
+            key = (int(t2.sum()), -float(d[t2].sum()))
+            if best2 is None or key > best2[0]:
+                best2 = (key, t2)
+        t2 = best2[1]
+        if t2.sum() >= max(3, 0.5 * inl.sum()) and np.ptp(ts[t2]) > 30:
+            fit = t2
+    if fit.sum() >= 3 and np.ptp(ts[fit]) > 30:
+        b, a = np.polyfit(ts[fit], tr[fit], 1)
+        if abs(b - 1) > 0.002:
+            a, b = float(np.median(tr[fit] - ts[fit])), 1.0
+    elif inl.sum() >= 3 and np.ptp(ts[inl]) > 30:
         b, a = np.polyfit(ts[inl], tr[inl], 1)
         if abs(b - 1) > 0.002:
             a, b = float(np.median(tr[inl] - ts[inl])), 1.0

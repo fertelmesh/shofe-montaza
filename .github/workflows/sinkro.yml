@@ -1,0 +1,77 @@
+name: mjerenje sinkronizacije
+
+# M14.1: sinkro.py na PRAVOM govoru u uvjetima Renaulta 4. FLEURS hr razgovor dvaju glasova (CC BY 4.0) =
+# „svijet"; zasebni zvuk (čist) + dvije kamere s bukom auta (DEMAND TCAR, CC BY 4.0, dva mikrofona iste vožnje),
+# odjekom male kabine, drugim pojasom mikrofona, AGC-om, pomakom −23,4 / +27,9 s, driftom +85 / −97 ppm, jedna
+# kamera ugašena prije kraja. Pogreška vremena u svakoj minuti mora biti ≤ 1 kadar (33 ms) za SNR ≥ 0 dB u
+# govornom pojasu; −5 i −10 dB se samo zapisuju. Ništa od FLEURS-a ni DEMAND-a se ne sprema u repozitorij.
+# Točnost ne ovisi o sustavu → samo Linux. PR: 30 min; mjesečno i ručno: 60 min (cijela epizoda).
+
+on:
+  schedule:
+    - cron: "41 3 2 * *"
+  workflow_dispatch:
+    inputs:
+      minuta:
+        description: "minute razgovora"
+        default: "60"
+      buka:
+        description: "demand (snimka auta), unutrasnjost ili sinteticka"
+        default: "demand"
+  pull_request:
+    paths:
+      - shofe-montaza/scripts/sinkro.py
+      - tests/mjerenje_sinkro.py
+      - .github/workflows/sinkro.yml
+
+concurrency:
+  group: sinkro-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mjeri:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"
+      MINUTA: ${{ inputs.minuta || (github.event_name == 'pull_request' && '30' || '60') }}
+      BUKA: ${{ inputs.buka || 'demand' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install numpy pillow
+      - uses: actions/cache@v5
+        with:
+          path: fleurs_izvor
+          key: fleurs-hr_hr-test-v1
+      - uses: actions/cache@v5
+        with:
+          path: demand_izvor
+          key: demand-tcar-16k-v1
+      - name: Pravi govor (FLEURS hr razgovor)
+        # +1 min: glavni počinje 30 s nakon početka govora i završava 30 s prije kraja
+        run: python tests/make_fleurs_razgovor.py razgovor --minuta $(python -c "print($MINUTA + 1)") --izvor fleurs_izvor
+      - name: Glavni zvuk + dvije kamere u autu na pet razina buke
+        run: |
+          for snr in bez 5 0 -5 -10; do
+            python tests/mjerenje_sinkro.py napravi razgovor sinkro/$snr --snr $snr --buka $BUKA --izvor demand_izvor
+          done
+      - name: Mjerenje (sinkro.py)
+        run: python tests/mjerenje_sinkro.py mjeri sinkro/bez sinkro/5 sinkro/0 sinkro/-5 sinkro/-10 --md "$GITHUB_STEP_SUMMARY"
+      - name: Rezultati (bez zvuka i videa)
+        if: always()
+        run: |
+          mkdir -p rezultat
+          for d in sinkro/*/; do
+            n=$(basename "$d"); mkdir -p "rezultat/$n"
+            cp "$d"/*.json "$d"/*.png "rezultat/$n/" 2>/dev/null || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sinkro-mjerenje
+          path: rezultat
+          retention-days: 14
