@@ -300,6 +300,45 @@ def najava_pjesme(ref, proj, teme, verzija=1):
                                                      for t in ref.get("teme") or [])}
 
 
+def _mmss1(t):
+    m, s = divmod(max(0.0, t), 60)
+    return f"{int(m)}:{s:04.1f}"
+
+
+def zasto_izrezano(proj, t, poc=0.0, verzija=1, oko=1.5):
+    """Izrezana oznaka (vrijeme izvora t): što je oko nje u planu i rezovima — riječi transkripta, odsječci
+    edit.json (zadrži / izbačen s napomenom), pjesme, izrezi i najbliži rezovi rendera. Vremena na crti diktafona
+    (+ poc), kao oznaka. Samo za ispis: CI artefakt nije uvijek dostupan, pa uzrok mora biti u logu."""
+    ev = proj / "verzije" / f"edit_v{verzija}.json"
+    edit = _load(ev if ev.exists() else proj / "edit.json")
+    words = _load(proj / "transcript.json")["words"]
+    d = lambda x: _mmss1(float(x) + poc)   # noqa: E731
+    dijelovi = []
+    blizu = [w for w in words if t - oko <= (w["s"] + w["e"]) / 2 <= t + oko]
+    dijelovi.append(f"riječi ±{oko:g} s: {len(blizu)}"
+                    + (f" „{' '.join(w['w'] for w in blizu[:8])}{' …' if len(blizu) > 8 else ''}“" if blizu else ""))
+    segs = [s for s in edit.get("odsjecci") or [] if s["od"] - 0.5 <= t <= s["do"] + 0.5]
+    if segs:
+        dijelovi += [f"odsječak #{s.get('id')} {d(s['od'])}–{d(s['do'])} "
+                     + ("zadržan" if s.get("zadrzi", True) else f"izbačen ({s.get('napomena') or 'bez napomene'})")
+                     for s in segs]
+    else:
+        prije = max((s for s in edit.get("odsjecci") or [] if s["do"] < t), key=lambda s: s["do"], default=None)
+        poslije = min((s for s in edit.get("odsjecci") or [] if s["od"] > t), key=lambda s: s["od"], default=None)
+        dijelovi.append("nijedan odsječak (prethodni do " + (d(prije["do"]) if prije else "–")
+                        + ", sljedeći od " + (d(poslije["od"]) if poslije else "–") + ")")
+    dijelovi += [f"pjesma {n.get('id')} {d(n['od'])}–{d(n['do'])}{'' if n.get('zadrzi', True) else ' izbačena'}"
+                 for n in edit.get("nastupi") or [] if n["od"] - 30 <= t <= n["do"] + 30]
+    dijelovi += [f"izrez {d(r['od'])}–{d(r['do'])}" for r in edit.get("izrezi") or []
+                 if r["od"] - 1 <= t <= r["do"] + 1]
+    cuts, _ = _rezovi(proj, verzija)
+    pr = max((c for c in cuts if c["a"] <= t), key=lambda c: c["a"], default=None)
+    sl = min((c for c in cuts if c["a"] > t), key=lambda c: c["a"], default=None)
+    dijelovi.append("rez prije " + (f"{d(pr['a'])}–{d(pr['b'])}" if pr else "–")
+                    + ", sljedeći od " + (d(sl["a"]) if sl else "–"))
+    return "; ".join(dijelovi)
+
+
 def u_gotovom_videu(proj, ts, verzija=1):
     """Vrijeme izvora (source.mp4) → vrijeme u reel_vN.mp4 po rezovima rendera; None = izrezano. Služi samo da
     se bljesak u gotovom videu poveže sa svojom oznakom — mjeri se bljesak naspram tona, ne ovo preslikavanje."""
@@ -392,11 +431,15 @@ def provjera_oznake(ref, proj):
     poc = float(_load(proj / "rezija.json").get("pocetak", 0.0))
     oz = ref["oznake"]
     ocek = u_gotovom_videu(proj, [o["t"] - poc for o in oz])
-    nadeno, av, izrezane, koje = {}, [], 0, []
+    nadeno, av, izrezane, koje, zasto = {}, [], 0, [], []
     for o, p in zip(oz, ocek):
         if p is None:
             izrezane += 1
             koje.append(f"{'Tema ' + str(o['tema']) if o.get('tema') else 'sredina'} {_mmss(o['t'])}")
+            try:
+                zasto.append(f"{koje[-1]}: {zasto_izrezano(proj, o['t'] - poc, poc)}")
+            except (OSError, KeyError, ValueError, TypeError) as e:
+                zasto.append(f"{koje[-1]}: {type(e).__name__}: {e}")
             continue
         b = min(bl, key=lambda x: abs(x - p), default=None)
         if b is None or abs(b - p) > 1.0:
@@ -410,7 +453,10 @@ def provjera_oznake(ref, proj):
     najvise = max((abs(v) for v in av), default=None)
     ok = izrezane == 0 and len(av) == n_ocek and najvise is not None and najvise <= AV_CILJ_MS
     sred = sum(av) / len(av) if av else 0.0
+    for z in zasto:   # uzrok izrezane oznake ide u log (artefakt CI-ja nije uvijek dostupan)
+        print(f"   izrezana oznaka {z}", flush=True)
     rez = [{"provjera": "slika = zvuk (bljesak/ton)", "ok": ok, "av_ms": [round(v, 1) for v in av],
+            "izrezane": zasto,
             "opis": f"{len(av)}/{len(oz)} oznaka u gotovom videu"
                     + (f" ({izrezane} izrezano s govorom: {', '.join(koje)})" if izrezane else "")
                     + f"; slika − zvuk " + (f"prosjek {sred:+.0f} ms, najviše {najvise:.0f} ms "
