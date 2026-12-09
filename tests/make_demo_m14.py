@@ -45,16 +45,17 @@ MINUTA, SJEME, SNR = 4, 7, "0"
 OPIS = {"GOPR": "široka (akcijska na armaturi)", "MVI": "krupni Marko", "VID": "krupni Ivan (mobitel straga)"}
 
 # Brojke s pravim hrvatskim govorom (FLEURS hr, CC BY 4.0) u autu (buka DEMAND TCAR, 0 dB), Parakeet, CI
-# Linux + Windows (lanac.yml). Izvor: DNEVNIK.md (M14.1, M14.2a, M14.2b) i sažetak posla na GitHubu.
+# Linux + Windows (lanac.yml). Izvor: DNEVNIK.md (M14.2b2, M14.2b3) i log posla na GitHubu.
 CI_MJERENJA = [
-    {"naslov": "15 min, PR #164", "run": 48248475292,
-     "redci": ["sinkro najviše 5,9 ms (cilj 33 ms = 1 kadar)",
-               "slika − zvuk prosjek −1 ms, najviše 34 ms (13 / 13 oznaka)",
-               "poglavlja −0,02…1,02 s od početka teme",
-               "kamera prati govornika: svoj krupni 93 %, tuđi 2 %"]},
-    {"naslov": "sinkronizacija 30 min, PR #163", "run": None,
-     "redci": ["buka bez … −10 dB (motor jači od govora): obje kamere pronađene, najviše 2,4 / 5,4 ms",
-               "drift (sat kamere) točan na ±1,3 ppm"]},
+    {"naslov": "60 min, ručno (0.99.11)", "run": 48295109646,
+     "redci": ["sinkro najviše 4,2 ms (cilj 33 ms = 1 kadar), sat kamere točan na ±1 ppm",
+               "slika − zvuk prosjek +1 ms, najviše 36 ms (24 / 25 oznaka; jedna izrezana — provjerava se)",
+               "kamera prati govornika: 340 rečenica, svoj krupni 95 %, tuđi 0 %",
+               "karta 8,8 min, cijeli lanac 35 min (Linux, 4 jezgre)"]},
+    {"naslov": "15 min, PR #167", "run": None,
+     "redci": ["sinkro najviše 5,9 ms",
+               "slika − zvuk najviše 18 ms (13 / 13 oznaka)",
+               "poglavlja −0,00…1,02 s od početka teme"]},
 ]
 
 CSS14 = """

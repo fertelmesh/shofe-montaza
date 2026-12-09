@@ -330,3 +330,25 @@ def test_potvrdi_pokusaje(tmp_path):
 def test_workflow_auto():
     y = (HERE.parent / ".github" / "workflows" / "lanac.yml").read_text(encoding="utf-8")
     assert "--auto" in y and "demand_izvor" in y and "_auto" in y
+
+
+def test_zasto_izrezano(tmp_path):
+    """M14.2b3 (lanac 60 min, FLEURS: „1 izrezano s govorom: Tema 7 29:51", artefakt CI-ja nedostupan): uz izrezanu
+    oznaku log kaže što je oko nje — riječi, odsječak (izbačen s napomenom), pjesma, najbliži rezovi."""
+    words = [{"w": w, "s": 10.0 + i * 0.4, "e": 10.3 + i * 0.4} for i, w in enumerate("jedan dva tri četiri".split())]
+    words += [{"w": w, "s": 20.0 + i * 0.4, "e": 20.3 + i * 0.4} for i, w in enumerate("pet šest sedam".split())]
+    (tmp_path / "transcript.json").write_text(json.dumps({"words": words}), encoding="utf-8")
+    (tmp_path / "project.json").write_text(json.dumps({"fps": 30, "duration": 60.0}), encoding="utf-8")
+    edit = {"odsjecci": [{"id": 1, "od": 10.0, "do": 11.5, "tekst": "jedan dva tri četiri", "zadrzi": True},
+                         {"id": 2, "od": 20.0, "do": 21.1, "tekst": "pet šest sedam", "zadrzi": False,
+                          "napomena": "ponovljeno u #1? (auto)"}],
+            "nastupi": [{"id": "P1", "od": 30.0, "do": 50.0, "zadrzi": True}]}
+    (tmp_path / "edit.json").write_text(json.dumps(edit), encoding="utf-8")
+    assert L.u_gotovom_videu(tmp_path, [20.5]) == [None]
+    z = L.zasto_izrezano(tmp_path, 20.5, poc=100.0)
+    assert "riječi ±1.5 s: 3 „pet šest sedam“" in z
+    assert "odsječak #2 2:00.0–2:01.1 izbačen (ponovljeno u #1? (auto))" in z   # vrijeme diktafona (+ poc)
+    assert "pjesma P1 2:10.0–2:30.0" in z
+    assert "rez prije 1:50.0–1:51.6, sljedeći od 2:10.0" in z   # odsječak 1 (+ rub 0,12 s)
+    z = L.zasto_izrezano(tmp_path, 15.0)
+    assert "riječi ±1.5 s: 0" in z and "nijedan odsječak (prethodni do 0:11.5, sljedeći od 0:20.0)" in z
