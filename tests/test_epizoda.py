@@ -78,6 +78,34 @@ def test_kratka_tema_iza_pjesme_ide_u_sljedecu_temu():
     assert [c["naslov"] for c in ch][-1] == "Pjesma: Bend"
 
 
+def test_kratki_pocetak_teme_prije_pjesme_je_najava():
+    """M14.2b2 (lanac 60 min, FLEURS): tema počne 13 s prije pjesme, a zadržanog govora do pjesme ostane < 10 s.
+    Prije: taj dio nestao u prethodnoj temi, a iza pjesme „Tema 7 (nastavak)" bez ijedne „Tema 7". Sad: najava
+    ide u poglavlje pjesme (počne na početku teme), a razgovor iza pjesme je „Tema 7"."""
+    cuts, total = cuts_of((0, 400))
+    teme = [{"od": 0, "do": 200, "naslov": "Tema 6"}, {"od": 200, "do": 400, "naslov": "Tema 7"}]
+    song = [{"od": 208, "do": 330, "naziv": "Bend – Ljeto"}]
+    ch = EP.slozi(teme, song, cuts, total)
+    assert [(round(c["od"]), c["naslov"], c["vrsta"]) for c in ch] == [
+        (0, "Tema 6", "tema"), (200, "Pjesma: Bend – Ljeto", "pjesma"), (330, "Tema 7", "tema")]
+    # najava od 12 s je svoje poglavlje (≥ 10 s), a nastavak iza pjesme ostaje „(nastavak)"
+    ch = EP.slozi(teme, [{"od": 212, "do": 330}], cuts, total)
+    assert [(round(c["od"]), c["naslov"]) for c in ch] == [
+        (0, "Tema 6"), (200, "Tema 7"), (212, "Nastup benda"), (330, "Tema 7 (nastavak)")]
+    # najava kratka i nakon rezova (pauze izrezane): 20 s izvora, 6 s zadržano
+    cuts2, total2 = cuts_of((0, 202), (216, 400))
+    ch = EP.slozi(teme, [{"od": 220, "do": 330}], cuts2, total2)
+    assert [(round(c["od"]), c["naslov"]) for c in ch] == [(0, "Tema 6"), (200, "Nastup benda"), (316, "Tema 7")]
+
+
+def test_nastavak_bez_pocetka_dobije_ime_teme():
+    """Početak teme sav izrezan (< 0,5 s ostalo), tema se nastavlja iza pjesme: poglavlje nije „(nastavak)"."""
+    cuts, total = cuts_of((0, 100), (110, 300))
+    teme = [{"od": 0, "do": 100, "naslov": "A"}, {"od": 100, "do": 300, "naslov": "B"}]
+    ch = EP.slozi(teme, [{"od": 110, "do": 160}], cuts, total)
+    assert [(round(c["od"]), c["naslov"]) for c in ch] == [(0, "A"), (100, "Nastup benda"), (150, "B")]
+
+
 def test_vrijeme_gotovog_videa_izrezi_i_brzina():
     cuts, total = cuts_of((0, 50), (80, 200), (260, 400))   # izrezano 50–80 i 200–260
     teme = [{"od": 5, "do": 60, "naslov": "A"}, {"od": 60, "do": 90, "naslov": "B"},
