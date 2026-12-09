@@ -1780,3 +1780,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Lanac 15 min Linux ✅, mjerenje transkripcije Linux ✅ (Windows još radi > 80 min; ovaj PR ne dira transkripciju). **PR #170 spojen** (M14.2b4 + M14.2b4a). Verzija 0.99.13.
 - Za Marka: ništa novo; #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: **M14.2b5** — ručni lanac.yml 60 min (FLEURS, Parakeet, `auto=0`, `buka=demand`) na `main` s 0.99.13 → 25 / 25 oznaka i poglavlje Teme 7 → kraj M14; zatim **M15.1b2** (HDR u podcastu iz više kamera).
+- **Ručni lanac 60 min pokrenut** na `main` (6aa922d, 0.99.13): run 48384630926 (`minuta=60`, `govor=fleurs`, `motor=parakeet`, `usporedi=nista`, `auto=0`, `buka=demand`; Linux + Windows, ~1,5–2 h). Rezultat čita sljedeći krug (M14.2b5).
