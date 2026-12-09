@@ -30,7 +30,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from common import STYLES_DIR, die, ffmpeg, fmt_time, list_styles, load_json, load_style, run, save_json
+from common import AAC_GOTOVO, STYLES_DIR, die, ffmpeg, fmt_time, list_styles, load_json, load_style, run, save_json
 
 MAPA = "_stilovi"
 MAPA_MONTAZE = "_montaza"
@@ -159,7 +159,7 @@ def spoji(dijelovi, dst, fps):
     lst.write_text("".join(f"file '{p.name}'\n" for p in dijelovi), encoding="utf-8")
     run([ffmpeg(), "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst.name,
          "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-r", str(fps),
-         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(dst.resolve())], cwd=lst.parent)
+         *AAC_GOTOVO, "-movflags", "+faststart", str(dst.resolve())], cwd=lst.parent)
 
 
 def zapisi_popis(dst, popis_, info):
@@ -422,7 +422,7 @@ def cmd_montaza(proj, a):
     lst.write_text("".join(f"file '{p.name}'\n" for p in dijelovi), encoding="utf-8")
     run([ffmpeg(), "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst.name,
          "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-r", str(pj["fps"]),
-         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(dst)], cwd=lst_dir)
+         *AAC_GOTOVO, "-movflags", "+faststart", str(dst)], cwd=lst_dir)
     W, H = pj["width"], pj["height"]
     if a.brzo:
         W, H = W // 2 // 2 * 2, H // 2 // 2 * 2

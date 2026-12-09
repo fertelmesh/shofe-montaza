@@ -20,8 +20,9 @@ import prijelazi
 import spica
 import titlovi
 import verzije
-from common import (FONTS_DIR, Stoperica, die, zbroj_izraza, ffmpeg, ffprobe, filter_script_args, fmt_time,
-                    izbacena, je_kraj_recenice, load_json, load_style, norm_word, run, veliko_prvo)
+from common import (AAC_GOTOVO, FONTS_DIR, Stoperica, die, zbroj_izraza, ffmpeg, ffprobe, filter_script_args,
+                    fmt_time, izbacena, je_kraj_recenice, load_json, load_style, norm_word, popravi_vrh, run,
+                    veliko_prvo)
 
 ZOOM = {"nema": None, "blago": (1.08, 1.6), "jako": (1.16, 0.7)}
 MAX_PRIJELAZA = 100         # prijelazi se pripremaju zasebno i idu kao jedan ulaz: RAM ne raste s brojem
@@ -1343,7 +1344,7 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
     cmd = [ffmpeg(), "-y", "-v", "error", *inputs, *filter_script_args(fg),
            "-map", "[vout]", "-map", "[aout]", "-r", fps,
            "-c:v", "libx264", "-preset", preset, "-crf", crf, "-pix_fmt", "yuv420p", "-profile:v", "high",
-           "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", rel]
+           *AAC_GOTOVO, "-movflags", "+faststart", rel]
     if cisto:
         cmd += ["-map", "[vcisto]", "-r", fps, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12",
                 "-pix_fmt", "yuv420p", cisto.relative_to(proj).as_posix()]
@@ -1354,6 +1355,12 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
     sw("graf")
     run(cmd, cwd=proj)
     sw("kodiranje")
+    # true peak ≤ −1 dBTP i nakon AAC-a (M14.2b4a): limiter drži vrh prije kodiranja, a koder ga zna preskočiti
+    vrh = None if brzo else popravi_vrh(out, cwd=proj)
+    if vrh:
+        fx_notes.append(f"vrh zvuka nakon kodiranja bio {vrh['prije']:+.1f} dBTP → zvuk ponovo kodiran "
+                        f"{vrh['stisano']:.1f} dB tiše ({vrh['poslije']:+.1f} dBTP, {vrh['lufs']:.1f} LUFS)")
+    sw("vrh zvuka")
     napredak.faza("Dovršavam (titlovi, DaVinci timeline)", raspon=(kraj_glavnog, kraj_glavnog))
 
     # HTML grafika (HyperFrames): komadi preko gotovog videa u jednom dodatnom prolazu (zvuk se kopira)
@@ -1420,7 +1427,7 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
     res = {"video": out, "srt": srt, "trajanje": final, "kadrova": n, "zumova": len(zr), "montaza": st.get("montaza"),
            "krupno": [[round(a, 3), round(b, 3)] for a, b in zr],
            "pokreti": [{"tip": x["tip"], "s": round(x["s"], 3), "e": round(x["e"], 3),
-                       "zum": x["p"].get("zum")} for x in mx], "glasnoca": glasnoca,
+                       "zum": x["p"].get("zum")} for x in mx], "glasnoca": glasnoca, "vrh": vrh,
            "titlovi_s_lica": pomaknuto - uz_grafiku, "titlovi_uz_grafiku": uz_grafiku,
            "grafika_okviri": [[round(a_, 3), round(b_, 3), *o] for a_, b_, o in prepreke],
            "efekti": [x["id"] for x in fx],

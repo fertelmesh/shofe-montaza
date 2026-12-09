@@ -14,7 +14,7 @@ import re
 import sys
 from pathlib import Path
 
-from common import die, ffmpeg, fmt_time, load_json, run, save_json
+from common import die, ffmpeg, fmt_time, izmjeri_zvuk, load_json, run, save_json
 
 MIN_POGLAVLJE = 10.0        # s, YouTube minimum
 MIN_BROJ = 3                # YouTube prikazuje poglavlja tek od 3
@@ -251,17 +251,7 @@ def for_render(proj, edit, out, W, H, trajanje):
 # ---------------------------------------------------------------- MP3
 def izmjeri(path, af=None):
     """(integrirana glasnoća LUFS, true peak dBTP) zvuka datoteke (EBU R128)."""
-    chain = (af + "," if af else "") + "ebur128=peak=true"
-    r = run([ffmpeg(), "-hide_banner", "-nostats", "-nostdin", "-i", path, "-map", "0:a:0",
-             "-af", chain, "-f", "null", "-"])
-    txt = r.stderr
-    summ = txt[txt.rfind("Summary:"):] if "Summary:" in txt else txt
-    mi = re.search(r"I:\s*(-?[\d.]+|-inf)\s*LUFS", summ)
-    mp = re.search(r"Peak:\s*(-?[\d.]+|-inf)\s*dBFS", summ)
-    if not mi:
-        die(f"ne mogu izmjeriti glasnoću: {path}")
-    val = lambda m: -120.0 if (m is None or "inf" in m.group(1)) else float(m.group(1))  # noqa: E731
-    return val(mi), val(mp)
+    return izmjeri_zvuk(path, af)
 
 
 def _esc(v):
