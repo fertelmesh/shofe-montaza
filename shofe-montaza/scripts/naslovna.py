@@ -40,8 +40,7 @@ BROJ_KANDIDATA = 6
 SIRINA_ANALIZE = 540
 DUGI_TEKST = 32         # znakova; dulje je teško čitljivo na malom ekranu
 
-HDR_CHAIN = ("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,"
-             "tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p")
+HDR_CHAIN = common.HDR_CHAIN    # isto kao prepare.py (M15.1b)
 
 
 class Greska(Exception):

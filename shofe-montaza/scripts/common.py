@@ -65,6 +65,15 @@ for _s in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
+# HDR snimka (iPhone HLG, Android HDR10 / PQ) → obične (SDR, BT.709) boje. SDR bijela HDR snimke je 203 cd/m²
+# (ITU-R BT.2408), pa je to 1,0 nakon linearizacije: sve do bijele ostaje kakvo jest (sivi klin ±7, M15.1b),
+# a svjetlije (nebo, lampe, do 1000 cd/m² = peak 4,93) se mobiusom stisne iznad ~50 % bez odrezanog ruba.
+# Prije (M1): npl=100 + hable — sve tamnije za trećinu, bijela na 75 % (M15.1a; ODLUKE.md).
+HDR_CHAIN = (
+    "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,"
+    "tonemap=tonemap=mobius:param=0.5:peak=4.93:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
+)
+
 FORMATS = {
     "9:16": (1080, 1920),
     "16:9": (1920, 1080),
