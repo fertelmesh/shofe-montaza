@@ -1695,9 +1695,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - Sljedeće: **M14.2b** — rezultat lanac.yml na FLEURS-u u autu (Linux + Windows) i ručno 60 min; demo epizode iz tri kamere u autu i „Pregled M14".
 
 ## 2026-12-09 06:05 — M14.2a dovršetak: oznake teme, poglavlja, slika = zvuk (PR #164)
-- Živa specifikacija: Claude Docs alati u ovom krugu nisu korišteni, SPEC.md je izvor. Otvoren PR agenta #164 (crven lanac.yml) → najprije on. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162 bez Markova odgovora.
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Otvoren PR agenta #164 (crven lanac.yml) → najprije on. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162 bez Markova odgovora.
 - Oznaka teme više nije uz početak rečenice nego **na sredini prve rečenice teme od barem 2 s** (kao ostale oznake, koje nikad nisu bile izrezane); oznaka nosi i `od` (početak teme). Provjera poglavlja: početak teme u gotovom videu = bljesak − zadržani govor od početka teme do oznake (po rezovima rendera); poglavlje mora biti −0,1…1,1 s prije (strože od 0–1,5 s).
 - **CI 3. pokušaj** (Linux + Windows isto): oznake **13 / 13** ✅, poglavlja −0,05…0,98 s ✅, sinkro ≤ 5,9 ms, kamera prati govornika 93 % / tuđi 2 % ✅ — ali **slika − zvuk prosjek −24 ms, najviše 59 ms** ❌ (cilj 45).
 - Uzrok nađen i izmjeren lokalno (kamera 25 sl/s s bljeskom, 10–12 trenutaka reza): `rezija.encode_shot` (`-ss ts` + `fps=30`) počne od prve sličice kamere iza ts, a mp4 to pomakne na 0 → svaki kadar 0–50 ms ispred zvuka (prosjek −23 ms). Isto u `uspravno.py` (isječci 9:16 iz više kamera). Popravak (proizvod, i dalje 0.99.10): `fps=…:start_time=0` → −17…+9 ms, prosjek −4 ms (samo zaokruživanje 25 → 30 sl/s). `KADAR_SHEMA` 2 (spremljeni kadrovi se kodiraju ponovo). Skica nepromijenjena. README (Podcast, sinkronizacija), ODLUKE.md.
 - Testovi: `test_rezija::test_kadar_slika_u_trenutku_zvuka` i `test_uspravno::test_dio_kadra_slika_u_trenutku_zvuka` (na starom kodu padaju s 50 ms), `test_lanac_auto` (oznaka teme usred prve rečenice, preskoči kratku rečenicu, poglavlje prema početku teme: kasno i rano padaju). Lokalno lanac/epizoda/sinkro (76), rezija (20), uspravno (17) zeleni; cijeli paket u CI-ju.
-
+- **CI 4. pokušaj (zeleno, Linux i Windows isto):** oznake 13 / 13, **slika − zvuk prosjek −1 ms, najviše 34 ms** ✅ (prije −24 / 59 ms), poglavlja −0,02…1,02 s ✅, sinkro ≤ 5,9 ms, kamera prati govornika 93 % / tuđi 2 % ✅, Parakeet WER 11,8 %, render 15 min epizode 4,6–4,8 min. test.yml (pipeline) Linux + Windows zelen.
+- PR #164 spojen. Verzija 0.99.10.
+- Za Marka: ništa novo; #162, #157 i #38 i dalje vrijede.
+- Sljedeće: **M14.2b** — ručno 60 min FLEURS u autu (lanac.yml `auto=0`, `minuta=60`), demo epizode iz tri kamere u autu (bljesak/ton, poglavlja, MP3) i issue „Pregled M14".
