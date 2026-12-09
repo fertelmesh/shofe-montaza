@@ -74,6 +74,54 @@ HDR_CHAIN = (
     "tonemap=tonemap=mobius:param=0.5:peak=4.93:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
 )
 
+# Zvuk gotovog videa (AAC, ugrađeni ffmpeg koder). TNS (temporal noise shaping) isključen: na udarcima bubnja
+# ugrađeni koder s TNS-om povremeno napravi pojedinačni skok (klik) i do +3,6 dB iznad ulaza, nemonotono s
+# razinom (limiter −2 dBTP → AAC −0,4 dBTP); bez TNS-a ≤ 0,3 dB na istom zvuku (M14.2b4a, ODLUKE.md).
+AAC_GOTOVO = ["-c:a", "aac", "-aac_tns", "0", "-b:a", "192k"]
+VRH_CILJ = -1.0          # dBTP gotovog videa nakon kodiranja (EBU R128 / mreže)
+
+
+def izmjeri_zvuk(path, af=None, cwd=None):
+    """(integrirana glasnoća LUFS, true peak dBTP) zvuka datoteke (EBU R128); −120 kad nema zvuka/mjere."""
+    chain = (af + "," if af else "") + "ebur128=peak=true"
+    r = run([ffmpeg(), "-hide_banner", "-nostats", "-nostdin", "-i", path, "-map", "0:a:0",
+             "-af", chain, "-f", "null", "-"], cwd=cwd)
+    txt = r.stderr
+    summ = txt[txt.rfind("Summary:"):] if "Summary:" in txt else txt
+    mi = re.search(r"I:\s*(-?[\d.]+|-inf)\s*LUFS", summ)
+    mp = re.search(r"Peak:\s*(-?[\d.]+|-inf)\s*dBFS", summ)
+    if not mi:
+        die(f"ne mogu izmjeriti glasnoću: {path}")
+    val = lambda m: -120.0 if (m is None or "inf" in m.group(1)) else float(m.group(1))  # noqa: E731
+    return val(mi), val(mp)
+
+
+def popravi_vrh(path, cilj=VRH_CILJ, rezerva=0.3, pokusaja=3, cwd=None):
+    """True peak kodiranog zvuka ≤ cilj (dBTP). Kad AAC ipak preskoči granicu limitera, zvuk se ponovo kodira
+    toliko tiše koliko treba (slika i ostalo kopirano), najviše `pokusaja` puta.
+    Vrati None kad je vrh u redu, inače {"prije", "poslije", "stisano" (dB, pozitivno), "lufs"}."""
+    path = Path(path)
+    _, tp0 = izmjeri_zvuk(path, cwd=cwd)
+    if tp0 <= cilj:
+        return None
+    src = path.with_name(path.stem + "_prije_vrha" + path.suffix)
+    path.replace(src)
+    tp, dole, lufs = tp0, 0.0, None
+    try:
+        for _ in range(pokusaja):
+            dole = round(dole + tp - cilj + rezerva, 2)
+            run([ffmpeg(), "-y", "-v", "error", "-nostdin", "-i", src, "-map", "0", "-c", "copy",
+                 "-af", f"volume=-{dole:.2f}dB", *AAC_GOTOVO, "-movflags", "+faststart", path], cwd=cwd)
+            lufs, tp = izmjeri_zvuk(path, cwd=cwd)
+            if tp <= cilj:
+                break
+    finally:
+        if path.exists():
+            src.unlink(missing_ok=True)
+        else:
+            src.replace(path)
+    return {"prije": tp0, "poslije": tp, "stisano": dole, "lufs": lufs}
+
 FORMATS = {
     "9:16": (1080, 1920),
     "16:9": (1920, 1080),
@@ -279,6 +327,30 @@ def fmt_time(t):
 
 def norm_word(w):
     return re.sub(r"[^\wčćšžđ]", "", w.lower())
+
+
+# Poluglasovi koje plan sam izbacuje („eee", „mmm", „hm"). M14.2b4: „35 mm" (milimetara), „100 m" (metara) i „M."
+# (inicijal) normaliziraju se u isto „mm" / „m", pa ih je plan izbacivao — s riječju je otišao i govor ispod nje.
+HESITATION = re.compile(r"^(e+|ee+m+|m+|mhm|hm+|aa+|aa+m+)$")
+_JEDINICA = {"m", "mm"}
+_BROJ_NA_KRAJU = re.compile(r"\d\W*$")
+
+
+def je_jedinica(tok, prev=""):
+    """„m" / „mm" iza broja (jedinica) ili napisano samo velikim slovima („M", „MM": kratica, inicijal; „Mm" na početku rečenice je poluglas) — izgleda kao
+    poluglas, a nije. `prev` = riječ odmah prije (u transkriptu ili u tekstu odsječka)."""
+    return norm_word(tok) in _JEDINICA and (tok.isupper() or bool(_BROJ_NA_KRAJU.search(prev or "")))
+
+
+def je_poluglas(tok, prev=""):
+    """Je li riječ `tok` poluglas koji plan sam izbacuje (`izbaci` u edit.json)."""
+    return bool(HESITATION.match(norm_word(tok))) and not je_jedinica(tok, prev)
+
+
+def izbacena(tok, prev, cut):
+    """Riječ iz `izbaci` odsječka (cut = skup norm_word) ide van — osim jedinice iza broja / kratice, jer se
+    `izbaci` zadaje tekstom: „mm" poluglasa ne smije odnijeti i „35 mm" u istom odsječku."""
+    return norm_word(tok) in cut and not je_jedinica(tok, prev)
 
 
 # M11.1c: whisper (faster-whisper split_tokens_on_spaces) počne novu riječ na svakom tokenu interpunkcije, pa

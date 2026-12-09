@@ -13,11 +13,11 @@ from pathlib import Path
 
 import nastupi as NA
 import rjecnik
-from common import NASTAVAK_STANKA, die, fmt_time, je_nastavak, list_styles, load_json, norm_word, save_json, spoji_tekst
+from common import (HESITATION, NASTAVAK_STANKA, die, fmt_time, je_nastavak, je_poluglas, list_styles, load_json,
+                    norm_word, save_json, spoji_tekst)
 from govornici import load_words, speaker_names
 
 FILLER = re.compile(r"^(e+|ee+m+|m+|mhm|hm+|a+|aa+m+|ovaj+|ono+)$")
-HESITATION = re.compile(r"^(e+|ee+m+|m+|mhm|hm+|aa+|aa+m+)$")  # sigurno za izbaciti
 
 
 # M10.1c: ponovni početak po riječima (ne samo po odsječcima) — na pravom govoru whisper lažni početak i ponovni
@@ -205,10 +205,14 @@ def main():
         }
         if words[g[0]].get("g"):
             seg["govornik"] = words[g[0]]["g"]
-        hes = sorted({t for t in toks if HESITATION.match(norm_word(t))})
+        prev = lambda i: words[i - 1]["w"] if i > 0 else ""   # noqa: E731
+        hes = sorted({words[i]["w"] for i in g if je_poluglas(words[i]["w"], prev(i))})
         if hes:
             seg["izbaci"] = hes
-        if all(FILLER.match(x) for x in normed[n] if x):
+        # „35 mm" / „100 m" (jedinica iza broja) ili „M." nije poluglas, pa ni odsječak nije „samo poštapalica"
+        jedinica = any(HESITATION.match(normed[n][k]) and not je_poluglas(words[i]["w"], prev(i))
+                       for k, i in enumerate(g))
+        if not jedinica and all(FILLER.match(x) for x in normed[n] if x):
             seg["zadrzi"] = False
             seg["napomena"] = "samo poštapalica (auto)"
         elif n in retake_of:

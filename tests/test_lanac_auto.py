@@ -352,3 +352,7 @@ def test_zasto_izrezano(tmp_path):
     assert "rez prije 1:50.0–1:51.6, sljedeći od 2:10.0" in z   # odsječak 1 (+ rub 0,12 s)
     z = L.zasto_izrezano(tmp_path, 15.0)
     assert "riječi ±1.5 s: 0" in z and "nijedan odsječak (prethodni do 0:11.5, sljedeći od 0:20.0)" in z
+    # M14.2b4: izbačene riječi zadržanog odsječka (run 48325373569: „mm" u „35 mm" kao poluglas)
+    edit["odsjecci"][0]["izbaci"] = ["tri"]
+    (tmp_path / "edit.json").write_text(json.dumps(edit), encoding="utf-8")
+    assert "odsječak #1 0:10.0–0:11.5 zadržan, izbaci tri" in L.zasto_izrezano(tmp_path, 10.9)
