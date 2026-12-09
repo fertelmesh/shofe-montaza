@@ -484,3 +484,23 @@ def test_sinkro_okret_mobitela(tmp_path):
         pytest.skip("ovaj ffmpeg ne zna -display_rotation")
     info = sinkro.source_info(dst)
     assert (info["w"], info["h"]) == (180, 320)
+
+
+def test_dio_kadra_slika_u_trenutku_zvuka(tmp_path):
+    """M14.2b: kamera 25 sl/s, isječak 30 sl/s od trenutka koji nije na sličici kamere — bljesak na sličici
+    najbližoj pravom trenutku (±½ sličice), ne do 40 ms ranije (slika ispred zvuka)."""
+    src = tmp_path / "kam.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x404040:s=320x180:r=25:d=5",
+                    "-vf", "drawbox=x=0:y=0:w=iw:h=ih:color=white:t=fill:enable='between(t,2.0,2.03)'",
+                    "-c:v", "libx264", "-g", "50", "-pix_fmt", "yuv420p", str(src)], check=True)
+    cam = {"w": 320, "h": 180}
+    greske = []
+    for k in range(10):
+        ts = round(1.0 + k * 0.0084, 4)
+        vf = U.vf_dio(cam, ("kam", None, 0.5, 0.4, 0.0), 54, 96, "jedan", 30)
+        y = np.frombuffer(subprocess.run(
+            ["ffmpeg", "-v", "error", "-ss", f"{ts:.4f}", "-i", str(src), "-vf", vf + ",scale=4:4,format=gray",
+             "-frames:v", "60", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout, np.uint8)
+        y = y.reshape(-1, 16).mean(axis=1)
+        greske.append((int(np.argmax(y > 200)) - (2.0 - ts) * 30) / 30 * 1000)
+    assert max(abs(g) for g in greske) <= 1000 / 30 / 2 + 1, greske
