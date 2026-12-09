@@ -376,6 +376,28 @@ def test_skica_kljucne_slicice_u_pravom_trenutku(tmp_path):
         assert np.abs(np.array(list(got)) - rgb[b]).sum() < 60, (t, b, list(got))
 
 
+def test_kadar_slika_u_trenutku_zvuka(tmp_path):
+    """M14.2b: kamera 25 sl/s, kadar 30 sl/s od trenutka ts koji nije na sličici kamere — bljesak u kadru mora biti
+    na sličici najbližoj pravom trenutku (±½ sličice), a ne do 40 ms ranije (fps je krenuo od prve sličice kamere
+    iza ts pa je mp4 to pomaknuo na 0 → slika ispred zvuka)."""
+    src = tmp_path / "kam.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x404040:s=160x90:r=25:d=5",
+                    "-vf", "drawbox=x=0:y=0:w=iw:h=ih:color=white:t=fill:enable='between(t,2.0,2.03)'",
+                    "-c:v", "libx264", "-g", "50", "-pix_fmt", "yuv420p", str(src)], check=True)   # bljesak 2,00 s
+    greske = []
+    for k in range(10):
+        ts = round(1.0 + k * 0.0084, 4)
+        job = {"ime": f"k_{k}.mp4", "nfr": 60, "kamera": "kam.mp4", "datoteka": src, "ts": ts, "cx": 0.5, "cy": 0.5}
+        R.encode_shot(job, tmp_path, 64, 36, 30)
+        y = np.frombuffer(subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", str(tmp_path / job["ime"]), "-vf", "scale=4:4,format=gray", "-f",
+             "rawvideo", "-"], capture_output=True, check=True).stdout, np.uint8).reshape(-1, 16).mean(axis=1)
+        assert len(y) == 60
+        greske.append((int(np.argmax(y > 200)) - (2.0 - ts) * 30) / 30 * 1000)     # ms, + = slika kasni
+    assert max(abs(g) for g in greske) <= 1000 / 30 / 2 + 1, greske
+    assert abs(float(np.mean(greske))) <= 8, greske
+
+
 def test_rucno_i_samo_analiza(podcast):
     MR, proj, _ = podcast
     before = (proj / "source.mp4").stat().st_mtime
