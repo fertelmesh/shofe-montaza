@@ -1807,5 +1807,6 @@ Jedan unos po krugu, najnoviji na dnu.
 - Lokalno mjerenje uvoza (ffmpeg 6.1): **20 / 20** ✅ (isto kao M15.1b2).
 - Demo M14 maknut iz `demo/` (link na 4b241c8 u `demo/README.md`), `test_demo_m14` prilagođen; novi `tests/test_demo_m15.py` (7: brojevi, svaki format na kartici, slika − zvuk po klipu bez zvuka, ćelija, zapis bez okreta, uspravni dio na sredini, datoteke demoa).
 - Proizvod nepromijenjen (0.99.14).
-- Za Marka: novi issue „Pregled M15" — koje mobitele i kamere stvarno koristi i po jedan kratki klip sa svakog (default: iPhone + Insta360 + GoPro + diktafon). #166, #162, #157 i #38 i dalje vrijede.
+- **PR #172: CI zelen** (pipeline i transkripcija, Linux + Windows), spojen. Issue **#173** „Pregled M15" otvoren.
+- Za Marka: novi issue #173 „Pregled M15" — koje mobitele i kamere stvarno koristi i po jedan kratki klip sa svakog (default: iPhone + Insta360 + GoPro + diktafon). #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: ROADMAP nema više zadataka koji ne čekaju Marka → **M16.0** (plan sljedeće prekretnice prema „Gotovo kad" iz SPEC.md).
