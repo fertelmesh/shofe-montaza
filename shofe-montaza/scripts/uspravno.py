@@ -29,7 +29,7 @@ import numpy as np
 import kadar as K
 import rezija as R
 import sinkro as S
-from common import FORMATS, die, ffmpeg, fmt_time, load_json, run, save_json, video_info
+from common import FORMATS, die, ffmpeg, fmt_time, hdr_vf, load_json, run, save_json, video_info
 
 W9, H9 = FORMATS["9:16"]
 MIN_KADAR = 2.0                             # s
@@ -409,15 +409,15 @@ def vf_bend(cam, part, fps, W=W9, H=H9):
     ev = lambda v: max(2, int(round(v / q / 2)) * 2)  # noqa: E731
     return (f"[0:v]split=2[b0][f0];"
             f"[b0]scale={ev(bw)}:{ev(bh)},crop={ev(W)}:{ev(H)}:{min(bx // q, ev(bw) - ev(W))}:"
-            f"{min(by // q, ev(bh) - ev(H))},gblur=sigma=10,"
+            f"{min(by // q, ev(bh) - ev(H))},{hdr_vf(cam.get('datoteka'))}gblur=sigma=10,"
             f"eq=brightness=-0.10:saturation=0.8,scale={W}:{H}[bg];"
-            f"[f0]scale={sw}:{sh}:flags=lanczos,crop={W}:{sh}:{x}:0[fg];"
+            f"[f0]scale={sw}:{sh}:flags=lanczos,crop={W}:{sh}:{x}:0,{hdr_vf(cam.get('datoteka'))}null[fg];"
             f"[bg][fg]overlay=0:{oy},fps={fps}:start_time=0,setsar=1,tpad=stop_mode=clone:stop_duration=2,format=yuv420p[v]")
 
 
 def vf_dio(cam, part, Wt, Ht, rasp_, fps):
     sw, sh, x, y = geometrija(cam, part, Wt, Ht, rasp_)
-    return (f"scale={sw}:{sh}:flags=lanczos,crop={Wt}:{Ht}:{x}:{y},fps={fps}:start_time=0,setsar=1,"
+    return (f"scale={sw}:{sh}:flags=lanczos,crop={Wt}:{Ht}:{x}:{y},{hdr_vf(cam.get('datoteka'))}fps={fps}:start_time=0,setsar=1,"
             f"tpad=stop_mode=clone:stop_duration=2")
 
 

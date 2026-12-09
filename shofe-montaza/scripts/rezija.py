@@ -44,7 +44,7 @@ import numpy as np
 
 import kadar as K
 import sinkro as S
-from common import FONTS_DIR, FORMATS, die, ffmpeg, fmt_time, load_json, run, save_json, version
+from common import FONTS_DIR, FORMATS, die, ffmpeg, fmt_time, hdr_vf, load_json, run, save_json, version
 
 KORAK = 0.1             # s; mreža na kojoj se odlučuje
 MIN_KADAR = 2.0         # s; najkraći kadar
@@ -148,7 +148,7 @@ def pick_windows(a, b, segs, n=PROZORA, L=PROZOR):
 
 def window_frames(path, t0, L, w, h, fps=K.FPS_ANALIZE):
     cmd = [ffmpeg(), "-v", "error", "-ss", f"{max(0.0, t0):.3f}", "-t", f"{L:.3f}", "-i", str(path), "-an",
-           "-vf", f"fps={fps},scale={w}:{h}:flags=area", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
+           "-vf", f"fps={fps},scale={w}:{h}:flags=area,{hdr_vf(path)}null", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
     r = subprocess.run(cmd, capture_output=True)
     n = w * h * 3
     b = r.stdout
@@ -678,6 +678,8 @@ def shot_jobs(shots, cams, roles, pocetak, W, H, fps, kod=KOD_PUNI):
                 ids[e["ime"]] = file_id(e["datoteka"])
             key = f"{ids[e['ime']]}|{job['ts']:.4f}|{nfr}|{job['cx']}|{job['cy']}|{W}x{H}|{fps}"
         key += f"|crf{kod['crf']}|{kod['preset']}|v{KADAR_SHEMA}"
+        if s["kamera"] is not None and hdr_vf(job["datoteka"]):
+            key += "|hdr203"           # HDR kamera: kadrovi prije M15.1b2 su kodirani bez pretvorbe (isprane boje)
         if kod.get("kljucne") or kod.get("skaliranje") != "lanczos":
             key += f"|{kod['skaliranje']}|kljucne{int(bool(kod.get('kljucne')))}"
         job["ime"] = "k_" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:20] + ".mp4"
@@ -698,7 +700,7 @@ def encode_shot(job, tmp, W, H, fps, kod=KOD_PUNI):
     else:
         cx, cy = job["cx"], job["cy"]
         vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase:flags={kod['skaliranje']},"
-              f"crop={W}:{H}:(iw-{W})*{cx}:(ih-{H})*{cy},fps={fps}:start_time=0,setsar=1,"
+              f"crop={W}:{H}:(iw-{W})*{cx}:(ih-{H})*{cy},{hdr_vf(job['datoteka'])}fps={fps}:start_time=0,setsar=1,"
               f"tpad=stop_mode=clone:{'stop=-1' if kod.get('kljucne') else 'stop_duration=2'},format=yuv420p")
         # fps start_time=0: sličica n kadra = trenutak ts + n/fps. Bez toga fps krene od prve sličice kamere iza ts
         # (do 1/fps_kamere kasnije), a mp4 je pomakne na 0 → cijeli kadar do ~40 ms ispred zvuka (M14.2b)
@@ -905,7 +907,8 @@ PALETA = [(232, 93, 63), (58, 134, 255), (46, 175, 125), (245, 183, 0), (155, 93
 
 def thumb(e, t, w, h):
     cmd = [ffmpeg(), "-v", "error", "-ss", f"{max(0.0, t):.3f}", "-i", str(e["datoteka"]), "-frames:v", "1",
-           "-vf", f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2",
+           "-vf", f"scale={w}:{h}:force_original_aspect_ratio=decrease,{hdr_vf(e['datoteka'])}"
+                  f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2",
            "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
     b = subprocess.run(cmd, capture_output=True).stdout
     if len(b) < w * h * 3:

@@ -42,7 +42,7 @@ from pathlib import Path
 
 import numpy as np
 
-from common import FONTS_DIR, die, ffmpeg, fmt_time
+from common import FONTS_DIR, die, ffmpeg, fmt_time, hdr_vf
 
 MODEL = "osoba_modnet.onnx"
 MODEL_URL = ("https://github.com/Zeyi-Lin/HivisionIDPhotos/releases/download/pretrained-model/"
@@ -608,7 +608,7 @@ def _citaj_video_pozadine(f, n, W, H, fps):
     """n sličica videa pozadine (vrti se u krug ako je kraći), pokriva cijeli kadar W×H → generator RGB."""
     from grafika import fps_arg
     cmd = [ffmpeg(), "-v", "error", "-nostdin", "-stream_loop", "-1", "-i", str(f), "-an",
-           "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=bicubic,crop={W}:{H},setsar=1",
+           "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=bicubic,crop={W}:{H},{hdr_vf(f)}setsar=1",
            "-r", fps_arg(fps), "-frames:v", str(n), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     vel, k = W * H * 3, 0
@@ -772,7 +772,9 @@ def komad_pozadine(proj, g, video, W, H, fps, ispis=False, cisto=None):
     s0 = g.get("s0", g["s"])
     k2 = hashlib.sha256(json.dumps([key, {**p, "datoteka": _potpis(p["datoteka"]) if p["datoteka"] else None},
                                     W, H, g["n"], fps_arg(fps), g.get("k0", 1) > 0, bool(g.get("do_kraja")),
-                                    _kljuc_titlova(proj, s0, g["n"]), VERZIJA_KOMADA]).encode()).hexdigest()[:24]
+                                    _kljuc_titlova(proj, s0, g["n"]), VERZIJA_KOMADA]
+                                   # HDR video pozadine se od M15.1b2 pretvara u SDR → novi komad
+                                   + (["hdr203"] if p["datoteka"] and hdr_vf(p["datoteka"]) else [])).encode()).hexdigest()[:24]
     d = Path(proj) / "_tmp" / "grafika"
     out = d / f"grafika_pozadina_{k2}.mp4"
     if out.exists() and out.stat().st_size > 0:

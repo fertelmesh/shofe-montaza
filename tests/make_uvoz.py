@@ -8,6 +8,7 @@ zapisi (timecode, titl), mono 44,1 kHz, bez zvuka. Izvori za formate: ODLUKE.md 
 Svaki video (5 s, u orijentaciji kako ga čovjek vidi na mobitelu):
   - siva pozadina, bijela „strelica gore" (pravokutnik pri vrhu, na sredini) → provjera okreta
   - sivi klin od 8 polja na sredini slike (RGB 0, 36, … 255) → provjera boja (HDR → SDR)
+  - četiri polja u boji iznad klina (crvena, zelena, plava, koža; BT.709) → zasićenje i ton nakon HDR → SDR
   - bljesak (cijela slika bijela 100 ms) na 1,0 s i 3,0 s, istodobno pisak 1 kHz 100 ms → slika − zvuk
 Zasebni zvuk (5 s): samo pisci na 1,0 s i 3,0 s.
 
@@ -27,6 +28,10 @@ KLIN_RGB = (0, 36, 73, 109, 146, 182, 219, 255)
 KLIN_Y = (0.45, 0.55)         # visina klina (dio slike, u prikazu)
 KLIN_X = (0.20, 0.80)
 STRELICA = (0.45, 0.03, 0.10, 0.09)   # x, y, širina, visina (dio slike, u prikazu)
+# Polja u boji (M15.1b2): zasićene boje kakve su u kadru podcasta (crvena jakna, zeleno lišće, plavo nebo /
+# majica) i koža. RGB u BT.709 (SDR istina); u HDR snimci ista boja u BT.2020 (hdr_filtar).
+BOJE = {"crvena": (200, 40, 40), "zelena": (40, 170, 60), "plava": (40, 70, 200), "koza": (224, 172, 140)}
+BOJE_Y = (0.30, 0.38)         # visina reda polja (dio slike, u prikazu); polja dijele KLIN_X na 4 jednaka dijela
 POZADINA = 0x50               # siva pozadina (RGB), tamnija od svijetlih polja klina
 
 # Okret: slika se zapiše okrenuta, a metapodatak (display matrix) kaže playeru kako je vratiti.
@@ -112,6 +117,10 @@ def slika_filtar(w, h, pomak=0.0):
     sir = (x1 - x0) / len(KLIN_RGB)
     for i, g in enumerate(KLIN_RGB):
         f.append(f"drawbox=x={int(x0 + i * sir)}:y={y0}:w={int(sir) + 1}:h={y1 - y0}:c=0x{g:02x}{g:02x}{g:02x}:t=fill")
+    by0, by1 = int(h * BOJE_Y[0]), int(h * BOJE_Y[1])
+    bsir = (x1 - x0) / len(BOJE)
+    for i, (r, g, b) in enumerate(BOJE.values()):
+        f.append(f"drawbox=x={int(x0 + i * bsir)}:y={by0}:w={int(bsir) + 1}:h={by1 - by0}:c=0x{r:02x}{g:02x}{b:02x}:t=fill")
     sx, sy, sw, sh = STRELICA
     f.append(f"drawbox=x={int(w * sx)}:y={int(h * sy)}:w={int(w * sw)}:h={int(h * sh)}:c=white:t=fill")
     f.append(f"drawbox=x=0:y=0:w={w}:h={h}:c=white:t=fill:enable='{bljesak_izraz(pomak)}'")
@@ -295,6 +304,7 @@ def napravi(izlaz, samo=None):
         print(f"  {f.name:24s} {c['opis']}")
     istina = {"trajanje": TRAJANJE, "bljesci": list(BLJESCI), "bljesak_s": BLJESAK_S, "pisak_hz": PISAK_HZ,
               "klin_rgb": list(KLIN_RGB), "klin_y": list(KLIN_Y), "klin_x": list(KLIN_X),
+              "boje": {k: list(v) for k, v in BOJE.items()}, "boje_y": list(BOJE_Y),
               "strelica": list(STRELICA), "pozadina": POZADINA, "svjetla_mjesta": [list(m) for m in SVJETLA_MJESTA],
               "datoteke": popis}
     (izlaz / "uvoz.json").write_text(json.dumps(istina, ensure_ascii=False, indent=1), encoding="utf-8")

@@ -28,7 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-from common import FONTS_DIR, die, ffmpeg, fmt_time, load_json, natural_key, probe, run, save_json, version
+from common import FONTS_DIR, die, ffmpeg, fmt_time, hdr_vf, load_json, natural_key, probe, run, save_json, version
 
 SR = 8000               # Hz za fino poravnanje
 HOP = 80                # uzoraka po okviru ovojnice (10 ms)
@@ -87,6 +87,8 @@ def source_info(path):
         if "rotate" in (v.get("tags") or {}):
             rot = int(float(v["tags"]["rotate"]))
         info["w"], info["h"] = (h, w) if abs(rot) % 180 == 90 else (w, h)
+        if v.get("color_transfer") in ("arib-std-b67", "smpte2084"):
+            info["hdr"] = True       # HLG / PQ: režija, uspravno i provjera pretvaraju u SDR (common.hdr_vf)
     return info
 
 
@@ -531,7 +533,8 @@ def render_check(proj, data, t, dur=10.0, out_name="sinkro_provjera.mp4"):
             lab.write_text(f"{e['ime']}  ·  {fmt_time(ts)}", encoding="utf-8")
             cmd += ["-ss", f"{ts:.3f}", "-t", str(dur), "-i", Path(e["datoteka"]).resolve()]
         labels.append(lab.name)
-        fc.append(f"[{i}:v]scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,"
+        hdr = hdr_vf(e["datoteka"]) if ts is not None and 0 <= ts <= e["trajanje"] - 0.5 else ""
+        fc.append(f"[{i}:v]scale={W}:{H}:force_original_aspect_ratio=decrease,{hdr}pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,"
                   f"fps=30,setsar=1,setpts=PTS-STARTPTS,"
                   f"drawtext=fontfile={font.name}:textfile={lab.name}:fontsize=22:fontcolor=white:"
                   f"box=1:boxcolor=black@0.6:boxborderw=6:x=10:y=h-th-14[v{i}]")

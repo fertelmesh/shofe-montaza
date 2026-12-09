@@ -69,10 +69,43 @@ for _s in (sys.stdout, sys.stderr):
 # (ITU-R BT.2408), pa je to 1,0 nakon linearizacije: sve do bijele ostaje kakvo jest (sivi klin ±7, M15.1b),
 # a svjetlije (nebo, lampe, do 1000 cd/m² = peak 4,93) se mobiusom stisne iznad ~50 % bez odrezanog ruba.
 # Prije (M1): npl=100 + hable — sve tamnije za trećinu, bijela na 75 % (M15.1a; ODLUKE.md).
+# 4:4:4 na ulazu i izlazu zscale-a: zscale ne prima 4:2:0 neparne veličine („divisible by subsampling factor"), a
+# sličica 9:16 kamere smanjena u mozaik / izvještaj ima neparnu širinu (101 × 180); 4:2:0 na kraju radi swscale.
 HDR_CHAIN = (
-    "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,"
-    "tonemap=tonemap=mobius:param=0.5:peak=4.93:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
+    "format=yuv444p16le,zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,"
+    "tonemap=tonemap=mobius:param=0.5:peak=4.93:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv444p,format=yuv420p"
 )
+_HDR_TRC = ("arib-std-b67", "smpte2084")     # HLG, PQ (HDR10 / HDR10+ / Dolby Vision 8.4 osnovni sloj)
+_hdr_cache = {}
+
+
+def je_hdr(path):
+    """Je li video HDR (HLG / PQ) → treba HDR_CHAIN gdje god se čita original (prepare, rezija, uspravno, sinkro
+    provjera, špica, pozadina). Zapamćeno po putanji, veličini i vremenu izmjene; datoteka koje nema → False."""
+    if not path:
+        return False
+    p = Path(path)
+    try:
+        st = p.stat()
+    except OSError:
+        return False
+    key = (str(p.resolve()), st.st_size, st.st_mtime_ns)
+    if key not in _hdr_cache:
+        try:
+            d = probe(p)
+        except (SystemExit, Exception):
+            d = {}
+        v = next((s for s in d.get("streams", []) if s.get("codec_type") == "video"
+                  and not (s.get("disposition") or {}).get("attached_pic")), None)
+        _hdr_cache[key] = bool(v and v.get("color_transfer") in _HDR_TRC)
+    return _hdr_cache[key]
+
+
+def hdr_vf(path):
+    """Dio lanca filtara za original: "HDR_CHAIN," za HDR snimku, inače "". Stavlja se IZA scale/crop na veličinu
+    izlaza: ista slika (zscale čita boje HDR-a iz sličice i nakon skaliranja), a 4K → 1080p 2× brže nego
+    pretvorba u punoj veličini (M15.1b2)."""
+    return HDR_CHAIN + "," if je_hdr(path) else ""
 
 # Zvuk gotovog videa (AAC, ugrađeni ffmpeg koder). TNS (temporal noise shaping) isključen: na udarcima bubnja
 # ugrađeni koder s TNS-om povremeno napravi pojedinačni skok (klik) i do +3,6 dB iznad ulaza, nemonotono s
@@ -247,7 +280,7 @@ def video_info(path):
     if abs(rot) % 180 == 90:
         w, h = h, w
     dur = float(d["format"].get("duration") or v.get("duration") or 0)
-    hdr = v.get("color_transfer") in ("arib-std-b67", "smpte2084")
+    hdr = v.get("color_transfer") in _HDR_TRC
     return {"w": w, "h": h, "dur": dur, "has_audio": a is not None, "hdr": hdr}
 
 
