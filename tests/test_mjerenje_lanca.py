@@ -144,7 +144,7 @@ def test_izmjeri_s_laznim_koracima(tmp_path, monkeypatch):
                 "kod": 0 if ok else 2, "ok": ok, "kraj_ispisa": []}
 
     monkeypatch.setattr(ML, "pokreni", lazni)
-    monkeypatch.setattr(ML, "provjera_sinkro", lambda proj: [{"provjera": "sinkro x", "ok": True, "opis": "ok"}])
+    monkeypatch.setattr(ML, "provjera_sinkro", lambda proj, ref=None: [{"provjera": "sinkro x", "ok": True, "opis": "ok"}])
     modeli = []
     monkeypatch.setattr(ML, "pripremi_modele", lambda model, ispis, motori=("whisper",): modeli.append(model) or [])
     rez = ML.izmjeri(rad, model="referenca", ispis=lambda *a, **k: None)
@@ -399,9 +399,10 @@ def test_lanac_yml_parakeet():
     from pathlib import Path
     yml = (Path(ML.__file__).resolve().parent.parent / ".github" / "workflows" / "lanac.yml").read_text(encoding="utf-8")
     assert yml.count("--motor ${{ env.MOTOR }}") == 2 and yml.count("--usporedi ${{ env.USPOREDI }}") == 2
-    # mjesečno: whisper + Parakeet kao usporedba na espeaku; PR (M7.5b4c3c): Parakeet u lancu, whisper usporedba, FLEURS
+    # mjesečno: whisper + Parakeet kao usporedba na espeaku; PR (M7.5b4c3c): Parakeet u lancu, FLEURS; od M14.2 PR
+    # vrti epizodu u autu bez usporedbe whispera (odluka o Parakeetu je donesena, manje minuta CI-ja)
     assert "MOTOR: ${{ inputs.motor || (github.event_name == 'pull_request' && 'parakeet' || 'whisper') }}" in yml
-    assert "USPOREDI: ${{ inputs.usporedi || (github.event_name == 'pull_request' && 'whisper' || 'parakeet') }}" in yml
+    assert "USPOREDI: ${{ inputs.usporedi || (github.event_name == 'pull_request' && 'nista' || 'parakeet') }}" in yml
     assert "GOVOR: ${{ inputs.govor || (github.event_name == 'pull_request' && 'fleurs' || 'espeak') }}" in yml
     assert "--govor ${{ env.GOVOR }} --izvor fleurs_izvor" in yml and "key: fleurs-hr_hr-test-v1" in yml
     assert "shofe-modeli/parakeet-tdt-0.6b-v3-fp32" in yml and "transcript_parakeet.json" in yml
@@ -429,7 +430,7 @@ def test_usporedba_ne_rusi_posao(tmp_path, monkeypatch):
 
     monkeypatch.setattr(ML, "pokreni", lazni)
     monkeypatch.setattr(ML, "pripremi_modele", lambda *a, **k: [])
-    monkeypatch.setattr(ML, "provjera_sinkro", lambda proj: [])
+    monkeypatch.setattr(ML, "provjera_sinkro", lambda proj, ref=None: [])
     rez = ML.izmjeri(rad, ispis=lambda *a, **k: None, motor="whisper", usporedi="parakeet", do="transkripcija")
     pr = {p["provjera"]: p for p in rez["provjere"]}
     assert pr["transkript whisper"]["ok"] and not pr["transkript parakeet"]["ok"]

@@ -17,6 +17,15 @@ Kamere (kao u autu, svaka krenula u drugom trenutku, H.264 25 fps):
 Lica su nacrtana (OpenCV) jednom; usta se miču u ffmpegu (drawbox + sendcmd) dok taj glas govori (bend pjeva u
 pjesmi), pa rezija.py sam nađe tko je na kojoj kameri. U prozoru auta prolazi pokretna slika (testsrc2), da kodiranje i dekodiranje nisu nestvarno jeftini.
 Video nastaje izravno u ffmpegu (bez Pythona po sličici): 4,6 min triju kamera ~1,5 min na 2 jezgre.
+
+M14.2 — „isti auto" kao mjerenje sinkronizacije (M14.1): `zvuk … --auto 0` (SNR u govornom pojasu, dB; `bez` =
+bez buke) uz diktafon napravi i zvuk kamera u uvjetima Renaulta 4 (`RAD/_auto/*.wav`): odjek kabine, pojas
+mikrofona, AGC, odrezani vrhovi, buka auta (`--buka demand|unutrasnjost|sinteticka`, `--buka-izvor`), veliki
+pomaci (−23,4 / +27,9 / +6,1 s) i drift sata (+85 / −97 / +40 ppm), široka kamera ugašena ~3 min prije kraja.
+Uz to referenca dobije `teme` (granice tema na početku rečenice, za poglavlja) i `oznake`: u tim trenucima u
+kabini „bljesne" (sve kamere: dvije bijele sličice) i diktafon čuje kratki ton 3 kHz — mjerenje u gotovom videu
+izravno vidi je li slika s govorom (bljesak naspram tona) i stoje li poglavlja na početku teme. `kamere` tada
+uzme zvuk iz `_auto/`, a vrijeme usta i bljeska preračuna satom kamere: t_kamera = (t_diktafon − pomak) × brzina.
 """
 import argparse
 import json
@@ -48,6 +57,123 @@ KAMERE = {
     "VID_ivan.mp4": dict(pomak=6.1, kraj=-9.0, w=1080, h=1920, oznaka="MOBITEL · IVAN",
                          osobe=[("B", 0.5, 0.42, 300)], boja=(100, 96, 132), zvuk="mobitel"),
 }
+# M14.2: iste kamere u uvjetima auta (profili zvuka kao mjerenje_sinkro.KAMERE; kraj = prema kraju diktafona,
+# kod epizode kraće od 20 min razmjerno kraće)
+KAMERE_AUTO = {
+    "GOPR0001.MP4": dict(opis="akcijska kamera na armaturi (široka)", pomak=-23.4, ppm=85.0, kraj=-180.0,
+                         rt60=0.12, udaljenost_m=0.7, pojas=(120.0, 7000.0), agc_db=6.0, rezanje=None, kanal=1),
+    "MVI_0001.MP4": dict(opis="kamera na Marka", pomak=27.9, ppm=-97.0, kraj=12.0,
+                         rt60=0.15, udaljenost_m=0.9, pojas=(90.0, 8000.0), agc_db=3.0, rezanje=None, kanal=5),
+    "VID_ivan.mp4": dict(opis="Ivanov mobitel na stražnjem sjedalu", pomak=6.1, ppm=40.0, kraj=-9.0,
+                         rt60=0.18, udaljenost_m=1.4, pojas=(300.0, 3400.0), agc_db=3.0, rezanje=0.35, kanal=9),
+}
+AUTO_RUB = 40.0          # s tišine (+ buke) oko diktafona u „svijetu" (kamera uključena prije diktafona)
+TON_HZ = 3000.0          # oznaka u diktafonu: kratki ton (kao klapa), u kameri bljesak
+TON_S = 0.08
+TON_RAZINA = 0.25
+BLJESAK_S = 0.08         # dvije sličice na 25 sl/s
+OZNAKA_U_RECENICI = 0.4  # s od početka rečenice (riječ, ne stanka: render je zadrži)
+
+
+def tema_period(trajanje):
+    return 180.0 if trajanje < 1800 else 300.0
+
+
+def teme_i_oznake(ref):
+    """Granice tema (početak rečenice gdje se mijenja glas, najbliže svakih 3–5 min, ne u pjesmi) → `teme`
+    [{od, do, naslov}] u vremenu diktafona; `oznake` [{t, tema}] = početak svake teme (+0,4 s) i sredina duže
+    rečenice na sredini svake teme i u zadnjoj minuti (drift je tamo najveći)."""
+    rec = ref["recenice"]
+    p = ref.get("pjesma")
+    T = ref["trajanje"]
+    u_pjesmi = (lambda t: p and p["od"] - 10 <= t <= p["do"] + 10)
+    promjene = [i for i in range(1, len(rec)) if rec[i]["govornik"] != rec[i - 1]["govornik"]
+                and not u_pjesmi(rec[i]["s"])] or list(range(1, len(rec)))
+    per = tema_period(T)
+    granice = [0]
+    k = 1
+    while k * per < T - per / 2:
+        i = min(promjene, key=lambda j: abs(rec[j]["s"] - k * per))
+        if rec[i]["s"] - rec[granice[-1]]["s"] >= per / 2:
+            granice.append(i)
+        k += 1
+    teme = []
+    for n, i in enumerate(granice):
+        do = rec[granice[n + 1]]["s"] if n + 1 < len(granice) else T
+        teme.append({"od": round(rec[i]["s"], 3), "do": round(do, 3), "naslov": f"Tema {n + 1}",
+                     "sazetak": f"Razgovor, dio {n + 1}."})
+    oznake = [{"t": round(rec[i]["s"] + OZNAKA_U_RECENICI, 3), "tema": n + 1} for n, i in enumerate(granice)]
+    duge = [r for r in rec if r["e"] - r["s"] >= 2.5 and not u_pjesmi(r["s"])]
+    ciljevi = [(t["od"] + t["do"]) / 2 for t in teme] + [T - 45.0]
+    for c in ciljevi:
+        r = min(duge, key=lambda x: abs((x["s"] + x["e"]) / 2 - c), default=None)
+        if r is None:
+            continue
+        t = round((r["s"] + r["e"]) / 2, 3)
+        if all(abs(t - o["t"]) > 20 for o in oznake):
+            oznake.append({"t": t, "tema": None})
+    oznake.sort(key=lambda o: o["t"])
+    return teme, oznake
+
+
+def dodaj_tonove(y, oznake):
+    """Kratki ton 3 kHz (5 ms rampe) na svakoj oznaci — „klapa" koju čuje diktafon."""
+    n = int(TON_S * SR)
+    t = np.arange(n) / SR
+    env = np.minimum(1.0, np.minimum(t, TON_S - t) / 0.005)
+    ton = (TON_RAZINA * env * np.sin(2 * np.pi * TON_HZ * t)).astype(np.float32)
+    for o in oznake:
+        i = int(round(o["t"] * SR))
+        y[i:i + n] += ton[:max(0, len(y) - i)]
+    return y
+
+
+def kraj_kamere(kraj, trajanje):
+    return kraj if trajanje >= 1200 else kraj * trajanje / 1200
+
+
+def zvuk_kamera_auto(rad, y, ref, snr_db, buka="demand", izvor=None, sjeme=3, ispis=print):
+    """Zvuk triju kamera u autu (16 kHz WAV u RAD/_auto/) iz diktafona y; vrati istinu {ime: {pomak, brzina…}}."""
+    import make_buka_auta as MB
+    import mjerenje_sinkro as MS
+    out_dir = Path(rad) / "_auto"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rub = np.zeros(int(AUTO_RUB * SR), np.float32)
+    w = np.concatenate([rub, y.astype(np.float32), rub])
+    T = len(y) / SR
+    rec_w = [{"s": r["s"] + AUTO_RUB, "e": r["e"] + AUTO_RUB} for r in ref["recenice"]]
+    istina = {}
+    for i, (ime, k) in enumerate(KAMERE_AUTO.items()):
+        h, d0 = MS.odjek(k["rt60"], k["udaljenost_m"], sjeme + 10 * i)
+        x = MS.konvolucija(w, h)
+        x = x / (np.abs(x).max() + 1e-9) * 0.5
+        buka_opis = None
+        if snr_db is not None:
+            b, buka_opis = MS.buka_izvor(buka, k["kanal"], izvor, len(w) / SR, sjeme + i)
+            b = MB.razvuci(b, len(x), sjeme + 100 * (i + 1))
+            akt = MS.aktivni_uzorak(x, rec_w)
+            uz = b[: len(akt)] if len(b) >= len(akt) else b
+            sk = np.sqrt(MS.snaga_pojas(akt) / max(MS.snaga_pojas(uz), 1e-20) / 10 ** (snr_db / 10))
+            x = x + b * np.float32(sk)
+        x = MS.pojas(x, *k["pojas"])
+        x = x * MS.agc(len(x), k["agc_db"], sjeme + 7 * i)
+        x = x / (np.sqrt(np.mean(x[:: 7].astype(np.float64) ** 2)) + 1e-9) * 0.1
+        if k["rezanje"]:
+            x = np.tanh(x / k["rezanje"]).astype(np.float32) * k["rezanje"]
+        brzina = 1 + k["ppm"] * 1e-6
+        od_m = k["pomak"]
+        do_m = min(T + kraj_kamere(k["kraj"], T), T + AUTO_RUB - 1.0)
+        trajanje = (do_m - od_m) * brzina
+        z = MS.preuzorkuj(x, AUTO_RUB + od_m, brzina, trajanje)
+        _wav(out_dir / (Path(ime).stem + ".wav"), z)
+        istina[ime] = {"opis": k["opis"], "pomak": od_m, "brzina": brzina, "ppm": k["ppm"], "od": round(od_m, 3),
+                       "do": round(do_m, 3), "trajanje_datoteke": round(trajanje, 3), "snr_db": snr_db,
+                       "buka": buka_opis, "kasnjenje_zvuka_ms": round(d0 * 1000, 2)}
+        ispis(f"  {ime}: {od_m:+.1f} s, {k['ppm']:+.0f} ppm, {trajanje / 60:.1f} min"
+              + (f", buka {snr_db} dB ({buka_opis})" if snr_db is not None else ", bez buke"), flush=True)
+    return istina
+
+
 LICA = {"A": ((140, 170, 215), (40, 50, 60), (150, 80, 60)), "B": ((120, 150, 200), (30, 60, 110), (70, 110, 60)),
         "C": ((110, 140, 190), (25, 25, 30), (60, 60, 150))}
 USTA = "0x8C323C"   # boja usta iz make_kadar_klip (BGR 60,50,140)
@@ -71,7 +197,8 @@ def _citaj(path):
 GOVOR = ("espeak", "fleurs")
 
 
-def zvuk(rad, minuta=60.0, sjeme=7, govor="espeak", izvor=None):
+def zvuk(rad, minuta=60.0, sjeme=7, govor="espeak", izvor=None, auto=False, snr_db=None, buka="demand",
+         buka_izvor=None):
     """Diktafon (48 kHz) + referenca.json. Pjesma se umetne u stanku iza rečenice najbliže polovici.
     `govor` espeak = sintetski glas (make_dugi_govor, treba espeak-ng); fleurs = pravi hrvatski govor iz FLEURS-a
     (make_fleurs_razgovor.napravi_epizodu, skida se s HuggingFacea u `izvor`; M7.5b4c3c)."""
@@ -110,11 +237,16 @@ def zvuk(rad, minuta=60.0, sjeme=7, govor="espeak", izvor=None):
               "do": round(od + len(song) / SR + 3.0, 3), "naziv": PJESMA_NAZIV}
     snim = rad / "snimke"
     snim.mkdir(parents=True, exist_ok=True)
+    ref.update(trajanje=round(len(y) / SR, 2), recenice=rec, pjesma=pjesma)
+    if auto:
+        ref["teme"], ref["oznake"] = teme_i_oznake(ref)
+        y = dodaj_tonove(y, ref["oznake"])
+        ref["kamere"] = zvuk_kamera_auto(rad, y, ref, snr_db, buka, buka_izvor, sjeme)
+        ref["auto"] = {"snr_db": snr_db, "buka": buka}
     _wav(tmp / "dikt16.wav", y)
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(tmp / "dikt16.wav"), "-ar", "48000",
                     "-c:a", "pcm_s16le", str(snim / GLAVNI)], check=True)
-    ref.update(trajanje=round(len(y) / SR, 2), recenice=rec, pjesma=pjesma, glavni=GLAVNI,
-               govornici={"1": "Marko", "2": "Ivan"})
+    ref.update(glavni=GLAVNI, govornici={"1": "Marko", "2": "Ivan"})
     (rad / "referenca.json").write_text(json.dumps(ref, ensure_ascii=False, indent=1), encoding="utf-8")
     shutil.rmtree(tmp, ignore_errors=True)
     return ref
@@ -164,13 +296,14 @@ def _govori(ref):
     return out
 
 
-def sendcmd(usta, govori, pomak, trajanje, sjeme):
-    """Naredbe za drawbox po vremenu u datoteci kamere: usta se otvaraju i zatvaraju ~5× u sekundi dok govori."""
+def sendcmd(usta, govori, pomak, trajanje, sjeme, brzina=1.0):
+    """Naredbe za drawbox po vremenu u datoteci kamere: usta se otvaraju i zatvaraju ~5× u sekundi dok govori.
+    Vrijeme u datoteci = (vrijeme diktafona − pomak) × brzina (sat kamere, M14.2)."""
     rnd = random.Random(sjeme)
     redci = []
     for g, x, y, w, h_zatv, h_otv in usta:
         for a, b in govori[g]:
-            a, b = a - pomak, b - pomak
+            a, b = (a - pomak) * brzina, (b - pomak) * brzina
             if b <= 0 or a >= trajanje:
                 continue
             t = max(0.0, a)
@@ -182,6 +315,20 @@ def sendcmd(usta, govori, pomak, trajanje, sjeme):
                 t += rnd.uniform(0.06, 0.12)
     redci.sort(key=lambda r: r[0])
     return "".join(f"{t:.3f} {c}\n" for t, c in redci)
+
+
+def bljesak_filter(oznake, pomak, brzina, trajanje):
+    """Bijela slika preko cijelog kadra na svakoj oznaci (vrijeme sata kamere), dvije sličice; početak se
+    zaokruži na najbližu sličicu (±20 ms). '' kad nijedna oznaka nije u datoteci."""
+    dijelovi = []
+    for o in oznake:
+        t = (o["t"] - pomak) * brzina
+        if 0 < t < trajanje - 1:
+            a = t - 0.5 / FPS
+            dijelovi.append(f"between(t,{a:.3f},{a + BLJESAK_S:.3f})")
+    if not dijelovi:
+        return ""
+    return f"drawbox=x=0:y=0:w=iw:h=ih:color=white:t=fill:enable='{'+'.join(dijelovi)}'"
 
 
 def _audio_filter(vrsta):
@@ -198,11 +345,17 @@ def kamera(rad, ime, k, ref, preset="veryfast"):
     tmp = rad / f"_kam_{Path(ime).stem}"
     tmp.mkdir(parents=True, exist_ok=True)
     total = ref["trajanje"]
-    pomak = k["pomak"]
-    kraj = total + 1.0 if k["kraj"] is None else total + k["kraj"]
-    trajanje = round(kraj - pomak, 3)
+    auto = (ref.get("kamere") or {}).get(ime)     # M14.2: pomak, drift i kraj iz zvuka kamere u autu
+    zvuk_auto = Path(rad) / "_auto" / (Path(ime).stem + ".wav")
+    if auto:
+        pomak, brzina = auto["pomak"], auto["brzina"]
+        trajanje = round(auto["trajanje_datoteke"], 3)
+    else:
+        pomak, brzina = k["pomak"], 1.0
+        kraj = total + 1.0 if k["kraj"] is None else total + k["kraj"]
+        trajanje = round(kraj - pomak, 3)
     usta = _pozadina(k, tmp / "bg.png")
-    (tmp / "usta.cmd").write_text(sendcmd(usta, _govori(ref), pomak, trajanje, len(ime)), encoding="utf-8")
+    (tmp / "usta.cmd").write_text(sendcmd(usta, _govori(ref), pomak, trajanje, len(ime), brzina), encoding="utf-8")
     shutil.copy(FONT, tmp / "f.ttf")
     fs = 34 if k["w"] > k["h"] else 40
     boxes = ",".join(f"drawbox@{g}=x={x}:y={y - hz // 2}:w={w}:h={hz}:color={USTA}:t=fill"
@@ -211,17 +364,26 @@ def kamera(rad, ime, k, ref, preset="veryfast"):
     vf = (f"[0:v][2:v]overlay=x={px}:y={py}:shortest=1,sendcmd=f=usta.cmd,{boxes},"
           f"drawtext=fontfile=f.ttf:text='{k['oznaka']}  %{{pts\\:hms}}':x=30:y=26:fontsize={fs}:"
           f"fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=8")
+    bljesak = bljesak_filter(ref.get("oznake") or [], pomak, brzina, trajanje)
+    if bljesak:
+        vf += "," + bljesak
     # zvuk kamere: diktafon od trenutka kad je kamera krenula (prije diktafona: tišina), boja mikrofona + šum
     dikt = str((snim / GLAVNI).resolve())
-    if pomak >= 0:
+    if auto:
+        if not zvuk_auto.exists():
+            raise SystemExit(f"nema {zvuk_auto} — prvo: make_epizoda_dugo.py zvuk {rad} --auto …")
+        a_in = ["-i", str(zvuk_auto.resolve())]
+        af = "[1:a]anull[a]"
+    elif pomak >= 0:
         a_in = ["-ss", f"{pomak:.3f}", "-i", dikt]
         af = f"[1:a]{_audio_filter(k['zvuk'])},volume=0.7[g]"
     else:
         a_in = ["-i", dikt]
         ms = int(round(-pomak * 1000))
         af = f"[1:a]adelay={ms}:all=1,{_audio_filter(k['zvuk'])},volume=0.7[g]"
-    af += (f";anoisesrc=c=white:a=0.006:r=48000:d={trajanje:.3f}:seed={len(ime)}[n]"
-           f";[g][n]amix=inputs=2:duration=longest:normalize=0[a]")
+    if not auto:
+        af += (f";anoisesrc=c=white:a=0.006:r=48000:d={trajanje:.3f}:seed={len(ime)}[n]"
+               f";[g][n]amix=inputs=2:duration=longest:normalize=0[a]")
     cesta = ["-f", "lavfi", "-i", f"testsrc2=s={pw}x{ph}:r={FPS}:d={trajanje:.3f}"]
     cmd = ["ffmpeg", "-y", "-v", "error", "-loop", "1", "-framerate", str(FPS), "-i", "bg.png", *a_in, *cesta,
            "-filter_complex", f"{vf}[v];{af}", "-map", "[v]", "-map", "[a]", "-t", f"{trajanje:.3f}",
@@ -253,11 +415,20 @@ def main():
     ap.add_argument("--govor", choices=GOVOR, default="espeak",
                     help="espeak = sintetski glas; fleurs = pravi hrvatski govor (FLEURS, CC BY 4.0, M7.5b4c3c)")
     ap.add_argument("--izvor", help="--govor fleurs: mapa s test.tsv i test.tar.gz (što nedostaje, skine se)")
+    ap.add_argument("--auto", metavar="SNR",
+                    help="M14.2: kamere u uvjetima auta — SNR buke u govornom pojasu (dB) ili 'bez'; uz to teme i "
+                         "oznake (bljesak + ton)")
+    ap.add_argument("--buka", default="demand", help="--auto: demand (snimka auta), unutrasnjost ili sinteticka")
+    ap.add_argument("--buka-izvor", default="demand_izvor", help="--auto --buka demand: mapa DEMAND TCAR")
     a = ap.parse_args()
     if a.sto in ("zvuk", "sve"):
-        ref = zvuk(a.rad, a.minuta, a.sjeme, a.govor, a.izvor)
+        snr = None if a.auto in (None, "bez") else float(a.auto)
+        ref = zvuk(a.rad, a.minuta, a.sjeme, a.govor, a.izvor, auto=a.auto is not None, snr_db=snr, buka=a.buka,
+                   buka_izvor=a.buka_izvor)
         print(f"diktafon {ref['trajanje'] / 60:.1f} min, {len(ref['recenice'])} rečenica, "
               f"pjesma {ref['pjesma']['od']:.0f}–{ref['pjesma']['do']:.0f} s → {a.rad}")
+        if a.auto is not None:
+            print(f"auto: {len(ref['teme'])} tema, {len(ref['oznake'])} oznaka (bljesak + ton)")
     if a.sto in ("kamere", "sve"):
         for p in kamere(a.rad, a.preset):
             print(f"{p.name}: {p.stat().st_size / 1e6:.0f} MB")
