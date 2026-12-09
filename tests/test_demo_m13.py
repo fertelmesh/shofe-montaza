@@ -188,9 +188,7 @@ def test_slika_isjecka_se_iscrta(tmp_path):
 
 
 def test_demo_datoteke():
-    for ime in ("M13_tekstovi.mp4", "M13_K4.png", "M13_K3.png", "M13_K9.png"):
-        p = D.DEMO / ime
-        assert p.exists() and p.stat().st_size / 1e6 <= D.MAX_MB, ime
+    # M14.2b: demo M13 zamijenjen demom M14; ostaje u povijesti (link u demo/README.md)
     readme = (D.DEMO / "README.md").read_text(encoding="utf-8")
-    assert "M13_tekstovi.mp4" in readme and "make_demo_m13.py" in readme and "#157" in readme
+    assert "make_demo_m13.py" in readme and "#162" in readme
     assert not list(D.DEMO.glob("M12_*")) and not list(D.DEMO.glob("M11_*"))
