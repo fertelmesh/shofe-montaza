@@ -73,9 +73,7 @@ def test_ci_brojke_s_pravog_govora():
 
 
 def test_demo_datoteke():
-    for ime in ("M14_auto.mp4", "M14_auto.png"):
-        p = D.DEMO / ime
-        assert p.exists() and p.stat().st_size / 1e6 <= D.M2.MAX_MB, ime
+    # M15.2: demo M14 zamijenjen demom M15; ostaje u povijesti (link u demo/README.md)
     readme = (D.DEMO / "README.md").read_text(encoding="utf-8")
-    assert "M14_auto.mp4" in readme and "make_demo_m14.py" in readme
+    assert "make_demo_m14.py" in readme and "#166" in readme
     assert not list(D.DEMO.glob("M13_*"))

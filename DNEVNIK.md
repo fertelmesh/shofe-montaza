@@ -1794,3 +1794,18 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo; #166, #162, #157 i #38 i dalje vrijede (za HDR najviše bi značio kratki klip s njegova iPhonea).
 - Sljedeće: **M14.2b5** zatvoriti (Linux rezultat runa 48384630926, brojke u demo M14, kraj M14), zatim **M15.2** (Pregled M15: demo prije/poslije iz svakog formata + pitanje koje uređaje Marko koristi).
 - **Dopuna 21:50 — M14.2b5 Linux ✅ (run 48384630926):** 25 / 25 oznaka, slika − zvuk najviše 36 ms, 14 poglavlja (−0,00…0,88 s), WER 11,8 %, kamera prati govornika 95 % / 0 %; karta za 60 min 12,8 min, cijeli lanac 50,8 min (EPYC 7763). M14.2b5 zatvoren na obje platforme. Novi podzadatak **M14.2b6** (demo kartica s 25 / 25) pa kraj M14; zatim M15.2.
+
+## 2026-12-09 22:15 — M14.2b6 Demo M14 (25 / 25) + M15.2 Pregled M15
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166 bez Markova odgovora.
+- **M14.2b6:** `make_demo_m14.py` zadnja kartica s brojkama runa 48384630926 (0.99.13): 25 / 25 oznaka, 14 poglavlja −0,00…0,94 s, sinkro ≤ 4,2 ms, kamera prati govornika 95 % / 0 %, karta 12–13 min, lanac 51 min (Linux i Windows) umjesto „24 / 25 — uzrok se traži"; demo ponovo napravljen (lokalno ~35 min na 2 jezgre, 1:26, 2,1 MB), pregledana kartica; `demo/README.md` isto. Taj commit (4b241c8) ostaje kao link na demo M14. **Kraj M14.**
+- **M15.2:** novi `tests/make_demo_m15.py` (~5 min na 2 jezgre, bez interneta): probne snimke iz `make_uvoz.py` → mjerenje uvoza novim kodom i **stvarnim starim kodom** (`git archive 9e6292c~1`, prepare.py prije M15.1b1) na istim datotekama → `demo/M15_uvoz.mp4` (1:21, 0,9 MB) i `demo/M15_uvoz.png`:
+  - 14 formata: sličica kako je zapisana u datoteci (bez okreta i boja) → nakon uvoza, s izmjerenim okretom, bojama, slikom − zvukom i bljeskom; zasebni zvuk.
+  - iPhone HLG: zapis / stari Shofe (bijela 192, klin ±45) / sada (228, ±8) / isti kadar bez HDR-a.
+  - 10 klipova spojeno, slika − zvuk na bljesku po klipu: stari kod 0 / −22 / −44 / −65 / **−100** / −7 / +1 / −22 / −43 ms, sada −7…+1 ms.
+  - dijelovi spojenog videa 16:9 (klip 1, 6, 9 — bljesak i pisak zajedno) i uspravni iPhone HDR; zadnja kartica s pitanjem Marku.
+  - Pregledane sve kartice i sličice iz videa (prvi raspored rešetke izlazio je iz kadra → manje sličice i tekst; „−0 ms" → „0 ms").
+- Lokalno mjerenje uvoza (ffmpeg 6.1): **20 / 20** ✅ (isto kao M15.1b2).
+- Demo M14 maknut iz `demo/` (link na 4b241c8 u `demo/README.md`), `test_demo_m14` prilagođen; novi `tests/test_demo_m15.py` (7: brojevi, svaki format na kartici, slika − zvuk po klipu bez zvuka, ćelija, zapis bez okreta, uspravni dio na sredini, datoteke demoa).
+- Proizvod nepromijenjen (0.99.14).
+- Za Marka: novi issue „Pregled M15" — koje mobitele i kamere stvarno koristi i po jedan kratki klip sa svakog (default: iPhone + Insta360 + GoPro + diktafon). #166, #162, #157 i #38 i dalje vrijede.
+- Sljedeće: ROADMAP nema više zadataka koji ne čekaju Marka → **M16.0** (plan sljedeće prekretnice prema „Gotovo kad" iz SPEC.md).
