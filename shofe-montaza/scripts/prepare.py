@@ -8,14 +8,10 @@ import argparse
 import sys
 from pathlib import Path
 
-from common import FORMATS, die, ffmpeg, natural_key, run, save_json, video_info
+from common import (FORMATS, HDR_CHAIN, die, ffmpeg, filter_script_args, natural_key, probe, run, save_json,
+                    video_info)
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm", ".mts", ".3gp"}
-
-HDR_CHAIN = (
-    "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,"
-    "tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
-)
 
 
 def collect(inputs):
@@ -34,8 +30,10 @@ def collect(inputs):
 
 
 def norm_clip(f, info, dst, W, H, fps, cx, cy, cmd_file=None):
-    """Jedan klip → norm_NN.mp4 u formatu projekta. cmd_file: sendcmd datoteka (ime u istoj mapi kao dst)
-    s pomacima kadra kroz vrijeme (kadar.py: kadar prati govornika); tada je cx samo početni položaj."""
+    """Jedan klip → norm_NN.mp4 (samo slika, u formatu projekta) + norm_NN.wav (zvuk, PCM 48 kHz, u vremenu
+    slike: tišina ako zvuk počinje kasnije). Zvuk je zaseban da ga concat() izreže točno na trajanje slike.
+    cmd_file: sendcmd datoteka (ime u istoj mapi kao dst) s pomacima kadra kroz vrijeme (kadar.py: kadar prati
+    govornika); tada je cx samo početni položaj."""
     vf = []
     if info["hdr"]:
         vf.append(HDR_CHAIN)
@@ -49,24 +47,57 @@ def norm_clip(f, info, dst, W, H, fps, cx, cy, cmd_file=None):
     dst = Path(dst)
     cmd = [ffmpeg(), "-y", "-v", "error", "-i", Path(f).resolve()]
     if not info["has_audio"]:
-        cmd += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-shortest"]
+        cmd += ["-f", "lavfi", "-t", f"{max(info['dur'], 0.1):.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
     cmd += [
-        "-vf", ",".join(vf),
-        "-map", "0:v:0", "-map", "0:a:0" if info["has_audio"] else "1:a:0",
+        "-map", "0:v:0", "-vf", ",".join(vf),
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "15",
-        "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2",
-        "-video_track_timescale", "15360",
+        "-video_track_timescale", "15360", "-an",
         dst.resolve(),
+        "-map", "0:a:0" if info["has_audio"] else "1:a:0", "-vn",
+        "-af", "aresample=async=1:first_pts=0", "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
+        dst.with_suffix(".wav").resolve(),
     ]
     run(cmd, cwd=dst.parent)
-    return video_info(dst)["dur"]
+    return trajanje_slike(dst)
+
+
+def trajanje_slike(path):
+    """Trajanje video zapisa (s). Zvuk (AAC) je uvijek malo dulji — zadnji AAC okvir od 1024 uzorka."""
+    d = probe(path)
+    v = next((s for s in d["streams"] if s["codec_type"] == "video"), None)
+    try:
+        return float(v["duration"])
+    except (TypeError, KeyError, ValueError):
+        return float(d["format"].get("duration") or 0.0)
 
 
 def concat(parts, tmp, src):
-    lst = Path(tmp) / "concat.txt"
-    lst.write_text("".join(f"file '{Path(p).resolve().as_posix()}'\n" for p in parts), encoding="utf-8")
-    run([ffmpeg(), "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy",
-         "-movflags", "+faststart", src])
+    """Spoji dijelove (norm_NN.mp4 slika + norm_NN.wav zvuk) u source.mp4: slika se kopira (concat demuxer, uz
+    trajanje svakog dijela), a zvuk svakog dijela se izreže / dopuni tišinom TOČNO na trajanje njegove slike i
+    kodira jednom. (Prije: jedan AAC+slika dio i `-c copy` — AAC je dulji od slike do 21 ms, pa je na svakom spoju
+    slika ili zvuk zaostajao sve više: 10 klipova → ~100 ms, M15.1a.)"""
+    tmp = Path(tmp).resolve()
+    parts = [Path(p).resolve() for p in parts]
+    durs = [trajanje_slike(p) for p in parts]
+    lst = tmp / "concat.txt"
+    lst.write_text("".join(f"file '{p.as_posix()}'\nduration {d:.6f}\n" for p, d in zip(parts, durs)),
+                   encoding="utf-8")
+    cmd = [ffmpeg(), "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst.name]
+    fc = []
+    for i, (p, d) in enumerate(zip(parts, durs)):
+        z = p.with_suffix(".wav")
+        z = z if z.exists() else p          # stariji dio (zvuk u istoj datoteci)
+        cmd += ["-i", z.name if z.parent == tmp else str(z)]   # kratko: Windows naredba ≤ 32 000 znakova
+        fc.append(f"[{i + 1}:a:0]aresample=async=1:first_pts=0,apad=whole_dur={d:.6f},atrim=end={d:.6f},"
+                  f"asetpts=N/SR/TB[a{i}]")
+    fc.append("".join(f"[a{i}]" for i in range(len(parts))) + f"concat=n={len(parts)}:v=0:a=1[a]")
+    skripta = tmp / "concat_zvuk.txt"
+    skripta.write_text(";\n".join(fc), encoding="utf-8")
+    cmd += filter_script_args(skripta.name) + [
+        "-map", "0:v:0", "-map", "[a]", "-c:v", "copy",
+        "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2",
+        "-movflags", "+faststart", Path(src).resolve()]
+    run(cmd, cwd=tmp)
 
 
 def main():

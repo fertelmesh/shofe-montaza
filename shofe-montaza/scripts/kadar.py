@@ -409,7 +409,7 @@ def rebuild(proj, pj, results, restore=False):
     W, H, fps = pj["width"], pj["height"], int(round(pj["fps"]))
     tmp = proj / "_tmp"
     tmp.mkdir(exist_ok=True)
-    parts = []
+    parts, novi = [], []
     by_file = {r["file"]: r for r in results}
     for i, c in enumerate(pj["clips"], 1):
         info = video_info(c["file"])
@@ -425,7 +425,31 @@ def rebuild(proj, pj, results, restore=False):
         if abs(d - c["dur"]) > 0.1:
             print(f"  Upozorenje: {Path(c['file']).name} sad traje {d:.2f} s umjesto {c['dur']:.2f} s")
         parts.append(dst)
+        novi.append(d)
     prepare.concat(parts, tmp, proj / "source.mp4")
+    return prepare_spoj_pomak(pj, novi)
+
+
+def prepare_spoj_pomak(pj, novi):
+    """Projekt iz Shofea prije 0.99.12: trajanje klipa bilo je trajanje AAC zvuka (do 21 ms dulje od slike), a
+    zvuk je na spojevima kasnio. Novi source.mp4 je točan, pa se početci klipova pomaknu. Upiše nove početke i
+    trajanja u pj i vrati najveći pomak (s) — iznad ~40 ms vremena riječi u transkriptu više ne odgovaraju."""
+    pomak, t = 0.0, 0.0
+    for c, d in zip(pj["clips"], novi):
+        pomak = max(pomak, abs(t - c["start"]))
+        c["start"], c["dur"] = round(t, 3), round(d, 3)
+        t += d
+    return pomak
+
+
+SPOJ_TOL = 0.04   # s; manji pomak klipa ne mijenja ništa što se vidi ili čuje u rezu
+
+
+def _upozori_spoj(pomak, proj):
+    if pomak > SPOJ_TOL:
+        print(f"Upozorenje: projekt je napravljen starijim Shofeom — zvuk je na spojevima klipova kasnio, a sad je "
+              f"točan, pa su se klipovi pomaknuli do {pomak * 1000:.0f} ms. Ponovi transcribe.py {proj} "
+              "(pa govornici.py / analyze.py ako ih koristiš) prije plan.py / render.py.")
 
 
 # ---------------------------------------------------------------- ispis i glavni program
@@ -464,12 +488,14 @@ def main():
             + "); kadar se računa iz originala. Ponovi prepare.py.")
 
     if a.vrati:
-        rebuild(proj, pj, [], restore=True)
+        pomak = rebuild(proj, pj, [], restore=True)
         for c in clips:
             c.pop("kadrovi", None)
             c.pop("kadar", None)
         save_json(pj_path, pj)
-        print("Vraćen nepomični kadar. source.mp4 ponovno složen; transkript i edit.json vrijede i dalje.")
+        print("Vraćen nepomični kadar. source.mp4 ponovno složen" + (
+            "; transkript i edit.json vrijede i dalje." if pomak <= SPOJ_TOL else "."))
+        _upozori_spoj(pomak, proj)
         return
 
     results = []
@@ -494,7 +520,7 @@ def main():
     if a.analiza:
         return
     print("Slažem source.mp4 s kadrom koji prati govornika ...")
-    rebuild(proj, pj, results)
+    pomak = rebuild(proj, pj, results)
     by_file = {r["file"]: r for r in results}
     for c in clips:
         r = by_file.get(c["file"])
@@ -502,7 +528,9 @@ def main():
             c["kadar"] = "prati"
             c["kadrovi"] = [{"od": k["od"], "do": k["do"], "crop_x": k["crop_x"]} for k in r["kadrovi"]]
     save_json(pj_path, pj)
-    print("Gotovo. Vremena se nisu promijenila: transkript, govornici i edit.json vrijede i dalje.")
+    if pomak <= SPOJ_TOL:
+        print("Gotovo. Vremena se nisu promijenila: transkript, govornici i edit.json vrijede i dalje.")
+    _upozori_spoj(pomak, proj)
     print(f"Sljedeće: python render.py {proj}  (ili plan.py ako još nema edit.json)")
 
 

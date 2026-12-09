@@ -28,6 +28,7 @@ SPORE_DATOTEKE = [
     "test_titlovi_grafika.py", "test_klon.py", "test_uspravna_pjesma.py", "test_verzije.py",
     "test_davinci_podcast.py", "test_grafika.py", "test_rjecnik.py", "test_glasnoca_pjesme.py",
     "test_rezija_pjesme.py", "test_nastupi.py", "test_prijevod.py", "test_refren.py", "test_epizoda.py",
+    "test_uvoz.py",
 ]
 
 
