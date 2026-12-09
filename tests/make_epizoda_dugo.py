@@ -72,17 +72,35 @@ TON_HZ = 3000.0          # oznaka u diktafonu: kratki ton (kao klapa), u kameri 
 TON_S = 0.08
 TON_RAZINA = 0.25
 BLJESAK_S = 0.08         # dvije sličice na 25 sl/s
-OZNAKA_U_RECENICI = 0.4  # s od početka rečenice (riječ, ne stanka: render je zadrži)
+OZNAKA_U_RECENICI = 0.3  # s od prvog glasa rečenice (riječ, ne stanka: render je zadrži)
+GLAS_PRAG_DB = -30.0     # prvi glas = prvi prozor od 10 ms unutar 30 dB od vrha rečenice
 
 
 def tema_period(trajanje):
     return 180.0 if trajanje < 1800 else 300.0
 
 
-def teme_i_oznake(ref):
+def prvi_glas(y, s, e):
+    """Vrijeme (s) prvog glasa u rečenici [s, e): FLEURS snimke imaju i do sekunde tišine prije prve riječi
+    (render je izreže kao stanku). Bez zvuka: s."""
+    if y is None:
+        return s
+    a, b = int(s * SR), int(e * SR)
+    L = int(0.01 * SR)
+    seg = np.asarray(y[a:b], np.float64)
+    n = len(seg) // L
+    if n == 0:
+        return s
+    rms = np.sqrt((seg[: n * L].reshape(n, L) ** 2).mean(axis=1))
+    i = int(np.argmax(rms >= rms.max() * 10 ** (GLAS_PRAG_DB / 20)))
+    return round(s + i * L / SR, 3)
+
+
+def teme_i_oznake(ref, y=None):
     """Granice tema (početak rečenice gdje se mijenja glas, najbliže svakih 3–5 min, ne u pjesmi) → `teme`
-    [{od, do, naslov}] u vremenu diktafona; `oznake` [{t, tema}] = početak svake teme (+0,4 s) i sredina duže
-    rečenice na sredini svake teme i u zadnjoj minuti (drift je tamo najveći)."""
+    [{od, do, naslov}] u vremenu diktafona, od prvog glasa (kao što Claude uzme vrijeme prve riječi); `oznake`
+    [{t, tema}] = početak svake teme (+0,3 s) i sredina duže rečenice na sredini svake teme i u zadnjoj minuti
+    (drift je tamo najveći). `y` = diktafon (16 kHz) za prvi glas; bez njega početak rečenice."""
     rec = ref["recenice"]
     p = ref.get("pjesma")
     T = ref["trajanje"]
@@ -97,12 +115,13 @@ def teme_i_oznake(ref):
         if rec[i]["s"] - rec[granice[-1]]["s"] >= per / 2:
             granice.append(i)
         k += 1
+    glas = [prvi_glas(y, rec[i]["s"], rec[i]["e"]) for i in granice]
     teme = []
     for n, i in enumerate(granice):
-        do = rec[granice[n + 1]]["s"] if n + 1 < len(granice) else T
-        teme.append({"od": round(rec[i]["s"], 3), "do": round(do, 3), "naslov": f"Tema {n + 1}",
+        do = glas[n + 1] if n + 1 < len(granice) else T
+        teme.append({"od": round(glas[n], 3), "do": round(do, 3), "naslov": f"Tema {n + 1}",
                      "sazetak": f"Razgovor, dio {n + 1}."})
-    oznake = [{"t": round(rec[i]["s"] + OZNAKA_U_RECENICI, 3), "tema": n + 1} for n, i in enumerate(granice)]
+    oznake = [{"t": round(glas[n] + OZNAKA_U_RECENICI, 3), "tema": n + 1} for n in range(len(granice))]
     duge = [r for r in rec if r["e"] - r["s"] >= 2.5 and not u_pjesmi(r["s"])]
     ciljevi = [(t["od"] + t["do"]) / 2 for t in teme] + [T - 45.0]
     for c in ciljevi:
@@ -239,7 +258,7 @@ def zvuk(rad, minuta=60.0, sjeme=7, govor="espeak", izvor=None, auto=False, snr_
     snim.mkdir(parents=True, exist_ok=True)
     ref.update(trajanje=round(len(y) / SR, 2), recenice=rec, pjesma=pjesma)
     if auto:
-        ref["teme"], ref["oznake"] = teme_i_oznake(ref)
+        ref["teme"], ref["oznake"] = teme_i_oznake(ref, y)
         y = dodaj_tonove(y, ref["oznake"])
         ref["kamere"] = zvuk_kamera_auto(rad, y, ref, snr_db, buka, buka_izvor, sjeme)
         ref["auto"] = {"snr_db": snr_db, "buka": buka}

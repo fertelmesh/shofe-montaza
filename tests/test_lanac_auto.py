@@ -66,6 +66,23 @@ def test_oznake_tema_sredina_i_kraj():
         assert not (ref["pjesma"]["od"] - 10 <= o["t"] <= ref["pjesma"]["do"] + 10)
 
 
+def test_tema_od_prvog_glasa():
+    """FLEURS: tišina prije prve riječi rečenice — tema i oznaka idu od prvog glasa, ne od početka rečenice."""
+    ref = _ref()
+    y = np.zeros(int(ref["trajanje"] * SR), np.float32)
+    for r in ref["recenice"]:
+        a, b = int((r["s"] + 0.7) * SR), int(r["e"] * SR)        # 0,7 s tišine pa govor
+        y[a:b] = 0.2
+    y[int((ref["recenice"][0]["s"] + 0.2) * SR)] = 0.001          # sitan šum u tišini ne broji se
+    teme, oznake = ED.teme_i_oznake(ref, y)
+    starts = {r["s"] for r in ref["recenice"]}
+    for t in teme:
+        assert round(t["od"] - 0.7, 3) in starts
+    for o, t in zip([o for o in oznake if o["tema"]], teme):
+        assert o["t"] == pytest.approx(t["od"] + ED.OZNAKA_U_RECENICI)
+    assert ED.prvi_glas(None, 5.0, 9.0) == 5.0
+
+
 def test_dodaj_tonove():
     y = np.zeros(10 * SR, np.float32)
     y = ED.dodaj_tonove(y, [{"t": 2.0}, {"t": 7.5}])
