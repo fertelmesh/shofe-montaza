@@ -97,6 +97,42 @@ def prvi_glas(y, s, e):
     return round(s + i * L / SR, 3)
 
 
+def u_glasu(y, a, e, prag_db=-25.0, rupa_s=0.25, min_s=0.4, rub_s=0.15):
+    """Trenutak blizu sredine [a, e) koji je usred govora, ne u stanci: render reže stanke > 0,3 s između riječi
+    (plan.py), pa oznaka u stanci na zarezu FLEURS rečenice ispadne iz gotovog videa (M14.2b2, 1 / 25 u lancu
+    60 min). Zvučni dio = prozori od 10 ms unutar 25 dB od vrha, rupe < 0,25 s spojene, barem 0,4 s; oznaka
+    ≥ 0,15 s od ruba. Bez zvuka ili bez takvog dijela: sredina."""
+    mid = (a + e) / 2
+    if y is None:
+        return mid
+    L = int(0.01 * SR)
+    i0 = int(a * SR)
+    seg = np.asarray(y[i0:int(e * SR)], np.float64)
+    n = len(seg) // L
+    if n == 0:
+        return mid
+    rms = np.sqrt((seg[: n * L].reshape(n, L) ** 2).mean(axis=1))
+    glas = rms >= rms.max() * 10 ** (prag_db / 20)
+    dijelovi, k = [], 0
+    while k < n:
+        if not glas[k]:
+            k += 1
+            continue
+        j = k
+        while j < n and glas[j]:
+            j += 1
+        if dijelovi and (k - dijelovi[-1][1]) * 0.01 < rupa_s:
+            dijelovi[-1][1] = j
+        else:
+            dijelovi.append([k, j])
+        k = j
+    dijelovi = [(a + p * 0.01, a + q * 0.01) for p, q in dijelovi if (q - p) * 0.01 >= min_s]
+    if not dijelovi:
+        return mid
+    s, t = min(dijelovi, key=lambda d: 0.0 if d[0] <= mid <= d[1] else min(abs(d[0] - mid), abs(d[1] - mid)))
+    return min(max(mid, s + rub_s), t - rub_s)
+
+
 def teme_i_oznake(ref, y=None):
     """Granice tema (početak rečenice gdje se mijenja glas, najbliže svakih 3–5 min, ne u pjesmi) → `teme`
     [{od, do, naslov}] u vremenu diktafona, od prvog glasa (kao što Claude uzme vrijeme prve riječi); `oznake`
@@ -129,10 +165,10 @@ def teme_i_oznake(ref, y=None):
         for j in range(i, kraj):
             a = glas[n] if j == i else rec[j]["s"]
             if rec[j]["e"] - a >= OZNAKA_RECENICA_S and not u_pjesmi(rec[j]["s"]):
-                t = (a + rec[j]["e"]) / 2
+                t = u_glasu(y, a, rec[j]["e"])
                 break
         if t is None:
-            t = (glas[n] + rec[i]["e"]) / 2
+            t = u_glasu(y, glas[n], rec[i]["e"])
         oznake.append({"t": round(t, 3), "tema": n + 1, "od": round(glas[n], 3)})
     duge = [r for r in rec if r["e"] - r["s"] >= 2.5 and not u_pjesmi(r["s"])]
     ciljevi = [(t["od"] + t["do"]) / 2 for t in teme] + [T - 45.0]
@@ -140,7 +176,7 @@ def teme_i_oznake(ref, y=None):
         r = min(duge, key=lambda x: abs((x["s"] + x["e"]) / 2 - c), default=None)
         if r is None:
             continue
-        t = round((r["s"] + r["e"]) / 2, 3)
+        t = round(u_glasu(y, r["s"], r["e"]), 3)
         if all(abs(t - o["t"]) > 20 for o in oznake):
             oznake.append({"t": t, "tema": None})
     oznake.sort(key=lambda o: o["t"])

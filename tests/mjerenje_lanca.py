@@ -279,6 +279,27 @@ def zadrzano(proj, parovi, verzija=1):
     return [sum(max(0.0, min(b, c["b"]) - max(a, c["a"])) for c in cuts) / brzina for a, b in parovi]
 
 
+def _mmss(t):
+    t = int(t)
+    return f"{t // 60}:{t % 60:02d}"
+
+
+def najava_pjesme(ref, proj, teme, verzija=1):
+    """Brojevi tema koje počinju prije pjesme, a do pjesme im ostane < 10 s zadržanog govora (YouTube minimum
+    poglavlja): to je najava pjesme i ide u njezino poglavlje (epizoda.slozi)."""
+    sys.path.insert(0, str(SCRIPTS))
+    import epizoda
+    p = ref.get("pjesma")
+    if not p:
+        return set()
+    poc = float(_load(proj / "rezija.json").get("pocetak", 0.0))
+    kandidati = [o for o in teme if o.get("od", o["t"]) < p["od"]]
+    zad = zadrzano(proj, [(o.get("od", o["t"]) - poc, p["od"] - poc) for o in kandidati], verzija)
+    return {o["tema"] for o, z in zip(kandidati, zad)
+            if z < epizoda.MIN_POGLAVLJE and not any(t["od"] >= o.get("od", o["t"]) + 1e-3 and t["od"] < p["od"]
+                                                     for t in ref.get("teme") or [])}
+
+
 def u_gotovom_videu(proj, ts, verzija=1):
     """Vrijeme izvora (source.mp4) → vrijeme u reel_vN.mp4 po rezovima rendera; None = izrezano. Služi samo da
     se bljesak u gotovom videu poveže sa svojom oznakom — mjeri se bljesak naspram tona, ne ovo preslikavanje."""
@@ -371,10 +392,11 @@ def provjera_oznake(ref, proj):
     poc = float(_load(proj / "rezija.json").get("pocetak", 0.0))
     oz = ref["oznake"]
     ocek = u_gotovom_videu(proj, [o["t"] - poc for o in oz])
-    nadeno, av, izrezane = {}, [], 0
+    nadeno, av, izrezane, koje = {}, [], 0, []
     for o, p in zip(oz, ocek):
         if p is None:
             izrezane += 1
+            koje.append(f"{'Tema ' + str(o['tema']) if o.get('tema') else 'sredina'} {_mmss(o['t'])}")
             continue
         b = min(bl, key=lambda x: abs(x - p), default=None)
         if b is None or abs(b - p) > 1.0:
@@ -390,19 +412,30 @@ def provjera_oznake(ref, proj):
     sred = sum(av) / len(av) if av else 0.0
     rez = [{"provjera": "slika = zvuk (bljesak/ton)", "ok": ok, "av_ms": [round(v, 1) for v in av],
             "opis": f"{len(av)}/{len(oz)} oznaka u gotovom videu"
-                    + (f" ({izrezane} izrezano s govorom)" if izrezane else "")
+                    + (f" ({izrezane} izrezano s govorom: {', '.join(koje)})" if izrezane else "")
                     + f"; slika − zvuk " + (f"prosjek {sred:+.0f} ms, najviše {najvise:.0f} ms "
                                             f"(cilj ≤ {AV_CILJ_MS:.0f} ms, {fps:g} sl/s)" if av else "—")}]
     txt = proj / "reel_v1.poglavlja.txt"
     if not txt.exists():
         return rez + [{"provjera": "poglavlja na početku teme", "ok": False, "opis": "nema reel_v1.poglavlja.txt"}]
-    ch = {nasl: t for t, nasl in poglavlja_txt(txt)}
+    lista = poglavlja_txt(txt)
+    ch = {nasl: t for t, nasl in lista}
     teme = [o for o in oz if o.get("tema")]
     do_oznake = zadrzano(proj, [(o.get("od", o["t"]) - poc, o["t"] - poc) for o in teme])
+    najave = najava_pjesme(ref, proj, teme)
+    pj_ch = next((t for t, nasl in lista if nasl.startswith(("Pjesma", "Nastup benda"))), None)
     redci, losi = [], []
     for o, z in zip(teme, do_oznake):
         nasl = f"Tema {o['tema']}"
         c, b = ch.get(nasl), nadeno.get(o["t"])
+        if o["tema"] in najave:
+            # tema počinje kratko prije pjesme (< 10 s zadržanog govora): najava je u poglavlju pjesme, koje mora
+            # početi na početku teme; „Tema n" je iza pjesme (epizoda.slozi, M14.2b2)
+            if c is None or pj_ch is None or c <= pj_ch:
+                losi.append(f"{nasl} (najava pjesme): " + ("nema poglavlja pjesme" if pj_ch is None else
+                                                           "nema poglavlja iza pjesme"))
+                continue
+            c = pj_ch
         if c is None or b is None:
             losi.append(f"{nasl}: {'nema poglavlja' if c is None else 'nema bljeska'}")
             continue

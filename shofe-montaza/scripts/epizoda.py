@@ -110,7 +110,10 @@ def slozi(teme, pjesme, cuts, trajanje, brzina=1.0, min_len=MIN_POGLAVLJE, spica
             break
         i = min(short, key=dur)
         j = i - 1 if i > 0 else 1          # spoji s prethodnim (prvo: sa sljedećim)
-        if ch[i]["vrsta"] != "pjesma" and ch[j]["vrsta"] == "pjesma" and i + 1 < len(ch) \
+        if ch[i]["vrsta"] != "pjesma" and i + 1 < len(ch) and ch[i + 1]["vrsta"] == "pjesma":
+            j = i + 1                      # kratki početak teme odmah prije pjesme = najava: poglavlje pjesme
+                                           # počne na početku teme (M14.2b2), ne nestane u prethodnoj temi
+        elif ch[i]["vrsta"] != "pjesma" and ch[j]["vrsta"] == "pjesma" and i + 1 < len(ch) \
                 and ch[i + 1]["vrsta"] != "pjesma":
             j = i + 1                      # razgovor iza pjesme ide u sljedeću temu, ne nestane u pjesmi
         lo, hi = min(i, j), max(i, j)
@@ -128,6 +131,13 @@ def slozi(teme, pjesme, cuts, trajanje, brzina=1.0, min_len=MIN_POGLAVLJE, spica
                 del ch[k]
             else:
                 k += 1
+    # „Tema (nastavak)" bez ranijeg poglavlja „Tema" (početak teme otišao u najavu pjesme ili izrezan) = „Tema"
+    vidjeni = set()
+    for c in ch:
+        base = c["naslov"].replace(" (nastavak)", "")
+        if c["vrsta"] != "pjesma" and c["naslov"] != base and base not in vidjeni:
+            c["naslov"] = base
+        vidjeni.add(base)
     for c in ch:
         c.pop("trajanje", None)
     return ch
