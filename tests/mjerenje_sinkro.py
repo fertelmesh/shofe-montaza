@@ -213,7 +213,7 @@ def napravi(govor_dir, izlaz, snr_db, buka="demand", izvor=None, sjeme=3, kamere
             x = x + b * np.float32(sk)
             podaci = {"izvor_buke": opis,
                       "snr_siroko_db": round(float(20 * np.log10(MB._rms(akt) / (MB._rms(b) * sk))), 1)}
-            istina["buka"] = opis
+            istina["buka"] = opis if not istina["buka"] else f"{istina['buka']}; {opis.split()[-1]}"
         x = pojas(x, *k["pojas"])
         x = x * agc(len(x), k["agc_db"], sjeme + 7 * i)
         x = x / (np.sqrt(np.mean(x[:: 7].astype(np.float64) ** 2)) + 1e-9) * 0.1     # razina kamere −20 dBFS
