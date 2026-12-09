@@ -11,10 +11,19 @@ Video → `prepare.py <klip> --format 9:16|16:9` (format prema prikazu klipa, pa
   boje          sivi klin (8 polja) u source.mp4 = isti klin snimljen bez HDR-a (BT.709): polja do RGB 219 ±12,
                 bijela ≥ 220; u HDR snimci i dva polja svjetlija od bijele (500 / 1000 cd/m²): svjetlija od bijele
                 klina i međusobno različita (ne odrezana u istu bijelu)
+  boje (M15.1b2) četiri polja u boji (crvena, zelena, plava, koža; BT.709) = SDR istina: ton ±8°, zasićenje
+                0,85–1,15 istine, svaki kanal RGB ±24
 Zasebni zvuk → `sinkro.decode` (kako sinkro.py čita diktafon): oba piska na 1,0 / 3,0 s ±2 ms.
+
+Više kamera (M15.1b2, `mjeri --kamere`): podcast čita ORIGINALE kamera, ne source.mp4 iz prepare.py. Za svaki video
+isti klin i polja u boji na svakom putu koji čita original: kadar programa (`rezija.encode_shot`), analiza lica
+(`rezija.window_frames`), sličica u izvještaju (`rezija.thumb`), uspravni isječak (`uspravno.vf_dio`), mozaik
+provjere sinkronizacije (`sinkro.render_check`), špica iz Markove datoteke (`spica.napravi_iz_datoteke`) i video
+pozadine iza osobe (`osoba._citaj_video_pozadine`).
 
   python tests/mjerenje_uvoza.py napravi IZLAZ               → probne datoteke (make_uvoz.py)
   python tests/mjerenje_uvoza.py mjeri IZLAZ [--samo a,b]    → IZLAZ/mjerenje.json + tablica
+  python tests/mjerenje_uvoza.py mjeri IZLAZ --kamere         → i putovi više kamera (IZLAZ/mjerenje.json)
   python tests/mjerenje_uvoza.py tablica IZLAZ [--md]
 Exit 1 kad neka datoteka ne prođe.
 """
@@ -40,6 +49,9 @@ TOL_SLIKA_ZVUK = 0.034        # s, jedan kadar na 30 sl/s
 TOL_KLIN_Y = 12.0             # svjetlina 0–255; ≈ 5 %
 MIN_BIJELA = 220.0            # SDR bijela (RGB 255) iz HDR snimke najmanje ovoliko (86 %)
 MIN_RAZLIKA_SVJETALA = 4.0    # svjetlina; 500 i 1000 cd/m² ne smiju postati ista bijela
+TOL_BOJA_TON = 8.0            # stupnjeva (HSV ton); bez pretvorbe HLG zelena ode −33°, PQ −35°
+ZASICENJE = (0.85, 1.15)      # zasićenje / zasićenje istine; bez pretvorbe HLG zelena 0,67, PQ koža 0,41
+TOL_BOJA_RGB = 24.0           # svaki kanal 0–255 (koža iznad ~190 mobius malo stisne: 224 → 214)
 TOL_ZVUK_S = 0.002            # s, zasebni zvuk
 PRAG_BLJESAK = 150.0          # srednja svjetlina slike za vrijeme bljeska (bijela 255, pozadina 80; i kad HDR → SDR
                               # potamni bijelu, bljesak ostane jasno iznad)
@@ -157,6 +169,74 @@ def svjetla(slika, istina):
     return out
 
 
+def slicica_rgb(video, t, w, h, vf=None):
+    """Jedna sličica kao RGB (h × w × 3, float). Pretvorba YUV → RGB prema oznakama boja u datoteci (kao player)."""
+    lanac = (vf + "," if vf else "") + f"scale={w}:{h}:flags=area,format=rgb24"
+    r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.3f}", "-i", str(video), "-frames:v", "1",
+                        "-vf", lanac, "-f", "rawvideo", "-"], capture_output=True)
+    return np.frombuffer(r.stdout, np.uint8)[: w * h * 3].reshape(h, w, 3).astype(np.float32)
+
+
+def polja(slika, istina, okvir=None):
+    """Srednji RGB polja klina i polja u boji. `okvir` (x, y, š, v) u pikselima: gdje je slika kamere unutar
+    `slika` (mozaik, sličica s rubom); bez okvira cijela slika."""
+    H, W = slika.shape[:2]
+    ox, oy, ow, oh = okvir or (0, 0, W, H)
+
+    def sredina(x0, y0, x1, y1):
+        a, b = int(ox + x0 * ow), int(ox + x1 * ow)
+        c, d = int(oy + y0 * oh), int(oy + y1 * oh)
+        return slika[c:max(c + 1, d), a:max(a + 1, b)].reshape(-1, 3).mean(axis=0)
+    out = {"klin": [], "boje": {}}
+    x0, x1 = istina["klin_x"]
+    n = len(istina["klin_rgb"])
+    sir = (x1 - x0) / n
+    y0, y1 = istina["klin_y"]
+    for i in range(n):
+        out["klin"].append(float(sredina(x0 + sir * (i + 0.3), y0 + (y1 - y0) * 0.3,
+                                         x0 + sir * (i + 0.7), y0 + (y1 - y0) * 0.7).mean()))
+    if istina.get("boje"):
+        by0, by1 = istina["boje_y"]
+        bs = (x1 - x0) / len(istina["boje"])
+        for i, k in enumerate(istina["boje"]):
+            out["boje"][k] = [round(float(v), 1) for v in sredina(x0 + bs * (i + 0.25), by0 + (by1 - by0) * 0.25,
+                                                                  x0 + bs * (i + 0.75), by0 + (by1 - by0) * 0.75)]
+    return out
+
+
+def _hsv(rgb):
+    import colorsys
+    return colorsys.rgb_to_hsv(*(np.clip(np.asarray(rgb, float), 0, 255) / 255.0))
+
+
+def ocjena_boja(izmjereno, istina):
+    """Za svako polje u boji: ton (°), zasićenje prema istini, najveća razlika kanala → (ok, {ime: opis})."""
+    out, ok = {}, True
+    for k, ref in istina.get("boje", {}).items():
+        m = izmjereno.get(k)
+        if m is None:
+            out[k] = {"ok": False}
+            ok = False
+            continue
+        hm, sm, _ = _hsv(m)
+        hr, sr_, _ = _hsv(ref)
+        ton = ((hm - hr + 0.5) % 1.0 - 0.5) * 360.0
+        zas = sm / max(sr_, 1e-6)
+        drgb = float(np.max(np.abs(np.asarray(m) - np.asarray(ref))))
+        dobro = abs(ton) <= TOL_BOJA_TON and ZASICENJE[0] <= zas <= ZASICENJE[1] and drgb <= TOL_BOJA_RGB
+        out[k] = {"rgb": [round(v) for v in m], "ton": round(ton, 1), "zasicenje": round(zas, 2),
+                  "drgb": round(drgb, 1), "ok": dobro}
+        ok = ok and dobro
+    return ok, out
+
+
+def ocjena_klina(k, istina):
+    """(odstupanje polja do RGB 219, bijela, ok) — isto pravilo kao source.mp4 iz prepare.py."""
+    ocek = [y_ocekivan(g) for g in istina["klin_rgb"]]
+    odst = round(max(abs(a - b) for a, b in zip(k[:-1], ocek[:-1])), 1)
+    return odst, round(k[-1], 1), odst <= TOL_KLIN_Y and k[-1] >= MIN_BIJELA
+
+
 def mjeri_video(ime, c, izlaz, istina):
     izlaz = Path(izlaz)
     f = izlaz / c["datoteka"]
@@ -207,6 +287,10 @@ def mjeri_video(ime, c, izlaz, istina):
         rez["svjetla"] = sv
         rez["svjetla_ok"] = (rez["okret_ok"] and sv[0] >= rez["klin"][-1] - 2 and sv[1] - sv[0] >= MIN_RAZLIKA_SVJETALA)
         rez["klin_ok"] = rez["klin_ok"] and rez["svjetla_ok"]
+    if istina.get("boje"):
+        pb = polja(slicica_rgb(src, ts[i], 4 * w, 4 * h), istina)
+        rez["boje_ok"], rez["boje"] = ocjena_boja(pb["boje"], istina)
+        rez["klin_ok"] = rez["klin_ok"] and rez["boje_ok"]
 
     bl = pocetci_bljeska(sl, ts)
     rez["bljesci"] = [None if b is None else round(b, 3) for b in bl]
@@ -251,7 +335,7 @@ def mjeri_zvuk(ime, c, izlaz, istina):
     return rez
 
 
-def mjeri(izlaz, samo=None):
+def mjeri(izlaz, samo=None, kamere=False):
     izlaz = Path(izlaz)
     istina = json.loads((izlaz / "uvoz.json").read_text(encoding="utf-8"))
     rez = []
@@ -267,6 +351,8 @@ def mjeri(izlaz, samo=None):
             if r:
                 rez.append(r)
                 print(redak(r), flush=True)
+    if kamere:
+        rez += mjeri_kamere(izlaz, istina, samo)
     (izlaz / "mjerenje.json").write_text(json.dumps(rez, ensure_ascii=False, indent=1), encoding="utf-8")
     return rez
 
@@ -317,6 +403,111 @@ def mjeri_spoj(izlaz, istina, fmt):
     return rez
 
 
+# ---------------------------------------------------------------- više kamera (M15.1b2)
+T_KAMERE = 0.5                 # s u originalu: prije prvog bljeska
+
+
+def _okvir_unutra(w0, h0, W, H):
+    """Gdje je slika w0 × h0 smanjena da stane u W × H (force_original_aspect_ratio=decrease + pad na sredini)."""
+    k = min(W / w0, H / h0)
+    w, h = w0 * k, h0 * k
+    return ((W - w) / 2, (H - h) / 2, w, h)
+
+
+def putovi_kamere(f, c, rad, master_zvuk):
+    """Svi putovi koji čitaju original kamere → {put: (RGB slika, okvir ili None)}. Isti pozivi kao proizvod."""
+    import osoba
+    import rezija
+    import sinkro
+    import spica
+    import uspravno
+    w, h = c["w"], c["h"]
+    rad = Path(rad)
+    rad.mkdir(parents=True, exist_ok=True)
+    out = {}
+    # kadar programa: kamera na veličini kadra, bez izreza (cx/cy sredina, isti omjer)
+    job = {"nfr": 3, "kamera": "k", "datoteka": Path(f).resolve(), "ts": T_KAMERE, "cx": 0.5, "cy": 0.5,
+           "ime": "kadar.mp4"}
+    rezija.encode_shot(job, rad, w, h, 30)
+    out["rezija_kadar"] = (slicica_rgb(rad / "kadar.mp4", 0.0, w, h), None)
+    # analiza lica: sličice male veličine (BGR) kao u analyse_camera
+    fr = rezija.window_frames(f, T_KAMERE, 0.25, w // 2, h // 2, fps=10)
+    out["rezija_analiza"] = (fr[0][:, :, ::-1].astype(np.float32) if fr else np.zeros((h // 2, w // 2, 3)), None)
+    # sličica kamere u izvještaju režije
+    th = rezija.thumb({"datoteka": f}, T_KAMERE, 320, 180)
+    out["rezija_slicica"] = (th.astype(np.float32) if th is not None else np.zeros((180, 320, 3)),
+                             _okvir_unutra(w, h, 320, 180))
+    # uspravni isječak: jedan dio cijele kamere (bez zuma) kroz isti filtar kao uspravno.pripremi
+    cam = {"datoteka": f, "w": w, "h": h}
+    fc = f"[0:v]{uspravno.vf_dio(cam, (0, None, 0.5, 0.5, None), w, h, 'jedan', 30)}[d0];[d0]format=yuv420p[v]"
+    run_ok([("ffmpeg"), "-y", "-v", "error", "-ss", f"{T_KAMERE:.4f}", "-i", Path(f).resolve(), "-filter_complex", fc,
+            "-map", "[v]", "-frames:v", "3", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16",
+            "-pix_fmt", "yuv420p", "uspravno.mp4"], cwd=rad)
+    out["uspravno"] = (slicica_rgb(rad / "uspravno.mp4", 0.0, w, h), None)
+    # mozaik provjere sinkronizacije (jedna kamera, zvuk diktafona)
+    data = {"izvori": [{"ime": "kamera", "datoteka": str(Path(f).resolve()), "vrsta": "video", "pomak": 0.0,
+                        "trajanje": MU.TRAJANJE, "od": 0.0, "do": MU.TRAJANJE},
+                       {"ime": "diktafon", "datoteka": str(Path(master_zvuk).resolve()), "vrsta": "zvuk",
+                        "pomak": 0.0, "trajanje": MU.TRAJANJE, "glavni": True, "od": 0.0, "do": MU.TRAJANJE}]}
+    mz = sinkro.render_check(rad, data, T_KAMERE, dur=0.4)
+    out["sinkro_provjera"] = (slicica_rgb(mz, 0.05, 640, 360), _okvir_unutra(w, h, 640, 360))
+    # špica iz Markove datoteke (na veličini kamere)
+    sp = rad / "_tmp" / "spica.mkv"
+    sp.parent.mkdir(exist_ok=True)
+    spica.napravi_iz_datoteke(rad, Path(f).resolve(), w, h, 30, 0.6, sp)
+    out["spica"] = (slicica_rgb(sp, T_KAMERE, w, h), None)
+    # video pozadine iza osobe (prva sličica, prije bljeska)
+    g = next(osoba._citaj_video_pozadine(Path(f).resolve(), 1, w, h, 30), None)
+    out["osoba_pozadina"] = (g.astype(np.float32) if g is not None else np.zeros((h, w, 3)), None)
+    return out
+
+
+def run_ok(cmd, cwd=None):
+    r = _run(cmd, cwd=cwd)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr[-800:])
+    return r
+
+
+def mjeri_kameru(ime, c, izlaz, istina, master_zvuk):
+    """Klin i polja u boji na svakom putu koji čita original kamere → {ime, vrsta: "kamera", putovi, prolaz}."""
+    izlaz = Path(izlaz)
+    rez = {"ime": ime, "vrsta": "kamera", "opis": c["opis"], "hdr": c.get("boje") or "", "putovi": {}}
+    rad = Path(tempfile.mkdtemp(prefix=f"kamera_{ime}_", dir=izlaz))
+    t0 = time.time()
+    try:
+        putovi = putovi_kamere(izlaz / c["datoteka"], c, rad, master_zvuk)
+    except (RuntimeError, SystemExit, OSError) as e:
+        rez.update(ucitan=False, greska=str(e).strip().splitlines()[-4:], prolaz=False)
+        return rez
+    rez["ucitan"] = True
+    for put, (slika, okvir) in putovi.items():
+        pb = polja(slika, istina, okvir)
+        odst, bijela, klin_ok = ocjena_klina(pb["klin"], istina)
+        boje_ok, boje = ocjena_boja(pb["boje"], istina)
+        rez["putovi"][put] = {"klin_odstupanje": odst, "bijela": bijela, "boje": boje, "prolaz": klin_ok and boje_ok}
+    rez["sekunde"] = round(time.time() - t0, 1)
+    rez["prolaz"] = all(v["prolaz"] for v in rez["putovi"].values())
+    return rez
+
+
+def mjeri_kamere(izlaz, istina, samo=None):
+    izlaz = Path(izlaz)
+    zvukovi = [c for c in istina["datoteke"].values() if c["vrsta"] == "zvuk"]
+    master = izlaz / (zvukovi[0]["datoteka"] if zvukovi else "")
+    if not zvukovi:          # bez zasebnog zvuka: diktafon na brzinu (isti pisci)
+        master = izlaz / "_diktafon.wav"
+        MU.napravi_zvuk("_diktafon", {"ext": ".wav", "sr": 48000, "ch": 1, "kodek": ["-c:a", "pcm_s16le"]}, izlaz)
+    rez = []
+    for ime, c in istina["datoteke"].items():
+        if c["vrsta"] != "video" or c.get("kvar") or (samo and ime not in samo):
+            continue
+        r = mjeri_kameru(ime, c, izlaz, istina, master)
+        rez.append(r)
+        print(redak(r), flush=True)
+    return rez
+
+
 def _ok(v):
     return "✅" if v else "❌"
 
@@ -326,6 +517,14 @@ def redak(r):
         return f"❌ {r['ime']:18s} NE UČITA SE: {' / '.join(r.get('greska', []))[-300:]}"
     if r["vrsta"] == "zvuk":
         return f"{_ok(r['prolaz'])} {r['ime']:18s} pisci {r['pisak_ms']} ms od istine, {r['trajanje']} s"
+    if r["vrsta"] == "kamera":
+        dijelovi = []
+        for put, v in r["putovi"].items():
+            zas = [b.get("zasicenje") for b in v["boje"].values() if b.get("zasicenje") is not None]
+            ton = [abs(b.get("ton", 0)) for b in v["boje"].values()]
+            dijelovi.append(f"{put} {_ok(v['prolaz'])} klin ±{v['klin_odstupanje']:.0f} bijela {v['bijela']:.0f} "
+                            f"zas. {min(zas, default=0):.2f}–{max(zas, default=0):.2f} ton ≤{max(ton, default=0):.0f}°")
+        return f"{_ok(r['prolaz'])} {r['ime']:18s} [{r['hdr'] or 'sdr'}] " + " · ".join(dijelovi)
     if r["vrsta"] == "spoj":
         sz = [v for v in r["slika_zvuk_ms"] if v is not None]
         po = [v for v in r["bljesak_od_pocetka_klipa_ms"] if v is not None]
@@ -338,7 +537,10 @@ def redak(r):
             f"slika−zvuk {_ok(r['slika_zvuk_ok'])} {sz if sz is not None else 'bez zvuka'} ms · "
             f"bljesci {_ok(r['vrijeme_ok'])} {r['bljesci']} · trajanje {_ok(r['trajanje_ok'])} {r['trajanje']} s · "
             f"klin {_ok(r['klin_ok'])} ±{r['klin_odstupanje']}, bijela {r['bijela']:.0f}"
-            + (f", svjetla {r['svjetla']}" if r.get("svjetla") else "") + f" · {r['sekunde']} s")
+            + (f", svjetla {r['svjetla']}" if r.get("svjetla") else "")
+            + (" · boje " + _ok(r["boje_ok"]) + " " + ", ".join(f"{k} {v['zasicenje']:.2f}/{v['ton']:+.0f}°"
+                                                             for k, v in r["boje"].items()) if r.get("boje") else "")
+            + f" · {r['sekunde']} s")
 
 
 def tablica(rez, md=False):
@@ -347,7 +549,10 @@ def tablica(rez, md=False):
     red = ["| datoteka | učita se | okret | slika − zvuk (ms) | bljesak (s) | trajanje | klin (najviše ΔY) |",
            "|---|---|---|---|---|---|---|"]
     for r in rez:
-        if r["vrsta"] == "spoj":
+        if r["vrsta"] == "kamera":
+            red.append(f"| {r['ime']} (više kamera) | {_ok(r.get('ucitan'))} | — | — | — | — | "
+                       + " ".join(f"{p} {_ok(v['prolaz'])}" for p, v in r.get("putovi", {}).items()) + " |")
+        elif r["vrsta"] == "spoj":
             sz = [v for v in r.get("slika_zvuk_ms", []) if v is not None]
             red.append(f"| {r['ime']} ({len(r['klipovi'])} klipova) | {_ok(r.get('ucitan'))} | — | "
                        f"{_ok(r.get('slika_zvuk_ok'))} {min(sz, default=0):+.1f}…{max(sz, default=0):+.1f} | "
@@ -373,6 +578,7 @@ def main():
     p = sub.add_parser("mjeri")
     p.add_argument("izlaz")
     p.add_argument("--samo", default="")
+    p.add_argument("--kamere", action="store_true", help="i putovi koji u podcastu čitaju original kamere")
     p = sub.add_parser("tablica")
     p.add_argument("izlaz")
     p.add_argument("--md", action="store_true")
@@ -382,7 +588,7 @@ def main():
         MU.napravi(a.izlaz, samo)
         return 0
     if a.cmd == "mjeri":
-        rez = mjeri(a.izlaz, samo)
+        rez = mjeri(a.izlaz, samo, kamere=a.kamere)
     else:
         rez = json.loads((Path(a.izlaz) / "mjerenje.json").read_text(encoding="utf-8"))
     print()

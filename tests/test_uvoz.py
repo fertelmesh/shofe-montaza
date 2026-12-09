@@ -167,3 +167,82 @@ def test_stari_projekt_pomak_klipova():
     assert abs(pomak - 0.034) < 1e-6 and pomak <= kadar.SPOJ_TOL
     pj = {"clips": [{"start": 0.021 * i + 5.0 * i, "dur": 5.021} for i in range(5)]}
     assert kadar.prepare_spoj_pomak(pj, [5.0] * 5) > kadar.SPOJ_TOL
+
+
+# ---------------------------------------------------------------- više kamera (M15.1b2)
+@pytest.mark.parametrize("ime", ["iphone_hlg", "android_hdr10", "insta360_16x9"])
+def test_vise_kamera_original_iste_boje(uvoz, ime):
+    """Podcast čita ORIGINALE kamera (ne source.mp4): kadar programa, analiza lica, sličica u izvještaju,
+    uspravni isječak, mozaik provjere sinkronizacije, špica i video pozadine — na svakom putu klin ±12 i polja
+    u boji kao SDR istina. Prije: HLG kamera klin ±44, bijela 190, zelena zasićenje 0,62 i ton −32°; PQ ±81 / 147."""
+    d, ist = uvoz
+    master = d / ist["datoteke"]["diktafon_f32_96k"]["datoteka"]
+    r = MJ.mjeri_kameru(ime, ist["datoteke"][ime], d, ist, master)
+    assert r["ucitan"], r.get("greska")
+    assert set(r["putovi"]) == {"rezija_kadar", "rezija_analiza", "rezija_slicica", "uspravno", "sinkro_provjera",
+                                "spica", "osoba_pozadina"}
+    for put, v in r["putovi"].items():
+        assert v["prolaz"], (put, v)
+        assert v["klin_odstupanje"] <= MJ.TOL_KLIN_Y and v["bijela"] >= MJ.MIN_BIJELA, (put, v)
+
+
+def test_mjerenje_vidi_isprane_boje(uvoz):
+    """Kontrola: HLG pročitan bez pretvorbe (kao rezija.py prije M15.1b2) mora pasti na bojama i klinu."""
+    d, ist = uvoz
+    c = ist["datoteke"]["iphone_hlg"]
+    slika = MJ.slicica_rgb(d / c["datoteka"], 0.5, c["w"], c["h"])
+    pb = MJ.polja(slika, ist)
+    ok, boje = MJ.ocjena_boja(pb["boje"], ist)
+    assert not ok
+    assert boje["zelena"]["zasicenje"] < MJ.ZASICENJE[0] or abs(boje["zelena"]["ton"]) > MJ.TOL_BOJA_TON
+    assert not MJ.ocjena_klina(pb["klin"], ist)[2]
+    # ista slika kroz Shofeov lanac prolazi
+    slika = MJ.slicica_rgb(d / c["datoteka"], 0.5, c["w"], c["h"], vf=_hdr_lanac())
+    pb = MJ.polja(slika, ist)
+    assert MJ.ocjena_boja(pb["boje"], ist)[0] and MJ.ocjena_klina(pb["klin"], ist)[2]
+
+
+def _hdr_lanac():
+    import common
+    return common.HDR_CHAIN
+
+
+def test_je_hdr_i_neparna_velicina(uvoz, tmp_path):
+    """common.je_hdr: HLG i PQ da, SDR / slika / nepostojeća datoteka ne. HDR lanac radi i na neparnoj veličini
+    (sličica 9:16 kamere u mozaiku 640 × 360 je 203 px široka; zscale 4:2:0 to ne prima)."""
+    import common
+    d, ist = uvoz
+    dat = ist["datoteke"]
+    assert common.je_hdr(d / dat["iphone_hlg"]["datoteka"]) and common.je_hdr(d / dat["android_hdr10"]["datoteka"])
+    assert not common.je_hdr(d / dat["insta360_16x9"]["datoteka"])
+    assert not common.je_hdr(tmp_path / "nema.mp4")
+    png = tmp_path / "slika.png"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=32x32", "-frames:v", "1", str(png)],
+                   check=True)
+    assert not common.je_hdr(png) and common.hdr_vf(png) == ""
+    out = tmp_path / "neparno.png"
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(d / dat["iphone_hlg"]["datoteka"]), "-frames:v", "1",
+                        "-vf", "scale=101:179," + common.hdr_vf(d / dat["iphone_hlg"]["datoteka"]) + "null", str(out)],
+                       capture_output=True, text=True)
+    assert r.returncode == 0 and out.exists(), r.stderr
+
+
+def test_rezija_kadar_hdr_novi_kljuc(uvoz):
+    """Kadar HDR kamere kodiran prije M15.1b2 (isprane boje) ne smije se uzeti iz spremljenih kadrova."""
+    import rezija
+    d, ist = uvoz
+    cams = [{"ime": "hdr", "datoteka": str(d / ist["datoteke"]["iphone_hlg"]["datoteka"]), "pomak": 0.0},
+            {"ime": "sdr", "datoteka": str(d / ist["datoteke"]["insta360_16x9"]["datoteka"]), "pomak": 0.0}]
+    roles = [{"ime": "hdr"}, {"ime": "sdr"}]
+    shots = [{"od": 0.0, "do": 1.0, "kamera": "hdr"}, {"od": 1.0, "do": 2.0, "kamera": "sdr"}]
+    jobs = rezija.shot_jobs(shots, cams, roles, 0.0, 1920, 1080, 30)
+    stari = {}
+    import hashlib
+    for j, s in zip(jobs, shots):
+        e = next(c for c in cams if c["ime"] == s["kamera"])
+        kod = rezija.KOD_PUNI
+        key = (f"{rezija.file_id(e['datoteka'])}|{j['ts']:.4f}|{j['nfr']}|{j['cx']}|{j['cy']}|1920x1080|30"
+               f"|crf{kod['crf']}|{kod['preset']}|v{rezija.KADAR_SHEMA}")
+        stari[s["kamera"]] = "k_" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:20] + ".mp4"
+    assert jobs[0]["ime"] != stari["hdr"]           # HDR: novi kadar
+    assert jobs[1]["ime"] == stari["sdr"]           # SDR: spremljeni kadrovi vrijede i dalje

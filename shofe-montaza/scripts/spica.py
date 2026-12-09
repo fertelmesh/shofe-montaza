@@ -24,7 +24,7 @@ import math
 import sys
 from pathlib import Path
 
-from common import FONTS_DIR, data_dir, die, ffmpeg, fmt_time, load_json, run, save_json, video_info
+from common import FONTS_DIR, data_dir, die, ffmpeg, fmt_time, hdr_vf, load_json, run, save_json, video_info
 
 ZADANO_IME = "Sunčani4M"
 UVOD_GEN = 5.0               # s, generirana uvodna špica (kartica s imenom i naslovom)
@@ -300,7 +300,7 @@ def napravi_iz_datoteke(proj, src, W, H, fps, d, out):
     import epizoda
     info = video_info(src)
     n = okviri(d, fps)
-    vf = (f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,"
+    vf = (f"scale={W}:{H}:force_original_aspect_ratio=decrease,{hdr_vf(src)}pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,"
           f"fps={fps},format=yuv420p")
     cmd = [ffmpeg(), "-y", "-v", "error", "-i", Path(src)]
     if info["has_audio"]:
@@ -328,7 +328,7 @@ def pripremi(proj, edit, W, H, fps, boja="#FF7A00", ispis=True):
         if not dio:
             continue
         d = trajanje_dijela(dio, fps)
-        key = {"v": 1, "dio": dio, "W": W, "H": H, "fps": fps, "boja": boja}
+        key = {"v": 2, "dio": dio, "W": W, "H": H, "fps": fps, "boja": boja}      # v2: HDR → SDR (M15.1b2)
         if dio.get("datoteka"):
             src = Path(dio["datoteka"])
             if not src.is_absolute():

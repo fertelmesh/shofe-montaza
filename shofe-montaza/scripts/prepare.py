@@ -34,15 +34,15 @@ def norm_clip(f, info, dst, W, H, fps, cx, cy, cmd_file=None):
     slike: tišina ako zvuk počinje kasnije). Zvuk je zaseban da ga concat() izreže točno na trajanje slike.
     cmd_file: sendcmd datoteka (ime u istoj mapi kao dst) s pomacima kadra kroz vrijeme (kadar.py: kadar prati
     govornika); tada je cx samo početni položaj."""
-    vf = []
-    if info["hdr"]:
-        vf.append(HDR_CHAIN)
-    vf.append(f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos")
+    vf = [f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos"]
     if cmd_file:
         # ffmpeg čita datoteku iz radne mape (cwd), tako put nema dvotočke ni razmake (Windows)
         vf += [f"sendcmd=f={Path(cmd_file).name}", f"crop@kadar={W}:{H}:(iw-{W})*{cx}:(ih-{H})*{cy}"]
     else:
         vf.append(f"crop={W}:{H}:(iw-{W})*{cx}:(ih-{H})*{cy}")
+    if info["hdr"]:
+        # iza izreza na veličinu projekta: ista slika, a 4K → 1080p 2× brže od pretvorbe u punoj veličini (M15.1b2)
+        vf.append(HDR_CHAIN)
     vf += [f"fps={fps}", "setsar=1", "format=yuv420p"]
     dst = Path(dst)
     cmd = [ffmpeg(), "-y", "-v", "error", "-i", Path(f).resolve()]
