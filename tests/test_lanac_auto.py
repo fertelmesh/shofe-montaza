@@ -56,8 +56,9 @@ def test_oznake_tema_sredina_i_kraj():
     assert [o["t"] for o in oznake] == sorted(o["t"] for o in oznake)
     tem = [o for o in oznake if o["tema"]]
     assert [o["tema"] for o in tem] == list(range(1, len(teme) + 1))
-    for o, t in zip(tem, teme):
-        assert o["t"] == pytest.approx(t["od"] + ED.OZNAKA_U_RECENICI)
+    for o, t in zip(tem, teme):                       # oznaka teme: sredina prve rečenice teme, ne uz početak
+        assert o["od"] == t["od"]
+        assert o["t"] == pytest.approx(t["od"] + 2.0)
     ostale = [o for o in oznake if not o["tema"]]
     assert len(ostale) >= len(teme)                   # sredina svake teme (+ zadnja minuta)
     assert max(o["t"] for o in oznake) > ref["trajanje"] - 90
@@ -79,8 +80,22 @@ def test_tema_od_prvog_glasa():
     for t in teme:
         assert round(t["od"] - 0.7, 3) in starts
     for o, t in zip([o for o in oznake if o["tema"]], teme):
-        assert o["t"] == pytest.approx(t["od"] + ED.OZNAKA_U_RECENICI)
+        assert o["od"] == t["od"]
+        assert o["t"] == pytest.approx(t["od"] + (4.0 - 0.7) / 2)   # sredina od prvog glasa do kraja rečenice
     assert ED.prvi_glas(None, 5.0, 9.0) == 5.0
+
+
+def test_oznaka_teme_preskoci_kratku_recenicu():
+    """Prva rečenica teme kraća od 2 s → oznaka u sljedećoj (ne uz rub, gdje render reže stanku)."""
+    ref = _ref()
+    teme, _ = ED.teme_i_oznake(ref)
+    rec = ref["recenice"]
+    i = next(j for j, r in enumerate(rec) if r["s"] == teme[1]["od"])
+    rec[i]["e"] = rec[i]["s"] + 1.5
+    _, oznake = ED.teme_i_oznake(ref)
+    o = next(o for o in oznake if o["tema"] == 2)
+    assert o["od"] == rec[i]["s"]
+    assert o["t"] == pytest.approx((rec[i + 1]["s"] + rec[i + 1]["e"]) / 2)
 
 
 def test_dodaj_tonove():
@@ -226,28 +241,31 @@ def test_bljeskovi_i_tonovi_u_videu(tmp_path):
 @pytest.mark.parametrize("kasni, ok", [(0.0, True), (0.12, False)])
 def test_provjera_oznake(tmp_path, monkeypatch, kasni, ok):
     """Slika 120 ms iza zvuka (sat kamere zanemaren) → pada; poglavlja na početku teme prolaze."""
-    oznake = [{"t": 100.0, "tema": 1}, {"t": 150.0, "tema": None}, {"t": 300.0, "tema": 2}]
+    oznake = [{"t": 100.0, "tema": 1, "od": 99.0}, {"t": 150.0, "tema": None}, {"t": 300.0, "tema": 2, "od": 297.5}]
     fin = [0.9, 4.0, 8.4]                     # gdje su oznake u gotovom videu (zvuk)
     (tmp_path / "rezija.json").write_text(json.dumps({"pocetak": 0.0}), encoding="utf-8")
     # preslikavanje izvor → gotov video (rezovi rendera) samo povezuje bljesak s oznakom; ovdje približno
     monkeypatch.setattr(L, "u_gotovom_videu", lambda proj, ts: [f + 0.3 for f in fin])
+    # od početka teme 2 (297,5 s) do oznake (300 s) render je zadržao 1,6 s (izrezana stanka prije prve riječi)
+    monkeypatch.setattr(L, "zadrzano", lambda proj, parovi: [0.9, 1.6])
     _video_s_oznakama(tmp_path / "reel_v1.mp4", [f + kasni for f in fin], fin)
-    (tmp_path / "reel_v1.poglavlja.txt").write_text("00:00 Tema 1\n00:05 Pjesma: Bend\n00:08 Tema 2\n",
+    (tmp_path / "reel_v1.poglavlja.txt").write_text("00:00 Tema 1\n00:05 Pjesma: Bend\n00:06 Tema 2\n",
                                                     encoding="utf-8")
     p = L.provjera_oznake({"oznake": oznake}, tmp_path)
     assert p[0]["ok"] is ok
     assert "3/3 oznaka" in p[0]["opis"]
     assert p[1]["ok"], p[1]["opis"]
-    assert p[1]["razmak_s"][1] == pytest.approx(0.4 + kasni, abs=0.04)
+    assert p[1]["razmak_s"][1] == pytest.approx(8.4 - 1.6 - 6 + kasni, abs=0.04)   # tema 2 počinje na 6,8 s
     # oznaka izrezana s govorom → pada (oznake su usred rečenice, render ih mora zadržati)
     monkeypatch.setattr(L, "u_gotovom_videu", lambda proj, ts: [fin[0], None, fin[2]])
     p = L.provjera_oznake({"oznake": oznake}, tmp_path)
     assert not p[0]["ok"] and "1 izrezano" in p[0]["opis"] and p[1]["ok"]
     monkeypatch.setattr(L, "u_gotovom_videu", lambda proj, ts: fin)
-    # poglavlje teme 2 sekundu prekasno (iza početka teme) → pada
-    (tmp_path / "reel_v1.poglavlja.txt").write_text("00:00 Tema 1\n00:05 Pjesma: Bend\n00:09 Tema 2\n",
-                                                    encoding="utf-8")
-    assert not L.provjera_oznake({"oznake": oznake}, tmp_path)[1]["ok"]
+    # poglavlje teme 2 iza početka teme (00:08 > 6,8 s) ili sekundu prerano (00:05) → pada
+    for krivo in ("00:08", "00:05"):
+        (tmp_path / "reel_v1.poglavlja.txt").write_text(f"00:00 Tema 1\n00:04 Pjesma: Bend\n{krivo} Tema 2\n",
+                                                        encoding="utf-8")
+        assert not L.provjera_oznake({"oznake": oznake}, tmp_path)[1]["ok"], krivo
 
 
 def test_potvrdi_pokusaje(tmp_path):

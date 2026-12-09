@@ -226,7 +226,9 @@ def provjera_sinkro(proj, ref=None):
 # ------------------------------------------------------------------ M14.2: isti auto do kraja lanca
 KADAR_MS = 1000 / 30       # sinkronizacija: najviše jedan kadar (M14.1)
 AV_CILJ_MS = 45.0          # slika naspram zvuka u gotovom videu (ITU-R BT.1359: zvuk ispred slike primjetan od ~45 ms)
-POGLAVLJE_OKVIR = (0.0, 1.5)   # s: bljesak (početak teme + 0,4 s) − vrijeme poglavlja (cijele sekunde, prema dolje)
+POGLAVLJE_OKVIR = (-0.1, 1.1)  # s: početak teme u gotovom videu − vrijeme poglavlja (cijele sekunde, prema dolje);
+                               # početak teme = bljesak (sredina prve rečenice) − zadržani govor od početka teme do
+                               # oznake; ±0,1 s = sličica i slika − zvuk
 KAMERA_TUDJA_NAJVISE = 0.10    # udio rečenica u kojima se vidi krupni kadar onoga tko NE govori
 GLAS_KAMERE = {"MVI_0001.MP4": 1, "VID_ivan.mp4": 2}
 
@@ -259,9 +261,7 @@ def potvrdi_pokusaje(proj):
     return n
 
 
-def u_gotovom_videu(proj, ts, verzija=1):
-    """Vrijeme izvora (source.mp4) → vrijeme u reel_vN.mp4 po rezovima rendera; None = izrezano. Služi samo da
-    se bljesak u gotovom videu poveže sa svojom oznakom — mjeri se bljesak naspram tona, ne ovo preslikavanje."""
+def _rezovi(proj, verzija=1):
     sys.path.insert(0, str(SCRIPTS))
     import render
     ev = proj / "verzije" / f"edit_v{verzija}.json"
@@ -269,7 +269,20 @@ def u_gotovom_videu(proj, ts, verzija=1):
     pj = _load(proj / "project.json")
     words = _load(proj / "transcript.json")["words"]
     cuts, _, _ = render.build_cuts(words, edit, render.resolve_style(edit), pj["fps"], pj["duration"])
-    brzina = float(edit.get("brzina") or 1.0)
+    return cuts, float(edit.get("brzina") or 1.0)
+
+
+def zadrzano(proj, parovi, verzija=1):
+    """[(a, b)] u vremenu izvora → koliko je od [a, b) ostalo u gotovom videu (s). Početak teme u gotovom videu
+    = bljesak oznake − zadržano od početka teme do oznake (prva riječ teme može biti iza prvog glasa)."""
+    cuts, brzina = _rezovi(proj, verzija)
+    return [sum(max(0.0, min(b, c["b"]) - max(a, c["a"])) for c in cuts) / brzina for a, b in parovi]
+
+
+def u_gotovom_videu(proj, ts, verzija=1):
+    """Vrijeme izvora (source.mp4) → vrijeme u reel_vN.mp4 po rezovima rendera; None = izrezano. Služi samo da
+    se bljesak u gotovom videu poveže sa svojom oznakom — mjeri se bljesak naspram tona, ne ovo preslikavanje."""
+    cuts, brzina = _rezovi(proj, verzija)
     out = []
     for t in ts:
         c = next((c for c in cuts if c["a"] <= t < c["b"]), None)
@@ -350,7 +363,8 @@ def poglavlja_txt(path):
 
 def provjera_oznake(ref, proj):
     """Gotov video (reel_v1.mp4): svaka oznaka iz reference = bljesak u slici + ton u zvuku. Slika naspram zvuka
-    (ms; cilj ≤ 45 ms) i poglavlja: „Tema n" počinje najviše 1,5 s prije bljeska na početku teme n."""
+    (ms; cilj ≤ 45 ms) i poglavlja: „Tema n" = početak teme n u gotovom videu (bljesak u prvoj rečenici teme
+    minus zadržani govor do njega), zaokružen na sekundu prema dolje."""
     video = proj / "reel_v1.mp4"
     bl, fps = bljeskovi(video)
     to = tonovi(video)
@@ -384,14 +398,15 @@ def provjera_oznake(ref, proj):
         return rez + [{"provjera": "poglavlja na početku teme", "ok": False, "opis": "nema reel_v1.poglavlja.txt"}]
     ch = {nasl: t for t, nasl in poglavlja_txt(txt)}
     teme = [o for o in oz if o.get("tema")]
+    do_oznake = zadrzano(proj, [(o.get("od", o["t"]) - poc, o["t"] - poc) for o in teme])
     redci, losi = [], []
-    for o in teme:
+    for o, z in zip(teme, do_oznake):
         nasl = f"Tema {o['tema']}"
         c, b = ch.get(nasl), nadeno.get(o["t"])
         if c is None or b is None:
             losi.append(f"{nasl}: {'nema poglavlja' if c is None else 'nema bljeska'}")
             continue
-        d = b - c
+        d = b - z - c
         redci.append(round(d, 2))
         if o["tema"] == 1:
             if c != 0:

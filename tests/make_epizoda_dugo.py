@@ -72,7 +72,8 @@ TON_HZ = 3000.0          # oznaka u diktafonu: kratki ton (kao klapa), u kameri 
 TON_S = 0.08
 TON_RAZINA = 0.25
 BLJESAK_S = 0.08         # dvije sličice na 25 sl/s
-OZNAKA_U_RECENICI = 0.3  # s od prvog glasa rečenice (riječ, ne stanka: render je zadrži)
+OZNAKA_RECENICA_S = 2.0  # oznaka teme: sredina prve rečenice teme od barem 2 s (od prvog glasa) — usred govora,
+                         # ne uz početak (prva riječ u transkriptu zna kasniti za glasom, render reže do nje)
 GLAS_PRAG_DB = -30.0     # prvi glas = prvi prozor od 10 ms unutar 30 dB od vrha rečenice
 
 
@@ -99,7 +100,7 @@ def prvi_glas(y, s, e):
 def teme_i_oznake(ref, y=None):
     """Granice tema (početak rečenice gdje se mijenja glas, najbliže svakih 3–5 min, ne u pjesmi) → `teme`
     [{od, do, naslov}] u vremenu diktafona, od prvog glasa (kao što Claude uzme vrijeme prve riječi); `oznake`
-    [{t, tema}] = početak svake teme (+0,3 s) i sredina duže rečenice na sredini svake teme i u zadnjoj minuti
+    [{t, tema, od}] = sredina prve rečenice svake teme (od = početak teme) i sredina duže rečenice na sredini svake teme i u zadnjoj minuti
     (drift je tamo najveći). `y` = diktafon (16 kHz) za prvi glas; bez njega početak rečenice."""
     rec = ref["recenice"]
     p = ref.get("pjesma")
@@ -121,7 +122,18 @@ def teme_i_oznake(ref, y=None):
         do = glas[n + 1] if n + 1 < len(granice) else T
         teme.append({"od": round(glas[n], 3), "do": round(do, 3), "naslov": f"Tema {n + 1}",
                      "sazetak": f"Razgovor, dio {n + 1}."})
-    oznake = [{"t": round(glas[n] + OZNAKA_U_RECENICI, 3), "tema": n + 1} for n in range(len(granice))]
+    oznake = []
+    for n, i in enumerate(granice):
+        kraj = granice[n + 1] if n + 1 < len(granice) else len(rec)
+        t = None
+        for j in range(i, kraj):
+            a = glas[n] if j == i else rec[j]["s"]
+            if rec[j]["e"] - a >= OZNAKA_RECENICA_S and not u_pjesmi(rec[j]["s"]):
+                t = (a + rec[j]["e"]) / 2
+                break
+        if t is None:
+            t = (glas[n] + rec[i]["e"]) / 2
+        oznake.append({"t": round(t, 3), "tema": n + 1, "od": round(glas[n], 3)})
     duge = [r for r in rec if r["e"] - r["s"] >= 2.5 and not u_pjesmi(r["s"])]
     ciljevi = [(t["od"] + t["do"]) / 2 for t in teme] + [T - 45.0]
     for c in ciljevi:
