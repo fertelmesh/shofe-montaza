@@ -21,7 +21,7 @@ import spica
 import titlovi
 import verzije
 from common import (FONTS_DIR, Stoperica, die, zbroj_izraza, ffmpeg, ffprobe, filter_script_args, fmt_time,
-                    je_kraj_recenice, load_json, load_style, norm_word, run, veliko_prvo)
+                    izbacena, je_kraj_recenice, load_json, load_style, norm_word, run, veliko_prvo)
 
 ZOOM = {"nema": None, "blago": (1.08, 1.6), "jako": (1.16, 0.7)}
 MAX_PRIJELAZA = 100         # prijelazi se pripremaju zasebno i idu kao jedan ulaz: RAM ne raste s brojem
@@ -381,10 +381,12 @@ def build_cuts(words, edit, st, fps, total):
         if not idx:
             continue
         cut = {norm_word(x) for x in seg.get("izbaci", [])}
-        base_idx = [i for i in idx if norm_word(words[i]["w"]) not in cut]
+        base_idx = [i for i in idx if not izbacena(words[i]["w"], words[i - 1]["w"] if i > 0 else "", cut)]
         if not base_idx:
             continue
-        tokens = [t for t in seg.get("tekst", "").split() if norm_word(t) not in cut] or [words[i]["w"] for i in base_idx]
+        tt = seg.get("tekst", "").split()
+        tokens = ([t for k, t in enumerate(tt) if not izbacena(t, tt[k - 1] if k > 0 else "", cut)]
+                  or [words[i]["w"] for i in base_idx])
         gone = {i for i in base_idx if in_spans((words[i]["s"] + words[i]["e"]) / 2, spans)}
         if all_songs:  # riječi u pjesmi: rez je cijela pjesma; titlovi samo ako ih pjesma traži
             for i in base_idx:

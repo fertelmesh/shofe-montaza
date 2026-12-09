@@ -25,6 +25,8 @@ U Claude desktopu otvori **Code**, odaberi mapu u kojoj su klipovi i napiši npr
 
 Prvi put transkripcija skida model (~1,6 GB), pa traje nekoliko minuta. Poslije reel od minute traje 1-3 minute.
 
+**Novo: „35 mm” i „100 m” ostaju u videu.** Shofe sam izbacuje poluglasove („eee”, „mmm”, „hm”). Jedinica iza broja („objektiv je 35 mm”, „trčao je 100 m”) i inicijal („M. Horvat”) zapisani su istim slovima, pa ih je prije izbacivao kao poluglas — i s njima pola sekunde govora („milimetara”). Sad ostaju; pravi „mmm” i „eee” i dalje idu van.
+
 **Novo: klipovi s mobitela i kamera.** Shofe smo provjerili na datotekama kakve daju iPhone (HDR, uspravno, 60 sl/s), Android (promjenjiv broj sličica, HDR10), Insta360 izvoz, GoPro, kamera (4:2:2 10-bit, 50 i 120 sl/s), MKV, video bez zvuka i zasebni zvuk (WAV 24-bit i 32-bit float, M4A, MP3) — sve se učita samo, okrenuto kako treba. Dvije stvari su popravljene:
 - **Reel iz više klipova više ne gubi sinkronizaciju.** Prije je zvuk na svakom spoju klipova kasnio ~20 ms više, pa je u reelu od 10 klipova na zadnjem klipu kasnio za usnama desetinku sekunde. Sad je slika = zvuk na svakom spoju (u mjerenju najviše 7 ms). Ako na **starom** projektu pokreneš „kadar prati govornika” (`kadar.py`), Shofe će reći da ponoviš transkripciju — stari tekst je pratio zvuk koji je kasnio.
 - **HDR snimke s iPhonea (i Samsunga) više nisu tamne.** Prije je HDR video u Shofeu bio za trećinu tamniji (bijela kao svijetlosiva). Sad su sjene i srednji tonovi isti kao na mobitelu, bijela gotovo puna, a nebo i lampe svjetliji od bijele i dalje imaju oblik (nisu jedna ravna bijela ploha). Isto vrijedi za naslovnu sličicu.

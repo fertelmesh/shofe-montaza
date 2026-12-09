@@ -27,12 +27,11 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
-from common import SKILL_DIR, data_dir, die, load_json, norm_word, spoji_tekst
+from common import HESITATION, SKILL_DIR, data_dir, die, load_json, norm_word, spoji_tekst
 
 PRAG = 2          # koliko puta ispravak mora biti viđen da postane aktivan
 MAX_RIJECI = 3    # najdulji ispravak (riječi s jedne strane)
 MAX_TOKENA = 200  # whisper gleda najviše 224 tokena upita
-HESITATION = re.compile(r"^(e+|ee+m+|m+|mhm|hm+|aa+|aa+m+)$")
 SENT_END = re.compile(r"[.!?…:]+[\"'”“»)]*$")
 EDGE = re.compile(r"^(\W*)(.*?)(\W*)$", re.S)
 

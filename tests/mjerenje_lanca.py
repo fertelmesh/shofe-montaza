@@ -321,6 +321,7 @@ def zasto_izrezano(proj, t, poc=0.0, verzija=1, oko=1.5):
     if segs:
         dijelovi += [f"odsječak #{s.get('id')} {d(s['od'])}–{d(s['do'])} "
                      + ("zadržan" if s.get("zadrzi", True) else f"izbačen ({s.get('napomena') or 'bez napomene'})")
+                     + (f", izbaci {' '.join(s['izbaci'])}" if s.get("izbaci") else "")
                      for s in segs]
     else:
         prije = max((s for s in edit.get("odsjecci") or [] if s["do"] < t), key=lambda s: s["do"], default=None)

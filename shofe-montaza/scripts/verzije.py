@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-from common import die, fmt_time, load_json, norm_word, save_json
+from common import die, fmt_time, izbacena, load_json, norm_word, save_json
 
 META = "verzije.json"
 TRENUTNO = {"trenutno", "sada", "sad", "edit", "t", "novo"}
@@ -162,7 +162,7 @@ def _why_gone(words, eb, i, owner, segs):
         return "skraćen odsječak"
     if not seg.get("zadrzi", True):
         return f"isključen odsječak #{seg['id']}"
-    if norm_word(w["w"]) in {norm_word(x) for x in seg.get("izbaci") or []}:
+    if izbacena(w["w"], words[i - 1]["w"] if i > 0 else "", {norm_word(x) for x in seg.get("izbaci") or []}):
         return "poštapalica"
     return "ostalo"
 

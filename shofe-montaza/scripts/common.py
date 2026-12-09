@@ -281,6 +281,30 @@ def norm_word(w):
     return re.sub(r"[^\wčćšžđ]", "", w.lower())
 
 
+# Poluglasovi koje plan sam izbacuje („eee", „mmm", „hm"). M14.2b4: „35 mm" (milimetara), „100 m" (metara) i „M."
+# (inicijal) normaliziraju se u isto „mm" / „m", pa ih je plan izbacivao — s riječju je otišao i govor ispod nje.
+HESITATION = re.compile(r"^(e+|ee+m+|m+|mhm|hm+|aa+|aa+m+)$")
+_JEDINICA = {"m", "mm"}
+_BROJ_NA_KRAJU = re.compile(r"\d\W*$")
+
+
+def je_jedinica(tok, prev=""):
+    """„m" / „mm" iza broja (jedinica) ili napisano samo velikim slovima („M", „MM": kratica, inicijal; „Mm" na početku rečenice je poluglas) — izgleda kao
+    poluglas, a nije. `prev` = riječ odmah prije (u transkriptu ili u tekstu odsječka)."""
+    return norm_word(tok) in _JEDINICA and (tok.isupper() or bool(_BROJ_NA_KRAJU.search(prev or "")))
+
+
+def je_poluglas(tok, prev=""):
+    """Je li riječ `tok` poluglas koji plan sam izbacuje (`izbaci` u edit.json)."""
+    return bool(HESITATION.match(norm_word(tok))) and not je_jedinica(tok, prev)
+
+
+def izbacena(tok, prev, cut):
+    """Riječ iz `izbaci` odsječka (cut = skup norm_word) ide van — osim jedinice iza broja / kratice, jer se
+    `izbaci` zadaje tekstom: „mm" poluglasa ne smije odnijeti i „35 mm" u istom odsječku."""
+    return norm_word(tok) in cut and not je_jedinica(tok, prev)
+
+
 # M11.1c: whisper (faster-whisper split_tokens_on_spaces) počne novu riječ na svakom tokenu interpunkcije, pa
 # „10.000" dođe kao „10" + „.000", „SAD-a" kao „SAD" + „-a", „29,3" kao „29" + „,3". Nakon strip() i
 # " ".join() u titlu piše „10 .000", „SAD -a". Takav dio nije zasebna riječ: ide uz prethodnu.
