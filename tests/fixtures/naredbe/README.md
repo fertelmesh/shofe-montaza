@@ -84,6 +84,12 @@ ima smisla samo uz plan koji su agenti dobili (`radovi16` u `test_naredbe_novi.p
 - `agent_m16e_*.json.gz` — zasebni agenti sa skillom 0.99.21: `opus1`, `opus2` (Opus 5.5), `sonnet1`, `sonnet2`
   (Sonnet 5.5): 23, 24, 24, 22 / 24, uz 8–25 ručnih `makni` (zaobilazili prerezane rečenice i punilo).
 - `agent_m16f_*.json.gz` — isto sa skillom 0.99.22 (popravci alata): `opus3`, `sonnet3` — 24 / 24, samo `skrati`.
+- M16.2e: ocjena broji i **viseće nastavke** (`viseci_nastavci`: FLEURS redak od više rečenica — uzastopne rečenice
+  istog članka — kojem je prva rečenica van, a kasnija ostala, npr. „Nalazi se na otoku…" bez „Apia je glavni grad
+  Samoe."). Strože: m16e 23, 24, 24, 20; m16f 24, 22. Savršeni čitatelj zna retke (`--nastavak`, 24 / 24, 0 visećih);
+  sam alat 10 / 24 (15 visećih; 0.99.22: 19).
+- `agent_m16g_*.json.gz` — sa skillom 0.99.23 (`--nastavak`, `--zajedno`, `--samostalno`): `opus4`, `sonnet4` —
+  24 / 24, 0 visećih, samo `skrati`.
 
     P=tests/fixtures/naredbe/paket_pokusaji170.json.gz,tests/fixtures/naredbe/paket_pokusaji175.json.gz
     python tests/mjerenje_naredbi.py savrseni $P tests/fixtures/naredbe/naredbe_skrati.json [--alat]

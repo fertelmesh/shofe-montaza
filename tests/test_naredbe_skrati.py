@@ -85,13 +85,25 @@ def test_savrseni_citatelj_24_od_24(savrseni):
     assert [r["id"] for r in savrseni if not r["pogodjeno"]] == []
 
 
+def bez_visecih(rez):
+    """M16.2e: ocjena bez novog uvjeta „viseći nastavak" (kako je mjereno do 0.99.22)."""
+    out = []
+    for r in rez:
+        r = dict(r, razlozi=[x for x in r["razlozi"] if x != "viseci_nastavak"])
+        r["pogodjeno"] = not r["razlozi"]
+        out.append(r)
+    return out
+
+
 def test_alat_sam_bez_claudea(alat):
     """Samo `skrati N` (bez ocjena i citata): nijedna rečenica prerezana, uvijek ≤ N i ne prekratko; promašuje samo
-    ono što traži razumijevanje (Markovo „ostavi X" / „izbaci Y"). 0.99.21: 8 / 24, sad 17 / 24."""
+    ono što traži razumijevanje (Markovo „ostavi X" / „izbaci Y", i od M16.2e rečenicu koja bez prethodne nema
+    smisla — „Nalazi se na otoku…"). 0.99.21: 8 / 24, 0.99.22: 17 / 24 (bez uvjeta viseći)."""
     for r in alat:
         assert not {"prekinuta_recenica", "predugo", "prekratko", "vracen_pokusaj", "promijenjeno"} & set(r["razlozi"]), r
-    assert sum(r["pogodjeno"] for r in alat) >= 17
-    assert all(r["pogodjeno"] for r in alat if r["vrsta"] in ("samo", "za", "bez_promjene"))
+    stari = bez_visecih(alat)
+    assert sum(r["pogodjeno"] for r in stari) >= 17
+    assert all(r["pogodjeno"] for r in stari if r["vrsta"] in ("samo", "za", "bez_promjene"))
 
 
 @pytest.mark.parametrize("agent", AGENTI)
@@ -101,7 +113,7 @@ def test_spremljeni_agenti(radovi, nar, agent):
     (alat to tada nije znao) — popravljeno u 0.99.22."""
     sp = mn.ucitaj_spremljeno(FIX / f"agent_m16e_{agent}.json.gz")
     assert sp.get("prije") and len(sp["mape"]) == 24
-    rez = mn.ocijeni_agenta(radovi, nar, sp)
+    rez = bez_visecih(mn.ocijeni_agenta(radovi, nar, sp))  # M16.2e: sonnet2 ostavio 2 viseća nastavka (20 / 24)
     assert sum(r["pogodjeno"] for r in rez) >= 22
     for r in rez:
         assert not {"vazno_van", "nebitno_ostalo", "predugo", "vracen_pokusaj", "promijenjeno"} & set(r["razlozi"]), r
@@ -198,6 +210,9 @@ def test_agenti_na_popravljenom_alatu(radovi, nar, agent):
     --nebitno) — na 0.99.21 agenti su trebali 8–25 ručnih `makni` da zaobiđu prerezane rečenice i punilo."""
     sp = mn.ucitaj_spremljeno(FIX / f"agent_m16f_{agent}.json.gz")
     rez = mn.ocijeni_agenta(radovi, nar, sp)
-    assert [r["id"] for r in rez if not r["pogodjeno"]] == []
+    # M16.2e: strože (viseći nastavak) sonnet3 22 / 24 — „Neki se bave … njegovih radova" (s18), „Špilju koja …" (s23)
+    viseci = {"opus3": [], "sonnet3": ["s18", "s23"]}[agent]
+    assert [r["id"] for r in rez if not r["pogodjeno"]] == viseci
+    assert all(r["razlozi"] == ["viseci_nastavak"] for r in rez if not r["pogodjeno"])
     rucno = [x for e in sp["mape"].values() for x in e.get("izrezi") or [] if not str(x.get("naredba")).startswith("skrati")]
     assert rucno == []

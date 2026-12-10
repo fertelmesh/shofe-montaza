@@ -23,6 +23,7 @@ Skraćivanje (izbacuje najmanje važne cijele misli, nikad pola rečenice):
   python uredi.py shofe_projekt skrati 60 --proba        popis misli s važnošću i što bi ostalo
   python uredi.py shofe_projekt skrati 1:00 --ocjene "3:5,7-9:1" --obavezno "Pratite SF klimu"
   python uredi.py shofe_projekt skrati za 15             kraće za 15 s
+  python uredi.py shofe_projekt skrati 45 --ocjene "…" --nastavak 8 --zajedno 11-13
 
 Vremena su ona koja korisnik vidi u zadnjem renderiranom videu (reel_vN.mp4), jer on gleda taj video.
 --verzija N  → vremena iz reel_vN;  --trenutno → vremena prema trenutnom edit.json (sljedeći render).
@@ -562,8 +563,14 @@ def cmd_skrati(proj, words, edit, pj, a):
         ocjene = sk.parse_ocjene(a.ocjene, len(misli))
         obavezno = _quote_thoughts(words, edit, misli, a.obavezno, "obavezno")
         nebitno = _quote_thoughts(words, edit, misli, a.nebitno, "nebitno")
+        nastavci = sk.parse_nastavci(a.nastavak, len(misli))
+        zajedno = sk.parse_zajedno(a.zajedno, len(misli))
+        samostalno = sk.parse_samostalno(a.samostalno, len(misli))
+        if samostalno & nastavci:
+            raise sadrzaj.Greska(f"misao #{min(samostalno & nastavci)} je i --nastavak i --samostalno")
     except sadrzaj.Greska as e:
         die(str(e))
+    lanci = sk.povezi(misli, lanci, nastavci, zajedno, samostalno)
     sk.score(misli, words, an, ocjene, obavezno, nebitno)
 
     # procjena trajanja misli nije točna do okvira (rubovi rezova, spojeni rezovi) → proračun se
@@ -613,11 +620,14 @@ def cmd_skrati(proj, words, edit, pj, a):
 
     dep = {k for lanac in lanci for k in lanac[1:]}
     vt = {w["i"]: w["s"] for w in cur_tl}
-    print(f"Skrati na {fmt_time(N)}: {len(misli)} misli u videu ({fmt_time(cur_dur)}). "
-          f"Vrijeme u trenutnom videu; važnost 1–5; X = ide van; ^ = ne može bez prethodne.")
+    za = " ".join(a.vremena).lower().startswith("za")
+    naslov = f"Skrati za {fmt_time(cur_dur - N)} (na {fmt_time(N)})" if za else f"Skrati na {fmt_time(N)}"
+    print(f"{naslov}: {len(misli)} misli u videu ({fmt_time(cur_dur)}). "
+          f"Vrijeme u trenutnom videu; važnost 1–5; X = ide van; ^ = ne može bez prethodne; "
+          f"= = ostaje ili ide zajedno s prethodnom.")
     for k, m in enumerate(misli):
         mark = "   " if k in keep else " X "
-        link = "^" if k in dep else " "
+        link = "=" if k and misli[k - 1].uz_sljedecu else ("^" if k in dep else " ")
         txt = m.tekst if len(m.tekst) <= 70 else m.tekst[:67] + "…"
         why = f" ({', '.join(m.razlog)})" if m.razlog else ""
         print(f"{mark}#{m.n:<3}{link} {fmt_time(vt[m.idx[0]])}  {(m.do - m.od) / speed:4.1f}s  {m.vaznost:.1f}{why}  {txt}")
@@ -743,6 +753,12 @@ def main():
     k.add_argument("--ocjene", help="Claudeove ocjene važnosti misli, npr. \"3:5,7-9:1\" (misao:1–5)")
     k.add_argument("--obavezno", action="append", default=[], help="citat koji mora ostati (može više puta)")
     k.add_argument("--nebitno", action="append", default=[], help="citat koji prvi ide van (može više puta)")
+    k.add_argument("--nastavak", action="append", default=[],
+                   help="misli koje ne smiju ostati bez prethodne, npr. \"8,12\" (Claude, iz popisa --proba)")
+    k.add_argument("--samostalno", action="append", default=[],
+                   help="misli s ^ koje ipak smiju ostati same, npr. \"10\" (^ je bio kriv)")
+    k.add_argument("--zajedno", action="append", default=[],
+                   help="misli koje ostaju ili idu zajedno, npr. \"7-9\" (priča od više misli)")
     p_ = ap.add_argument_group("pjesme (nastupi.py)")
     p_.add_argument("--nastup", help="cijela pjesma: P1 ili P1,P3 ili sve (uz makni, dodaj, zadrzi)")
     p_.add_argument("--u-pjesmi", action="store_true",
