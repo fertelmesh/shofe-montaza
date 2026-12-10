@@ -160,7 +160,8 @@ def _udio(u, rasponi):
 def ocijeni(ref, cmd, prije, poslije):
     """prije/poslije: rasponi zadržanog izvornog videa. → dict s pogođeno i razlogom."""
     cilj = set(cmd["misli"])
-    zad = [u for u in ref["uzimanja"] if u["uloga"] == "zadrzi"]
+    slobodno = set(cmd.get("slobodno") or ())  # M16.1b1: oba čitanja razumna — ne broji se ni kao cilj ni kao susjed
+    zad = [u for u in ref["uzimanja"] if u["uloga"] == "zadrzi" and u["misao"] not in slobodno]
     pok = [u for u in ref["uzimanja"] if u["uloga"] == "pokusaj"]
     o = {"cilj_ostalo": [], "drugi_gubitak": 0.0, "drugi_ostalo": 0.0, "vraceno_pokusaja": 0, "razlozi": []}
     for u in zad:
@@ -418,7 +419,7 @@ def spremi_agenta(mapa, izlaz):
     import gzip
     mapa = Path(mapa)
     out = {"mape": {}, "odgovori": ""}
-    for d in sorted(p for p in mapa.iterdir() if p.is_dir() and re.fullmatch(r"n\d+", p.name)):
+    for d in sorted(p for p in mapa.iterdir() if p.is_dir() and re.fullmatch(r"[nv]\d+", p.name)):
         e = d / "edit.json"
         if e.exists():
             out["mape"][d.name] = json.loads(e.read_text(encoding="utf-8"))
@@ -434,7 +435,7 @@ def ucitaj_spremljeno(dat):
     return json.loads(gzip.decompress(Path(dat).read_bytes()).decode("utf-8"))
 
 
-def ocijeni_agenta(radovi, naredbe, spremljeno):
+def ocijeni_agenta(radovi, naredbe, spremljeno, strogo=False):
     """→ [{id, reel, vrsta, tekst, misli, pogodjeno, razlozi, …}] za jednog agenta."""
     out = []
     for n in naredbe:
@@ -451,7 +452,8 @@ def ocijeni_agenta(radovi, naredbe, spremljeno):
             z.update(pogodjeno=False, razlozi=["nepromijenjeno"])
         else:
             poslije = mp.zadrzani_rasponi(words, novi, ref["trajanje"])
-            z.update(ocijeni(ref, {"naredba": n["naredba"], "misli": n["misli"]}, prije, poslije))
+            z.update(ocijeni(ref, {"naredba": n["naredba"], "misli": n["misli"],
+                                   "slobodno": [] if strogo else n.get("slobodno")}, prije, poslije))
             z["naredbe_alata"] = [x.get("naredba") for x in novi.get("izrezi") or [] if x.get("naredba")]
         out.append(z)
     return out
@@ -508,7 +510,7 @@ def tablica_agenata(rez, primjera=20):
             if r["vrsta"] not in vrste:
                 vrste.append(r["vrsta"])
     imena = list(rez)
-    red = ["### Naredbe po sadržaju Markovim riječima, pravi Claude (M16.1a)", "",
+    red = ["### Naredbe po sadržaju Markovim riječima, pravi Claude (M16.1)", "",
            "| vrsta | naredbi | " + " | ".join(imena) + " |", "|---|---|" + "---|" * len(imena)]
     for v in vrste:
         n = sum(1 for r in next(iter(rez.values())) if r["vrsta"] == v)
@@ -553,6 +555,7 @@ def main(argv=None):
     o.add_argument("agenti", nargs="+", help="ime=spremljeno.json.gz")
     o.add_argument("--rad")
     o.add_argument("--json")
+    o.add_argument("--strogo", action="store_true", help="bez `slobodno` (i rečenice s dva razumna čitanja broje)")
     v = sub.add_parser("savrseni", help="provjera skupa naredbi: čitatelj koji zna cilj (prije agenata)")
     v.add_argument("paket")
     v.add_argument("naredbe")
@@ -586,7 +589,7 @@ def main(argv=None):
             rez = {}
             for x in a.agenti:
                 ime, dat = x.split("=", 1)
-                rez[ime] = ocijeni_agenta(radovi, nar, ucitaj_spremljeno(dat))
+                rez[ime] = ocijeni_agenta(radovi, nar, ucitaj_spremljeno(dat), a.strogo)
         print(tablica_agenata(rez))
         if a.json:
             Path(a.json).write_text(json.dumps(rez, ensure_ascii=False, indent=1), encoding="utf-8")
