@@ -82,6 +82,7 @@ import json
 import logging
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -839,6 +840,217 @@ def zapisi_izmisljotine(obrada, popis):
                                   "popis": [dict(z) for z in popis]}
 
 
+# --- M16.2d: odjek upita u glavnoj transkripciji -----------------------------------------------------------------
+# Upit rječnika ide u glavnu transkripciju (M11.1e). Na nejasnom zvuku whisper zna umjesto govora ponoviti upit:
+# tiny na klip2 („Drugi korak, skinite filter … vidimo se u Sunčanom putu!") na nekim procesorima napiše samo
+# „Kutina, Kutina, SF klima uređaj, Sunčani4M, klima uređaj" (M16.2c, 38 CI poslova), a turbo skupno na
+# mrmljanju „Kutinaš, Kutinaš, Mousa, …" (mjerenje.yml, M7.2 i dalje). Takve riječi idu u titl, kartu videa i
+# naredbe po sadržaju („izreži dio o Kutini"). Sumnjiv je niz riječi upita zaredom u kojem se isti pojam upita
+# ponovi („Kutina, Kutina") ili ima ≥ ODJEK_POJMOVA različitih pojmova („Fertelmeš, Kutina, SF klima"). Jedan pojam
+# od više riječi („Chandra Shekhar Solanki", „dizalica topline") nije sumnjiv: u mjerenju s imenima iz reference
+# kao upitom (motori, skupno-rjecnik, prvi CI ovog PR-a) whisper je bez upita na stvarno izgovorenom „Chandra
+# Shekhar Solanki" čuo „Ďakujem za pozornosť." — pravo ime ne smije se slušati bez upita. Sumnjiv niz se prepiše
+# ponovno BEZ upita:
+#   - „zadržano": bez upita whisper čuje isto (slova ≥ ODJEK_SLICNO) — Marko je to stvarno rekao („SF klima uređaj");
+#   - „zamijenjeno": bez upita čuje nešto drugo → te riječi umjesto niza;
+#   - „izbačeno": bez upita ne čuje ništa, a pod nizom nije siguran govor (kao izmišljotine).
+ODJEK_POJMOVA = 3         # toliko različitih pojmova upita zaredom (bez ijedne druge riječi između) — ili pojam dvaput
+ODJEK_RAZMAK = 1.5        # stanka dulja od ovoga prekida niz
+ODJEK_OKVIR = 0.25        # zvuk oko niza za ponovno prepisivanje (kao izmišljotine)
+ODJEK_SLICNO = 0.6        # difflib omjer slova (bez kvačica, razmaka i interpunkcije): niz = ono što se čuje bez upita
+ODJEK_ZAPIS = []          # odluke ovog pokretanja (vrijeme zvuka koji je obradi_dio dobio) → obrada.odjek_upita
+
+
+def odjek_ukljucen():
+    """M16.2d: zadano uključeno; SHOFE_ODJEK=0 isključi (mjerenje: usporedba bez)."""
+    return os.environ.get("SHOFE_ODJEK", "").strip() != "0"
+
+
+def rijeci_upita(upit):
+    """Riječi upita za usporedbu („Marko Fertelmeš, Kutina, SF klima." → {marko, fertelmes, kutina, sf, klima})."""
+    import rjecnik
+    return {f for f in (rjecnik.fold(x) for x in re.split(r"[\s,;]+", str(upit or ""))) if len(f) >= 2}
+
+
+def pojmovi_upita(upit):
+    """Pojmovi upita kao nizovi riječi („Marko Fertelmeš, Kutina, SF klima." → [(marko, fertelmes), (kutina,),
+    (sf, klima)])."""
+    import rjecnik
+    out = []
+    for dio in re.split(r"[,;]", str(upit or "")):
+        t = tuple(f for f in (rjecnik.fold(x) for x in dio.split()) if f)
+        if t and t not in out:
+            out.append(t)
+    return out
+
+
+def _isti_token(f, t):
+    return f == t or (len(t) >= 4 and f.startswith(t[:-1]) and abs(len(f) - len(t)) <= 3)
+
+
+def iz_upita(rijec, rijeci):
+    """Je li riječ iz upita: ista, ili (riječ upita ≥ 4 slova) ista osnova + drugi nastavak, do 3 slova razlike
+    („Kutine", „Kutinaš", „klimi"). Kratke riječi upita („put", „sf") samo iste. → riječ upita ili None."""
+    import rjecnik
+    f = rjecnik.fold(rijec)
+    if not f:
+        return None
+    if f in rijeci:
+        return f
+    for t in sorted(rijeci):
+        if _isti_token(f, t):
+            return t
+    return None
+
+
+def pojmovi_niza(niz, pojmovi):
+    """Riječi niza (sve iz upita) → pojmovi redom: najdulji pojam koji počinje na toj riječi. Riječ koja nije
+    početak cijelog pojma broji se kao prvi pojam u kojem je („Fertelme" bez „Marko" → „Marko Fertelmeš"), osim
+    kad nastavlja pojam koji se preklapa s prethodnim („SF klima uređaj" = „SF klima" + „klima uređaj")."""
+    import rjecnik
+    f = [rjecnik.fold(w["w"]) for w in niz]
+    po_duljini = sorted(pojmovi, key=len, reverse=True)
+    out, k = [], 0
+    while k < len(f):
+        nadjen = next((t for t in po_duljini if k + len(t) <= len(f)
+                       and all(_isti_token(f[k + m], t[m]) for m in range(len(t)))), None)
+        if nadjen is not None:
+            out.append(nadjen)
+            k += len(nadjen)
+            continue
+        prije = out[-1] if out else None
+        nastavak = prije and next((t for t in po_duljini if len(t) >= 2 and _isti_token(prije[-1], t[0])
+                                   and k + len(t) - 1 <= len(f)
+                                   and all(_isti_token(f[k + m - 1], t[m]) for m in range(1, len(t)))), None)
+        if nastavak:
+            k += len(nastavak) - 1
+            continue
+        out.append(next((t for t in pojmovi if any(_isti_token(f[k], x) for x in t)), (f[k],)))
+        k += 1
+    return out
+
+
+def nadji_odjek(words, pojmovi, najmanje=ODJEK_POJMOVA, razmak=ODJEK_RAZMAK):
+    """Sumnjivi nizovi riječi iz upita → [(i, j)] (j uključen): isti pojam dvaput ili ≥ `najmanje` različitih
+    pojmova zaredom. Bez pojmova → []."""
+    rijeci = {x for t in pojmovi for x in t if len(x) >= 2}
+    if not rijeci:
+        return []
+    out, n, i = [], len(words), 0
+    while i < n:
+        if not iz_upita(words[i]["w"], rijeci):
+            i += 1
+            continue
+        j = i
+        while j + 1 < n and words[j + 1]["s"] - words[j]["e"] <= razmak and iz_upita(words[j + 1]["w"], rijeci):
+            j += 1
+        nadjeni = pojmovi_niza(words[i:j + 1], pojmovi)
+        if len(set(nadjeni)) < len(nadjeni) or len(set(nadjeni)) >= najmanje:
+            out.append((i, j))
+        i = j + 1
+    return out
+
+
+def _slova(ws):
+    import rjecnik
+    return "".join(rjecnik.fold(w["w"]) for w in ws)
+
+
+def popravi_odjek_upita(model, audio, words, opcije, ispis=print, dijag=None):
+    """M16.2d: sumnjive nizove riječi iz upita (nadji_odjek) prepiši ponovno bez upita i odluči (vidi gore).
+    `opcije` su opcije glavne transkripcije (s upitom). → (words, stat ili None); odluke u ODJEK_ZAPIS."""
+    upit = opcije.get("initial_prompt")
+    dijelovi = nadji_odjek(words, pojmovi_upita(upit)) if upit else []
+    if not dijelovi:
+        return words, None
+    import difflib
+    dijag = os.environ.get("SHOFE_DIJAGNOZA") == "1" if dijag is None else dijag
+    opc = {k: v for k, v in opcije.items() if k not in ("vad_filter", "vad_parameters")}
+    opc["condition_on_previous_text"] = False
+    opc["initial_prompt"] = None
+    zamjene, stat = {}, {"nadeno": len(dijelovi), "zamijenjeno": 0, "zadrzano": 0, "izbaceno": 0}
+    for i, j in dijelovi:
+        niz = words[i:j + 1]
+        a, b = niz[0]["s"], niz[-1]["e"]
+        p = round(max(words[i - 1]["e"], a - ODJEK_OKVIR), 3) if i > 0 else max(0.0, a - ODJEK_OKVIR)
+        q = round(min(words[j + 1]["s"], b + ODJEK_OKVIR), 3) if j + 1 < len(words) else b + ODJEK_OKVIR
+        p, q = min(p, a), max(q, b)
+        od = max(0.0, p - ODJEK_OKVIR)
+        isj = audio[int(od * SAMPLE_RATE):int((q + ODJEK_OKVIR) * SAMPLE_RATE)]
+        tokena = min(SKRIVENO_TOKENA_NAJVISE, int(SKRIVENO_TOKENA_U_S * (q - p + 2 * ODJEK_OKVIR)) + 10)
+        segs, _ = model.transcribe(isj, vad_filter=False, max_new_tokens=tokena, **opc)
+        nove, culo, petlja = [], [], False
+        for sg in segs:
+            culo.append(" ".join(w.word.strip() for w in sg.words or []))
+            if getattr(sg, "no_speech_prob", 0) > 0.6 and getattr(sg, "avg_logprob", 0) < -1.0:
+                continue
+            if (getattr(sg, "compression_ratio", 0) or 0) > SKRIVENO_KOMPRESIJA:
+                petlja = True
+                continue
+            for w in sg.words or []:
+                txt = w.word.strip()
+                s, e = round(w.start + od, 3), round(w.end + od, 3)
+                if txt and p <= (s + e) / 2 <= q:
+                    nove.append({"w": txt, "s": round(max(s, p), 3), "e": round(min(e, q), 3),
+                                 "p": round(w.probability, 2)})
+        if len(nove) > SKRIVENO_RIJECI_U_S * (q - p) + 2:
+            petlja, nove = True, []
+        if nove and je_izmisljotina(" ".join(w["w"] for w in nove)):
+            nove = []   # bez upita „Hvala što pratite kanal." (CI, pravo ime) — to nije ono što se čuje
+        slicno = round(difflib.SequenceMatcher(None, _slova(niz), _slova(nove), autojunk=False).ratio(), 2) \
+            if nove else 0.0
+        prosjek_p = sum(w.get("p", 1.0) for w in niz) / len(niz)
+        govora = None
+        if slicno >= ODJEK_SLICNO:
+            odluka, zamjena = "zadržano", None
+        elif nove:
+            odluka, zamjena = "zamijenjeno", nove
+        else:
+            govora = round(_preklop_s(a, b, govor_bez_ruba(audio)), 3)
+            if not petlja and b > a and govora / (b - a) >= IZM_GOVOR_UDIO and prosjek_p >= IZM_P:
+                odluka, zamjena = "zadržano", None   # siguran govor, a bez upita kratki dio ne čuje ništa
+            else:
+                odluka, zamjena = "izbačeno", []
+        if zamjena is not None:
+            zamjene[i] = (j, zamjena)
+        kljuc = {"zamijenjeno": "zamijenjeno", "zadržano": "zadrzano", "izbačeno": "izbaceno"}[odluka]
+        stat[kljuc] += 1
+        zap = {"od": a, "do": b, "tekst": " ".join(w["w"] for w in niz), "p": round(prosjek_p, 2),
+               "culo": " ".join(x for x in culo if x), "slicno": slicno, "odluka": odluka,
+               "rijeci": [[w["w"], w["s"], w["e"]] for w in zamjena or []]}
+        if govora is not None:
+            zap["govora"] = govora
+        ODJEK_ZAPIS.append(zap)
+        if dijag:
+            ispis(f"  [odjek upita] {a:.2f}–{b:.2f} „{zap['tekst']}“ (sigurnost riječi {prosjek_p:.2f}) → bez upita "
+                  f"„{zap['culo']}“ (sličnost {slicno:.2f}) · {odluka}", flush=True)
+    out, preskoci = [], -1
+    for k, w in enumerate(words):
+        if k <= preskoci:
+            continue
+        if k in zamjene:
+            preskoci, nove = zamjene[k]
+            out.extend(nove)
+        else:
+            out.append(w)
+    dio = [f"{stat[k]} {t}" for k, t in (("zamijenjeno", "zamijenjeno"), ("izbaceno", "izbačeno"),
+                                         ("zadrzano", "zadržano (izgovoreno)")) if stat[k]]
+    primjer = ODJEK_ZAPIS[-len(dijelovi)]["tekst"]
+    ispis(f"Odjek upita („{primjer}“{' …' if len(dijelovi) > 1 else ''}): {len(dijelovi)} — {', '.join(dio)}.",
+          flush=True)
+    return sorted(out, key=lambda w: (w["s"], w["e"])), stat
+
+
+def zapisi_odjek(obrada, popis):
+    """M16.2d: odluke svih nizova u `obrada.odjek_upita` (samo kad ih je bilo)."""
+    if popis:
+        obrada["odjek_upita"] = {"nadeno": len(popis),
+                                 **{k: sum(z["odluka"] == o for z in popis) for k, o in
+                                    (("zamijenjeno", "zamijenjeno"), ("zadrzano", "zadržano"),
+                                     ("izbaceno", "izbačeno"))},
+                                 "popis": [dict(z) for z in popis]}
+
+
 # --- M10.1b: skriveni govor u predugoj riječi -------------------------------------------------------------
 SKRIVENO_OD = 1.5      # riječ dulja od ovoga: whisper je preko nje razvukao govor koji nije zapisao (M10.1a)
 SKRIVENO_OKVIR = 0.25  # zvuk oko dijela koji se doda (kao kod rupa), riječi se ipak uzimaju samo iz dijela
@@ -1204,6 +1416,8 @@ def obradi_dio(model, audio, nacin, skupina, opcije, tijek, pomak, govor, poprav
         nacin, skupina = "serijski", 1
         words, info = transkribiraj(model, audio, nacin, skupina, opcije, tijek, pomak)
     stat = None
+    if odjek_ukljucen():   # M16.2d: prije popravaka — rupe se traže oko pravih riječi, ne oko odjeka upita
+        words, _ = popravi_odjek_upita(model, audio, words, opcije)
     opcije = opcije_popravka(opcije)   # M11.1e: pokus bez upita u ponovnom prepisivanju
     if popravak and govor is not None:
         words, stat = popravi_rupe(model, audio, words, opcije, govor=govor)
@@ -1464,9 +1678,11 @@ def sigurnosna_mreza(a, audio, words, dijelovi, govor, niti, trajanje, ispis=pri
     opcije = dict(language=None if a.jezik == "auto" else a.jezik, word_timestamps=True,
                   condition_on_previous_text=False, initial_prompt=upit_glavni(a, model), beam_size=5)
     t2 = time.perf_counter()
+    n_odj = len(ODJEK_ZAPIS)
     rez = whisper_za_dijelove(model, audio, [dijelovi[i] for i, _r in oznaceni], opcije, skupina)
     whisper = {i: rez[k] for k, (i, _r) in enumerate(oznaceni)}
     info["whisper_s"] = round(time.perf_counter() - t2, 1)
+    zapisi_odjek(info, ODJEK_ZAPIS[n_odj:])
     novo, popis = primijeni_mrezu(words, dijelovi, oznaceni, whisper)
     info.update({"zamijenjeno": sum(1 for p in popis if p[5]), "rijeci_prije": sum(p[3] for p in popis),
                  "rijeci_poslije": sum(p[4] if p[5] else p[3] for p in popis), "popis": popis, "skupina": skupina,
@@ -1648,6 +1864,10 @@ def whisper_za_dijelove(model, audio, dijelovi, opcije, skupina):
                 if txt:
                     rez[i].append({"w": txt, "s": round(w.start + a, 3), "e": round(w.end + a, 3),
                                    "p": round(w.probability, 2)})
+    if odjek_ukljucen():   # M16.2d: kratki nejasni dijelovi s upitom — upravo tu whisper zna ponoviti upit
+        for i in rez:
+            if rez[i]:
+                rez[i], _ = popravi_odjek_upita(model, audio, rez[i], opcije)
     return rez
 
 
@@ -1962,6 +2182,7 @@ def main():
                                        **({"kratke": False} if popravak and not kratke_ukljucene() else {}),
                                        **({"izmisljotine": False} if popravak and not izmisljotine_ukljucene()
                                           else {}),
+                                       **({"odjek": False} if not odjek_ukljucen() else {}),
                                        **({"upit_nacin": upit_nacin()} if upit_nacin() != "svi" else {})} or None)
         dijelovi, govor, gotovi, vad_sekundi, razlog = pripremi_nastavak(mapa, otisak, trajanje,
                                                                          lambda: govor_vad(audio))
@@ -1987,7 +2208,7 @@ def main():
             t1 = time.perf_counter()   # na Windowsu time.time() ima korak ~16 ms
             isj = audio[int(round(od * SAMPLE_RATE)):int(round(do * SAMPLE_RATE))] if n > 1 else audio
             gd = None if govor is None else govor_u_dijelu(govor, od, do)
-            n_kratkih, n_izm = len(KRATKE_ZAPIS), len(IZMISLJOTINE_ZAPIS)
+            n_kratkih, n_izm, n_odj = len(KRATKE_ZAPIS), len(IZMISLJOTINE_ZAPIS), len(ODJEK_ZAPIS)
             words, info, nacin, skupina, stat, skr = obradi_dio(model, isj, nacin, skupina, opcije, tijek, od,
                                                                 gd, popravak, skriveno)
             if opcije["language"] is None:      # --jezik auto: jezik prvog dijela vrijedi za ostale
@@ -1997,7 +2218,8 @@ def main():
             dio = {"od": od, "do": do, "words": words, "jezik": info.language, "nacin": nacin, "skupina": skupina,
                    "popravak": stat, "skriveno": skr, "sekundi": round(time.perf_counter() - t1, 2),
                    "kratke": pomakni_kratke(KRATKE_ZAPIS[n_kratkih:], od),
-                   "izmisljotine": pomakni_izmisljotine(IZMISLJOTINE_ZAPIS[n_izm:], od)}
+                   "izmisljotine": pomakni_izmisljotine(IZMISLJOTINE_ZAPIS[n_izm:], od),
+                   "odjek": pomakni_kratke(ODJEK_ZAPIS[n_odj:], od)}
             rezultati[i] = dio
             if n > 1:
                 spremi_atomski(mapa / f"dio_{i:03d}.json", dio)
@@ -2038,6 +2260,7 @@ def main():
     zapisi_kratke(obrada, [z for d in redom for z in d.get("kratke") or []],
                   ukljuceno=popravak and kratke_ukljucene())
     zapisi_izmisljotine(obrada, [z for d in redom for z in d.get("izmisljotine") or []])
+    zapisi_odjek(obrada, [z for d in redom for z in d.get("odjek") or []])
     save_json(proj / "transcript.json", {"language": redom[0]["jezik"], "model": a.model, "words": words,
                                          "obrada": obrada})
     if mapa.exists():

@@ -316,6 +316,16 @@ def izmisljene(negovor, words, rub=RUB_NEGOVORA):
     return out
 
 
+def odjek_na_snimci(odjek, negovor, rub=RUB_NEGOVORA):
+    """M16.2d: odluke o odjeku upita (obrada.odjek_upita) + gdje su: vrsta negovora („mrmljanje") ili „govor"."""
+    popis = []
+    for z in odjek.get("popis") or []:
+        sred = (z["od"] + z["do"]) / 2
+        gdje = next((n["vrsta"] for n in negovor if n["s"] - rub <= sred <= n["e"] + rub), "govor")
+        popis.append({**{k: z.get(k) for k in ("od", "do", "tekst", "culo", "slicno", "odluka")}, "gdje": gdje})
+    return {k: odjek.get(k) for k in ("nadeno", "zamijenjeno", "zadrzano", "izbaceno")} | {"popis": popis}
+
+
 def _ispustena(r):
     return len(normaliziraj(r["hyp"])) < ISPUSTENA_ISPOD * len(normaliziraj(r["ref"]))
 
@@ -558,6 +568,9 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
             o["hibrid"] = ob["hibrid"]
         if ob.get("mreza"):
             o["mreza"] = {k: v for k, v in ob["mreza"].items() if k != "popis"}
+        odj = ob.get("odjek_upita") or (ob.get("mreza") or {}).get("odjek_upita")
+        if odj:   # M16.2d: gdje je whisper ponovio upit i što je odlučeno (na govoru ili na glazbi / šumu)
+            o["odjek_upita"] = odjek_na_snimci(odj, ref.get("negovor", []))
         rez["nacini"][nacin] = o
         rijeci[nacin] = t["words"]
         transkripti[nacin] = t
@@ -931,6 +944,9 @@ def tablica(rez):
             red += ["", f"Ispuštene rečenice ({k}): " + ", ".join(map(str, isp))]
         for vrsta, rijeci in (o.get("izmisljene_rijeci") or {}).items():
             red += ["", f"Izmišljeno ({k}, {vrsta}): _{rijeci}_"]
+        for z in (o.get("odjek_upita") or {}).get("popis") or []:
+            red += ["", f"Odjek upita ({k}, {z['gdje']}, {z['od']:.1f}–{z['do']:.1f} s): „{z['tekst']}“ → bez upita "
+                        f"„{z['culo']}“ (sličnost {z['slicno']}) · {z['odluka']}"]
     if "skupno_prema_serijskom" in rez:
         red += ["", f"Skupno se od serijskog razlikuje u {_pc(rez['skupno_prema_serijskom'])} riječi."]
     if rez.get("druga_biblioteka"):
