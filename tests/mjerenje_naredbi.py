@@ -97,9 +97,9 @@ def _u_videu(words, rasponi):
     return [i for i, m in enumerate(mid) if mp._preklop(m - 1e-3, m + 1e-3, rasponi) > 0]
 
 
-def ciljne_rijeci(ref, words, rasponi, misli):
+def ciljne_rijeci(ref, words, rasponi, misli, uloga="zadrzi"):
     """Riječi u videu kojima je sredina u zadržanom uzimanju ciljnih misli (ono što Claude vidi kao tu misao)."""
-    u = _uzimanja(ref, misli)
+    u = _uzimanja(ref, misli, uloga)
     vid = set(_u_videu(words, rasponi))
     return [i for i, w in enumerate(words) if i in vid
             and any(x["s"] - 0.05 <= (w["s"] + w["e"]) / 2 <= x["e"] + 0.05 for x in u)]
@@ -161,12 +161,21 @@ def ocijeni(ref, cmd, prije, poslije):
     """prije/poslije: rasponi zadržanog izvornog videa. → dict s pogođeno i razlogom."""
     cilj = set(cmd["misli"])
     slobodno = set(cmd.get("slobodno") or ())  # M16.1b1: oba čitanja razumna — ne broji se ni kao cilj ni kao susjed
+    uloga = cmd.get("uloga")  # M16.1b2: „makni PRVI put" — cilj je samo to uzimanje ciljne misli
     zad = [u for u in ref["uzimanja"] if u["uloga"] == "zadrzi" and u["misao"] not in slobodno]
-    pok = [u for u in ref["uzimanja"] if u["uloga"] == "pokusaj"]
+    # M16.1b2: pokušaj koji plan.py nije prepoznao ostaje u videu — Marko ga vidi kao misao (i drugi put): za
+    # „makni" mora otići s ciljem, kao susjed ne smije biti okrnjen, za „zadrži samo …" mora otići
+    u_videu = [u for u in ref["uzimanja"] if u["uloga"] == "pokusaj" and u["misao"] not in slobodno
+               and _udio(u, prije) > 0.5]
+    pok = [u for u in ref["uzimanja"] if u["uloga"] == "pokusaj" and u not in u_videu]
     o = {"cilj_ostalo": [], "drugi_gubitak": 0.0, "drugi_ostalo": 0.0, "vraceno_pokusaja": 0, "razlozi": []}
-    for u in zad:
+    for u in zad + u_videu:
         a, b = _udio(u, prije), _udio(u, poslije)
-        if u["misao"] in cilj:
+        if cmd["naredba"] == "zadrzi":
+            je_cilj = u["misao"] in cilj and u["uloga"] == (uloga or "zadrzi")
+        else:
+            je_cilj = u["misao"] in cilj and (uloga is None or u["uloga"] == uloga)
+        if je_cilj:
             o["cilj_ostalo"].append(round(b, 3))
             if cmd["naredba"] == "makni" and b > IZBACENO_DO:
                 o["razlozi"].append("cilj_ostao")
@@ -419,7 +428,7 @@ def spremi_agenta(mapa, izlaz):
     import gzip
     mapa = Path(mapa)
     out = {"mape": {}, "odgovori": ""}
-    for d in sorted(p for p in mapa.iterdir() if p.is_dir() and re.fullmatch(r"[nv]\d+", p.name)):
+    for d in sorted(p for p in mapa.iterdir() if p.is_dir() and re.fullmatch(r"[nvr]\d+", p.name)):
         e = d / "edit.json"
         if e.exists():
             out["mape"][d.name] = json.loads(e.read_text(encoding="utf-8"))
@@ -452,7 +461,7 @@ def ocijeni_agenta(radovi, naredbe, spremljeno, strogo=False):
             z.update(pogodjeno=False, razlozi=["nepromijenjeno"])
         else:
             poslije = mp.zadrzani_rasponi(words, novi, ref["trajanje"])
-            z.update(ocijeni(ref, {"naredba": n["naredba"], "misli": n["misli"],
+            z.update(ocijeni(ref, {"naredba": n["naredba"], "misli": n["misli"], "uloga": n.get("uloga"),
                                    "slobodno": [] if strogo else n.get("slobodno")}, prije, poslije))
             z["naredbe_alata"] = [x.get("naredba") for x in novi.get("izrezi") or [] if x.get("naredba")]
         out.append(z)
@@ -486,10 +495,14 @@ def savrseni_citatelj(radovi, naredbe, mapa):
         shutil.copytree(r / "projekt", cilj, ignore=shutil.ignore_patterns("povijest*"))
         words = json.loads((cilj / "transcript.json").read_text(encoding="utf-8")).get("words") or []
         pj = json.loads((cilj / "project.json").read_text(encoding="utf-8"))
-        for sk in (_skupine(n["misli"]) if n["naredba"] == "makni" else [sorted(n["misli"])]):
+        uloge = [n.get("uloga") or "zadrzi"]
+        if n["naredba"] == "makni" and not n.get("uloga"):
+            uloge.append("pokusaj")  # i kopija koju plan.py nije prepoznao (ako je u videu)
+        for sk, ul in [(s, ul) for ul in uloge
+                       for s in (_skupine(n["misli"]) if n["naredba"] == "makni" else [sorted(n["misli"])])]:
             edit = json.loads((cilj / "edit.json").read_text(encoding="utf-8"))
             prije = mp.zadrzani_rasponi(words, edit, ref["trajanje"])
-            idx = ciljne_rijeci(ref, words, prije, sk)
+            idx = ciljne_rijeci(ref, words, prije, sk, ul)
             if not idx:
                 continue
             od, do, _ = citati({"vrsta": "makni_dio"}, words, idx)

@@ -1836,3 +1836,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - Sljedeće: **M16.1b2** (paket iz runa 48454885842, 35 novih naredbi sa `slobodno` zadanim unaprijed, 4 agenta sa 0.99.16), pa M16.2, M16.3.
 - **PR #175: CI zelen** (pipeline Linux + Windows, transkripcija Linux + Windows, mjerenje pokušaja), spojen. Verzija 0.99.16. Run 48454885842 (sjeme 53) gotov ✅ — paket za M16.1b2 je u njegovu logu (`=== PAKET POCETAK ===`).
 
+## 2026-12-10 05:05 — M16.1b2 Naredbe po sadržaju na novom skupu reelova
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173 bez Markova odgovora.
+- Paket iz loga runa 48454885842 (sjeme 53 → reelovi 54–57, whisper turbo) → `paket_pokusaji175.json.gz`. 35 novih naredbi (`naredbe_novi.json`), `slobodno` odlučen prije agenata — nijedna dvosmislena. Savršeni čitatelj 35 / 35.
+- **Nalaz:** u reelu 2 plan.py nije prepoznao ponovljenu rečenicu o Crvenoj armiji (18 s, drugi put malo drugim riječima) → u videu dvaput. Naredba r14 „ostala je dvaput zaredom, makni prvu" (`uloga: pokusaj`). Ocjena: uzimanje koje je ostalo u videu sad je misao u videu (za „makni" ide s ciljem, za „zadrži samo" mora otići); presude 12 starih agenata iste. Novi zadatak **M16.1c** (zašto plan.py to propušta).
+- **Rezultat (4 zasebna agenta, skill 0.99.16): Opus 35 i 35, Sonnet 35 i 35 od 35 ✅, i strogo**; cilj ostaje ≤ 3 % zvuka, susjedi ne gube ništa. M16.1 cilj ispunjen na skupu koji nije služio za popravke skilla.
+- Novo (proizvod, 0.99.17): napomena „odabir počinje usred rečenice" gleda susjeda u videu — dva agenta dobila su lažnu u 4 mape (susjed je bio izbačeni pokušaj); prava sredina i dalje javlja. `uredi.py … | head` više ne pada s BrokenPipe (prije traceback → agent ponavlja naredbu; s duljim ispisom pad prije upisa). SKILL.md („Said twice", napomena o ispisu), README.
+- Testovi: novi `tests/test_naredbe_novi.py` (14). Lokalno 283 testa naredbi / uredi / sadržaja / isječaka / titlova zelena; testovi popravaka padaju na starom kodu.
+- Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
+- Sljedeće: **M16.1c** (ponovljena duga rečenica u planu), pa M16.2 (skrati / drugi pokušaj s pravim Claudeom), M16.3 (smijeh iz zvuka).

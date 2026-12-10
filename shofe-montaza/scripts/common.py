@@ -1,4 +1,5 @@
 """Zajedničke pomoćne funkcije za Shofe montažu."""
+import errno
 import glob
 import json
 import os
@@ -64,6 +65,56 @@ for _s in (sys.stdout, sys.stderr):
         _s.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
+
+
+class _IzlazBezPrekida:
+    """M16.1b2: stdout koji ne pada kad čitatelj zatvori cijev (`uredi.py … | head`). Prije: BrokenPipeError
+    usred ispisa — naredba prekinuta (s duljim ispisom i prije upisa u edit.json) ili upisana uz traceback, pa
+    Claude misli da nije uspjela i ponovi je. Ostatak ispisa ide u prazno, posao se dovrši."""
+
+    def __init__(self, s):
+        self._s = s
+        self.prekinut = False
+
+    def _prekini(self):
+        self.prekinut = True
+        try:  # da ni završni flush pri izlasku Pythona ne javi grešku
+            fd = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(fd, self._s.fileno())
+            os.close(fd)
+        except (OSError, ValueError, AttributeError):
+            pass
+
+    def write(self, t):
+        if self.prekinut:
+            return len(t)
+        try:
+            return self._s.write(t)
+        except OSError as e:  # BrokenPipeError; na Windowsu zatvorena cijev zna biti EINVAL
+            if not isinstance(e, BrokenPipeError) and e.errno not in (errno.EPIPE, errno.EINVAL):
+                raise
+            self._prekini()
+            return len(t)
+
+    def flush(self):
+        if self.prekinut:
+            return
+        try:
+            self._s.flush()
+        except OSError as e:
+            if not isinstance(e, BrokenPipeError) and e.errno not in (errno.EPIPE, errno.EINVAL):
+                raise
+            self._prekini()
+
+    def __getattr__(self, ime):
+        return getattr(self._s, ime)
+
+
+def izlaz_bez_prekida():
+    """sys.stdout → _IzlazBezPrekida (jednom; za alate čiji ispis Claude zna presjeći s `| head`)."""
+    if not isinstance(sys.stdout, _IzlazBezPrekida):
+        sys.stdout = _IzlazBezPrekida(sys.stdout)
+    return sys.stdout
 
 # HDR snimka (iPhone HLG, Android HDR10 / PQ) → obične (SDR, BT.709) boje. SDR bijela HDR snimke je 203 cd/m²
 # (ITU-R BT.2408), pa je to 1,0 nakon linearizacije: sve do bijele ostaje kakvo jest (sivi klin ±7, M15.1b),
