@@ -1,8 +1,8 @@
 """M16.3: smijeh i pljesak iz zvuka u karti videa (smijeh.py, analyze.py "zvukovi", pregled.html) i mjerenje na
 AMI sastancima (tests/mjerenje_smijeha.py; samo logika — pravo mjerenje je u smijeh.yml).
 
-Logika se testira bez modela (izmišljene vjerojatnosti, lažni tagger). Pravi model (CED-tiny) samo ako je već
-skinut (CI: predmemorija modela): govor bez smijeha ne smije dati smijeh.
+Logika se testira bez modela (izmišljene vjerojatnosti, lažni tagger). Pravi model (CED-small, M16.3b) samo ako
+je već skinut (CI: predmemorija modela): govor bez smijeha ne smije dati smijeh.
 """
 import io
 import json
@@ -188,20 +188,55 @@ def test_analyze_bez_zvukova(tmp_path):
     assert "Smijeh / pljesak: isključeno" in out
 
 
+def test_smijeh_je_bilo_koja_oznaka_smijeha():
+    """M16.3b: smijeh = 1 − Π(1 − p) preko oznaka smijeha (model ga razdijeli na Laughter / Giggle / Chuckle…);
+    pljesak ostaje najveća oznaka."""
+    idx = [16, 18, 21, 63, 66, 67, 0]
+    P = np.array([[0.04, 0.03, 0.02, 0.1, 0.3, 0.2, 0.9],
+                  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.9]], np.float32)
+    G = S.spoji_grupe(P, idx)
+    assert G[0, 0] == pytest.approx(1 - 0.96 * 0.97 * 0.98, abs=1e-6) and G[0, 0] > S.PRAG["smijeh"] > P[0, :3].max()
+    assert G[0, 1] == pytest.approx(0.3) and G[1].tolist() == [0.0, 0.0]
+    assert S.spoji_grupe(P, idx, spajanje={"smijeh": "max"})[0, 0] == pytest.approx(0.04)
+    assert S.SPAJANJE == {"smijeh": "ili", "pljesak": "max"}
+
+
+def test_model_smijeha_iz_arhive(tmp_path, monkeypatch):
+    """CED-small se skine jednom kao arhiva izdanja; ostane samo int8 model + licenca; drugi put ništa."""
+    import tarfile
+    import govornici as G
+    src = tmp_path / "src" / S.TAR
+    src.mkdir(parents=True)
+    (src / "model.int8.onnx").write_bytes(b"int8")
+    (src / "model.onnx").write_bytes(b"fp32" * 100)
+    arh = tmp_path / "arh.tar.bz2"
+    with tarfile.open(arh, "w:bz2") as t:
+        t.add(src, arcname=S.TAR)
+    skinuto = []
+    monkeypatch.setattr(G, "_download", lambda url, dest: (skinuto.append(url), dest.write_bytes(arh.read_bytes())))
+    d = tmp_path / "modeli"
+    m = S.ensure_model(d)
+    assert m == d / S.MODEL and m.read_bytes() == b"int8" and skinuto == [S.MODEL_URL]
+    assert sorted(x.name for x in d.iterdir()) == sorted([S.MODEL, "smijeh-LICENSE.txt"])
+    assert "Apache-2.0" in (d / "smijeh-LICENSE.txt").read_text(encoding="utf-8")
+    assert S.ensure_model(d) == m and len(skinuto) == 1
+    monkeypatch.setenv("SHOFE_MODELI", str(tmp_path / "prazno"))
+    assert S.model_put(skini=False) is None
+
+
 def _model():
     import govornici
-    import nastupi
-    m = Path(govornici.models_dir()) / nastupi.MODEL
+    m = Path(govornici.models_dir()) / S.MODEL
     return m if m.exists() else None
 
 
 @pytest.mark.skipif(_model() is None and not os.environ.get("SHOFE_GOVORNICI_TEST"),
-                    reason="CED-tiny nije skinut (CI ga ima u predmemoriji)")
+                    reason="CED-small nije skinut (CI ga ima u predmemoriji)")
 def test_pravi_model_govor_bez_smijeha():
     """Sintetski hrvatski govor (klip1, klip2) i čisti ton: nijedan smijeh ni pljesak."""
     import analyze
     import nastupi
-    at = nastupi.tagger(nastupi.ensure_model())
+    at = nastupi.tagger(S.ensure_model())
     for f in ("klip1.mp4", "klip2.mp4"):
         x = analyze.decode_audio(FIX / f)
         P = S.vjerojatnosti(x, at)
@@ -267,7 +302,8 @@ def test_ami_kvantizacija_i_grupe():
     D = MS.dekvant(MS.kvant(P))
     assert np.abs(D - P).max() < 0.005 and abs(D[2, 0] - 0.1) < 0.003     # oko praga 0,1 korak ~0,0025
     G = MS.grupe_iz(D)
-    assert G.shape == (5, 2) and np.allclose(G[:, 0], D[:, 0])
+    assert G.shape == (5, 2) and np.allclose(G[:, 1], D[:, 0])                 # pljesak: najveća
+    assert np.allclose(G[:, 0], 1 - (1 - D[:, 0]) ** len(S.GRUPE["smijeh"]))  # smijeh: bilo koja oznaka
     assert set(i for g in S.GRUPE.values() for i in g) <= set(MS.IDX)
 
 
@@ -276,26 +312,26 @@ def _rad(tmp_path):
     rad.mkdir()
     ref = [{"od": 12.0, "do": 14.0, "ljudi": 2, "trajanje": 2.0}]
     (rad / "EN2002a.json").write_text(json.dumps({"sastanak": "EN2002a", "trajanje": 30.0, "referenca": ref,
-                                                  "postavke": {"tiny 4:1": {"sekundi": 1, "s_na_sat": 120}}}),
+                                                  "postavke": {"small 4:1": {"sekundi": 1, "s_na_sat": 120}}}),
                                       encoding="utf-8")
-    np.save(rad / "EN2002a__tiny__4_1.npy", _oznake(_P(27, [(10, 12, 0.55, 0)])))   # zadani prozor 4 s / korak 1 s
+    np.save(rad / "EN2002a__small__4_1.npy", _oznake(_P(27, [(10, 12, 0.55, 0)])))   # zadani prozor 4 s / korak 1 s
     (rad / "auto5.json").write_text(json.dumps({"sastanak": "auto5", "negativ": True, "trajanje": 1800.0,
-                                                "referenca": [], "postavke": {"tiny 4:1": {"sekundi": 9, "s_na_sat": 18}}}),
+                                                "referenca": [], "postavke": {"small 4:1": {"sekundi": 9, "s_na_sat": 18}}}),
                                     encoding="utf-8")
-    np.save(rad / "auto5__tiny__4_1.npy", _oznake(_P(1797, [(100, 102, 0.2, 0), (900, 903, 0.35, 0)])))
+    np.save(rad / "auto5__small__4_1.npy", _oznake(_P(1797, [(100, 102, 0.2, 0), (900, 903, 0.35, 0)])))
     return rad
 
 
 def test_ami_tablica(tmp_path):
     rad = _rad(tmp_path)
     rez = MS.tablica(rad)
-    u = rez["postavke"]["tiny 4:1"]["pragovi"]["0.3"]
+    u = rez["postavke"]["small 4:1"]["pragovi"]["0.3"]
     assert u["ukupno"]["nadeno"] == 1 and u["ukupno"]["preciznost"] == 1.0 and u["ukupno"]["odziv_vazni"] == 1.0
     assert u["negativi"] == {"auto5": 2.0}                                   # 1 krivi u pola sata
-    assert rez["postavke"]["tiny 4:1"]["pragovi"]["0.15"]["negativi"] == {"auto5": 4.0}
-    assert rez["postavke"]["tiny 4:1"]["pragovi"]["0.6"]["ukupno"]["nadeno"] == 0
+    assert rez["postavke"]["small 4:1"]["pragovi"]["0.15"]["negativi"] == {"auto5": 4.0}
+    assert rez["postavke"]["small 4:1"]["pragovi"]["0.6"]["ukupno"]["nadeno"] == 0
     txt = MS.ispis(rez)
-    assert "| tiny 4:1 | 120 | 0.3 | 1 | 100 % |" in txt and "Zadano po sastanku (tiny 4:1, prag 0.1)" in txt
+    assert "| small 4:1 | 120 | 0.3 | 1 | 100 % |" in txt and "Zadano po sastanku (small 4:1, prag 0.06)" in txt
     assert "krivih / sat auto5 |" in txt and "auto5 30 min" in txt
 
 
@@ -315,7 +351,7 @@ def test_ami_paket_kroz_log(tmp_path):
     s = json.loads((rad / "EN2002a.json").read_text(encoding="utf-8"))
     s["postavke"] = {"mini 4:1": {"sekundi": 2, "s_na_sat": 240}}
     (rad / "EN2002a.json").write_text(json.dumps(s), encoding="utf-8")
-    (rad / "EN2002a__tiny__4_1.npy").rename(rad / "EN2002a__mini__4_1.npy")
+    (rad / "EN2002a__small__4_1.npy").rename(rad / "EN2002a__mini__4_1.npy")
     MS.raspakiraj(MS.izvoz(rad, tmp_path / "p2.npz"), tmp_path / "nazad")
     st = json.loads((tmp_path / "nazad" / "EN2002a.json").read_text(encoding="utf-8"))
-    assert set(st["postavke"]) == {"tiny 4:1", "mini 4:1"}
+    assert set(st["postavke"]) == {"small 4:1", "mini 4:1"}

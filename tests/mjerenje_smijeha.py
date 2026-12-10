@@ -42,10 +42,10 @@ import smijeh  # noqa: E402
 ANOT_URL = "https://groups.inf.ed.ac.uk/ami/AMICorpusAnnotations/ami_public_manual_1.6.2.zip"
 WAV_URL = "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/{m}/audio/{m}.Mix-Headset.wav"
 SASTANCI = "EN2002a,ES2002a,IS1009a,TS3003a,EN2002b,ES2004a,IS1006a,TS3007a"
-POSTAVKE = "4:1,8:1"
-PRAGOVI = (0.05, 0.07, 0.1, 0.12, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6)
+POSTAVKE = "4:1"
+PRAGOVI = (0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.1, 0.12, 0.15, 0.2, 0.3, 0.4, 0.6)
 TOL = 0.5
-MODELI = "tiny"
+MODELI = smijeh.CED
 CED_URL = ("https://github.com/k2-fsa/sherpa-onnx/releases/download/audio-tagging-models/"
            "sherpa-onnx-ced-{m}-audio-tagging-2024-04-19.tar.bz2")
 # Oznake AudioSeta koje se spremaju (indeks → ime); smijeh.GRUPE su podskup.
@@ -67,11 +67,9 @@ def dekvant(Q):
     return (Q.astype(np.float32) / 255) ** 2
 
 
-def grupe_iz(P, idx=IDX, grupe=None):
-    """(n, len(idx)) vjerojatnosti oznaka → (n, len(grupe)) najveća po grupi (isto kao smijeh.vjerojatnosti)."""
-    grupe = grupe or smijeh.GRUPE
-    idx = list(idx)
-    return np.stack([P[:, [idx.index(i) for i in g]].max(axis=1) for g in grupe.values()], axis=1)
+def grupe_iz(P, idx=IDX, grupe=None, spajanje=None):
+    """(n, len(idx)) vjerojatnosti oznaka → (n, len(grupe)) kao u proizvodu (smijeh.spoji_grupe)."""
+    return smijeh.spoji_grupe(P, idx, grupe or smijeh.GRUPE, spajanje)
 
 
 def _skini(url, dest, pokusaja=4):
@@ -203,8 +201,10 @@ def ucitaj_zvuk(put):
 
 
 def model_ced(ime, mapa=None):
-    """tiny = Shofeov model (nastupi.ensure_model); ostali CED (Apache-2.0) iz izdanja sherpa-onnx na GitHubu."""
+    """Model proizvoda (smijeh.ensure_model), tiny = model nastupa; ostali CED (Apache-2.0) iz izdanja sherpa-onnx."""
     import nastupi
+    if ime == smijeh.CED:
+        return smijeh.ensure_model()
     if ime == "tiny":
         return nastupi.ensure_model()
     import tarfile
@@ -301,7 +301,7 @@ def tablica(rad, pragovi=PRAGOVI):
     rez = {"sastanci": [{"sastanak": s["sastanak"], "trajanje": s["trajanje"], "ref": len(s["referenca"]),
                          "ref_vazni": sum(map(vazan, s["referenca"]))} for s in sastanci],
            "negativi": [{"ime": s["sastanak"], "trajanje": s["trajanje"]} for s in negativi],
-           "postavke": {}, "zadano": {"model": "tiny", "prozor": smijeh.PROZOR, "korak": smijeh.KORAK,
+           "postavke": {}, "zadano": {"model": smijeh.CED, "prozor": smijeh.PROZOR, "korak": smijeh.KORAK,
                                       "prag": smijeh.PRAG["smijeh"]}}
     for kljuc in sastanci[0]["postavke"]:
         po_pragu = {}

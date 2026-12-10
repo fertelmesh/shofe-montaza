@@ -221,12 +221,14 @@ def pokreni(skripta, args, najdulje=None):
 
 
 def pripremi_modele(ispis=print):
-    """Mali modeli za govornike i glazbu skinu se prije mjerenja (skidanje ne smije ući u vrijeme)."""
+    """Mali modeli za govornike, glazbu i smijeh skinu se prije mjerenja (skidanje ne smije ući u vrijeme)."""
     try:
         import govornici
         govornici.ensure_models()
         import nastupi
         nastupi.ensure_model()
+        import smijeh
+        smijeh.ensure_model()
     except (SystemExit, Exception) as e:  # noqa: BLE001
         ispis(f"  (modeli za govornike/glazbu nisu skinuti: {e}; ti koraci će to pokušati sami)")
 

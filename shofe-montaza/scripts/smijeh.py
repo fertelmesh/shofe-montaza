@@ -1,17 +1,20 @@
 """Smijeh i pljesak iz zvuka (M16.3) — za kartu videa.
 
   python smijeh.py shofe_projekt          → ispiše smijeh i pljesak u source.mp4 (analyze.py ih upiše u analiza.json)
+  python smijeh.py preuzmi                → samo skine model (CI, priprema bez interneta kasnije)
 
-Iz teksta se smijeh ne vidi (whisper ga ne piše), a baš je on znak poante. Zato analyze.py pusti isti mali model
-oznaka zvuka kao nastupi.py (CED-tiny, AudioSet, Apache-2.0, 6 MB) preko cijele snimke u prozorima od PROZOR s
-(korak KORAK s) i uzme vjerojatnost oznaka „smijeh" (Laughter, Giggle, Snicker, Belly laugh, Chuckle…) i
-„pljesak" (Clapping, Cheering, Applause). Dio počne kad vjerojatnost prijeđe PRAG, traje dok je iznad
-PRAG × NASTAVAK; rupe kraće od SPOJI se spajaju. Pragovi su izmjereni na pravim sastancima sa smijehom
-(AMI, CC BY 4.0; tests/mjerenje_smijeha.py, smijeh.yml, ODLUKE.md 2026-12-10).
+Iz teksta se smijeh ne vidi (whisper ga ne piše), a baš je on znak poante. Zato analyze.py pusti mali model
+oznaka zvuka (CED-small, AudioSet, Apache-2.0, 23 MB; nastupi.py koristi manji CED-tiny) preko cijele snimke u
+prozorima od PROZOR s (korak KORAK s). „Smijeh" = vjerojatnost da se čuje BILO KOJA oznaka smijeha (Laughter,
+Giggle, Snicker, Belly laugh, Chuckle…: 1 − Π(1 − p), „noisy-or") — model isti smijeh razdijeli na više oznaka,
+pa najveća pojedina podcijeni tihi smijeh uz govor. „Pljesak" = najveća od Clapping, Cheering, Applause.
+Dio počne kad vjerojatnost prijeđe PRAG, traje dok je iznad PRAG × NASTAVAK; rupe kraće od SPOJI se spajaju.
+Model, način i pragovi izmjereni su na 8 pravih sastanaka sa smijehom (AMI, CC BY 4.0) i na hrvatskom govoru bez
+smijeha, čistom i u buci auta (tests/mjerenje_smijeha.py, smijeh.yml, ODLUKE.md 2026-12-10, M16.3b).
 
 analiza.json "zvukovi": [{"vrsta": "smijeh"|"pljesak", "od", "do", "sigurnost", "iza": id odsječka prije}].
-Model se skida pri prvom pokretanju (isti kao za nastupe). SHOFE_ZVUKOVI=0 isključi, `ako_postoji` = samo ako je
-model već skinut (testovi), bez toga se skine.
+Model se skida pri prvom pokretanju (~100 MB arhiva, ostaje 23 MB). SHOFE_ZVUKOVI=0 isključi, `ako_postoji` =
+samo ako je model već skinut (testovi), bez toga se skine.
 """
 import os
 import sys
@@ -21,14 +24,25 @@ from pathlib import Path
 import numpy as np
 
 SR = 16000
-# Izmjereno na AMI (smijeh.yml, 96 min, 188 smijeha): prozor 4 s / korak 1 s je bitno precizniji od 2 s / 0,5 s
-# i 1 s / 0,5 s (91 % naspram 73 % i 55 % uz isti odziv) — model je učen na 10 s isječcima, kratki prozor
-# ga zbunjuje. Model smijehu pod govorom daje malu vjerojatnost, zato je prag nizak.
+# Izmjereno na AMI (smijeh.yml): prozor 4 s / korak 1 s je bitno precizniji od 2 s / 0,5 s i 1 s / 0,5 s
+# (91 % naspram 73 % i 55 % uz isti odziv) — model je učen na 10 s isječcima, kratki prozor ga zbunjuje.
+# Prozor 8 s nađe malo više, ali dio je onda dug ~12 s i počne ~5 s prije smijeha → kriva „rečenica prije".
+# M16.3b (8 sastanaka, 184 min, 150 važnih smijeha): CED-tiny + najveća oznaka, prag 0,10 → 92 % točnih, 46 %
+# važnih nađeno; CED-small + noisy-or, prag 0,06 → 88 % točnih, 69 % važnih (62 % na prva 4 sastanka, na kojima
+# je biran stari prag), 0 krivih na 30 min hrvatskog govora (čisto i u buci auta). CED-small je i brži od tiny-ja.
 PROZOR = 4.0       # s zvuka koje model gleda odjednom (isto kao nastupi.py)
 KORAK = 1.0        # s između prozora
-NASTAVAK = 0.6     # dio traje dok je vjerojatnost ≥ PRAG × NASTAVAK
+NASTAVAK = 0.5     # dio traje dok je vjerojatnost ≥ PRAG × NASTAVAK
 SPOJI = 1.0        # s: kraće rupe između dva komada iste vrste se spajaju
-PRAG = {"smijeh": 0.10, "pljesak": 0.40}
+PRAG = {"smijeh": 0.06, "pljesak": 0.40}
+
+# Model: CED-small (Apache-2.0, RicherMans/CED; ONNX k2-fsa/sherpa-onnx), int8 iz arhive izdanja.
+CED = "small"
+TAR = f"sherpa-onnx-ced-{CED}-audio-tagging-2024-04-19"
+MODEL = f"smijeh_ced_{CED}.onnx"
+MODEL_URL = f"https://github.com/k2-fsa/sherpa-onnx/releases/download/audio-tagging-models/{TAR}.tar.bz2"
+MODEL_SHA = "a3c9ef3e7f8dcf2720b148bb3c32a882a896a4abb00450a6c091772c54d11ef5"
+MODEL_LIC = "Apache-2.0 (CED, RicherMans/CED; ONNX k2-fsa/sherpa-onnx)"
 
 # AudioSet indeksi (class_labels_indices.csv uz model; isti poredak kao u nastupi.py)
 GRUPE = {
@@ -36,6 +50,19 @@ GRUPE = {
     "pljesak": (63, 66, 67),              # Clapping, Cheering, Applause
 }
 VRSTE = tuple(GRUPE)
+# kako se oznake jedne grupe spoje u jednu vjerojatnost: "ili" = 1 − Π(1 − p) (smijeh), "max" = najveća (pljesak)
+SPAJANJE = {"smijeh": "ili", "pljesak": "max"}
+
+
+def spoji_grupe(P, idx, grupe=GRUPE, spajanje=None):
+    """(n, len(idx)) vjerojatnosti oznaka AudioSeta → (n, len(grupe)) po pravilu SPAJANJE."""
+    spajanje = {**SPAJANJE, **(spajanje or {})}
+    idx = list(idx)
+    out = []
+    for ime, g in grupe.items():
+        Q = np.clip(P[:, [idx.index(i) for i in g if i in idx]], 0.0, 1.0)
+        out.append(1.0 - np.prod(1.0 - Q, axis=1) if spajanje.get(ime, "max") == "ili" else Q.max(axis=1))
+    return np.stack(out, axis=1).astype(np.float32)
 
 
 def vjerojatnosti_oznaka(samples, at, prozor=PROZOR, korak=KORAK, idx=None):
@@ -64,11 +91,10 @@ def vjerojatnosti_oznaka(samples, at, prozor=PROZOR, korak=KORAK, idx=None):
     return out
 
 
-def vjerojatnosti(samples, at, prozor=PROZOR, korak=KORAK, grupe=GRUPE):
-    """Po prozoru najveća vjerojatnost svake grupe oznaka → (n, len(grupe)); prozor i = [i*korak, i*korak+prozor]."""
+def vjerojatnosti(samples, at, prozor=PROZOR, korak=KORAK, grupe=GRUPE, spajanje=None):
+    """Po prozoru vjerojatnost svake grupe oznaka (spoji_grupe) → (n, len(grupe)); prozor i = [i*korak, i*korak+prozor]."""
     sve = sorted({i for g in grupe.values() for i in g})
-    P = vjerojatnosti_oznaka(samples, at, prozor, korak, sve)
-    return np.stack([P[:, [sve.index(i) for i in g]].max(axis=1) for g in grupe.values()], axis=1)
+    return spoji_grupe(vjerojatnosti_oznaka(samples, at, prozor, korak, sve), sve, grupe, spajanje)
 
 
 def nadji(P, trajanje, prozor=PROZOR, korak=KORAK, prag=None, nastavak=NASTAVAK, spoji=SPOJI, vrste=VRSTE):
@@ -150,13 +176,42 @@ def nacin():
     return "da"
 
 
+def ensure_model(d=None):
+    """CED-small int8 iz arhive izdanja sherpa-onnx (jednom, ~100 MB; ostaje 23 MB)."""
+    import shutil
+    import tarfile
+    import govornici as G
+    from common import die
+    d = Path(d or G.models_dir())
+    d.mkdir(parents=True, exist_ok=True)
+    dest = d / MODEL
+    if dest.exists():
+        return dest
+    print(f"Prvo pokretanje: skidam model za prepoznavanje smijeha u {d} (~100 MB, samo jednom)")
+    raw = d / MODEL_URL.rsplit("/", 1)[-1]
+    try:
+        G._download(MODEL_URL, raw)
+    except Exception as e:  # noqa: BLE001
+        die(f"ne mogu skinuti {MODEL_URL}: {e}\nProvjeri internet (treba samo prvi put).")
+    if G.sha256(raw) != MODEL_SHA:
+        print(f"  Upozorenje: {raw.name} ima drugu kontrolnu sumu nego što je Shofe provjerio. Nastavljam.")
+    tmp = dest.with_name(dest.name + ".dio")
+    with tarfile.open(raw, "r:bz2") as t:
+        with t.extractfile(t.getmember(f"{TAR}/model.int8.onnx")) as src, open(tmp, "wb") as f:
+            shutil.copyfileobj(src, f)
+    tmp.replace(dest)
+    (d / "smijeh-LICENSE.txt").write_text(f"{MODEL}: CED-{CED} audio tagging, {MODEL_LIC}\nIzvor: {MODEL_URL}\n",
+                                         encoding="utf-8")
+    raw.unlink()
+    return dest
+
+
 def model_put(skini=True):
     import govornici as G
-    import nastupi
-    p = Path(G.models_dir()) / nastupi.MODEL
+    p = Path(G.models_dir()) / MODEL
     if p.exists():
         return p
-    return nastupi.ensure_model() if skini else None
+    return ensure_model() if skini else None
 
 
 def analiziraj(samples, trajanje, threads=2):
@@ -185,8 +240,11 @@ def main():
     from analyze import audio_pass, decode_audio
     from common import die, fmt_time
     ap = argparse.ArgumentParser()
-    ap.add_argument("projekt")
+    ap.add_argument("projekt", help="mapa projekta, ili `preuzmi` = samo skini model")
     a = ap.parse_args()
+    if a.projekt == "preuzmi":
+        print(f"Model smijeha: {ensure_model()}")
+        return 0
     src = Path(a.projekt) / "source.mp4"
     if not src.exists():
         die(f"nema {src}. Prvo pokreni prepare.py")

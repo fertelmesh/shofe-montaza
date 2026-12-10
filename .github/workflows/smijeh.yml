@@ -3,7 +3,8 @@ name: smijeh iz zvuka
 # M16.3: SPEC modul 2 — „najjači trenuci (hook, poanta, smijeh)". smijeh.py (CED-tiny, AudioSet) traži smijeh u
 # karti videa; ovdje se mjeri na pravim razgovorima s ručno označenim smijehom: AMI Meeting Corpus (CC BY 4.0),
 # zvuk svih mikrofona zajedno i oznake <vocalsound type="laugh"> po govorniku. Ne sprema se u repozitorij.
-# M16.3b: četiri modela CED (tiny / mini / small / base, Apache-2.0) usporedno, svaki u svom poslu; uz AMI i
+# M16.3b: modeli CED (tiny / mini / small / base, Apache-2.0) usporedno, svaki u svom poslu (zadano samo small,
+# model proizvoda; usporedba ručno s ulazom `modeli`); uz AMI i
 # snimke BEZ smijeha (FLEURS hr čisto i s bukom auta DEMAND TCAR, SNR 5 dB) → krivih na sat u autu.
 # Vjerojatnosti ~40 oznaka po prozoru idu u log kao paket (base64), jer se artefakti iz sandboxa agenta ne mogu
 # skinuti: `mjerenje_smijeha.py uvoz LOG --rad rad` pa se drukčiji načini otkrivanja isprobaju lokalno.
@@ -18,10 +19,10 @@ on:
         default: "EN2002a,ES2002a,IS1009a,TS3003a,EN2002b,ES2004a,IS1006a,TS3007a"
       postavke:
         description: "prozor:korak u sekundama (zarezom)"
-        default: "4:1,8:1"
+        default: "4:1"
       modeli:
-        description: "modeli CED (JSON popis)"
-        default: '["tiny","mini","small","base"]'
+        description: "modeli CED (JSON popis; usporedba M16.3b: [\"tiny\",\"mini\",\"small\",\"base\"])"
+        default: '["small"]'
   pull_request:
     paths:
       - shofe-montaza/scripts/smijeh.py
@@ -39,12 +40,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: ${{ fromJSON(inputs.modeli || '["tiny","mini","small","base"]') }}
+        model: ${{ fromJSON(inputs.modeli || '["small"]') }}
     env:
       PYTHONUTF8: "1"
       SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
       SASTANCI: ${{ inputs.sastanci || 'EN2002a,ES2002a,IS1009a,TS3003a,EN2002b,ES2004a,IS1006a,TS3007a' }}
-      POSTAVKE: ${{ inputs.postavke || '4:1,8:1' }}
+      POSTAVKE: ${{ inputs.postavke || '4:1' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
