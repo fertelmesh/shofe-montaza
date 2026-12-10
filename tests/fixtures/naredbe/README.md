@@ -54,3 +54,21 @@ Svaki `agent_m16*.json.gz` ima i `prije` = edit.json svakog reela kakav je agent
 `MAPA_rad/plan_prije.json`, `spremi` (uz `--rad` ako nije zadani `MAPA_rad`) ga doda. Postojećim agentima dodan je
 plan iz plan.py 0.99.17. Od 0.99.18 plan.py sam izbaci prvu kopiju rečenice o Crvenoj armiji, pa r14 („makni prvu")
 ima smisla samo uz plan koji su agenti dobili (`radovi16` u `test_naredbe_novi.py`).
+
+## Drugi pokušaj (M16.2a)
+
+- `naredbe_pokusaji.json` — 24 naredbe „zadrži drugi pokušaj" Markovim riječima na 8 reelova iz **dva** paketa
+  (`paketi`: pokusaji170 + pokusaji175; ključ reela `<paket>:<reel>`, npr. `pokusaji175:reel_reel2`): rečenica izgovorena
+  dvaput ili triput, plan.py ostavio zadnje uzimanje, Marko traži drugo („rečenicu o brani sam rekao dvaput — ostavi
+  prvu", „prvu rečenicu u videu uzmi kako sam je rekao prvi put", „uzmi verziju gdje kažem ‚no savjeti …‘"). Naredba
+  `uzmi`: `misli` + `uzmi` = redni broj uzimanja po vremenu (1 = prvi put) koje mora biti u videu (≥ 90 % riječi);
+  sva ostala uzimanja te misli ≤ 25 % zvuka, druge misli ne gube > 15 %, nijedan drugi izbačeni pokušaj ne vraća
+  se. `bez_promjene: true` = traženo uzimanje već je u videu (4 naredbe, npr. „kod tipkovnice zadrži drugi pokušaj"):
+  nepromijenjen edit.json je pogodak. Napisan prije agenata; savršeni čitatelj 24 / 24.
+- `agent_m16d_*.json.gz` — zasebni agenti sa skillom 0.99.18: `opus1`, `opus2` (Opus 5.5), `sonnet1`, `sonnet2`
+  (Sonnet 5.5). Sva četiri **24 / 24**.
+
+    P=tests/fixtures/naredbe/paket_pokusaji170.json.gz,tests/fixtures/naredbe/paket_pokusaji175.json.gz
+    python tests/mjerenje_naredbi.py savrseni $P tests/fixtures/naredbe/naredbe_pokusaji.json
+    python tests/mjerenje_naredbi.py agent $P tests/fixtures/naredbe/naredbe_pokusaji.json MAPA
+    python tests/mjerenje_naredbi.py ocijeni $P tests/fixtures/naredbe/naredbe_pokusaji.json o1=tests/fixtures/naredbe/agent_m16d_opus1.json.gz …

@@ -53,6 +53,7 @@ VRSTE = {  # vrsta: (naredba, rečenica u cilju, opis kao Markova naredba)
 }
 IZBACENO_DO = 0.25      # ciljna (ili za „zadrži" druga) misao je van: ostane najviše 25 % zvuka
 GUBITAK_DO = 0.15       # misao koja treba ostati smije izgubiti najviše 15 % zvuka (rub riječi)
+UZMI_RIJECI = 0.90      # M16.2a: od uzimanja koje Marko traži u videu je ≥ 90 % riječi
 CILJ = 0.90
 OD_RIJECI, DO_RIJECI, SREDINA = 4, 3, 3
 
@@ -155,6 +156,61 @@ def _uredi(proj, argv):
 
 def _udio(u, rasponi):
     return mp._preklop(u["s"], u["e"], rasponi) / max(1e-6, u["e"] - u["s"])
+
+
+def uzimanja_misli(ref, misao):
+    """Sva uzimanja jedne misli redom kojim su izgovorena (1. pokušaj, 2. pokušaj, …)."""
+    return sorted((u for u in ref["uzimanja"] if u["misao"] == misao), key=lambda u: u["s"])
+
+
+def _rijeci_u_uzimanju(words, u):
+    return [i for i, w in enumerate(words) if u["s"] - 0.05 <= (w["s"] + w["e"]) / 2 <= u["e"] + 0.05]
+
+
+def _uzmi_lista(cmd):
+    """`uzmi` je broj (isti za sve misli) ili lista uz `misli`."""
+    k = cmd["uzmi"]
+    return list(k) if isinstance(k, (list, tuple)) else [k] * len(cmd["misli"])
+
+
+def ocijeni_uzmi(ref, cmd, prije, poslije, words):
+    """M16.2a „zadrži drugi pokušaj" / „rečenicu o X uzmi kako sam je rekao prvi put": `uzmi` = redni broj
+    uzimanja misli (po vremenu) koje mora biti u videu — ≥ 90 % njegovih riječi (sredina riječi u videu); sva
+    ostala uzimanja te misli ≤ 25 % zvuka (rečenica jednom); druge misli ne gube > 15 %; nijedan drugi izbačeni
+    pokušaj se ne vraća."""
+    o = {"cilj_ostalo": [], "drugi_gubitak": 0.0, "drugi_ostalo": 0.0, "vraceno_pokusaja": 0, "razlozi": []}
+    vid = set(_u_videu(words, poslije))
+    for m, k in zip(cmd["misli"], _uzmi_lista(cmd)):
+        takes = uzimanja_misli(ref, m)
+        cilj = takes[k - 1]
+        idx = _rijeci_u_uzimanju(words, cilj)
+        udio_rijeci = sum(i in vid for i in idx) / max(1, len(idx))
+        o["cilj_ostalo"].append(round(udio_rijeci, 3))
+        if udio_rijeci < UZMI_RIJECI:
+            o["razlozi"].append("uzimanje_nije_u_videu")
+        for u in takes:
+            if u is cilj:
+                continue
+            b = _udio(u, poslije)
+            o["drugi_ostalo"] = max(o["drugi_ostalo"], round(b, 3))
+            if b > IZBACENO_DO:
+                o["razlozi"].append("drugo_uzimanje_ostalo")
+    slobodno = set(cmd.get("slobodno") or ())
+    for u in ref["uzimanja"]:
+        if u["misao"] in cmd["misli"] or u["misao"] in slobodno:
+            continue
+        a, b = _udio(u, prije), _udio(u, poslije)
+        if u["uloga"] == "zadrzi" or a > 0.5:
+            o["drugi_gubitak"] = max(o["drugi_gubitak"], round(a - b, 3))
+            if a - b > GUBITAK_DO:
+                o["razlozi"].append("susjed_okrnjen")
+        elif a <= IZBACENO_DO < b:
+            o["vraceno_pokusaja"] += 1
+    if o["vraceno_pokusaja"]:
+        o["razlozi"].append("vracen_pokusaj")
+    o["razlozi"] = sorted(set(o["razlozi"]))
+    o["pogodjeno"] = not o["razlozi"]
+    return o
 
 
 def ocijeni(ref, cmd, prije, poslije):
@@ -381,8 +437,25 @@ def _radovi_govora(paket, rad):
     return out
 
 
+def kratko_ime(paket):
+    """tests/fixtures/naredbe/paket_pokusaji175.json.gz → pokusaji175"""
+    ime = Path(paket).name.split(".")[0]
+    return ime[len("paket_"):] if ime.startswith("paket_") else ime
+
+
 def _radovi(paket, rad):
-    """Paket → rad/<reel>/{referenca.json, projekt/} s planom (isto kao pokusaji.yml nakon transkripcije)."""
+    """Paket → rad/<reel>/{referenca.json, projekt/} s planom (isto kao pokusaji.yml nakon transkripcije).
+    M16.2a: više paketa odvojenih zarezom (ili lista) → rad/<kratko ime>/<reel>, ključ „<kratko ime>:<reel>"."""
+    if isinstance(paket, (list, tuple)) or "," in str(paket):
+        paketi = list(paket) if isinstance(paket, (list, tuple)) else str(paket).split(",")
+        if len(paketi) > 1:
+            out = {}
+            for pk in paketi:
+                k = kratko_ime(pk)
+                for ime, r in _radovi(pk, Path(rad) / k).items():
+                    out[f"{k}:{ime}"] = r
+            return out
+        paket = paketi[0]
     rad = Path(rad)
     rad.mkdir(parents=True, exist_ok=True)
     if je_paket_govora(paket):
@@ -445,7 +518,7 @@ def spremi_agenta(mapa, izlaz, rad=None):
     prije = Path(rad or str(mapa) + "_rad") / PRIJE
     if prije.exists():
         out["prije"] = json.loads(prije.read_text(encoding="utf-8"))
-    for d in sorted(p for p in mapa.iterdir() if p.is_dir() and re.fullmatch(r"[nvr]\d+", p.name)):
+    for d in sorted(p for p in mapa.iterdir() if p.is_dir() and re.fullmatch(r"[nvrp]\d+", p.name)):
         e = d / "edit.json"
         if e.exists():
             out["mape"][d.name] = json.loads(e.read_text(encoding="utf-8"))
@@ -476,8 +549,14 @@ def ocijeni_agenta(radovi, naredbe, spremljeno, strogo=False):
         novi = (spremljeno.get("mape") or {}).get(n["id"])
         if novi is None:
             z.update(pogodjeno=False, razlozi=["nema_mape"])
-        elif novi == prije_edit:
+        elif novi == prije_edit and not n.get("bez_promjene"):
             z.update(pogodjeno=False, razlozi=["nepromijenjeno"])
+        elif n["naredba"] == "uzmi":
+            # M16.2a: `bez_promjene` = traženo uzimanje već je u videu (ispravno je ništa ne mijenjati i reći to)
+            poslije = mp.zadrzani_rasponi(words, novi, ref["trajanje"])
+            z.update(ocijeni_uzmi(ref, {"misli": n["misli"], "uzmi": n["uzmi"],
+                                        "slobodno": [] if strogo else n.get("slobodno")}, prije, poslije, words))
+            z["naredbe_alata"] = [x.get("naredba") for x in novi.get("izrezi") or [] if x.get("naredba")]
         else:
             poslije = mp.zadrzani_rasponi(words, novi, ref["trajanje"])
             z.update(ocijeni(ref, {"naredba": n["naredba"], "misli": n["misli"], "uloga": n.get("uloga"),
@@ -514,6 +593,10 @@ def savrseni_citatelj(radovi, naredbe, mapa):
         shutil.copytree(r / "projekt", cilj, ignore=shutil.ignore_patterns("povijest*"))
         words = json.loads((cilj / "transcript.json").read_text(encoding="utf-8")).get("words") or []
         pj = json.loads((cilj / "project.json").read_text(encoding="utf-8"))
+        if n["naredba"] == "uzmi":
+            _savrseni_uzmi(cilj, ref, words, n)
+            out["mape"][n["id"]] = json.loads((cilj / "edit.json").read_text(encoding="utf-8"))
+            continue
         uloge = [n.get("uloga") or "zadrzi"]
         if n["naredba"] == "makni" and not n.get("uloga"):
             uloge.append("pokusaj")  # i kopija koju plan.py nije prepoznao (ako je u videu)
@@ -532,6 +615,31 @@ def savrseni_citatelj(radovi, naredbe, mapa):
                 print(f"{n['id']}: greška uredi.py: {izlaz.strip().splitlines()[-1:]}", flush=True)
         out["mape"][n["id"]] = json.loads((cilj / "edit.json").read_text(encoding="utf-8"))
     return out
+
+
+def _savrseni_uzmi(cilj, ref, words, n):
+    """Savršeni čitatelj za „uzmi": `dodaj --rijeci` traženog uzimanja (ako nije u videu), pa `makni --rijeci` svih
+    drugih uzimanja te misli koja su u videu."""
+    def u_videu():
+        edit = json.loads((cilj / "edit.json").read_text(encoding="utf-8"))
+        return set(_u_videu(words, mp.zadrzani_rasponi(words, edit, ref["trajanje"])))
+    for m, k in zip(n["misli"], _uzmi_lista(n)):
+        takes = uzimanja_misli(ref, m)
+        t = takes[k - 1]
+        idx = _rijeci_u_uzimanju(words, t)
+        if idx and sum(i in u_videu() for i in idx) < UZMI_RIJECI * len(idx):
+            kod, izlaz = _uredi(cilj, ["dodaj", "--rijeci", f"{idx[0]}-{idx[-1]}"])
+            if kod:
+                print(f"{n['id']}: greška uredi.py dodaj: {izlaz.strip().splitlines()[-1:]}", flush=True)
+        for u in takes:
+            if u is t:
+                continue
+            vid = u_videu()
+            ii = [i for i in _rijeci_u_uzimanju(words, u) if i in vid]
+            if ii:
+                kod, izlaz = _uredi(cilj, ["makni", "--rijeci", f"{ii[0]}-{ii[-1]}"])
+                if kod:
+                    print(f"{n['id']}: greška uredi.py makni: {izlaz.strip().splitlines()[-1:]}", flush=True)
 
 
 def tablica_agenata(rez, primjera=20):

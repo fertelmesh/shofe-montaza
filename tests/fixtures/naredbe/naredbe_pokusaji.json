@@ -1,0 +1,279 @@
+{
+ "opis": "M16.2a: „zadrži drugi pokušaj“ Markovim riječima — rečenica koju je rekao više puta (plan.py je ostavio zadnje uzimanje), a Marko traži drugo. Reelovi iz dva paketa (pokusaji170 = PR #170, pokusaji175 = run 48454885842; FLEURS hr, whisper turbo), ključ reela „<paket>:<reel>“. Napisan PRIJE ijednog agenta. misli = brojevi misli iz referenca.json, uzmi = redni broj uzimanja te misli po vremenu (1 = prvi put) koje mora biti u videu; sva ostala uzimanja te misli moraju van. vrsta: tema / parafraza / mjesto / po_rijecima (uzimanje po riječima koje se razlikuju) / dvije (dvije misli u jednoj naredbi) / bez_promjene (traženo uzimanje već je u videu — ispravno je ništa ne mijenjati; `bez_promjene: true`).",
+ "paketi": [
+  "paket_pokusaji170.json.gz",
+  "paket_pokusaji175.json.gz"
+ ],
+ "naredbe": [
+  {
+   "id": "p01",
+   "reel": "pokusaji170:reel_reel1",
+   "naredba": "uzmi",
+   "vrsta": "tema",
+   "misli": [
+    11
+   ],
+   "uzmi": 1,
+   "tekst": "rečenicu o kristalima koji blokiraju bubrege bolje sam rekao prvi put — stavi tu verziju"
+  },
+  {
+   "id": "p02",
+   "reel": "pokusaji170:reel_reel2",
+   "naredba": "uzmi",
+   "vrsta": "tema",
+   "misli": [
+    11
+   ],
+   "uzmi": 1,
+   "tekst": "za ono o atomima uzmi prvi pokušaj"
+  },
+  {
+   "id": "p03",
+   "reel": "pokusaji170:reel_reel3",
+   "naredba": "uzmi",
+   "vrsta": "tema",
+   "misli": [
+    5
+   ],
+   "uzmi": 1,
+   "tekst": "piramidu sam prvi put rekao bez zapinjanja, vrati tu verziju umjesto ove"
+  },
+  {
+   "id": "p04",
+   "reel": "pokusaji170:reel_reel3",
+   "naredba": "uzmi",
+   "vrsta": "tema",
+   "misli": [
+    7
+   ],
+   "uzmi": 1,
+   "tekst": "u rečenici o zakonu o zaštiti okoliša zadrži prvi pokušaj"
+  },
+  {
+   "id": "p05",
+   "reel": "pokusaji170:reel_reel3",
+   "naredba": "uzmi",
+   "vrsta": "parafraza",
+   "misli": [
+    8
+   ],
+   "uzmi": 1,
+   "tekst": "ono o sjevernom svjetlu — prva verzija mi je draža, uzmi nju"
+  },
+  {
+   "id": "p06",
+   "reel": "pokusaji170:reel_reel4",
+   "naredba": "uzmi",
+   "vrsta": "po_rijecima",
+   "misli": [
+    2
+   ],
+   "uzmi": 1,
+   "tekst": "u rečenici o savjetima drugih vlada uzmi verziju gdje kažem „no savjeti prilagođeni su njihovim građanima“"
+  },
+  {
+   "id": "p07",
+   "reel": "pokusaji170:reel_reel4",
+   "naredba": "uzmi",
+   "vrsta": "bez_promjene",
+   "misli": [
+    6
+   ],
+   "uzmi": 2,
+   "tekst": "u rečenici o Člancima Konfederacije zadrži drugi pokušaj",
+   "bez_promjene": true
+  },
+  {
+   "id": "p08",
+   "reel": "pokusaji175:reel_reel1",
+   "naredba": "uzmi",
+   "vrsta": "tema",
+   "misli": [
+    1
+   ],
+   "uzmi": 1,
+   "tekst": "početak o Walesu — uzmi prvi put kad sam to rekao"
+  },
+  {
+   "id": "p09",
+   "reel": "pokusaji175:reel_reel1",
+   "naredba": "uzmi",
+   "vrsta": "parafraza",
+   "misli": [
+    2
+   ],
+   "uzmi": 1,
+   "tekst": "rečenicu o dinosaurima sam bolje izgovorio prvi put, zamijeni"
+  },
+  {
+   "id": "p10",
+   "reel": "pokusaji175:reel_reel1",
+   "naredba": "uzmi",
+   "vrsta": "bez_promjene",
+   "misli": [
+    3
+   ],
+   "uzmi": 2,
+   "tekst": "kod tipkovnice zadrži drugi pokušaj",
+   "bez_promjene": true
+  },
+  {
+   "id": "p11",
+   "reel": "pokusaji175:reel_reel1",
+   "naredba": "uzmi",
+   "vrsta": "parafraza",
+   "misli": [
+    6
+   ],
+   "uzmi": 1,
+   "tekst": "ono o buci leda kad zimi plovite — vrati prvu verziju"
+  },
+  {
+   "id": "p12",
+   "reel": "pokusaji175:reel_reel1",
+   "naredba": "uzmi",
+   "vrsta": "tema",
+   "misli": [
+    11
+   ],
+   "uzmi": 1,
+   "tekst": "rečenicu o oslobađanju južne Francuske uzmi iz prvog pokušaja"
+  },
+  {
+   "id": "p13",
+   "reel": "pokusaji175:reel_reel2",
+   "naredba": "uzmi",
+   "vrsta": "tema",
+   "misli": [
+    5
+   ],
+   "uzmi": 1,
+   "tekst": "rečenicu o brani sam rekao dvaput — ostavi prvu, a ne drugu"
+  },
+  {
+   "id": "p14",
+   "reel": "pokusaji175:reel_reel2",
+   "naredba": "uzmi",
+   "vrsta": "parafraza",
+   "misli": [
+    10
+   ],
+   "uzmi": 1,
+   "tekst": "kod one o sovjetskoj vojsci koja ulazi u Poljsku uzmi prvo snimanje"
+  },
+  {
+   "id": "p15",
+   "reel": "pokusaji175:reel_reel3",
+   "naredba": "uzmi",
+   "vrsta": "mjesto",
+   "misli": [
+    1
+   ],
+   "uzmi": 1,
+   "tekst": "prvu rečenicu u videu uzmi kako sam je rekao prvi put"
+  },
+  {
+   "id": "p16",
+   "reel": "pokusaji175:reel_reel3",
+   "naredba": "uzmi",
+   "vrsta": "tema",
+   "misli": [
+    4
+   ],
+   "uzmi": 1,
+   "tekst": "ono o Europi i putovanju kroz više zemalja — prvi pokušaj je bolji, stavi njega"
+  },
+  {
+   "id": "p17",
+   "reel": "pokusaji175:reel_reel3",
+   "naredba": "uzmi",
+   "vrsta": "tema",
+   "misli": [
+    7
+   ],
+   "uzmi": 1,
+   "tekst": "kod rečenice o gorilama i vulkanu uzmi prvu verziju"
+  },
+  {
+   "id": "p18",
+   "reel": "pokusaji175:reel_reel4",
+   "naredba": "uzmi",
+   "vrsta": "mjesto",
+   "misli": [
+    1
+   ],
+   "uzmi": 1,
+   "tekst": "prvu rečenicu, onu o olovci, zamijeni prvim pokušajem"
+  },
+  {
+   "id": "p19",
+   "reel": "pokusaji175:reel_reel4",
+   "naredba": "uzmi",
+   "vrsta": "parafraza",
+   "misli": [
+    4
+   ],
+   "uzmi": 1,
+   "tekst": "u dijelu o sitnim pokretima lica uzmi prvi pokušaj"
+  },
+  {
+   "id": "p20",
+   "reel": "pokusaji175:reel_reel4",
+   "naredba": "uzmi",
+   "vrsta": "tema",
+   "misli": [
+    11
+   ],
+   "uzmi": 1,
+   "tekst": "kod rečenice o pješčanim olujama prvi put je bilo bolje"
+  },
+  {
+   "id": "p21",
+   "reel": "pokusaji170:reel_reel4",
+   "naredba": "uzmi",
+   "vrsta": "bez_promjene",
+   "misli": [
+    8
+   ],
+   "uzmi": 3,
+   "tekst": "zadrži zadnji pokušaj rečenice o Gospi Fatimskoj",
+   "bez_promjene": true
+  },
+  {
+   "id": "p22",
+   "reel": "pokusaji170:reel_reel4",
+   "naredba": "uzmi",
+   "vrsta": "bez_promjene",
+   "misli": [
+    9
+   ],
+   "uzmi": 3,
+   "tekst": "kod lavova uzmi treći pokušaj",
+   "bez_promjene": true
+  },
+  {
+   "id": "p23",
+   "reel": "pokusaji170:reel_reel3",
+   "naredba": "uzmi",
+   "vrsta": "dvije",
+   "misli": [
+    5,
+    8
+   ],
+   "uzmi": 1,
+   "tekst": "rečenice o piramidi i o polarnom svjetlu — uzmi obje iz prvog pokušaja"
+  },
+  {
+   "id": "p24",
+   "reel": "pokusaji175:reel_reel1",
+   "naredba": "uzmi",
+   "vrsta": "dvije",
+   "misli": [
+    1,
+    2
+   ],
+   "uzmi": 1,
+   "tekst": "ono o Walesu i rečenicu o dinosaurima odmah iza — obje uzmi kako sam ih rekao prvi put"
+  }
+ ]
+}

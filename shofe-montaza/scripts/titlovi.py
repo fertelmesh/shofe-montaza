@@ -182,6 +182,27 @@ def recenice(segs):
     return out
 
 
+def segments_in_video(proj, edit):
+    """M16.2a: odsječci kakvi su u GOTOVOM videu — [{id, tekst}] iz riječi koje render zadrži (zadrzi, izrezi
+    naredbi makni/zadrži/skrati, izbaci, ispravci), redom gotovog videa. Odsječak djelomično izrezan naredbom
+    nosi samo riječi koje ostaju. Bez transcript.json / project.json → kept_segments (samo `zadrzi`)."""
+    proj = Path(proj)
+    if not ((proj / "transcript.json").exists() and (proj / "project.json").exists()):
+        return kept_segments(edit)
+    import uredi  # tek ovdje: uredi → render → titlovi
+    words = load_json(proj / "transcript.json").get("words") or []
+    tl, _ = uredi.timeline(words, edit, load_json(proj / "project.json"))
+    out = []
+    for w in tl:
+        if not w["t"]:
+            continue
+        if out and out[-1]["id"] == w["seg"]:
+            out[-1]["tekst"] += " " + w["t"]
+        else:
+            out.append({"id": w["seg"] if w["seg"] is not None else "?", "tekst": w["t"]})
+    return out
+
+
 def kept_segments(edit):
     """Odsječci koji idu u titl, redom (zadrzi ≠ false), s tekstom kakav je u edit.json."""
     segs = [s for s in edit.get("odsjecci") or [] if s.get("zadrzi", True) is not False]
@@ -245,7 +266,7 @@ def main():
         proj = Path(a.projekt).resolve()
         if not (proj / "edit.json").exists():
             die(f"nedostaje {proj / 'edit.json'}")
-        redovi = recenice(kept_segments(load_json(proj / "edit.json")))
+        redovi = recenice(segments_in_video(proj, load_json(proj / "edit.json")))
         if not redovi:
             die("nema zadržanog teksta (svi odsječci su isključeni?)")
         print("\n".join(redovi))
