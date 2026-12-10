@@ -1948,3 +1948,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Novi zadatak **M16.3d**: rub smijeha iz glasnoće u analizi (manje tišine iza smijeha).
 - Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: M16.3d, pa M16.4 pregled M16.
+- **CI (e731e22):** pipeline Linux + Windows, transkripcija Linux + Windows, mjerenje pokušaja i isječaka, mjerenje smijeha (`rep` na svježem pokretanju: početak −2,1 s / kraj +1,6 s medijan; odmak 0,75 / 3 s → **59 % važnog smijeha zadržano**, 0,31 s viška) ✅ → **PR #185 spojen.** Verzija 0.99.26.
