@@ -29,7 +29,7 @@ SR = 16000
 # Prozor 8 s nađe malo više, ali dio je onda dug ~12 s i počne ~5 s prije smijeha → kriva „rečenica prije".
 # M16.3b (8 sastanaka, 184 min, 150 važnih smijeha): CED-tiny + najveća oznaka, prag 0,10 → 92 % točnih, 46 %
 # važnih nađeno; CED-small + noisy-or, prag 0,06 → 88 % točnih, 69 % važnih (62 % na prva 4 sastanka, na kojima
-# je biran stari prag), 0 krivih na 30 min hrvatskog govora (čisto i u buci auta). CED-small je i brži od tiny-ja.
+# je biran stari prag), 0 krivih na 30 min hrvatskog govora (čisto i u buci auta). CED-small je brz kao tiny (54–78 s na sat zvuka u CI-ju).
 PROZOR = 4.0       # s zvuka koje model gleda odjednom (isto kao nastupi.py)
 KORAK = 1.0        # s između prozora
 NASTAVAK = 0.5     # dio traje dok je vjerojatnost ≥ PRAG × NASTAVAK
