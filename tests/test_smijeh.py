@@ -254,17 +254,68 @@ def test_ami_ocjena():
     assert u["nadeno"] == 4 and u["preciznost"] == 0.5 and u["odziv_vazni"] == 0.5 and u["krivih_na_sat"] == 2.0
 
 
-def test_ami_tablica(tmp_path):
+def _oznake(P2):
+    """(n, 2) smijeh / pljesak → (n, len(MS.IDX)) kvantizirano, smijeh na „Laughter", pljesak na „Applause"."""
+    Q = np.zeros((len(P2), len(MS.IDX)), np.float32)
+    Q[:, MS.IDX.index(16)] = P2[:, 0]
+    Q[:, MS.IDX.index(67)] = P2[:, 1]
+    return MS.kvant(Q)
+
+
+def test_ami_kvantizacija_i_grupe():
+    P = np.array([[0.0, 0.01, 0.1, 0.5, 1.0]], np.float32).T * np.ones((1, len(MS.IDX)), np.float32)
+    D = MS.dekvant(MS.kvant(P))
+    assert np.abs(D - P).max() < 0.005 and abs(D[2, 0] - 0.1) < 0.003     # oko praga 0,1 korak ~0,0025
+    G = MS.grupe_iz(D)
+    assert G.shape == (5, 2) and np.allclose(G[:, 0], D[:, 0])
+    assert set(i for g in S.GRUPE.values() for i in g) <= set(MS.IDX)
+
+
+def _rad(tmp_path):
     rad = tmp_path / "rad"
     rad.mkdir()
     ref = [{"od": 12.0, "do": 14.0, "ljudi": 2, "trajanje": 2.0}]
     (rad / "EN2002a.json").write_text(json.dumps({"sastanak": "EN2002a", "trajanje": 30.0, "referenca": ref,
-                                                  "postavke": {"4:1": {"sekundi": 1, "s_na_sat": 120}}}),
+                                                  "postavke": {"tiny 4:1": {"sekundi": 1, "s_na_sat": 120}}}),
                                       encoding="utf-8")
-    np.save(rad / "EN2002a_4_1.npy", _P(27, [(10, 12, 0.55, 0)]))      # zadani prozor 4 s / korak 1 s
+    np.save(rad / "EN2002a__tiny__4_1.npy", _oznake(_P(27, [(10, 12, 0.55, 0)])))   # zadani prozor 4 s / korak 1 s
+    (rad / "auto5.json").write_text(json.dumps({"sastanak": "auto5", "negativ": True, "trajanje": 1800.0,
+                                                "referenca": [], "postavke": {"tiny 4:1": {"sekundi": 9, "s_na_sat": 18}}}),
+                                    encoding="utf-8")
+    np.save(rad / "auto5__tiny__4_1.npy", _oznake(_P(1797, [(100, 102, 0.2, 0), (900, 903, 0.35, 0)])))
+    return rad
+
+
+def test_ami_tablica(tmp_path):
+    rad = _rad(tmp_path)
     rez = MS.tablica(rad)
-    u = rez["postavke"]["4:1"]["pragovi"]["0.3"]["ukupno"]
-    assert u["nadeno"] == 1 and u["preciznost"] == 1.0 and u["odziv_vazni"] == 1.0
-    assert rez["postavke"]["4:1"]["pragovi"]["0.6"]["ukupno"]["nadeno"] == 0
+    u = rez["postavke"]["tiny 4:1"]["pragovi"]["0.3"]
+    assert u["ukupno"]["nadeno"] == 1 and u["ukupno"]["preciznost"] == 1.0 and u["ukupno"]["odziv_vazni"] == 1.0
+    assert u["negativi"] == {"auto5": 2.0}                                   # 1 krivi u pola sata
+    assert rez["postavke"]["tiny 4:1"]["pragovi"]["0.15"]["negativi"] == {"auto5": 4.0}
+    assert rez["postavke"]["tiny 4:1"]["pragovi"]["0.6"]["ukupno"]["nadeno"] == 0
     txt = MS.ispis(rez)
-    assert "| 4:1 | 120 | 0.3 | 1 | 100 % |" in txt and "Zadano po sastanku (4:1, prag 0.1)" in txt
+    assert "| tiny 4:1 | 120 | 0.3 | 1 | 100 % |" in txt and "Zadano po sastanku (tiny 4:1, prag 0.1)" in txt
+    assert "krivih / sat auto5 |" in txt and "auto5 30 min" in txt
+
+
+def test_ami_paket_kroz_log(tmp_path):
+    """izvoz → base64 u logu (s vremenskim oznakama GitHuba) → uvoz daje iste brojke."""
+    import base64
+    rad = _rad(tmp_path)
+    paket = MS.izvoz(rad, tmp_path / "paket.npz")
+    b64 = base64.b64encode(paket.read_bytes()).decode("ascii")
+    redci = [f"2026-12-10T20:00:{i % 60:02d}.1234567Z {b64[k:k + 76]}" for i, k in enumerate(range(0, len(b64), 76))]
+    log = tmp_path / "log.txt"
+    log.write_text("\n".join(["2026-12-10T20:00:00.0Z bla", "2026-12-10T20:00:00.0Z " + MS.PAKET_OD, *redci,
+                               "2026-12-10T20:00:59.0Z " + MS.PAKET_DO]), encoding="utf-8")
+    MS.uvoz(log, tmp_path / "nazad")
+    assert MS.tablica(tmp_path / "nazad") == MS.tablica(rad)
+    # drugi posao (drugi model) za isti sastanak: postavke se spoje
+    s = json.loads((rad / "EN2002a.json").read_text(encoding="utf-8"))
+    s["postavke"] = {"mini 4:1": {"sekundi": 2, "s_na_sat": 240}}
+    (rad / "EN2002a.json").write_text(json.dumps(s), encoding="utf-8")
+    (rad / "EN2002a__tiny__4_1.npy").rename(rad / "EN2002a__mini__4_1.npy")
+    MS.raspakiraj(MS.izvoz(rad, tmp_path / "p2.npz"), tmp_path / "nazad")
+    st = json.loads((tmp_path / "nazad" / "EN2002a.json").read_text(encoding="utf-8"))
+    assert set(st["postavke"]) == {"tiny 4:1", "mini 4:1"}

@@ -5,8 +5,16 @@ Skup: AMI Meeting Corpus (CC BY 4.0, https://groups.inf.ed.ac.uk/ami/download/) 
 iz ami_public_manual_1.6.2.zip. Ništa od toga ne ide u repozitorij (smijeh.yml skida u predmemoriju posla).
 
   python tests/mjerenje_smijeha.py skini --izvor ami --sastanci EN2002a,ES2002a,IS1009a,TS3003a
-  python tests/mjerenje_smijeha.py mjeri --izvor ami --rad rad [--postavke 2:0.5,1:0.5,4:1]
+  python tests/mjerenje_smijeha.py mjeri --izvor ami --rad rad [--modeli tiny,mini] [--postavke 4:1,8:1]
+  python tests/mjerenje_smijeha.py negativ --wav buka/5/govor.wav --ime auto5 --rad rad [--modeli …]
   python tests/mjerenje_smijeha.py tablica --rad rad [--json rad/smijeh.json]
+  python tests/mjerenje_smijeha.py izvoz --rad rad --paket paket.npz      # CI: paket u log (base64)
+  python tests/mjerenje_smijeha.py uvoz LOG --rad rad                     # lokalno: iz loga natrag u rad/
+
+M16.3b: `mjeri` sprema vjerojatnosti ~40 oznaka AudioSeta (smijeh, govor, disanje, kašalj, pljesak, auto…) po
+prozoru, za svaki model CED (tiny / mini / small / base, Apache-2.0) — kvantizirano u uint8 (√p · 255), da paket
+stane u log posla i da se lokalno mogu isprobati drukčiji načini otkrivanja bez ponovnog puštanja modela.
+`negativ` = snimka bez smijeha (FLEURS hr + buka auta DEMAND): koliko krivih smijeha na sat u autu.
 
 Što se broji (vrijeme u sekundama sastanka):
   * smijeh u referenci = unija smijeha svih govornika (rupe < 0,3 s spojene); „zajednički" = smijalo se ≥ 2 ljudi,
@@ -33,10 +41,37 @@ import smijeh  # noqa: E402
 
 ANOT_URL = "https://groups.inf.ed.ac.uk/ami/AMICorpusAnnotations/ami_public_manual_1.6.2.zip"
 WAV_URL = "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/{m}/audio/{m}.Mix-Headset.wav"
-SASTANCI = "EN2002a,ES2002a,IS1009a,TS3003a"
-POSTAVKE = "4:1,2:0.5,2:1"
+SASTANCI = "EN2002a,ES2002a,IS1009a,TS3003a,EN2002b,ES2004a,IS1006a,TS3007a"
+POSTAVKE = "4:1,8:1"
 PRAGOVI = (0.05, 0.07, 0.1, 0.12, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6)
 TOL = 0.5
+MODELI = "tiny"
+CED_URL = ("https://github.com/k2-fsa/sherpa-onnx/releases/download/audio-tagging-models/"
+           "sherpa-onnx-ced-{m}-audio-tagging-2024-04-19.tar.bz2")
+# Oznake AudioSeta koje se spremaju (indeks → ime); smijeh.GRUPE su podskup.
+OZNAKE = {0: "Speech", 1: "Male speech", 2: "Female speech", 4: "Conversation", 5: "Narration", 6: "Babbling",
+          8: "Shout", 10: "Whoop", 11: "Yell", 13: "Children shouting", 14: "Screaming", 15: "Whispering",
+          16: "Laughter", 17: "Baby laughter", 18: "Giggle", 19: "Snicker", 20: "Belly laugh", 21: "Chuckle",
+          22: "Crying", 26: "Sigh", 37: "Humming", 41: "Breathing", 44: "Gasp", 46: "Snort", 47: "Cough",
+          48: "Throat clearing", 50: "Sniff", 63: "Clapping", 66: "Cheering", 67: "Applause", 68: "Chatter",
+          69: "Crowd", 70: "Hubbub", 137: "Music", 300: "Vehicle", 307: "Car", 500: "Silence",
+          506: "Inside, small room"}
+IDX = tuple(OZNAKE)
+
+
+def kvant(P):
+    return np.round(np.sqrt(np.clip(P, 0, 1)) * 255).astype(np.uint8)
+
+
+def dekvant(Q):
+    return (Q.astype(np.float32) / 255) ** 2
+
+
+def grupe_iz(P, idx=IDX, grupe=None):
+    """(n, len(idx)) vjerojatnosti oznaka → (n, len(grupe)) najveća po grupi (isto kao smijeh.vjerojatnosti)."""
+    grupe = grupe or smijeh.GRUPE
+    idx = list(idx)
+    return np.stack([P[:, [idx.index(i) for i in g]].max(axis=1) for g in grupe.values()], axis=1)
 
 
 def _skini(url, dest, pokusaja=4):
@@ -167,53 +202,125 @@ def ucitaj_zvuk(put):
     return np.frombuffer(r.stdout, np.int16)
 
 
-def cmd_mjeri(a):
+def model_ced(ime, mapa=None):
+    """tiny = Shofeov model (nastupi.ensure_model); ostali CED (Apache-2.0) iz izdanja sherpa-onnx na GitHubu."""
     import nastupi
+    if ime == "tiny":
+        return nastupi.ensure_model()
+    import tarfile
+    import govornici as G
+    d = Path(mapa or G.models_dir())
+    d.mkdir(parents=True, exist_ok=True)
+    dest = d / f"ced_{ime}.int8.onnx"
+    if not dest.exists():
+        raw = d / f"ced_{ime}.tar.bz2"
+        if not _skini(CED_URL.format(m=ime), raw):
+            sys.exit(f"CED-{ime} nije skinut")
+        with tarfile.open(raw, "r:bz2") as t:
+            clan = next(m for m in t.getmembers() if m.name.endswith("/model.int8.onnx"))
+            dest.write_bytes(t.extractfile(clan).read())
+        raw.unlink()
+    return dest
+
+
+def _postavke(txt):
+    return [tuple(float(x) for x in p.split(":")) for p in txt.split(",")]
+
+
+def npy_ime(sastanak, model, prozor, korak):
+    return f"{sastanak}__{model}__{prozor:g}_{korak:g}.npy"
+
+
+def mjeri_zvuk(x, ime, rad, modeli, postavke, threads=2):
+    """Vjerojatnosti oznaka IDX za svaki model i postavku → rad/*.npy (uint8); → {"tiny 4:1": {sekundi, s_na_sat}}."""
+    import nastupi
+    traj = len(x) / smijeh.SR
+    out = {}
+    for model in modeli:
+        at = nastupi.tagger(model_ced(model), threads=threads)
+        for prozor, korak in postavke:
+            t = time.perf_counter()
+            P = smijeh.vjerojatnosti_oznaka(x, at, prozor, korak, IDX)
+            s = time.perf_counter() - t
+            np.save(Path(rad) / npy_ime(ime, model, prozor, korak), kvant(P))
+            out[f"{model} {prozor:g}:{korak:g}"] = {"sekundi": round(s, 1), "s_na_sat": round(s / traj * 3600, 1)}
+            print(f"  {model} prozor {prozor:g} s / korak {korak:g} s: {s:.0f} s ({s / traj * 3600:.0f} s na sat zvuka)",
+                  flush=True)
+    return out
+
+
+def cmd_mjeri(a):
     izv, rad = Path(a.izvor), Path(a.rad)
     rad.mkdir(parents=True, exist_ok=True)
-    at = nastupi.tagger(nastupi.ensure_model(), threads=2)
-    postavke = [tuple(float(x) for x in p.split(":")) for p in a.postavke.split(",")]
+    modeli, postavke = a.modeli.split(","), _postavke(a.postavke)
     zip_put = izv / "ami_public_manual_1.6.2.zip"
     for wav in sorted(izv.glob("*.Mix-Headset.wav")):
         m = wav.name.split(".")[0]
         ref, po_g = referenca(zip_put, m)
         print(f"{m}: smijeh po govorniku {po_g}, dogadaja {len(ref)} (vaznih {sum(map(vazan, ref))})", flush=True)
         if not ref:
-            sys.exit(f"{m}: u oznakama nema smijeha — krivo čitanje XML-a?")
+            print(f"{m}: u oznakama nema smijeha — preskačem", flush=True)
+            continue
         x = ucitaj_zvuk(wav)
-        traj = len(x) / smijeh.SR
-        out = {"sastanak": m, "trajanje": round(traj, 1), "referenca": ref, "postavke": {}}
-        for prozor, korak in postavke:
-            t = time.perf_counter()
-            P = smijeh.vjerojatnosti(x, at, prozor, korak)
-            s = time.perf_counter() - t
-            np.save(rad / f"{m}_{prozor:g}_{korak:g}.npy", P)
-            out["postavke"][f"{prozor:g}:{korak:g}"] = {"sekundi": round(s, 1), "s_na_sat": round(s / traj * 3600, 1)}
-            print(f"  prozor {prozor:g} s / korak {korak:g} s: {s:.0f} s ({s / traj * 3600:.0f} s na sat zvuka)", flush=True)
+        out = {"sastanak": m, "trajanje": round(len(x) / smijeh.SR, 1), "referenca": ref,
+               "postavke": mjeri_zvuk(x, m, rad, modeli, postavke, a.threads)}
         (rad / f"{m}.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def tablica(rad):
+def cmd_negativ(a):
+    """Snimka bez smijeha (npr. FLEURS hr + buka auta): svaki nađeni smijeh je kriv."""
+    rad = Path(a.rad)
+    rad.mkdir(parents=True, exist_ok=True)
+    x = ucitaj_zvuk(Path(a.wav))
+    print(f"{a.ime}: {len(x) / smijeh.SR / 60:.1f} min bez smijeha ({a.wav})", flush=True)
+    out = {"sastanak": a.ime, "negativ": True, "trajanje": round(len(x) / smijeh.SR, 1), "referenca": [],
+           "postavke": mjeri_zvuk(x, a.ime, rad, a.modeli.split(","), _postavke(a.postavke), a.threads)}
+    (rad / f"{a.ime}.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def ucitaj_rad(rad):
     rad = Path(rad)
-    sastanci = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(rad.glob("*.json"))
-                if not p.name.startswith("smijeh")]
+    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(rad.glob("*.json"))
+            if not p.name.startswith("smijeh")]
+
+
+def P_grupe(rad, s, kljuc):
+    """Najveća vjerojatnost po grupi smijeh.GRUPE za snimku s i ključ „model prozor:korak"."""
+    model, pk = kljuc.split(" ")
+    prozor, korak = (float(v) for v in pk.split(":"))
+    return grupe_iz(dekvant(np.load(Path(rad) / npy_ime(s["sastanak"], model, prozor, korak)))), prozor, korak
+
+
+def tablica(rad, pragovi=PRAGOVI):
+    rad = Path(rad)
+    sve = ucitaj_rad(rad)
+    sastanci = [s for s in sve if not s.get("negativ")]
+    negativi = [s for s in sve if s.get("negativ")]
     if not sastanci:
         sys.exit("nema mjerenja")
     rez = {"sastanci": [{"sastanak": s["sastanak"], "trajanje": s["trajanje"], "ref": len(s["referenca"]),
                          "ref_vazni": sum(map(vazan, s["referenca"]))} for s in sastanci],
-           "postavke": {}, "zadano": {"prozor": smijeh.PROZOR, "korak": smijeh.KORAK, "prag": smijeh.PRAG["smijeh"]}}
+           "negativi": [{"ime": s["sastanak"], "trajanje": s["trajanje"]} for s in negativi],
+           "postavke": {}, "zadano": {"model": "tiny", "prozor": smijeh.PROZOR, "korak": smijeh.KORAK,
+                                      "prag": smijeh.PRAG["smijeh"]}}
     for kljuc in sastanci[0]["postavke"]:
-        prozor, korak = (float(v) for v in kljuc.split(":"))
         po_pragu = {}
-        for prag in PRAGOVI:
+        for prag in pragovi:
             redovi = []
             for s in sastanci:
-                P = np.load(rad / f"{s['sastanak']}_{prozor:g}_{korak:g}.npy")
+                P, prozor, korak = P_grupe(rad, s, kljuc)
                 nad = smijeh.nadji(P, s["trajanje"], prozor, korak, prag={"smijeh": prag})
                 r = ocijeni(nad, s["referenca"], s["trajanje"] / 3600)
                 r["sati"] = s["trajanje"] / 3600
                 redovi.append(r)
-            po_pragu[f"{prag:g}"] = {"ukupno": zbroj(redovi),
+            neg = {}
+            for s in negativi:
+                if kljuc in s["postavke"]:
+                    P, prozor, korak = P_grupe(rad, s, kljuc)
+                    nad = [z for z in smijeh.nadji(P, s["trajanje"], prozor, korak, prag={"smijeh": prag})
+                           if z["vrsta"] == "smijeh"]
+                    neg[s["sastanak"]] = round(len(nad) / (s["trajanje"] / 3600), 1)
+            po_pragu[f"{prag:g}"] = {"ukupno": zbroj(redovi), "negativi": neg,
                                      "po_sastanku": {s["sastanak"]: r for s, r in zip(sastanci, redovi)}}
         brz = [s["postavke"][kljuc]["s_na_sat"] for s in sastanci]
         rez["postavke"][kljuc] = {"s_na_sat": round(float(np.mean(brz)), 1), "pragovi": po_pragu}
@@ -225,18 +332,24 @@ def ispis(rez):
     sat = sum(s["trajanje"] for s in rez["sastanci"]) / 3600
     L.append(f"{len(rez['sastanci'])} sastanaka, {sat * 60:.0f} min; smijeh u referenci "
              f"{sum(s['ref'] for s in rez['sastanci'])}, važnih (≥ 2 ljudi ili ≥ 1,5 s) "
-             f"{sum(s['ref_vazni'] for s in rez['sastanci'])}. Zadano: prozor {rez['zadano']['prozor']:g} s, korak "
-             f"{rez['zadano']['korak']:g} s, prag {rez['zadano']['prag']:g}.")
+             f"{sum(s['ref_vazni'] for s in rez['sastanci'])}. Zadano: {rez['zadano']['model']}, prozor "
+             f"{rez['zadano']['prozor']:g} s, korak {rez['zadano']['korak']:g} s, prag {rez['zadano']['prag']:g}.")
+    if rez.get("negativi"):
+        L.append("Bez smijeha (svaki nađeni je kriv): " + ", ".join(
+            f"{n['ime']} {n['trajanje'] / 60:.0f} min" for n in rez["negativi"]) + ".")
     L.append("")
-    L.append("| prozor:korak | s / sat | prag | nađeno | preciznost | krivih / sat | odziv važni | odziv zajednički | odziv svi |")
-    L.append("|---|---|---|---|---|---|---|---|---|")
+    negi = [n["ime"] for n in rez.get("negativi", [])]
+    L.append("| model prozor:korak | s / sat | prag | nađeno | preciznost | krivih / sat | odziv važni | odziv zajednički "
+             "| odziv svi |" + "".join(f" krivih / sat {n} |" for n in negi))
+    L.append("|---|---|---|---|---|---|---|---|---|" + "---|" * len(negi))
     f = lambda v: "–" if v is None else f"{v * 100:.0f} %"  # noqa: E731
     for k, p in rez["postavke"].items():
         for prag, r in p["pragovi"].items():
             u = r["ukupno"]
             L.append(f"| {k} | {p['s_na_sat']:.0f} | {prag} | {u['nadeno']} | {f(u['preciznost'])} | {u['krivih_na_sat']} "
-                     f"| {f(u['odziv_vazni'])} | {f(u['odziv_zajednicki'])} | {f(u['odziv_svi'])} |")
-    k = f"{rez['zadano']['prozor']:g}:{rez['zadano']['korak']:g}"
+                     f"| {f(u['odziv_vazni'])} | {f(u['odziv_zajednicki'])} | {f(u['odziv_svi'])} |"
+                     + "".join(f" {r['negativi'].get(n, '–')} |" for n in negi))
+    k = f"{rez['zadano']['model']} {rez['zadano']['prozor']:g}:{rez['zadano']['korak']:g}"
     if k in rez["postavke"] and f"{rez['zadano']['prag']:g}" in rez["postavke"][k]["pragovi"]:
         L += ["", f"Zadano po sastanku ({k}, prag {rez['zadano']['prag']:g}):", "",
               "| sastanak | nađeno | preciznost | odziv važni | odziv svi |", "|---|---|---|---|---|"]
@@ -252,6 +365,53 @@ def cmd_tablica(a):
     print(ispis(rez))
 
 
+PAKET_OD, PAKET_DO = "=== PAKET SMIJEH POCETAK ===", "=== PAKET SMIJEH KRAJ ==="
+
+
+def izvoz(rad, paket):
+    """rad/*.json + *.npy → jedan .npz (CI ga ispiše u log kao base64; artefakti se iz sandboxa ne mogu skinuti)."""
+    rad = Path(rad)
+    d = {p.stem: np.load(p) for p in sorted(rad.glob("*__*.npy"))}
+    d["_json"] = np.frombuffer(json.dumps([json.loads(p.read_text(encoding="utf-8")) for p in sorted(rad.glob("*.json"))
+                                           if not p.name.startswith("smijeh")], ensure_ascii=False).encode("utf-8"),
+                               np.uint8)
+    np.savez_compressed(paket, **d)
+    return paket
+
+
+def raspakiraj(paket, rad):
+    rad = Path(rad)
+    rad.mkdir(parents=True, exist_ok=True)
+    with np.load(paket) as z:
+        for k in z.files:
+            if k == "_json":
+                for s in json.loads(bytes(z[k]).decode("utf-8")):
+                    p = rad / f"{s['sastanak']}.json"
+                    if p.exists():   # isti sastanak iz drugog posla (drugi model): spoji postavke
+                        st = json.loads(p.read_text(encoding="utf-8"))
+                        s["postavke"] = {**st["postavke"], **s["postavke"]}
+                    p.write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
+            else:
+                np.save(rad / f"{k}.npy", z[k])
+
+
+def uvoz(log, rad):
+    """Log posla (gh api …/actions/jobs/N/logs) → rad/."""
+    import base64
+    import tempfile
+    tekst = Path(log).read_text(encoding="utf-8", errors="replace")
+    i = tekst.rfind(PAKET_OD)
+    j = tekst.find(PAKET_DO, i)
+    if i < 0 or j < 0:
+        sys.exit("u logu nema paketa")
+    b64 = "".join(re.sub(r"^\S+Z\s", "", r).strip() for r in tekst[i + len(PAKET_OD):j].splitlines() if r.strip())
+    b64 = "".join(re.findall(r"[A-Za-z0-9+/=]+", b64))
+    with tempfile.TemporaryDirectory() as t:
+        p = Path(t) / "paket.npz"
+        p.write_bytes(base64.b64decode(b64))
+        raspakiraj(p, rad)
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -262,11 +422,27 @@ def main():
     s.add_argument("--izvor", required=True)
     s.add_argument("--rad", required=True)
     s.add_argument("--postavke", default=POSTAVKE)
+    s.add_argument("--modeli", default=MODELI)
+    s.add_argument("--threads", type=int, default=2)
+    s = sub.add_parser("negativ")
+    s.add_argument("--wav", required=True)
+    s.add_argument("--ime", required=True)
+    s.add_argument("--rad", required=True)
+    s.add_argument("--postavke", default=POSTAVKE)
+    s.add_argument("--modeli", default=MODELI)
+    s.add_argument("--threads", type=int, default=2)
+    s = sub.add_parser("izvoz")
+    s.add_argument("--rad", required=True)
+    s.add_argument("--paket", required=True)
+    s = sub.add_parser("uvoz")
+    s.add_argument("log")
+    s.add_argument("--rad", required=True)
     s = sub.add_parser("tablica")
     s.add_argument("--rad", required=True)
     s.add_argument("--json")
     a = ap.parse_args()
-    {"skini": cmd_skini, "mjeri": cmd_mjeri, "tablica": cmd_tablica}[a.cmd](a)
+    {"skini": cmd_skini, "mjeri": cmd_mjeri, "negativ": cmd_negativ, "tablica": cmd_tablica,
+     "izvoz": lambda a: izvoz(a.rad, a.paket), "uvoz": lambda a: uvoz(a.log, a.rad)}[a.cmd](a)
 
 
 if __name__ == "__main__":

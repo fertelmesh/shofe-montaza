@@ -38,14 +38,15 @@ GRUPE = {
 VRSTE = tuple(GRUPE)
 
 
-def vjerojatnosti(samples, at, prozor=PROZOR, korak=KORAK, grupe=GRUPE):
-    """Po prozoru najveća vjerojatnost svake grupe oznaka → (n, len(grupe)); prozor i = [i*korak, i*korak+prozor]."""
+def vjerojatnosti_oznaka(samples, at, prozor=PROZOR, korak=KORAK, idx=None):
+    """Po prozoru vjerojatnost svake oznake AudioSeta iz `idx` (None = svih 527) → (n, len(idx));
+    prozor i = [i*korak, i*korak+prozor]."""
     x = samples.astype(np.float32)
     if samples.dtype == np.int16:
         x /= 32768.0
+    idx = np.arange(527) if idx is None else np.asarray(idx)
     win, hop = int(prozor * SR), int(korak * SR)
     n = max(1, int(np.ceil(max(len(x) - win, 0) / hop)) + 1)
-    idx = [list(g) for g in grupe.values()]
     out = np.zeros((n, len(idx)), np.float32)
     p = np.zeros(527, np.float32)
     for i in range(n):
@@ -59,8 +60,15 @@ def vjerojatnosti(samples, at, prozor=PROZOR, korak=KORAK, grupe=GRUPE):
         p[:] = 0
         for e in at.compute(st, top_k=527):
             p[e.index] = e.prob
-        out[i] = [p[g].max() for g in idx]
+        out[i] = p[idx]
     return out
+
+
+def vjerojatnosti(samples, at, prozor=PROZOR, korak=KORAK, grupe=GRUPE):
+    """Po prozoru najveća vjerojatnost svake grupe oznaka → (n, len(grupe)); prozor i = [i*korak, i*korak+prozor]."""
+    sve = sorted({i for g in grupe.values() for i in g})
+    P = vjerojatnosti_oznaka(samples, at, prozor, korak, sve)
+    return np.stack([P[:, [sve.index(i) for i in g]].max(axis=1) for g in grupe.values()], axis=1)
 
 
 def nadji(P, trajanje, prozor=PROZOR, korak=KORAK, prag=None, nastavak=NASTAVAK, spoji=SPOJI, vrste=VRSTE):
