@@ -559,6 +559,10 @@ def cmd_skrati(proj, words, edit, pj, a):
     # podešava dok pravo trajanje gotovog videa ne bude tik ispod cilja
     budget = max(N - sum(sg["e"] - sg["s"] for sg in songs), 0.5) * speed  # pjesme ostaju cijele
     lo_b, hi_b = 0.0, float("inf")
+    tol = max(0.5, 0.01 * N)   # gotovo: N - tol ≤ trajanje ≤ N
+    # M16.1c: ciljaj sredinu tog prozora, ne sam N — inače se odozgo prilazi koracima od 0,1 s (trajanje je
+    # stepenasto u proračunu) i 10 pokušaja ostane tik iznad N (600,1 s), pa pobijedi prvi, prekratki (560 s)
+    aim = N - tol / 2
     best, seen = None, {}
     for _ in range(10):
         keep = sk.choose(misli, lanci, budget)
@@ -577,12 +581,12 @@ def cmd_skrati(proj, words, edit, pj, a):
         if dur <= N + 1e-3:
             if best is None or dur > best[2]:
                 best = (keep, e2, dur)
-            if N - dur <= max(0.5, 0.01 * N):
+            if N - dur <= tol:
                 break
             lo_b = budget
         else:
             hi_b = budget
-        nxt = budget * N / max(dur, 0.1)
+        nxt = budget * aim / max(dur, 0.1)
         if not lo_b < nxt < hi_b:
             nxt = (lo_b + hi_b) / 2 if hi_b < float("inf") else budget * 1.1
         if abs(nxt - budget) < 0.05:
