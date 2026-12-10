@@ -36,6 +36,17 @@ def radovi(tmp_path_factory):
 
 
 @pytest.fixture(scope="module")
+def radovi16(tmp_path_factory):
+    """Isti reelovi s planom koji su agenti dobili (plan.py 0.99.16, spremljen u agent_m16c_*: `prije`) — u njemu je
+    rečenica o Crvenoj armiji još dvaput (M16.1c je to popravio u plan.py)."""
+    out = mn._radovi(PAKET, tmp_path_factory.mktemp("rad_m16c_0_99_16"))
+    prije = mn.ucitaj_spremljeno(FIX / "agent_m16c_opus1.json.gz")["prije"]
+    for k, r in out.items():
+        (r / "projekt" / "edit.json").write_text(json.dumps(prije[k], ensure_ascii=False), encoding="utf-8")
+    return out
+
+
+@pytest.fixture(scope="module")
 def nar():
     return mn._naredbe_dat(NAREDBE)
 
@@ -96,9 +107,9 @@ def test_skup_naredbi(radovi, nar):
         assert not n.get("slobodno")  # odlučeno unaprijed: nijedna nema dva razumna čitanja
 
 
-def test_plan_ostavio_ponovljenu_recenicu(radovi):
-    """reel2, misao 10: plan.py nije prepoznao ponovljeni pokušaj — oba uzimanja su u videu (zato r14)."""
-    ref, prije = _prije(radovi, "reel_reel2")
+def test_plan_ostavio_ponovljenu_recenicu(radovi16):
+    """reel2, misao 10: plan.py 0.99.16 nije prepoznao ponovljeni pokušaj — oba uzimanja su u videu (zato r14)."""
+    ref, prije = _prije(radovi16, "reel_reel2")
     u = [x for x in ref["uzimanja"] if x["misao"] == 10]
     assert {x["uloga"] for x in u} == {"pokusaj", "zadrzi"}
     assert all(mn._udio(x, prije) > 0.9 for x in u)
@@ -106,8 +117,8 @@ def test_plan_ostavio_ponovljenu_recenicu(radovi):
 
 # --- ocjena s uzimanjem u videu ---------------------------------------------------------------------------------
 
-def test_makni_prvu_od_dvije(radovi):
-    ref, prije = _prije(radovi, "reel_reel2")
+def test_makni_prvu_od_dvije(radovi16):
+    ref, prije = _prije(radovi16, "reel_reel2")
     cmd = {"naredba": "makni", "misli": [10], "uloga": "pokusaj"}
     pok, zad = [next(x for x in ref["uzimanja"] if x["misao"] == 10 and x["uloga"] == u) for u in ("pokusaj", "zadrzi")]
     assert mn.ocijeni(ref, cmd, prije, _bez(prije, pok["s"] - 0.2, pok["e"] + 0.05))["pogodjeno"]
@@ -117,9 +128,9 @@ def test_makni_prvu_od_dvije(radovi):
     assert set(druga["razlozi"]) == {"cilj_ostao", "susjed_okrnjen"}
 
 
-def test_makni_recenicu_koja_je_dvaput(radovi):
+def test_makni_recenicu_koja_je_dvaput(radovi16):
     """Bez `uloga`: „makni rečenicu o Crvenoj armiji" — moraju otići obje kopije."""
-    ref, prije = _prije(radovi, "reel_reel2")
+    ref, prije = _prije(radovi16, "reel_reel2")
     cmd = {"naredba": "makni", "misli": [10]}
     zad = next(x for x in ref["uzimanja"] if x["misao"] == 10 and x["uloga"] == "zadrzi")
     assert mn.ocijeni(ref, cmd, prije, _bez(prije, zad["s"] - 0.05, zad["e"] + 0.1))["razlozi"] == ["cilj_ostao"]
@@ -127,8 +138,8 @@ def test_makni_recenicu_koja_je_dvaput(radovi):
     assert mn.ocijeni(ref, cmd, prije, _bez(prije, pok["s"] - 0.2, zad["e"] + 0.1))["pogodjeno"]
 
 
-def test_zadrzi_samo_bez_kopije_u_videu(radovi):
-    ref, prije = _prije(radovi, "reel_reel2")
+def test_zadrzi_samo_bez_kopije_u_videu(radovi16):
+    ref, prije = _prije(radovi16, "reel_reel2")
     cmd = {"naredba": "zadrzi", "misli": [3, 4, 5]}
     u = [x for x in ref["uzimanja"] if x["misao"] in (3, 4, 5) and x["uloga"] == "zadrzi"]
     dio = (u[0]["s"] - 0.1, u[-1]["e"] + 0.1)
@@ -138,10 +149,10 @@ def test_zadrzi_samo_bez_kopije_u_videu(radovi):
     assert s_kopijom["razlozi"] == ["drugo_ostalo"]
 
 
-def test_savrseni_citatelj(radovi, nar, tmp_path):
+def test_savrseni_citatelj(radovi16, nar, tmp_path):
     izbor = [n for n in nar if n["id"] in ("r06", "r12", r"r14", "r16", "r20", "r34")]
-    sp = mn.savrseni_citatelj(radovi, izbor, tmp_path / "sav")
-    rez = mn.ocijeni_agenta(radovi, izbor, sp)
+    sp = mn.savrseni_citatelj(radovi16, izbor, tmp_path / "sav")
+    rez = mn.ocijeni_agenta(radovi16, izbor, sp)
     assert [r["id"] for r in rez if not r["pogodjeno"]] == []
 
 

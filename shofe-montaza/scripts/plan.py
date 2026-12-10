@@ -22,13 +22,23 @@ FILLER = re.compile(r"^(e+|ee+m+|m+|mhm|hm+|a+|aa+m+|ovaj+|ono+)$")
 
 # M10.1c: ponovni početak po riječima (ne samo po odsječcima) — na pravom govoru whisper lažni početak i ponovni
 # početak često stavi u isti odsječak (bez stanke ≥ 0,3 s) ili ponovni početak krene usred odsječka
-RETAKE_MAX_WORDS = 40    # pokušaj (od prvog do ponovnog početka) najviše toliko riječi…
-RETAKE_MAX_S = 30.0      # …i sekundi
+RETAKE_MAX_WORDS = 120   # pokušaj (od prvog do ponovnog početka) najviše toliko riječi…
+RETAKE_MAX_S = 45.0      # …i sekundi (M16.1c: bilo 40 / 30 — cijela duga rečenica izgovorena dvaput, 50 riječi /
+                         # 19 s, nije se ni tražila; dulji prozor na 26 min čistog govora i 10 reelova ne izbaci ništa
+                         # novo ni sa 300 riječi / 120 s)
 RETAKE_PREFIX = 3        # prvih toliko riječi pokušaja mora se ponoviti (kraći pokušaj: sve njegove riječi)
 RETAKE_RATIO = 0.6       # cijeli pokušaj prema početku ponovnog (kao is_retake)
 RETAKE_MIN_LETTERS = 6   # ponovljeni početak nije samo „i u", „da je"
 RETAKE_CLITIC = 3        # M10.5: spojena riječ — kratka riječ (≤ 3 slova: „je", „se", „li") koju whisper u
                          # jednom čitanju zapiše zasebno, a u drugom spoji s prethodnom („Tanji je" / „Tanije")
+
+
+def _slicno(a, b, prag):
+    """difflib omjer a i b ≥ prag — prvo jeftine gornje granice (duljina, skup slova), isti rezultat kao ratio()."""
+    if 2 * min(len(a), len(b)) < prag * (len(a) + len(b)):
+        return False
+    m = difflib.SequenceMatcher(None, a, b)
+    return m.quick_ratio() >= prag and m.ratio() >= prag
 
 
 @functools.lru_cache(maxsize=200_000)
@@ -40,12 +50,13 @@ def _same_word(a, b):
         return True
     da, db = re.findall(r"\d+", a), re.findall(r"\d+", b)
     if da or db:                       # broj mora biti isti („22h" = „22", „riječ1" ≠ „riječ8")
-        return da == db and (a[0].isdigit() or difflib.SequenceMatcher(None, a, b).ratio() >= 0.75)
+        return da == db and (a[0].isdigit() or _slicno(a, b, 0.75))
     if min(len(a), len(b)) < 4:
         return False
-    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.75
+    return _slicno(a, b, 0.75)
 
 
+@functools.lru_cache(maxsize=200_000)
 def _spojena(a, b, jedna):
     """M10.5: „a b" i „jedna" su ista riječ, samo ih je whisper jednom zapisao kao dvije („tanji je" / „tanije").
     b je kratka (≤ RETAKE_CLITIC slova, bez broja), a je prava riječ (≥ 4 slova: „sve u" nije „svemu"), a sama a
@@ -54,7 +65,7 @@ def _spojena(a, b, jedna):
         return False
     if _same_word(a, jedna) or len(jedna) < 4:
         return False
-    return difflib.SequenceMatcher(None, a + b, jedna).ratio() >= 0.8
+    return _slicno(a + b, jedna, 0.8)
 
 
 def _isti_pocetak(n, i, j, kraj, spojene=False):
