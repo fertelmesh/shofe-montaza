@@ -7,7 +7,8 @@
   python analyze.py shofe_projekt --brzo         (i kratka snimka bez B-sličica, kao duga; doctor.py --brzina)
 
 Mjeri: tišine, glasnoću (cijelo i po odsječku), tempo govora (slogova u sekundi),
-promjene scene, mutne / tamne / presvijetle kadrove, spojeve klipova.
+promjene scene, mutne / tamne / presvijetle kadrove, spojeve klipova, smijeh i pljesak iz zvuka (smijeh.py,
+M16.3: "zvukovi"; `--bez-zvukova` preskoči).
 Teme i najjače trenutke dopisuje Claude u analiza.json ("teme", "trenuci");
 ponovno pokretanje ih čuva.
 Sva vremena su u sekundama izvornog videa (source.mp4), ista kao u transcript.json i edit.json.
@@ -447,6 +448,18 @@ def summary_text(an):
                 L.append(f"   {fmt_time(b['od'])}-{fmt_time(b['do'])}  {b['razlog']}")
         else:
             L.append("Loši kadrovi: nema")
+    zv = an.get("zvukovi")
+    if zv is None:
+        L.append(f"Smijeh / pljesak: nije mjereno{' — ' + an['zvukovi_napomena'] if an.get('zvukovi_napomena') else ''}")
+    else:
+        n_s = sum(z["vrsta"] == "smijeh" for z in zv)
+        L.append(f"Smijeh iz zvuka: {n_s}, pljesak: {len(zv) - n_s}"
+                 + ("  (poanta je obično rečenica prije: #id)" if zv else ""))
+        by_id = {s["id"]: s for s in an.get("odsjecci") or []}
+        for z in zv:
+            s = by_id.get(z.get("iza"))
+            tekst = f"  iza #{s['id']}: {s.get('tekst', '')[-70:]}" if s else ""
+            L.append(f"   {z['vrsta']:7} {fmt_time(z['od'])}-{fmt_time(z['do'])} ({z['sigurnost']:.2f}){tekst}")
     L.append("")
     if an["odsjecci"]:
         L.append("Odsječci (dB = glasnoća, s/s = slogova u sekundi; ! = odstupa):")
@@ -458,6 +471,9 @@ def summary_text(an):
                 flags.append(s["tempo"])
             if s.get("losi_kadar"):
                 flags.append(s["losi_kadar"])
+            for v in ("smijeh", "pljesak"):
+                if s.get(v):
+                    flags.append(f"{v} iza")
             tempo = f"{s['slogova_u_s']:>4.1f}s/s" if s.get("slogova_u_s") is not None else "      "
             line = f"#{s['id']:<3} {fmt_time(s['od'])}-{fmt_time(s['do'])} {s['glasnoca_db']:>6.1f}dB {tempo}"
             if s.get("govornik"):
@@ -479,17 +495,24 @@ def summary_text(an):
 
 # ---------------------------------------------------------------- glavno
 
-def _zvuk_u_pozadini(src):
+def _zvuk_u_pozadini(src, duration=0.0, zvukovi=True):
     t = time.perf_counter()
     samples, ebur = audio_pass(src)
     if samples is None:  # npr. ebur128 ne zna neki raspored kanala: stari put, dva prolaza
         samples, ebur = decode_audio(src), ebur128(src)
-    return samples, ebur, time.perf_counter() - t
+    t_zvuk = time.perf_counter() - t
+    # smijeh i pljesak (M16.3): model oznaka zvuka na istim uzorcima, i dalje dok se čita slika
+    zv = (None, "isključeno (--bez-zvukova)", 0.0)
+    if zvukovi and samples is not None and len(samples):
+        import smijeh
+        zv = smijeh.analiziraj(samples, duration or len(samples) / SR)
+    return samples, ebur, t_zvuk, zv
 
 
-def analyze(proj, with_video=True, min_silence=0.5, gap=0.30, zvuk_out=None, brzo=None):
+def analyze(proj, with_video=True, min_silence=0.5, gap=0.30, zvuk_out=None, brzo=None, zvukovi=True):
     """zvuk_out: rječnik u koji se upiše razina zvuka po prozorima ("db", "win") za pregled.html.
-    brzo: slika bez B-sličica (M7.4b); None = samo na snimci ≥ BRZO_OD."""
+    brzo: slika bez B-sličica (M7.4b); None = samo na snimci ≥ BRZO_OD.
+    zvukovi: smijeh i pljesak modelom oznaka zvuka (M16.3, smijeh.py)."""
     t0 = time.time()
     src = proj / "source.mp4"
     if not src.exists():
@@ -502,7 +525,7 @@ def analyze(proj, with_video=True, min_silence=0.5, gap=0.30, zvuk_out=None, brz
 
     # zvuk se dekodira i mjeri u pozadini dok se čita slika (ffmpeg radi u svom procesu)
     with ThreadPoolExecutor(1) as ex:
-        zvuk_fut = ex.submit(_zvuk_u_pozadini, src)
+        zvuk_fut = ex.submit(_zvuk_u_pozadini, src, duration, zvukovi)
 
         # slika
         slika, kadrovi, cuts, bad = None, [], [], []
@@ -524,8 +547,10 @@ def analyze(proj, with_video=True, min_silence=0.5, gap=0.30, zvuk_out=None, brz
                 print(f"Slika: {len(cuts)} rezova, {len(bad)} loših dijelova ({vremena['slika']:.0f}s"
                       f"{', bez B-sličica' if brzo else ''})")
 
-        samples, (lufs, lra, peak), vremena["zvuk"] = zvuk_fut.result()
+        samples, (lufs, lra, peak), vremena["zvuk"], (zvukovi_l, zvukovi_nap, t_zv) = zvuk_fut.result()
     vremena["zvuk"] = round(vremena["zvuk"], 1)
+    if zvukovi_l is not None:
+        vremena["smijeh_pljesak"] = round(t_zv, 1)
 
     if samples is None or len(samples) == 0:
         samples = np.zeros(int(duration * SR), np.int16)
@@ -594,6 +619,14 @@ def analyze(proj, with_video=True, min_silence=0.5, gap=0.30, zvuk_out=None, brz
 
     joins = [round(c["start"], 2) for c in pj.get("clips", [])[1:]]
 
+    if zvukovi_l is not None:
+        import smijeh
+        smijeh.uz_odsjecke(zvukovi_l, segs)
+        n_s = sum(z["vrsta"] == "smijeh" for z in zvukovi_l)
+        print(f"Smijeh / pljesak iz zvuka: {n_s} / {len(zvukovi_l) - n_s} ({t_zv:.0f}s)")
+    else:
+        print(f"Smijeh / pljesak: {zvukovi_nap}")
+
     govornici = None
     if any(s.get("govornik") for s in segs):
         names = speaker_names(proj)
@@ -628,6 +661,9 @@ def analyze(proj, with_video=True, min_silence=0.5, gap=0.30, zvuk_out=None, brz
         "promjene_scene": cuts,
         "spojevi_klipova": joins,
         "losi_kadrovi": bad,
+        # smijeh i pljesak iz zvuka (M16.3); None = nije mjereno (napomena kaže zašto)
+        "zvukovi": zvukovi_l,
+        "zvukovi_napomena": zvukovi_nap or None,
         # dopisuje Claude (vidi SKILL.md); čuvaju se kod ponovne analize
         "teme": old.get("teme") or [],
         "trenuci": old.get("trenuci") or [],
@@ -653,6 +689,7 @@ def main():
     ap.add_argument("--tisina", type=float, default=0.5, help="najkraća tišina koja se bilježi (s)")
     ap.add_argument("--pauza", type=float, default=0.30, help="pauza koja dijeli odsječke (kao plan.py)")
     ap.add_argument("--provjeri", action="store_true", help="samo provjeri 'teme' i 'trenuci' u analiza.json")
+    ap.add_argument("--bez-zvukova", action="store_true", help="bez traženja smijeha i pljeska (model oznaka zvuka)")
     ap.add_argument("--sve-slicice", action="store_true",
                     help="i na dugoj snimci dekodiraj sve sličice (sporije; rezovi točni na sličicu)")
     ap.add_argument("--brzo", action="store_true",
@@ -676,7 +713,7 @@ def main():
 
     zv = {}
     an = analyze(proj, with_video=not a.bez_slike, min_silence=a.tisina, gap=a.pauza, zvuk_out=zv,
-                 brzo=False if a.sve_slicice else (True if a.brzo else None))
+                 brzo=False if a.sve_slicice else (True if a.brzo else None), zvukovi=not a.bez_zvukova)
     save_json(proj / "analiza.json", an)
     txt = summary_text(an)
     (proj / "analiza.txt").write_text(txt, encoding="utf-8")

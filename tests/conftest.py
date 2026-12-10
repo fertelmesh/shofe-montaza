@@ -18,6 +18,9 @@ os.environ["SHOFE_PODACI"] = tempfile.mkdtemp(prefix="shofe_podaci_")
 # M7.5b4c3c2: zadani `--motor auto` bira Parakeet za snimku ≥ 5 min (prvi put skida ~2,6 GB). Testovi koji ne
 # zadaju motor provjeravaju whisper (lažni faster_whisper) → whisper; `auto` ima svoje testove (test_motor_auto.py).
 os.environ.setdefault("SHOFE_MOTOR", "whisper")
+# M16.3: analyze.py traži smijeh i pljesak modelom oznaka zvuka (prvi put ga skida). U testovima samo ako je model
+# već skinut (CI: predmemorija modela) — usporedni radnici ne skidaju isti model istodobno.
+os.environ.setdefault("SHOFE_ZVUKOVI", "ako_postoji")
 
 
 # Najsporije datoteke (CI, Windows, M7.3b3 — vidi sažetak posla „Trajanje testova po datoteci").

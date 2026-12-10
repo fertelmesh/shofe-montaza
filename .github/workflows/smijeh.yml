@@ -1,0 +1,62 @@
+name: smijeh iz zvuka
+
+# M16.3: SPEC modul 2 — „najjači trenuci (hook, poanta, smijeh)". smijeh.py (CED-tiny, AudioSet) traži smijeh u
+# karti videa; ovdje se mjeri na pravim razgovorima s ručno označenim smijehom: AMI Meeting Corpus (CC BY 4.0),
+# zvuk svih mikrofona zajedno i oznake <vocalsound type="laugh"> po govorniku. Ne sprema se u repozitorij.
+# Tablica (preciznost, odziv, brzina) po prozoru i pragu u sažetku posla. Točnost ne ovisi o sustavu → samo Linux.
+# Ručno i PR koji mijenja smijeh.py ili ovo mjerenje.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sastanci:
+        description: "AMI sastanci (zarezom)"
+        default: "EN2002a,ES2002a,IS1009a,TS3003a"
+      postavke:
+        description: "prozor:korak u sekundama (zarezom)"
+        default: "2:0.5,1:0.5,4:1"
+  pull_request:
+    paths:
+      - shofe-montaza/scripts/smijeh.py
+      - tests/mjerenje_smijeha.py
+      - .github/workflows/smijeh.yml
+
+concurrency:
+  group: smijeh-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mjeri:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"
+      SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
+      SASTANCI: ${{ inputs.sastanci || 'EN2002a,ES2002a,IS1009a,TS3003a' }}
+      POSTAVKE: ${{ inputs.postavke || '2:0.5,1:0.5,4:1' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt
+      - uses: actions/cache@v5
+        with:
+          path: ami_izvor
+          key: ami-smijeh-${{ inputs.sastanci || 'EN2002a,ES2002a,IS1009a,TS3003a' }}-v1
+      - name: AMI zvuk i oznake
+        run: python tests/mjerenje_smijeha.py skini --izvor ami_izvor --sastanci "$SASTANCI"
+      - name: Vjerojatnosti smijeha (CED-tiny)
+        run: python tests/mjerenje_smijeha.py mjeri --izvor ami_izvor --rad rad --postavke "$POSTAVKE"
+      - name: Tablica
+        if: always()
+        run: python tests/mjerenje_smijeha.py tablica --rad rad --json rad/smijeh.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smijeh-ami
+          path: |
+            rad/*.json
+            rad/*.npy
+          retention-days: 90

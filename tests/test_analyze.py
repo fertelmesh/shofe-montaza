@@ -260,7 +260,7 @@ def test_brzo_bez_b_slicica_isti_nalazi(sint, tmp_path):
     for a, b in zip(an["losi_kadrovi"], old["losi_kadrovi"]):
         assert near(a["od"], b["od"], 0.2) and near(a["do"], b["do"], 0.2), (an["losi_kadrovi"], old["losi_kadrovi"])
     assert an["tisine"] == old["tisine"] and an["zvuk"] == old["zvuk"]
-    assert set(an["vremena"]) == {"slika", "zvuk"}
+    assert set(an["vremena"]) - {"smijeh_pljesak"} == {"slika", "zvuk"}   # smijeh_pljesak: ako je model skinut (M16.3)
 
 
 def test_duga_snimka_sama_bira_brzo(tmp_path):

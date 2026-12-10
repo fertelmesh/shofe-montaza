@@ -85,6 +85,7 @@ def page_data(proj, an, env):
         "odsjecci": segs,
         "teme": [t for t in an.get("teme") or [] if isinstance(t, dict)],
         "trenuci": [m for m in an.get("trenuci") or [] if isinstance(m, dict)],
+        "zvukovi": [z for z in an.get("zvukovi") or [] if isinstance(z, dict)],
         "losi_kadrovi": an.get("losi_kadrovi") or [],
         "promjene_scene": an.get("promjene_scene") or [],
         "spojevi_klipova": an.get("spojevi_klipova") or [],
@@ -384,6 +385,8 @@ if (D.govornici.length) LANES.push(["gov", "Govornici", 22]);
 const SONGS = D.pjesme || [];
 if (SONGS.length) LANES.push(["pjesme", "Pjesme", 26]);
 LANES.push(["teme", "Teme", 30], ["trenuci", "Trenuci", 28]);
+const ZV = D.zvukovi || [];
+if (ZV.length) LANES.push(["zvukovi", "Smijeh", 16]);
 if (D.slika) LANES.push(["slika", "Slika", 20]);
 LANES.push(["os", "", 20]);
 const GAP = 6;
@@ -486,6 +489,13 @@ function draw() {
       `${VRSTA_HR[m.vrsta] || m.vrsta} ${"★".repeat(Math.round(oc))} ${fmt(m.od)}–${fmt(m.do)}\n${m.opis || ""}`));
   }
   if (!D.trenuci.length) { const tx = sv("text", {x: 6, y: my + mh / 2 + 4}); tx.textContent = "Claude još nije upisao trenutke"; tx.style.fill = c("--muted"); svg.appendChild(tx); }
+  // smijeh i pljesak iz zvuka (M16.3)
+  if (LY.zvukovi) {
+    const [zy2, zh2] = LY.zvukovi;
+    for (const z of ZV) svg.appendChild(sv("rect", {x: X(z.od), y: zy2 + 2, width: Math.max(X(z.do) - X(z.od), 3), height: zh2 - 4, rx: 3,
+      fill: z.vrsta === "smijeh" ? (VRSTA.smijeh || c("--accent")) : c("--accent"), opacity: .4 + .6 * (z.sigurnost || 0), "data-t": z.od},
+      `${z.vrsta} ${fmt(z.od)}–${fmt(z.do)} (${Math.round((z.sigurnost || 0) * 100)} %)${z.iza ? "\nnakon odsječka #" + z.iza : ""}`));
+  }
   // slika
   if (LY.slika) {
     const [sy, sh] = LY.slika;
