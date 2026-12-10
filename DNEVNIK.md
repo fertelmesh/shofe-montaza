@@ -1834,4 +1834,5 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: novi `tests/test_naredbe_vox.py` (13: prepoznavanje paketa, poravnanje 139 rečenica, skup naredbi i obrazloženja, savršeni čitatelj na 6 naredbi, `slobodno` naspram strogo, 4 spremljena agenta ≥ 90 %). Lokalno test_naredbe_vox + test_naredbe_agent (26) zeleni.
 - Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: **M16.1b2** (paket iz runa 48454885842, 35 novih naredbi sa `slobodno` zadanim unaprijed, 4 agenta sa 0.99.16), pa M16.2, M16.3.
+- **PR #175: CI zelen** (pipeline Linux + Windows, transkripcija Linux + Windows, mjerenje pokušaja), spojen. Verzija 0.99.16. Run 48454885842 (sjeme 53) gotov ✅ — paket za M16.1b2 je u njegovu logu (`=== PAKET POCETAK ===`).
 
