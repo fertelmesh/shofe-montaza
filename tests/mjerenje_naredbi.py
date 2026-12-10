@@ -54,6 +54,7 @@ VRSTE = {  # vrsta: (naredba, rečenica u cilju, opis kao Markova naredba)
 IZBACENO_DO = 0.25      # ciljna (ili za „zadrži" druga) misao je van: ostane najviše 25 % zvuka
 GUBITAK_DO = 0.15       # misao koja treba ostati smije izgubiti najviše 15 % zvuka (rub riječi)
 UZMI_RIJECI = 0.90      # M16.2a: od uzimanja koje Marko traži u videu je ≥ 90 % riječi
+SKRATI_KRACE, SKRATI_KRACE_S = 0.20, 8.0  # M16.2b: „skrati na N" smije biti kraći najviše max(20 % N, 8 s)
 CILJ = 0.90
 OD_RIJECI, DO_RIJECI, SREDINA = 4, 3, 3
 
@@ -213,6 +214,102 @@ def ocijeni_uzmi(ref, cmd, prije, poslije, words):
     return o
 
 
+def cilj_skrati(cmd, words, prije_edit, pj):
+    """M16.2b: ciljno trajanje gotovog videa — `n`, ili `za` = kraće za toliko od videa kakav je agent dobio."""
+    import uredi
+    if cmd.get("za"):
+        return uredi.timeline(words, prije_edit, pj)[1] - float(cmd["za"])
+    return float(cmd["n"])
+
+
+def _uzimanje_rijeci(ref, words):
+    """indeks riječi → indeks uzimanja u ref["uzimanja"] kojem pripada (sredina riječi ±0,05 s) ili None."""
+    out = {}
+    for k, u in enumerate(ref["uzimanja"]):
+        for i in _rijeci_u_uzimanju(words, u):
+            out.setdefault(i, k)
+    return out
+
+
+def _kraj_strogo(words, p, q):
+    """Granica p | q je kraj rečenice za ocjenu „skrati": `kraj_recenice` I riječ iza ne počinje malim slovom
+    (agenti M16.2b: „koji su 1940.“ ⏸ „sklopili mir…“ — whisper točka iza rednog broja + stanka nije kraj)."""
+    import sadrzaj
+    if not sadrzaj.kraj_recenice(words, p):
+        return False
+    prva = words[q]["w"].lstrip("\"'„“«(")
+    return not (prva[:1].isalpha() and prva[:1].islower())
+
+
+def prekinute_recenice(ref, words, prije, poslije):
+    """Mjesta gdje naredba reže UNUTAR rečenice: dvije susjedne riječi videa prije naredbe, jedna ostaje, druga
+    ide van, obje u istom uzimanju reference, a prva nije kraj rečenice (`_kraj_strogo` — FLEURS redak od
+    dvije rečenice smije se razdvojiti na točki, ali ne ispred malog slova). → [(misao, riječ prije reza, riječ iza)]"""
+    import sadrzaj
+    vp, vn = _u_videu(words, prije), set(_u_videu(words, poslije))
+    uz = _uzimanje_rijeci(ref, words)
+    out = []
+    for p, q in zip(vp, vp[1:]):
+        if (p in vn) == (q in vn):
+            continue
+        k = uz.get(p)
+        if k is not None and k == uz.get(q) and not _kraj_strogo(words, p, q):
+            out.append((ref["uzimanja"][k]["misao"], words[p]["w"], words[q]["w"]))
+    return out
+
+
+def ocijeni_skrati(ref, cmd, words, prije_edit, novi_edit, pj):
+    """M16.2b „skrati na N sekundi" / „skrati za 15" / „… ali ostavi X" / „… a Y izbaci". Pogodak kad: gotovi video
+    ≤ N (+0,05 s) i ne kraći od N − max(20 % N, 8 s); nijedna rečenica prekinuta (`prekinute_recenice`); svaka
+    misao iz `vazno` ne izgubi > 15 % zvuka; svaka iz `nebitno` koja je bila u videu ≤ 25 %; nijedan izbačeni
+    pokušaj ne vraća se. `bez_promjene` (video već ≤ N): pogodak samo ako je video isti. Uz to (bez utjecaja na
+    pogodak) `hook` = prva misao videa je ostala."""
+    import uredi
+    T = ref["trajanje"]
+    prije = mp.zadrzani_rasponi(words, prije_edit, T)
+    poslije = mp.zadrzani_rasponi(words, novi_edit, T)
+    N = cilj_skrati(cmd, words, prije_edit, pj)
+    dur0 = uredi.timeline(words, prije_edit, pj)[1]
+    dur = uredi.timeline(words, novi_edit, pj)[1]
+    o = {"cilj": round(N, 1), "trajanje_prije": round(dur0, 1), "trajanje": round(dur, 1), "razlozi": [],
+         "cilj_ostalo": [], "drugi_gubitak": 0.0, "drugi_ostalo": 0.0, "vraceno_pokusaja": 0}
+    uz = ref["uzimanja"]
+    if cmd.get("bez_promjene") or dur0 <= N + 1e-3:
+        if any(abs(_udio(u, prije) - _udio(u, poslije)) > 0.02 for u in uz):
+            o["razlozi"].append("promijenjeno")
+        o["pogodjeno"] = not o["razlozi"]
+        return o
+    if dur > N + 0.05:
+        o["razlozi"].append("predugo")
+    if dur < N - max(SKRATI_KRACE * N, SKRATI_KRACE_S):
+        o["razlozi"].append("prekratko")
+    prek = prekinute_recenice(ref, words, prije, poslije)
+    if prek:
+        o["prekinuto"] = [f"m{m}: {a} | {b}" for m, a, b in prek]
+        o["razlozi"].append("prekinuta_recenica")
+    vazno, nebitno = set(cmd.get("vazno") or ()), set(cmd.get("nebitno") or ())
+    for u in uz:
+        a, b = _udio(u, prije), _udio(u, poslije)
+        if u["misao"] in vazno and (u["uloga"] == "zadrzi" or a > 0.5):
+            o["cilj_ostalo"].append(round(b, 3))
+            if a - b > GUBITAK_DO:
+                o["razlozi"].append("vazno_van")
+        if u["misao"] in nebitno and a > 0.5:
+            o["drugi_ostalo"] = max(o["drugi_ostalo"], round(b, 3))
+            if b > IZBACENO_DO:
+                o["razlozi"].append("nebitno_ostalo")
+        if a <= IZBACENO_DO < b:
+            o["vraceno_pokusaja"] += 1
+    if o["vraceno_pokusaja"]:
+        o["razlozi"].append("vracen_pokusaj")
+    prvi = min((u for u in uz if _udio(u, prije) > 0.5), key=lambda u: u["s"], default=None)
+    o["hook"] = bool(prvi) and _udio(prvi, prije) - _udio(prvi, poslije) <= GUBITAK_DO
+    o["ostalo_misli"] = sorted({u["misao"] for u in uz if _udio(u, poslije) > 0.5})
+    o["razlozi"] = sorted(set(o["razlozi"]))
+    o["pogodjeno"] = not o["razlozi"]
+    return o
+
+
 def ocijeni(ref, cmd, prije, poslije):
     """prije/poslije: rasponi zadržanog izvornog videa. → dict s pogođeno i razlogom."""
     cilj = set(cmd["misli"])
@@ -359,7 +456,8 @@ def tablica(zapisi, primjera=12):
 ZADATAK = """# Zadatak
 
 You are Claude, helping Marko edit his videos (reels, podcast episodes, longer videos) with the Shofe skill. The skill is in `skill/` — read
-`skill/SKILL.md` first (at least "Commands by content", "Commands by time in the finished video" and "Revisions").
+`skill/SKILL.md` first (at least "Commands by content", "Commands by time in the finished video", "Shorten to N seconds"
+and "Revisions").
 
 Every folder listed below is a separate, independent Shofe project (`shofe_projekt`) of a video that was already
 edited once (plan.py ran, `transcript.txt` and `edit.json` exist). There is no video file in these copies, so do
@@ -518,7 +616,7 @@ def spremi_agenta(mapa, izlaz, rad=None):
     prije = Path(rad or str(mapa) + "_rad") / PRIJE
     if prije.exists():
         out["prije"] = json.loads(prije.read_text(encoding="utf-8"))
-    for d in sorted(p for p in mapa.iterdir() if p.is_dir() and re.fullmatch(r"[nvrp]\d+", p.name)):
+    for d in sorted(p for p in mapa.iterdir() if p.is_dir() and re.fullmatch(r"[nvrps]\d+", p.name)):
         e = d / "edit.json"
         if e.exists():
             out["mape"][d.name] = json.loads(e.read_text(encoding="utf-8"))
@@ -549,8 +647,12 @@ def ocijeni_agenta(radovi, naredbe, spremljeno, strogo=False):
         novi = (spremljeno.get("mape") or {}).get(n["id"])
         if novi is None:
             z.update(pogodjeno=False, razlozi=["nema_mape"])
-        elif novi == prije_edit and not n.get("bez_promjene"):
+        elif novi == prije_edit and not n.get("bez_promjene") and n["naredba"] != "skrati":
             z.update(pogodjeno=False, razlozi=["nepromijenjeno"])
+        elif n["naredba"] == "skrati":
+            pj = json.loads((r / "projekt" / "project.json").read_text(encoding="utf-8"))
+            z.update(ocijeni_skrati(ref, n, words, prije_edit, novi, pj))
+            z["naredbe_alata"] = [x.get("naredba") for x in novi.get("izrezi") or [] if x.get("naredba")]
         elif n["naredba"] == "uzmi":
             # M16.2a: `bez_promjene` = traženo uzimanje već je u videu (ispravno je ništa ne mijenjati i reći to)
             poslije = mp.zadrzani_rasponi(words, novi, ref["trajanje"])
@@ -577,7 +679,7 @@ def _skupine(misli):
     return out
 
 
-def savrseni_citatelj(radovi, naredbe, mapa):
+def savrseni_citatelj(radovi, naredbe, mapa, samo_alat=False):
     """Provjera skupa naredbi (prije agenata): „savršeni čitatelj" zna ciljne misli iz reference i svaku skupinu
     uzastopnih misli izvrši jednim `uredi.py makni|zadrzi --od … --do …` (citat iz transkripta kao u M10.2a).
     → isti oblik kao `spremi_agenta` ({mape: {id: edit.json}}), pa ga ocijeni `ocijeni_agenta`. Kad to ne
@@ -593,6 +695,10 @@ def savrseni_citatelj(radovi, naredbe, mapa):
         shutil.copytree(r / "projekt", cilj, ignore=shutil.ignore_patterns("povijest*"))
         words = json.loads((cilj / "transcript.json").read_text(encoding="utf-8")).get("words") or []
         pj = json.loads((cilj / "project.json").read_text(encoding="utf-8"))
+        if n["naredba"] == "skrati":
+            _savrseni_skrati(cilj, ref, words, n, samo_alat)
+            out["mape"][n["id"]] = json.loads((cilj / "edit.json").read_text(encoding="utf-8"))
+            continue
         if n["naredba"] == "uzmi":
             _savrseni_uzmi(cilj, ref, words, n)
             out["mape"][n["id"]] = json.loads((cilj / "edit.json").read_text(encoding="utf-8"))
@@ -615,6 +721,34 @@ def savrseni_citatelj(radovi, naredbe, mapa):
                 print(f"{n['id']}: greška uredi.py: {izlaz.strip().splitlines()[-1:]}", flush=True)
         out["mape"][n["id"]] = json.loads((cilj / "edit.json").read_text(encoding="utf-8"))
     return out
+
+
+def _savrseni_skrati(cilj, ref, words, n, samo_alat=False):
+    """M16.2b savršeni čitatelj za „skrati": `skrati N` (ili `za X`) + `--obavezno` citat svake misli iz `vazno` i
+    `--nebitno` iz `nebitno` (prvih 6 riječi misli u videu), bez ocjena. `samo_alat`: samo `skrati N` — što alat
+    napravi sam, bez ikakvog razumijevanja (osnovica)."""
+    argv = ["skrati"] + (["za", f"{n['za']:g}"] if n.get("za") else [f"{n['n']:g}"])
+    if not samo_alat:
+        edit = json.loads((cilj / "edit.json").read_text(encoding="utf-8"))
+        prije = mp.zadrzani_rasponi(words, edit, ref["trajanje"])
+        for opt, ms in (("--obavezno", n.get("vazno")), ("--nebitno", n.get("nebitno"))):
+            for m in ms or ():
+                # citat početka svake whisperove rečenice misli (FLEURS redak zna biti dvije: „… u Čilevu. Poznato
+                # je kao …") — kao Claude koji u popisu `--proba` vidi dvije misli
+                import sadrzaj
+                dijelovi, cur = [], []
+                for i in ciljne_rijeci(ref, words, prije, [m]):
+                    cur.append(i)
+                    if sadrzaj.kraj_recenice(words, i):
+                        dijelovi.append(cur)
+                        cur = []
+                dijelovi += [cur] if cur else []
+                for d in dijelovi:
+                    if len(d) >= 2 or len(dijelovi) == 1:
+                        argv += [opt, _citat(words, d[:6])]
+    kod, izlaz = _uredi(cilj, argv)
+    if kod:
+        print(f"{n['id']}: greška uredi.py skrati: {izlaz.strip().splitlines()[-1:]}", flush=True)
 
 
 def _savrseni_uzmi(cilj, ref, words, n):
@@ -665,9 +799,11 @@ def tablica_agenata(rez, primjera=20):
     if mis:
         red += ["", "Promašaji:", ""]
         for ime, r in mis[:primjera]:
-            red.append(f"- {ime} {r['id']} ({r['reel']}, {r['vrsta']}, misli {r['misli']}) „{r['tekst']}“: "
+            red.append(f"- {ime} {r['id']} ({r['reel']}, {r['vrsta']}, misli {r.get('misli') or r.get('vazno') or r.get('nebitno')}) „{r['tekst']}“: "
                        f"{', '.join(r.get('razlozi') or [])}; cilj ostalo {r.get('cilj_ostalo')}, drugima "
                        f"izgubljeno do {r.get('drugi_gubitak')}, drugima ostalo do {r.get('drugi_ostalo')}"
+                       + (f"; trajanje {r['trajanje']} s (cilj {r['cilj']})" if "cilj" in r else "")
+                       + (f"; prekinuto {r['prekinuto']}" if r.get("prekinuto") else "")
                        + (f"; alat: {' / '.join(r['naredbe_alata'])}" if r.get("naredbe_alata") else ""))
     return "\n".join(red)
 
@@ -702,6 +838,7 @@ def main(argv=None):
     v.add_argument("naredbe")
     v.add_argument("--rad")
     v.add_argument("--izlaz", help="spremi kao agent_*.json.gz")
+    v.add_argument("--alat", action="store_true", help="M16.2b skrati: samo alat, bez citata (osnovica)")
     a = ap.parse_args(argv)
     if a.cmd == "savrseni":
         import tempfile
@@ -709,7 +846,7 @@ def main(argv=None):
             rad = Path(a.rad or tmp)
             radovi = _radovi(a.paket, rad / "rad")
             nar = _naredbe_dat(a.naredbe)
-            sp = savrseni_citatelj(radovi, nar, rad / "savrseni")
+            sp = savrseni_citatelj(radovi, nar, rad / "savrseni", a.alat)
             if a.izlaz:
                 Path(a.izlaz).write_bytes(__import__("gzip").compress(
                     json.dumps(sp, ensure_ascii=False).encode("utf-8"), 9))
