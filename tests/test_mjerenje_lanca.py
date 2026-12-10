@@ -203,10 +203,11 @@ def test_pripremi_modele(monkeypatch):
 
     modul("govornici", ensure_models=lambda: pozvani.append("govornici"))
     modul("nastupi", ensure_model=pada)
+    modul("smijeh", ensure_model=lambda: pozvani.append("smijeh"))
     modul("faster_whisper", download_model=lambda m: pozvani.append(f"whisper {m}"))
     tiho = lambda *a, **k: None  # noqa: E731
     g = ML.pripremi_modele("large-v3-turbo", tiho)
-    assert pozvani == ["govornici", "glazba", "whisper large-v3-turbo"]
+    assert pozvani == ["govornici", "glazba", "smijeh", "whisper large-v3-turbo"]
     assert len(g) == 1 and g[0].startswith("glazba")
     pozvani.clear()
     assert ML.pripremi_modele("referenca", tiho) == [g[0]] and "whisper referenca" not in pozvani
@@ -374,7 +375,7 @@ def test_pripremi_modele_parakeet(monkeypatch):
     import sys
     import types
     pozvani = []
-    for ime, fn in (("govornici", "ensure_models"), ("nastupi", "ensure_model")):
+    for ime, fn in (("govornici", "ensure_models"), ("nastupi", "ensure_model"), ("smijeh", "ensure_model")):
         m = types.ModuleType(ime)
         setattr(m, fn, lambda: None)
         monkeypatch.setitem(sys.modules, ime, m)

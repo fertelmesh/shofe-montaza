@@ -1928,3 +1928,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: M16.3b, M16.3c, pa M16.4 pregled M16.
 - **CI (346800f):** pipeline Linux + Windows, transkripcija Linux + Windows, mjerenje smijeha ✅ (usput: ključ predmemorije sa zarezom i AMI 503 popravljeni u istom PR-u) → **PR #183 spojen.** Verzija 0.99.24.
+
+## 2026-12-10 20:15 — M16.3b Smijeh: veći odziv uz istu preciznost
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173 bez Markova odgovora.
+- Novo (mjerenje): `smijeh.yml` — 8 AMI sastanaka (dodani EN2002b, ES2004a, IS1006a, TS3007a; 184 min, 150 važnih smijeha) + 30 min hrvatskog govora bez smijeha (FLEURS čisto i s bukom auta DEMAND, SNR 5 dB); CED tiny / mini / small / base svaki u svom poslu, prozor 4 i 8 s. `mjerenje_smijeha.py`: vjerojatnosti 38 oznaka po prozoru (uint8), `negativ`, `izvoz` / `uvoz` (paket u logu, artefakti se odavde ne mogu skinuti), tablica s krivima na sat u autu.
+- **Nalaz:** najviše donosi **način**, ne model — model isti smijeh razdijeli na Laughter / Giggle / Chuckle, pa najveća pojedina oznaka podcijeni tihi smijeh. „Bilo koja oznaka” (1 − Π(1 − p)): tiny 46 → 67 % važnih (86 % točnih). Prozor 8 s nađe malo više, ali dio počne ~5 s prije smijeha (kriva „rečenica prije”); prag relativan prema snimci ne vrijedi rizika.
+- Novo (proizvod, 0.99.25): `smijeh.py` — CED-small (int8 23 MB, arhiva ~100 MB jednom; Apache-2.0), noisy-or za smijeh, prag 0,06, nastavak 0,5; `smijeh.py preuzmi`; pljesak isti. **8 sastanaka: 88 % točnih, važni 69 % (stara 4: 62 %, nova 4: 75 %), 0 krivih u autu, 54–78 s na sat zvuka** (tiny 74). `test.yml` predmemorija modela v4 + korak „Model smijeha”; `brzina.py` i `mjerenje_lanca.py` skinu model prije mjerenja vremena. SKILL.md (CED-small, ~7 od 10 važnih smijeha, `sigurnost` 0,06–0,3), README.
+- Testovi: `test_smijeh.py` +4 (noisy-or, model iz arhive, kvantizacija, paket kroz log s vremenskim oznakama GitHuba; tablica s negativima); `test_mjerenje_lanca` zna za model smijeha.
+- Za Marka: ništa novo; prvo pokretanje analize jednom skine ~100 MB. #173, #166, #162, #157 i #38 i dalje vrijede.
+- Sljedeće: M16.3c (isječci i „skrati” ne režu smijeh iza poante), pa M16.4 pregled M16.

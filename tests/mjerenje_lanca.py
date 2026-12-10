@@ -748,6 +748,7 @@ def pripremi_modele(model="large-v3-turbo", ispis=print, motori=("whisper",)):
     sys.path.insert(0, str(SCRIPTS))
     for ime, fn in (("govornici", lambda: __import__("govornici").ensure_models()),
                     ("glazba", lambda: __import__("nastupi").ensure_model()),
+                    ("smijeh", lambda: __import__("smijeh").ensure_model()),
                     ("whisper", lambda: None if model == "referenca" or "whisper" not in motori
                      else __import__("faster_whisper").download_model(model)),
                     ("parakeet", lambda: __import__("parakeet").ensure_model(kvant="fp32", ispis=ispis)

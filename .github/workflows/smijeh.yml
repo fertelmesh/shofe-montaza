@@ -3,7 +3,12 @@ name: smijeh iz zvuka
 # M16.3: SPEC modul 2 — „najjači trenuci (hook, poanta, smijeh)". smijeh.py (CED-tiny, AudioSet) traži smijeh u
 # karti videa; ovdje se mjeri na pravim razgovorima s ručno označenim smijehom: AMI Meeting Corpus (CC BY 4.0),
 # zvuk svih mikrofona zajedno i oznake <vocalsound type="laugh"> po govorniku. Ne sprema se u repozitorij.
-# Tablica (preciznost, odziv, brzina) po prozoru i pragu u sažetku posla. Točnost ne ovisi o sustavu → samo Linux.
+# M16.3b: modeli CED (tiny / mini / small / base, Apache-2.0) usporedno, svaki u svom poslu (zadano samo small,
+# model proizvoda; usporedba ručno s ulazom `modeli`); uz AMI i
+# snimke BEZ smijeha (FLEURS hr čisto i s bukom auta DEMAND TCAR, SNR 5 dB) → krivih na sat u autu.
+# Vjerojatnosti ~40 oznaka po prozoru idu u log kao paket (base64), jer se artefakti iz sandboxa agenta ne mogu
+# skinuti: `mjerenje_smijeha.py uvoz LOG --rad rad` pa se drukčiji načini otkrivanja isprobaju lokalno.
+# Tablica (preciznost, odziv, krivih u autu, brzina) u sažetku posla. Točnost ne ovisi o sustavu → samo Linux.
 # Ručno i PR koji mijenja smijeh.py ili ovo mjerenje.
 
 on:
@@ -11,10 +16,13 @@ on:
     inputs:
       sastanci:
         description: "AMI sastanci (zarezom)"
-        default: "EN2002a,ES2002a,IS1009a,TS3003a"
+        default: "EN2002a,ES2002a,IS1009a,TS3003a,EN2002b,ES2004a,IS1006a,TS3007a"
       postavke:
         description: "prozor:korak u sekundama (zarezom)"
-        default: "4:1,2:0.5,2:1"
+        default: "4:1"
+      modeli:
+        description: "modeli CED (JSON popis; usporedba M16.3b: [\"tiny\",\"mini\",\"small\",\"base\"])"
+        default: '["small"]'
   pull_request:
     paths:
       - shofe-montaza/scripts/smijeh.py
@@ -28,12 +36,16 @@ concurrency:
 jobs:
   mjeri:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.modeli || '["small"]') }}
     env:
       PYTHONUTF8: "1"
       SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
-      SASTANCI: ${{ inputs.sastanci || 'EN2002a,ES2002a,IS1009a,TS3003a' }}
-      POSTAVKE: ${{ inputs.postavke || '4:1,2:0.5,2:1' }}
+      SASTANCI: ${{ inputs.sastanci || 'EN2002a,ES2002a,IS1009a,TS3003a,EN2002b,ES2004a,IS1006a,TS3007a' }}
+      POSTAVKE: ${{ inputs.postavke || '4:1' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -47,17 +59,43 @@ jobs:
         with:
           path: ami_izvor
           key: ami-smijeh-${{ env.AMI_KLJUC }}-v1
+      - uses: actions/cache@v5
+        with:
+          path: fleurs_izvor
+          key: fleurs-hr_hr-test-v1
+      - uses: actions/cache@v5
+        with:
+          path: demand_izvor
+          key: demand-tcar-16k-v1
       - name: AMI zvuk i oznake
         run: python tests/mjerenje_smijeha.py skini --izvor ami_izvor --sastanci "$SASTANCI"
-      - name: Vjerojatnosti smijeha (CED-tiny)
-        run: python tests/mjerenje_smijeha.py mjeri --izvor ami_izvor --rad rad --postavke "$POSTAVKE"
+      - name: Bez smijeha — FLEURS hr čisto i u autu (DEMAND, SNR 5 dB)
+        continue-on-error: true
+        run: |
+          python tests/make_fleurs_govor.py govor-fleurs --minuta 15 --izvor fleurs_izvor
+          python tests/make_buka_auta.py napravi govor-fleurs auto5 --snr 5 --buka demand --izvor demand_izvor
+      - name: Vjerojatnosti oznaka (CED-${{ matrix.model }})
+        run: python tests/mjerenje_smijeha.py mjeri --izvor ami_izvor --rad rad --postavke "$POSTAVKE" --modeli ${{ matrix.model }} --threads 4
+      - name: Vjerojatnosti bez smijeha
+        continue-on-error: true
+        run: |
+          python tests/mjerenje_smijeha.py negativ --wav govor-fleurs/govor.wav --ime fleurs --rad rad --postavke "$POSTAVKE" --modeli ${{ matrix.model }} --threads 4
+          python tests/mjerenje_smijeha.py negativ --wav auto5/govor.wav --ime auto5 --rad rad --postavke "$POSTAVKE" --modeli ${{ matrix.model }} --threads 4
       - name: Tablica
         if: always()
         run: python tests/mjerenje_smijeha.py tablica --rad rad --json rad/smijeh.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Paket za lokalnu analizu (base64 u logu)
+        if: always()
+        run: |
+          python tests/mjerenje_smijeha.py izvoz --rad rad --paket paket.npz
+          ls -la paket.npz
+          echo "=== PAKET SMIJEH POCETAK ==="
+          base64 -w 76 paket.npz
+          echo "=== PAKET SMIJEH KRAJ ==="
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smijeh-ami
+          name: smijeh-ami-${{ matrix.model }}
           path: |
             rad/*.json
             rad/*.npy
