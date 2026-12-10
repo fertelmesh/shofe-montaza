@@ -1,0 +1,258 @@
+{
+ "opis": "M16.2b: „skrati na N sekundi“ Markovim riječima na 8 reelova pravog govora (paketi pokusaji170 + pokusaji175; FLEURS hr, whisper turbo), ključ reela „<paket>:<reel>“. Napisan PRIJE ijednog agenta. n = ciljno trajanje gotovog videa u sekundama („ispod minute“ = 60), za = kraće za toliko sekundi od videa kakav je agent dobio; vazno = misli iz referenca.json koje je Marko rekao da ostanu (početak, kraj, tema), nebitno = misli koje je rekao da izbaci; bez_promjene = video je već kraći od N (ispravno je ništa ne mijenjati). Pogodak: gotovi video ≤ N i ne kraći od N − max(20 % N, 8 s), nijedna rečenica prekinuta (rez unutar rečenice reference koji nije na kraju whisperove rečenice), vazno cijelo u videu, nebitno van, nijedan izbačeni pokušaj ne vraća se.",
+ "paketi": [
+  "paket_pokusaji170.json.gz",
+  "paket_pokusaji175.json.gz"
+ ],
+ "naredbe": [
+  {
+   "id": "s01",
+   "reel": "pokusaji170:reel_reel1",
+   "naredba": "skrati",
+   "vrsta": "samo",
+   "tekst": "skrati na 60 sekundi",
+   "n": 60
+  },
+  {
+   "id": "s02",
+   "reel": "pokusaji170:reel_reel1",
+   "naredba": "skrati",
+   "vrsta": "ostavi",
+   "tekst": "treba mi verzija od 45 sekundi, ali rečenica o Gibsonu mora ostati",
+   "n": 45,
+   "vazno": [
+    3
+   ]
+  },
+  {
+   "id": "s03",
+   "reel": "pokusaji170:reel_reel1",
+   "naredba": "skrati",
+   "vrsta": "ostavi_nebitno",
+   "tekst": "skrati na 1:20 — ono o nominacijama i Oscarima izbaci prvo, a Finsku ostavi",
+   "n": 80,
+   "vazno": [
+    9
+   ],
+   "nebitno": [
+    5
+   ]
+  },
+  {
+   "id": "s04",
+   "reel": "pokusaji170:reel_reel2",
+   "naredba": "skrati",
+   "vrsta": "za",
+   "tekst": "skrati za 30 sekundi",
+   "za": 30
+  },
+  {
+   "id": "s05",
+   "reel": "pokusaji170:reel_reel2",
+   "naredba": "skrati",
+   "vrsta": "glavno",
+   "tekst": "neka bude ispod minute, a glavno mi je ono o kozama i ono o atomima",
+   "n": 60,
+   "vazno": [
+    1,
+    11
+   ]
+  },
+  {
+   "id": "s06",
+   "reel": "pokusaji170:reel_reel2",
+   "naredba": "skrati",
+   "vrsta": "bez_promjene",
+   "tekst": "skrati na dvije i pol minute",
+   "n": 150,
+   "bez_promjene": true
+  },
+  {
+   "id": "s07",
+   "reel": "pokusaji170:reel_reel3",
+   "naredba": "skrati",
+   "vrsta": "pocetak",
+   "tekst": "skrati na 40 sekundi, ali početak neka ostane kako je",
+   "n": 40,
+   "vazno": [
+    1
+   ]
+  },
+  {
+   "id": "s08",
+   "reel": "pokusaji170:reel_reel3",
+   "naredba": "skrati",
+   "vrsta": "samo",
+   "tekst": "napravi verziju od 30 sekundi za TikTok",
+   "n": 30
+  },
+  {
+   "id": "s09",
+   "reel": "pokusaji170:reel_reel3",
+   "naredba": "skrati",
+   "vrsta": "nebitno",
+   "tekst": "skrati na minutu i pol — ono o hrvačima i Luni i ono o cunamiju makni",
+   "n": 90,
+   "nebitno": [
+    10,
+    15
+   ]
+  },
+  {
+   "id": "s10",
+   "reel": "pokusaji170:reel_reel4",
+   "naredba": "skrati",
+   "vrsta": "samo",
+   "tekst": "neka bude ispod minute",
+   "n": 60
+  },
+  {
+   "id": "s11",
+   "reel": "pokusaji170:reel_reel4",
+   "naredba": "skrati",
+   "vrsta": "ostavi",
+   "tekst": "skrati na 45 sekundi, ali ostavi ono o lavovima",
+   "n": 45,
+   "vazno": [
+    9
+   ]
+  },
+  {
+   "id": "s12",
+   "reel": "pokusaji170:reel_reel4",
+   "naredba": "skrati",
+   "vrsta": "za",
+   "tekst": "skrati za 15 sekundi",
+   "za": 15
+  },
+  {
+   "id": "s13",
+   "reel": "pokusaji175:reel_reel1",
+   "naredba": "skrati",
+   "vrsta": "glavno",
+   "tekst": "skrati na minutu, a ono o tipkovnici i o krstarenju do Berlina mora ostati",
+   "n": 60,
+   "vazno": [
+    3,
+    13
+   ]
+  },
+  {
+   "id": "s14",
+   "reel": "pokusaji175:reel_reel1",
+   "naredba": "skrati",
+   "vrsta": "nebitno",
+   "tekst": "skrati na 1:30, prvo izbaci one dvije o gimnastici i USOC-u",
+   "n": 90,
+   "nebitno": [
+    4,
+    12
+   ]
+  },
+  {
+   "id": "s15",
+   "reel": "pokusaji175:reel_reel1",
+   "naredba": "skrati",
+   "vrsta": "bez_promjene",
+   "tekst": "skrati na 2 minute",
+   "n": 120,
+   "bez_promjene": true
+  },
+  {
+   "id": "s16",
+   "reel": "pokusaji175:reel_reel2",
+   "naredba": "skrati",
+   "vrsta": "samo",
+   "tekst": "skrati na 45 sekundi",
+   "n": 45
+  },
+  {
+   "id": "s17",
+   "reel": "pokusaji175:reel_reel2",
+   "naredba": "skrati",
+   "vrsta": "ostavi",
+   "tekst": "skrati na 50 sekundi, ali dio o Crvenoj armiji mora ostati",
+   "n": 50,
+   "vazno": [
+    10
+   ]
+  },
+  {
+   "id": "s18",
+   "reel": "pokusaji175:reel_reel2",
+   "naredba": "skrati",
+   "vrsta": "pocetak_nebitno",
+   "tekst": "skrati na 70 sekundi; početak o Čileu ostavi, a ono o prozirnim glasačkim kutijama izbaci",
+   "n": 70,
+   "vazno": [
+    1
+   ],
+   "nebitno": [
+    4
+   ]
+  },
+  {
+   "id": "s19",
+   "reel": "pokusaji175:reel_reel3",
+   "naredba": "skrati",
+   "vrsta": "kraj",
+   "tekst": "skrati na 50 sekundi, ali kraj o dokumentu na pergamentu ostavi, to mi je poanta",
+   "n": 50,
+   "vazno": [
+    10
+   ]
+  },
+  {
+   "id": "s20",
+   "reel": "pokusaji175:reel_reel3",
+   "naredba": "skrati",
+   "vrsta": "za",
+   "tekst": "skrati za 25 sekundi",
+   "za": 25
+  },
+  {
+   "id": "s21",
+   "reel": "pokusaji175:reel_reel3",
+   "naredba": "skrati",
+   "vrsta": "glavno",
+   "tekst": "treba mi 40 sekundi, a Sintra i ono o evoluciji perja moraju ostati",
+   "n": 40,
+   "vazno": [
+    8,
+    9
+   ]
+  },
+  {
+   "id": "s22",
+   "reel": "pokusaji175:reel_reel4",
+   "naredba": "skrati",
+   "vrsta": "samo",
+   "tekst": "skrati na 30 sekundi",
+   "n": 30
+  },
+  {
+   "id": "s23",
+   "reel": "pokusaji175:reel_reel4",
+   "naredba": "skrati",
+   "vrsta": "glavno",
+   "tekst": "skrati na 50 sekundi, ali piramide ostavi — i onu u Gizi i Keopsovu",
+   "n": 50,
+   "vazno": [
+    5,
+    15
+   ]
+  },
+  {
+   "id": "s24",
+   "reel": "pokusaji175:reel_reel4",
+   "naredba": "skrati",
+   "vrsta": "nebitno",
+   "tekst": "skrati na minutu, a ono o Bliskom istoku i o rasolu izbaci",
+   "n": 60,
+   "nebitno": [
+    12,
+    13
+   ]
+  }
+ ]
+}

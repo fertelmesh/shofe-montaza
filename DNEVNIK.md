@@ -1893,3 +1893,16 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: **M16.2b** („skrati na N sekundi" s pravim Claudeom), pa M16.3 (smijeh iz zvuka).
 - **CI (9d662d9):** pipeline Linux + Windows, transkripcija Linux + Windows, motori, mjerenje pokušaja, mjerenje transkripcije Linux ✅ → **PR #180 spojen.** Verzija 0.99.21. Dugo mjerenje na Windowsu (`mjeri`) u trenutku spajanja još je radilo.
+
+## 2026-12-10 13:55 — M16.2b „Skrati na N sekundi" s pravim Claudeom
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173 bez Markova odgovora.
+- Novo (mjerenje): `naredbe_skrati.json` — 24 naredbe na 8 reelova iz paketa #170 + #175 („skrati na 60", „ispod minute", „za 15 s", „ali ostavi ono o lavovima", „ono o rasolu izbaci", početak / kraj, 2 × već kraće), napisan prije agenata. `mjerenje_naredbi.py`: `ocijeni_skrati` (≤ N, ne kraće od N − max(20 % N, 8 s), nijedna rečenica prerezana, važno cijelo, nebitno van, pokušaj ne vraćen), savršeni čitatelj za skrati, `savrseni --alat` (samo alat).
+- **Nalaz 1 (savršeni čitatelj, 0.99.21: 16 / 24):** alat je sam rezao rečenice — whisper „koji su 1940." ⏸ „sklopili mir…" (točka iza godine + stanka) bile su dvije misli; riječ nulte duljine na granici odsječaka („je učinjen") bila je u `uredi.timeline` dvaput → misao „je učinjen" usred rečenice.
+- **Nalaz 2 (4 agenta, 0.99.21: Opus 23 i 24, Sonnet 24 i 22 od 24):** svi su trebali 8–25 ručnih `makni` i prijavili iste greške: prerezane rečenice, `--nebitno` i ocjena 1 vraćeni kao punilo do N, viseći nastavci.
+- Novo (proizvod, 0.99.22): nastavak malim slovom iza točke = ista misao; `--nebitno` nikad ne ostaje, ocjena 1 samo kao dopuna kad sve ostale stanu (osim početka lanca važnije misli); `timeline` svaku riječ jednom; „Čak" veznik. SKILL.md (Shorten: citat po misli iz `--proba`, značenje ocjene 1, `--nebitno` bez `makni`), README.
+- **Rezultat:** savršeni 16 → 24 / 24, alat sam 8 → 17 / 24, **dva nova agenta sa 0.99.22 (Opus, Sonnet) 24 / 24 i 0 ručnih `makni`**. M16.2 („skrati" i „drugi pokušaj" s pravim Claudeom) gotov.
+- Testovi: novi `tests/test_naredbe_skrati.py` (13: skup, savršeni 24 / 24, alat bez prerezanih rečenica, 4 + 2 spremljena agenta, ocjena hvata prerez / važno van / nebitno, „1940." jedna misao, timeline bez duplikata, nebitno i 1 nisu punilo). Lokalno skrati / naredbe / isječci / kraj rečenice / titlovi / uredi / verzije (268) zeleni osim `test_titlovi::test_cli_version_and_errors`, koji lokalno pada i na `main` (okolina; u CI-ju zelen).
+- Novi zadatak **M16.2e**: priče od više misli u `skrati` (grupa „drži zajedno" u `--ocjene`, viseći nastavci bez veznika).
+- Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
+- Sljedeće: M16.2e, pa M16.3 (smijeh iz zvuka).
+- **CI (e4d0f6c):** transkripcija Linux + Windows, mjerenje ✅; pipeline Linux 1 ❌ / 1699 — `test_pokusaji_dugi::test_spremljeni_agenti_imaju_plan_prije` nije znao nove spremljene agente (`m16e`, `m16f`, dva paketa) → popravljen test.

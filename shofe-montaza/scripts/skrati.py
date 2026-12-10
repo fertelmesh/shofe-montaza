@@ -28,6 +28,7 @@ VEZNICI = {
     "a", "ali", "al", "i", "pa", "te", "no", "nego", "vec", "zato", "jer", "dakle", "onda", "stoga",
     "medjutim", "takodjer", "isto", "to", "taj", "ta", "tu", "tamo", "ovo", "ono", "toga", "tome",
     "znaci", "naime", "inace", "ili", "kao", "zbog", "time", "ondje", "tad", "tada", "osim", "jos",
+    "cak",
 }
 STOP = {
     "sam", "smo", "ste", "su", "je", "jesu", "biti", "bio", "bila", "bilo", "bili", "bude", "budu",
@@ -47,7 +48,7 @@ TEZINA_OCJENE = 2.0  # važnost² × trajanje: ocjena 5 vrijedi ~2,8× više po 
 
 
 class Misao:
-    __slots__ = ("n", "idx", "od", "do", "trajanje", "tekst", "vaznost", "razlog", "obavezno")
+    __slots__ = ("n", "idx", "od", "do", "trajanje", "tekst", "vaznost", "razlog", "obavezno", "zadnje")
 
     def __init__(self, idx, words, pad):
         self.idx = idx
@@ -58,6 +59,7 @@ class Misao:
         self.vaznost = 2.5
         self.razlog = []
         self.obavezno = False
+        self.zadnje = 0  # M16.2b: 2 = --nebitno (uvijek van), 1 = Claude ocjena 1 (van prije svih ostalih)
         self.n = 0
 
 
@@ -99,8 +101,11 @@ def atomic(words, a, b):
     if len(a) <= 4 and _first_tok(words, a[0]) in NAJAVA and words[b[0]].get("g") == words[a[-1]].get("g"):
         return True  # najava bez sadržaja nema smisla
     first = words[b[0]]["w"].lstrip("\"'„“«(")
-    if not SENT_END.search(end) and first[:1].islower() and words[b[0]].get("g") == words[a[-1]].get("g"):
-        return True  # misao se nastavlja preko pauze
+    if first[:1].islower() and words[b[0]].get("g") == words[a[-1]].get("g"):
+        # misao se nastavlja preko pauze. M16.2b: i iza točke — whisper zapiše redni broj s točkom („koji su
+        # 1940.“ ⏸ „sklopili mir…“, „Od 1988.“ ⏸ „glasačke kutije…“) ili točku usred rečenice („Josemite.
+        # raznolikosti…“); hrvatska rečenica ne počinje malim slovom, pa pola bez druge pole nema smisla
+        return True
     return False
 
 
@@ -216,9 +221,12 @@ def score(misli, words, analiza=None, ocjene=None, obavezno=(), nebitno=()):
                 r.append("loš kadar")
             m.vaznost = v
             m.razlog = r
+        if m.n in ocjene and ocjene[m.n] <= 1:
+            m.zadnje = 1
         if m.n in nebitno:
             m.vaznost = 0.5
             m.razlog = ["nebitno"]
+            m.zadnje = 2
         if m.n in obavezno:
             m.obavezno = True
             m.razlog = ["obavezno"] + m.razlog
@@ -231,7 +239,46 @@ def choose(misli, lanci, budget):
 
     budget: sekunde (procjena trajanja misli). → skup indeksa misli koje ostaju, ili None ako
     obavezne misli ne stanu.
+
+    M16.2b (agenti s pravim Claudeom): naprtnjača je višak vremena punila i mislima s `--nebitno` ili ocjenom 1
+    (kratki ostatak priče, „Zemlja tisuću jezera“ bez „Finska je …“), dok su važnije ispadale. Sad: `--nebitno`
+    nikad ne ostaje; ocjena 1 ostaje samo kad sve ostale (koje lanci dopuštaju) već stanu — kao „dopuna“.
     """
+    nebitne = {k for k, m in enumerate(misli) if m.zadnje >= 2 and not m.obavezno}
+    # ocjena 1 na početku lanca koji nastavlja važnija misao („A ovo je zlatna rečenica.“) nije dopuna: bez nje
+    # ne bi mogla ostati ni ta važnija → takva se bira normalno
+    jedinice = set()
+    for lanac in lanci:
+        for k in reversed(lanac):
+            if misli[k].obavezno or k in nebitne:
+                if misli[k].obavezno:
+                    break
+                continue
+            if misli[k].zadnje != 1:
+                break
+            jedinice.add(k)
+    keep = _choose(misli, lanci, budget, nebitne | jedinice, set())
+    if keep is None:
+        return _choose(misli, lanci, budget, nebitne, set()) if jedinice else None
+    if jedinice and keep >= _dopustene(lanci, nebitne | jedinice):
+        dopuna = _choose(misli, lanci, budget, nebitne, keep)
+        if dopuna is not None:
+            return dopuna
+    return keep
+
+
+def _dopustene(lanci, zabrana):
+    """Misli koje se uopće mogu zadržati kad su `zabrana` van (lanac: samo početak do prve zabranjene)."""
+    out = set()
+    for lanac in lanci:
+        for k in lanac:
+            if k in zabrana:
+                break
+            out.add(k)
+    return out
+
+
+def _choose(misli, lanci, budget, zabrana, mora):
     res = max(0.05, budget / 4000.0)
     W = int(budget / res + 1e-9)
     if W <= 0:
@@ -250,12 +297,15 @@ def choose(misli, lanci, budget):
             w += int(math.ceil(m.trajanje / res - 1e-9))
             v += m.vaznost ** TEZINA_OCJENE * max(m.do - m.od, 0.3) + (BIG if m.obavezno else 0.0)
             opts.append((w, v))
-        # ako je obavezna misao u lancu, opcije bez nje nisu dopuštene
-        last_must = max((j + 1 for j, k in enumerate(lanac) if misli[k].obavezno), default=0)
+        # ako je obavezna misao u lancu, opcije bez nje nisu dopuštene; zabranjena prekida lanac
+        last_must = max((j + 1 for j, k in enumerate(lanac) if misli[k].obavezno or k in mora), default=0)
+        max_j = min((j for j, k in enumerate(lanac) if k in zabrana), default=len(lanac))
+        if last_must > max_j:
+            return None
         new = np.full(W + 1, NEG)
         choice = np.zeros(W + 1, dtype=np.int16)
         for j, (wj, vj) in enumerate(opts):
-            if j < last_must or wj > W:
+            if j < last_must or j > max_j or wj > W:
                 continue
             cand = np.full(W + 1, NEG)
             cand[wj:] = dp[: W + 1 - wj] + vj

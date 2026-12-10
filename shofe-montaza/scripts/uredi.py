@@ -120,6 +120,17 @@ def timeline(words, edit, pj):
                 continue
             out.append({"i": i, "s": s / speed, "e": e / speed, "t": tok, "seg": owner.get(i)})
     out.sort(key=lambda w: w["s"])
+    # M16.2b: riječ nulte duljine na granici dvaju odsječaka (whisper „je učinjen" 141,03–141,03) words_in stavi u
+    # oba, pa je bila u popisu dvaput — skrati je tada vidio dvije misli i rezao usred rečenice. Jednom, s tekstom.
+    prvi, uniq = {}, []
+    for w in out:
+        p = prvi.get(w["i"])
+        if p is None:
+            prvi[w["i"]] = w
+            uniq.append(w)
+        elif not p["t"] and w["t"]:
+            p["t"] = w["t"]
+    out = uniq
     r = spica.raspored(edit, cuts, speed, pj["fps"], total / speed, spica_rijeci(words, edit, kept, cuts))
     if r:  # vremena kao u videu koji korisnik gleda (sa špicom)
         for w in out:

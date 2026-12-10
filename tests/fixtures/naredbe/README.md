@@ -72,3 +72,19 @@ ima smisla samo uz plan koji su agenti dobili (`radovi16` u `test_naredbe_novi.p
     python tests/mjerenje_naredbi.py savrseni $P tests/fixtures/naredbe/naredbe_pokusaji.json
     python tests/mjerenje_naredbi.py agent $P tests/fixtures/naredbe/naredbe_pokusaji.json MAPA
     python tests/mjerenje_naredbi.py ocijeni $P tests/fixtures/naredbe/naredbe_pokusaji.json o1=tests/fixtures/naredbe/agent_m16d_opus1.json.gz …
+
+## Skrati na N sekundi (M16.2b)
+
+- `naredbe_skrati.json` — 24 naredbe „skrati" Markovim riječima na 8 reelova iz paketa pokusaji170 + pokusaji175:
+  `n` (ciljno trajanje gotovog videa) ili `za` (kraće za toliko od videa kakav je agent dobio), `vazno` = misli koje
+  je Marko rekao da ostanu (tema, početak, kraj), `nebitno` = koje je rekao izbaciti, `bez_promjene` = video je već
+  kraći. Ocjena `ocijeni_skrati`: ≤ N, ne kraće od N − max(20 % N, 8 s), nijedna rečenica prerezana
+  (`prekinute_recenice`, točka ispred malog slova nije kraj), `vazno` cijelo, `nebitno` van, nijedan pokušaj vraćen.
+  Napisan prije agenata. `savrseni` 24 / 24 (`--alat` = samo `skrati N`, bez citata: 17 / 24).
+- `agent_m16e_*.json.gz` — zasebni agenti sa skillom 0.99.21: `opus1`, `opus2` (Opus 5.5), `sonnet1`, `sonnet2`
+  (Sonnet 5.5): 23, 24, 24, 22 / 24, uz 8–25 ručnih `makni` (zaobilazili prerezane rečenice i punilo).
+- `agent_m16f_*.json.gz` — isto sa skillom 0.99.22 (popravci alata): `opus3`, `sonnet3` — 24 / 24, samo `skrati`.
+
+    P=tests/fixtures/naredbe/paket_pokusaji170.json.gz,tests/fixtures/naredbe/paket_pokusaji175.json.gz
+    python tests/mjerenje_naredbi.py savrseni $P tests/fixtures/naredbe/naredbe_skrati.json [--alat]
+    python tests/mjerenje_naredbi.py ocijeni $P tests/fixtures/naredbe/naredbe_skrati.json o1=tests/fixtures/naredbe/agent_m16e_opus1.json.gz …
