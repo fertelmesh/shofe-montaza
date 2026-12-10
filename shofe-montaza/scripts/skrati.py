@@ -28,8 +28,17 @@ VEZNICI = {
     "a", "ali", "al", "i", "pa", "te", "no", "nego", "vec", "zato", "jer", "dakle", "onda", "stoga",
     "medjutim", "takodjer", "isto", "to", "taj", "ta", "tu", "tamo", "ovo", "ono", "toga", "tome",
     "znaci", "naime", "inace", "ili", "kao", "zbog", "time", "ondje", "tad", "tada", "osim", "jos",
-    "cak",
+    "cak", "zatim", "potom",
 }
+# M16.2e: „Nakon toga…", „Osim toga…" — dvije riječi na početku
+VEZNICI2 = {("nakon", "toga"), ("poslije", "toga"), ("prije", "toga"), ("uz", "to"), ("zbog", "toga")}
+# M16.2e: zamjenica 3. lica među prve 4 riječi („Na njima je sigurno kupati se", „Njegov je otac…") upućuje na
+# nekoga iz prethodne rečenice
+ZAMJENICE = {"on", "ona", "oni", "one", "njega", "njemu", "njim", "njime", "nju", "njoj", "njom", "njih", "njima",
+             "ga", "mu", "ju", "im"}
+POSVOJNE = ("njegov", "njezin", "njen", "njihov")
+# M16.2e: „Ima i tisuću otoka…" — „i" iza glagola postojanja znači „također"
+POSTOJI = {"ima", "imaju", "postoji", "postoje", "je", "su", "bio", "bila", "bilo", "bili", "bit", "bice"}
 STOP = {
     "sam", "smo", "ste", "su", "je", "jesu", "biti", "bio", "bila", "bilo", "bili", "bude", "budu",
     "ovaj", "ova", "ovo", "taj", "ta", "to", "onaj", "ona", "ono", "koji", "koja", "koje", "kojeg",
@@ -48,7 +57,8 @@ TEZINA_OCJENE = 2.0  # važnost² × trajanje: ocjena 5 vrijedi ~2,8× više po 
 
 
 class Misao:
-    __slots__ = ("n", "idx", "od", "do", "trajanje", "tekst", "vaznost", "razlog", "obavezno", "zadnje")
+    __slots__ = ("n", "idx", "od", "do", "trajanje", "tekst", "vaznost", "razlog", "obavezno", "zadnje",
+                 "uz_sljedecu")
 
     def __init__(self, idx, words, pad):
         self.idx = idx
@@ -61,6 +71,7 @@ class Misao:
         self.obavezno = False
         self.zadnje = 0  # M16.2b: 2 = --nebitno (uvijek van), 1 = Claude ocjena 1 (van prije svih ostalih)
         self.n = 0
+        self.uz_sljedecu = False  # M16.2e: --zajedno — ne smije se rezati između ove i sljedeće misli
 
 
 # ---------------------------------------------------------------- 1. i 2. misli i veze
@@ -109,11 +120,46 @@ def atomic(words, a, b):
     return False
 
 
+def _toks(words, s, n):
+    """Prvih n riječi (fold) prve rečenice misli s."""
+    out = []
+    for i in s:
+        t = fold(words[i]["w"])
+        if t:
+            out.append(t)
+        if len(out) >= n or kraj_recenice(words, i):
+            break
+    return out
+
+
+def nastavlja(words, s):
+    """→ razlog (kratko) ako rečenica s počinje kao nastavak prethodne, inače None.
+
+    Veznik ili pokazna riječ na početku („A", „Zato", „To", „Zatim"…), „Nakon toga", zamjenica 3. lica među
+    prve 4 riječi („Na njima je…", „Njihov je…") ili „i" = „također" iza glagola postojanja („Ima i tisuću
+    otoka…"), „također" kao druga riječ („Grad također…"). M16.2e: agenti s pravim Claudeom M16.2b morali su
+    takve ocjenjivati 1 da ne ostanu bez rečenice na koju se odnose."""
+    t = _toks(words, s, 4)
+    if not t:
+        return None
+    if t[0] in VEZNICI:
+        return t[0]
+    if len(t) >= 2:
+        if (t[0], t[1]) in VEZNICI2:
+            return f"{t[0]} {t[1]}"
+        if t[1] == "takodjer" or (t[1] == "i" and t[0] in POSTOJI):
+            return f"{t[0]} {t[1]}"
+    for x in t:
+        if x in ZAMJENICE or x.startswith(POSVOJNE):
+            return x
+    return None
+
+
 def depends(words, a, b):
-    """True ako rečenica b ne smije ostati bez a (počinje veznikom ili pokaznom riječju)."""
+    """True ako rečenica b ne smije ostati bez a (počinje kao nastavak — `nastavlja`)."""
     if b[0] != a[-1] + 1 and words[b[0]]["s"] - words[a[-1]]["e"] > 3.0:
         return False
-    return _first_tok(words, b[0]) in VEZNICI
+    return nastavlja(words, b) is not None
 
 
 def build_thoughts(words, idxs, pad):
@@ -130,13 +176,46 @@ def build_thoughts(words, idxs, pad):
         m = Misao([i for s in u for i in s], words, pad)
         m.n = len(misli) + 1
         misli.append(m)
+    veze = [k > 0 and depends(words, misli[k - 1].idx, m.idx) for k, m in enumerate(misli)]
+    return misli, _lanci(veze)
+
+
+def _lanci(veze):
+    """veze[k] = misao k ne smije ostati bez k−1 → lanci (popisi uzastopnih misli)."""
     lanci = []
-    for k, m in enumerate(misli):
-        if lanci and depends(words, misli[k - 1].idx, m.idx):
+    for k, v in enumerate(veze):
+        if lanci and v:
             lanci[-1].append(k)
         else:
             lanci.append([k])
-    return misli, lanci
+    return lanci
+
+
+def povezi(misli, lanci, nastavci=(), zajedno=(), samostalno=()):
+    """M16.2e: Claudeove veze. `nastavci` = brojevi misli koje ne smiju ostati bez prethodne („Nalazi se na otoku
+    Upolu" iza „Apia je glavni grad Samoe"); `zajedno` = rasponi (a, b) misli koje ostaju ili odlaze zajedno
+    (priča od više misli); `samostalno` = misli kojima je automatski `^` kriv (smiju ostati same). Raspon postaje dio jednog lanca u kojem se ne smije rezati unutar raspona — isto kao
+    „sve ili ništa", a misli prije raspona u istom lancu i dalje smiju ostati same. → novi lanci."""
+    veze = [False] * len(misli)
+    for lanac in lanci:
+        for k in lanac[1:]:
+            veze[k] = True
+    for n in samostalno:  # Claude: automatski ^ je kriv („Ovo nije zbogom." iza nepovezane rečenice)
+        if 1 <= n <= len(misli):
+            veze[n - 1] = False
+    for n in nastavci:
+        if 2 <= n <= len(misli):
+            veze[n - 1] = True
+    for a, b in zajedno:
+        for k in range(a - 1, b - 1):
+            misli[k].uz_sljedecu = True
+            veze[k + 1] = True
+    return _lanci(veze)
+
+
+def _rezovi(misli, lanac):
+    """Dopušteni broj misli j koje ostaju s početka lanca (0..len): ne unutar `--zajedno`."""
+    return [j for j in range(len(lanac) + 1) if j in (0, len(lanac)) or not misli[lanac[j - 1]].uz_sljedecu]
 
 
 # ---------------------------------------------------------------- 3. važnost
@@ -260,21 +339,21 @@ def choose(misli, lanci, budget):
     keep = _choose(misli, lanci, budget, nebitne | jedinice, set())
     if keep is None:
         return _choose(misli, lanci, budget, nebitne, set()) if jedinice else None
-    if jedinice and keep >= _dopustene(lanci, nebitne | jedinice):
+    if jedinice and keep >= _dopustene(misli, lanci, nebitne | jedinice):
         dopuna = _choose(misli, lanci, budget, nebitne, keep)
         if dopuna is not None:
             return dopuna
     return keep
 
 
-def _dopustene(lanci, zabrana):
-    """Misli koje se uopće mogu zadržati kad su `zabrana` van (lanac: samo početak do prve zabranjene)."""
+def _dopustene(misli, lanci, zabrana):
+    """Misli koje se uopće mogu zadržati kad su `zabrana` van (lanac: samo početak do prve zabranjene, i to
+    do dopuštenog reza — ne unutar `--zajedno`)."""
     out = set()
     for lanac in lanci:
-        for k in lanac:
-            if k in zabrana:
-                break
-            out.add(k)
+        do = min((j for j, k in enumerate(lanac) if k in zabrana), default=len(lanac))
+        j = max(j for j in _rezovi(misli, lanac) if j <= do)
+        out.update(lanac[:j])
     return out
 
 
@@ -300,12 +379,13 @@ def _choose(misli, lanci, budget, zabrana, mora):
         # ako je obavezna misao u lancu, opcije bez nje nisu dopuštene; zabranjena prekida lanac
         last_must = max((j + 1 for j, k in enumerate(lanac) if misli[k].obavezno or k in mora), default=0)
         max_j = min((j for j, k in enumerate(lanac) if k in zabrana), default=len(lanac))
-        if last_must > max_j:
+        dopusteno = {j for j in _rezovi(misli, lanac) if last_must <= j <= max_j}
+        if not dopusteno:
             return None
         new = np.full(W + 1, NEG)
         choice = np.zeros(W + 1, dtype=np.int16)
         for j, (wj, vj) in enumerate(opts):
-            if j < last_must or j > max_j or wj > W:
+            if j not in dopusteno or wj > W:
                 continue
             cand = np.full(W + 1, NEG)
             cand[wj:] = dp[: W + 1 - wj] + vj
@@ -343,4 +423,51 @@ def parse_ocjene(spec, n_max):
             if not 1 <= k <= n_max:
                 raise sadrzaj.Greska(f"nema misli #{k} (misli su 1–{n_max})")
             out[k] = float(m.group(3))
+    return out
+
+
+def _rasponi(spec, n_max, sto):
+    out = []
+    for part in re.split(r"[,;\s]+", (spec or "").strip()):
+        if not part:
+            continue
+        m = re.fullmatch(r"#?(\d+)(?:[-–]#?(\d+))?", part)
+        if not m:
+            raise sadrzaj.Greska(f"ne razumijem {sto} „{part}“ (primjer: 8 ili 7-9)")
+        a, b = int(m.group(1)), int(m.group(2) or m.group(1))
+        if b < a:
+            raise sadrzaj.Greska(f"„{part}“: kraj je prije početka")
+        for k in (a, b):
+            if not 1 <= k <= n_max:
+                raise sadrzaj.Greska(f"nema misli #{k} (misli su 1–{n_max})")
+        out.append((a, b))
+    return out
+
+
+def parse_samostalno(specs, n_max):
+    """['10,12'] → {10, 12}: misli koje smiju ostati i bez prethodne (ukida automatski `^`)."""
+    return {k for spec in specs or () for a, b in _rasponi(spec, n_max, "samostalno") for k in range(a, b + 1)}
+
+
+def parse_nastavci(specs, n_max):
+    """['8,12', '15-16'] → {8, 12, 15, 16}: misao ne smije ostati bez prethodne (#1 nema prethodnu)."""
+    out = set()
+    for spec in specs or ():
+        for a, b in _rasponi(spec, n_max, "nastavak"):
+            for k in range(a, b + 1):
+                if k == 1:
+                    raise sadrzaj.Greska("#1 nema prethodnu misao (nastavak je misao koja ne smije ostati bez "
+                                         "one prije nje)")
+                out.add(k)
+    return out
+
+
+def parse_zajedno(specs, n_max):
+    """['7-9', '12-13'] → [(7, 9), (12, 13)]: misli koje ostaju ili odlaze zajedno."""
+    out = []
+    for spec in specs or ():
+        for a, b in _rasponi(spec, n_max, "zajedno"):
+            if b == a:
+                raise sadrzaj.Greska(f"--zajedno {a}: treba raspon od barem dvije misli (npr. {a}-{a + 1})")
+            out.append((a, b))
     return out

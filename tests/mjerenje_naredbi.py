@@ -260,7 +260,8 @@ def prekinute_recenice(ref, words, prije, poslije):
 
 def ocijeni_skrati(ref, cmd, words, prije_edit, novi_edit, pj):
     """M16.2b „skrati na N sekundi" / „skrati za 15" / „… ali ostavi X" / „… a Y izbaci". Pogodak kad: gotovi video
-    ≤ N (+0,05 s) i ne kraći od N − max(20 % N, 8 s); nijedna rečenica prekinuta (`prekinute_recenice`); svaka
+    ≤ N (+0,05 s) i ne kraći od N − max(20 % N, 8 s); nijedna rečenica prekinuta (`prekinute_recenice`), nijedan
+    nastavak bez početka retka (`viseci_nastavci`, M16.2e); svaka
     misao iz `vazno` ne izgubi > 15 % zvuka; svaka iz `nebitno` koja je bila u videu ≤ 25 %; nijedan izbačeni
     pokušaj ne vraća se. `bez_promjene` (video već ≤ N): pogodak samo ako je video isti. Uz to (bez utjecaja na
     pogodak) `hook` = prva misao videa je ostala."""
@@ -287,6 +288,11 @@ def ocijeni_skrati(ref, cmd, words, prije_edit, novi_edit, pj):
     if prek:
         o["prekinuto"] = [f"m{m}: {a} | {b}" for m, a, b in prek]
         o["razlozi"].append("prekinuta_recenica")
+    vis = viseci_nastavci(ref, words, prije, poslije)
+    if vis:
+        # M16.2e: druga rečenica FLEURS retka bez prve („Nalazi se na otoku…" bez „Apia je glavni grad…")
+        o["viseci"] = [f"m{m}: {t}" for m, t in vis]
+        o["razlozi"].append("viseci_nastavak")
     vazno, nebitno = set(cmd.get("vazno") or ()), set(cmd.get("nebitno") or ())
     for u in uz:
         a, b = _udio(u, prije), _udio(u, poslije)
@@ -746,9 +752,73 @@ def _savrseni_skrati(cilj, ref, words, n, samo_alat=False):
                 for d in dijelovi:
                     if len(d) >= 2 or len(dijelovi) == 1:
                         argv += [opt, _citat(words, d[:6])]
+        # M16.2e: savršeni čitatelj zna i koje su rečenice jedan FLEURS redak (druga se odnosi na prvu: „Apia je
+        # glavni grad Samoe. Nalazi se na otoku Upolu…") → `--nastavak` za svaku misao `--proba` popisa koja
+        # počinje unutar retka, kao Claude koji pročita popis
+        nast = nastavci_reference(ref, words, edit, json.loads((cilj / "project.json").read_text(encoding="utf-8")))
+        if nast:
+            argv += ["--nastavak", ",".join(map(str, nast))]
     kod, izlaz = _uredi(cilj, argv)
     if kod:
         print(f"{n['id']}: greška uredi.py skrati: {izlaz.strip().splitlines()[-1:]}", flush=True)
+
+
+def misli_videa(words, edit, pj):
+    """Misli `skrati --proba` za video kakav je (isti brojevi kao u popisu)."""
+    import skrati as sk
+    import uredi
+    tl = uredi.timeline(words, edit, pj)[0]
+    return sk.build_thoughts(words, sorted(w["i"] for w in tl), 0.0)[0]
+
+
+def recenice_uzimanja(words, u):
+    """Riječi uzimanja reference podijeljene na rečenice (`_kraj_strogo`) → [[indeksi]]."""
+    idx = sorted(_rijeci_u_uzimanju(words, u))
+    out, cur = [], []
+    for a, b in zip(idx, idx[1:] + [None]):
+        cur.append(a)
+        if b is None or _kraj_strogo(words, a, b):
+            out.append(cur)
+            cur = []
+    return out
+
+
+def nastavci_reference(ref, words, edit, pj):
+    """M16.2e: brojevi misli videa koje počinju unutar FLEURS retka iza njegove prve rečenice (retci od više
+    rečenica su uzastopne rečenice istog članka) → za `skrati --nastavak`."""
+    misli = misli_videa(words, edit, pj)
+    gdje = {i: m.n for m in misli for i in m.idx}
+    out = set()
+    for u in ref["uzimanja"]:
+        if u["uloga"] != "zadrzi":
+            continue
+        brojevi = [gdje.get(i) for i in sorted(_rijeci_u_uzimanju(words, u))]
+        brojevi = [b for b in brojevi if b]
+        if brojevi:
+            out |= {b for b in brojevi if b > brojevi[0]}
+    return sorted(out)
+
+
+def viseci_nastavci(ref, words, prije, poslije):
+    """M16.2e: FLEURS redak od više rečenica kojem je prva rečenica izbačena, a neka kasnija ostala („Nalazi se
+    na otoku Upolu…" bez „Apia je glavni grad Samoe.") → [(misao, početak viseće rečenice)]. Rečenica je u videu
+    kad je u njemu barem pola njezinih riječi; gleda se samo redak čija je prva rečenica bila u videu."""
+    vp, vn = set(_u_videu(words, prije)), set(_u_videu(words, poslije))
+    out = []
+    for u in ref["uzimanja"]:
+        if u["uloga"] != "zadrzi":
+            continue
+        rs = recenice_uzimanja(words, u)
+        if len(rs) < 2:
+            continue
+        def ud(r, v):
+            return sum(i in v for i in r) / len(r)
+        if ud(rs[0], vp) < 0.5 or ud(rs[0], vn) >= 0.5:
+            continue
+        ostale = [r for r in rs[1:] if ud(r, vn) >= 0.5 and ud(r, vp) >= 0.5]
+        if ostale:
+            out.append((u["misao"], " ".join(words[i]["w"] for i in ostale[0][:5])))
+    return out
 
 
 def _savrseni_uzmi(cilj, ref, words, n):
