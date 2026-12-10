@@ -107,6 +107,37 @@ def test_transcribe_tiny_skupno_isto_kao_serijski(tmp_path):
     assert sum(abs(x["s"] - y["s"]) <= 0.5 for x, y in parovi) >= 0.8 * len(parovi), parovi
 
 
+@pytest.mark.skipif(os.environ.get("SHOFE_WHISPER_TEST") != "1", reason="postavi SHOFE_WHISPER_TEST=1")
+def test_transcribe_tiny_odjek_upita(tmp_path):
+    """M16.2d: zadana transkripcija (S upitom rječnika) ne smije ostaviti odjek upita. Na Linuxu (EPYC 7763) tiny s
+    upitom na klip2 u oba načina napiše samo „Kutina, Kutina, SF klima uređaj, Sunčani4M, klima uređaj" (M16.2c);
+    popravak odjeka taj dio prepiše bez upita → govor. Na procesorima gdje tiny i s upitom čuje govor nema što
+    popraviti, a provjera je ista."""
+    pytest.importorskip("faster_whisper")
+    clips = tmp_path / "k"
+    clips.mkdir()
+    shutil.copy(FIX / "klip2.mp4", clips / "klip2.mp4")
+    proj = tmp_path / "p"
+    r = subprocess.run([sys.executable, str(SCRIPTS / "prepare.py"), str(clips), "--out", str(proj)],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    assert r.returncode == 0, r.stderr
+    env = {k: v for k, v in os.environ.items() if k not in ("SHOFE_UPIT", "SHOFE_ODJEK")}
+    env.update(SHOFE_DIJAGNOZA="1", PYTHONUTF8="1")
+    for nacin in ("serijski", "skupno"):
+        r = subprocess.run([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--model", "tiny",
+                            "--nacin", nacin], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           env=env)
+        assert r.returncode == 0, r.stderr
+        t = json.loads((proj / "transcript.json").read_text(encoding="utf-8"))
+        words, odj = t["words"], t["obrada"].get("odjek_upita")
+        print(nacin, t["obrada"].get("procesor"), " ".join(w["w"] for w in words), "| odjek:",
+              [(z["tekst"], z["culo"], z["odluka"]) for z in (odj or {}).get("popis", [])])
+        assert t["obrada"]["upit"] == "glavni"
+        assert _odjek_upita(words) < 0.5, (nacin, _rijeci(words))
+        assert len(KLIP2_GOVOR & set(_rijeci(words))) >= 3, (nacin, _rijeci(words))
+        assert all(z["odluka"] != "zadržano" for z in (odj or {}).get("popis", [])), odj
+
+
 UZORKUJ = """
 import json, sys
 sys.path.insert(0, sys.argv[1])
