@@ -1870,3 +1870,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Sljedeće: **M16.2b** („skrati na N sekundi" s pravim Claudeom), pa M16.3 (smijeh iz zvuka).
 - **CI (039ec55):** pipeline Linux + Windows, transkripcija Linux, mjerenje pokušaja ✅; transkripcija Windows ❌ opet `test_transcribe_tiny_skupno_isto_kao_serijski` (tiny serijski „kronak modom opevite“, PR ne dira transkripciju) → ponovljen job zelen. **PR #178 spojen.** Verzija 0.99.19. Ta nestabilnost je sad 4 od zadnjih 5 PR-ova → novi zadatak **M16.2c**: vjerojatni uzrok je faster-whisperov pad na uzorkovanje s temperaturom > 0 (nasumično) kad tiny ne prođe pragove — test treba deterministično dekodiranje.
 
+
+## 2026-12-10 11:15 — M16.2c Nestabilni test transkripcije na Windowsu
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173 bez Markova odgovora.
+- **Pretpostavka iz M16.2a bila je kriva.** Logovi 38 poslova `transkripcija` (19 runova): isti stroj daje svaki put isti tekst, a sva 4 pada su **Windows + Intel Xeon Platinum 8573C + MKL**. Klip2 govori „Drugi korak, skinite filter … To je to, vidimo se u Sunčanom putu!"; tiny s upitom rječnika ili čuje govor („Tog je kronak … vidimo se u sunčanom puto" — to nije bila besmislica) ili samo ponovi upit („Kutina, Kutina, SF klima uređaj, Sunčani4M"). Koje od toga, ovisi o procesoru; na Xeonu 8573C serijski je čuo govor, a skupno ponovio upit.
+- Test skupno = serijski sad uspoređuje bez upita (`SHOFE_UPIT=bez`) i stroži je: oba načina moraju čuti govor (ne odjek upita), ≥ 5 zajedničkih riječi. Prvi CI (222a452): prolazi na Linuxu (EPYC 7763) i **baš na Windowsu s Xeonom 8573C** — oba načina „Tog i korak, s kini trefi otem … vidimo se o sućanom puto".
+- Novo (proizvod, 0.99.20): `transcribe.load_model` postavi fiksno sjeme CTranslate2 — ponovno dekodiranje s uzorkovanjem (temperatura > 0; u CI-ju se na EPYC 7763 stvarno dogodilo, `ponovno_ponavljanje: 1`) sad je ponovljivo: isti video na istom računalu daje isti tekst. SKILL.md, README.
+- Novi testovi: `test_load_model_postavi_sjeme_prije_modela` (lažni model), `test_transcribe_tiny_sjeme_uzorkovanja` (CI: temperatura 1,0 u dva procesa → isti tekst; zvuk našim ffmpegom, PyAV u CI-ju ne radi — prvi pokušaj pao baš na tome). Lokalno testovi transkripcije, hibrida, Parakeeta, brzine, procesora (72) zeleni.
+- Novi zadatak **M16.2d**: odjek upita u glavnom prolazu (zaštita `samo_upit` zasad samo u popravcima; s turbom zabilježen na mrmljanju u M7.2).
+- Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
+- Sljedeće: **M16.2b** („skrati na N sekundi" s pravim Claudeom), pa M16.2d, M16.3 (smijeh iz zvuka).
