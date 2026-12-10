@@ -39,16 +39,24 @@ PRAGOVI = (0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.6)
 TOL = 0.5
 
 
-def _skini(url, dest):
+def _skini(url, dest, pokusaja=4):
+    """Poslužitelj AMI-ja zna vratiti 503 kad se brzo traži više datoteka: ponovi s čekanjem."""
     if dest.exists() and dest.stat().st_size > 0:
-        return
+        return True
     tmp = dest.with_suffix(dest.suffix + ".dio")
-    print(f"skidam {url}", flush=True)
-    req = urllib.request.Request(url, headers={"User-Agent": "shofe-mjerenje/1.0"})
-    with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
-        while b := r.read(1 << 20):
-            f.write(b)
-    tmp.replace(dest)
+    for k in range(pokusaja):
+        print(f"skidam {url}" + (f" (pokušaj {k + 1})" if k else ""), flush=True)
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "shofe-mjerenje/1.0"})
+            with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+                while b := r.read(1 << 20):
+                    f.write(b)
+            tmp.replace(dest)
+            return True
+        except Exception as e:  # noqa: BLE001
+            print(f"  ne ide: {e}", flush=True)
+            time.sleep(10 * (k + 1))
+    return False
 
 
 # ---------------------------------------------------------------- referenca
@@ -139,9 +147,16 @@ def zbroj(redovi):
 def cmd_skini(a):
     izv = Path(a.izvor)
     izv.mkdir(parents=True, exist_ok=True)
-    _skini(ANOT_URL, izv / "ami_public_manual_1.6.2.zip")
+    if not _skini(ANOT_URL, izv / "ami_public_manual_1.6.2.zip"):
+        sys.exit("oznake AMI-ja nisu skinute")
+    ima = []
     for m in a.sastanci.split(","):
-        _skini(WAV_URL.format(m=m), izv / f"{m}.Mix-Headset.wav")
+        if _skini(WAV_URL.format(m=m), izv / f"{m}.Mix-Headset.wav"):
+            ima.append(m)
+        time.sleep(3)
+    print(f"skinuto {len(ima)} / {len(a.sastanci.split(','))}: {', '.join(ima)}")
+    if len(ima) < 2:
+        sys.exit("premalo sastanaka za mjerenje")
 
 
 def ucitaj_zvuk(put):
