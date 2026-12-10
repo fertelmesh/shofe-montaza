@@ -1,0 +1,270 @@
+"""M16.3: smijeh i pljesak iz zvuka u karti videa (smijeh.py, analyze.py "zvukovi", pregled.html) i mjerenje na
+AMI sastancima (tests/mjerenje_smijeha.py; samo logika — pravo mjerenje je u smijeh.yml).
+
+Logika se testira bez modela (izmišljene vjerojatnosti, lažni tagger). Pravi model (CED-tiny) samo ako je već
+skinut (CI: predmemorija modela): govor bez smijeha ne smije dati smijeh.
+"""
+import io
+import json
+import os
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "shofe-montaza" / "scripts"
+FIX = ROOT / "tests" / "fixtures"
+sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(ROOT / "tests"))
+
+import smijeh as S  # noqa: E402
+import mjerenje_smijeha as MS  # noqa: E402
+
+
+def run(script, *args, env=None, ok=True):
+    e = {**os.environ, **(env or {})}
+    r = subprocess.run([sys.executable, str(SCRIPTS / script), *map(str, args)], env=e,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if ok:
+        assert r.returncode == 0, f"{script} pao:\n{r.stdout}\n{r.stderr}"
+    return r
+
+
+K2 = {"prozor": 2.0, "korak": 0.5, "prag": {"smijeh": 0.3}}   # kratki prozor za testove logike
+
+
+def _P(n, dijelovi):
+    """dijelovi: [(od_prozor, do_prozor, smijeh, pljesak)] → (n, 2)."""
+    P = np.zeros((n, 2), np.float32)
+    P[:, 0] = 0.02
+    for a, b, s, p in dijelovi:
+        P[a:b] = (s, p)
+    return P
+
+
+# ---------------------------------------------------------------- od vjerojatnosti do dijelova
+
+def test_smijeh_i_pljesak_odvojeno():
+    # prozor 2 s, korak 0,5 s: prozor i = [0,5 i, 0,5 i + 2]
+    P = _P(60, [(10, 14, 0.8, 0.0), (40, 46, 0.0, 0.9)])
+    z = S.nadji(P, 31.5, prozor=2.0, korak=0.5)
+    assert [x["vrsta"] for x in z] == ["smijeh", "pljesak"]
+    s, p = z
+    assert s["od"] == pytest.approx(5.5) and s["do"] == pytest.approx(8.0)   # srednja polovica prozora 10 … 13
+    assert s["sigurnost"] == pytest.approx(0.8)
+    assert p["od"] == pytest.approx(20.5) and p["do"] == pytest.approx(24.0)
+
+
+def test_prag_i_nastavak():
+    # 0,25 nije dovoljno za početak (prag 0,30), ali produži dio koji je počeo jakim prozorom (≥ 0,18)
+    P = _P(40, [(5, 8, 0.25, 0), (8, 10, 0.6, 0), (10, 14, 0.2, 0), (20, 26, 0.25, 0)])
+    z = S.nadji(P, 21.0, **K2)
+    assert len(z) == 1
+    assert z[0]["od"] == pytest.approx(5 * 0.5 + 0.5) and z[0]["do"] == pytest.approx(13 * 0.5 + 1.5)
+    assert S.nadji(P, 21.0, prozor=2.0, korak=0.5, prag={"smijeh": 0.2})[-1]["od"] == pytest.approx(10.5)   # i drugi
+    # zadano (4 s / 1 s, prag 0,10): slabi smijeh pod govorom (0,12) je smijeh, šum modela (0,03) nije
+    z = S.nadji(_P(30, [(10, 12, 0.12, 0)]), 33.0)
+    assert len(z) == 1 and z[0]["od"] == pytest.approx(11.0) and z[0]["do"] == pytest.approx(14.0)
+    assert S.nadji(_P(30, [(10, 12, 0.03, 0)]), 33.0) == []
+
+
+def test_kratka_rupa_spaja_duga_dijeli():
+    P = _P(60, [(10, 12, 0.7, 0), (14, 16, 0.7, 0)])     # rupa 2 prozora = 1 s između krajeva → … spojeno
+    assert len(S.nadji(P, 31.0, **K2)) == 1
+    P = _P(60, [(10, 12, 0.7, 0), (24, 26, 0.7, 0)])
+    assert len(S.nadji(P, 31.0, **K2)) == 2
+
+
+def test_rub_snimke_i_prazno():
+    assert S.nadji(np.zeros((0, 2), np.float32), 10.0) == []
+    P = _P(8, [(5, 8, 0.9, 0)])
+    z = S.nadji(P, 4.6, **K2)
+    assert z[0]["do"] <= 4.6
+
+
+def test_uz_odsjecke_iza_recenice():
+    odsj = [{"id": 1, "od": 0.0, "do": 3.0, "tekst": "Znaš onaj vic?"},
+            {"id": 2, "od": 3.5, "do": 7.0, "tekst": "Pa klima je radila, samo nije bila uključena."},
+            {"id": 3, "od": 10.0, "do": 12.0, "tekst": "Dobro, idemo dalje."}]
+    z = [{"vrsta": "smijeh", "od": 7.4, "do": 9.0, "sigurnost": 0.8},
+         {"vrsta": "pljesak", "od": 30.0, "do": 33.0, "sigurnost": 0.9}]
+    S.uz_odsjecke(z, odsj)
+    assert z[0]["iza"] == 2 and odsj[1]["smijeh"] is True and "smijeh" not in odsj[0]
+    assert "iza" not in z[1]                                   # daleko od svakog govora
+    # smijeh preko govora (smije se dok priča): odsječak u kojem je počeo
+    z = [{"vrsta": "smijeh", "od": 4.0, "do": 5.0, "sigurnost": 0.5}]
+    S.uz_odsjecke(z, odsj)
+    assert z[0]["iza"] == 2
+
+
+# ---------------------------------------------------------------- model (lažni)
+
+class _E:
+    def __init__(self, i, p):
+        self.index, self.prob = i, p
+
+
+class _St:
+    def accept_waveform(self, sr, x):
+        self.x = x
+
+
+class LazniTagger:
+    """„Smijeh" kad je prozor glasan (amplituda > 0,3), pljesak nikad."""
+    def __init__(self):
+        self.pozvano = 0
+
+    def create_stream(self):
+        return _St()
+
+    def compute(self, st, top_k=527):
+        self.pozvano += 1
+        glasno = float(np.abs(st.x).max()) > 0.3
+        return [_E(0, 0.9), _E(20, 0.85 if glasno else 0.05), _E(67, 0.01)]
+
+
+def test_vjerojatnosti_stupci_i_tisina():
+    x = np.zeros(10 * S.SR, np.int16)
+    x[4 * S.SR:5 * S.SR] = 20000                       # 4–5 s glasno
+    x[7 * S.SR:] = 100                                 # tiho, ali ne digitalna tišina
+    at = LazniTagger()
+    P = S.vjerojatnosti(x, at, prozor=2.0, korak=0.5)
+    assert P.shape == (17, 2)
+    assert P[:, 1].max() < 0.02                        # pljesak
+    assert P[6, 0] == pytest.approx(0.85) and P[0, 0] == 0  # prozor 3–5 s glasan; 0–2 s digitalna tišina: preskočen
+    assert at.pozvano < 17
+    z = S.nadji(P, 10.0, **K2)
+    assert len(z) == 1 and z[0]["od"] < 5.0 and z[0]["do"] > 4.0
+
+
+def test_nacin_iz_okoline(monkeypatch, tmp_path):
+    monkeypatch.setenv("SHOFE_ZVUKOVI", "0")
+    assert S.analiziraj(np.ones(16000, np.int16), 1.0)[0] is None
+    monkeypatch.setenv("SHOFE_ZVUKOVI", "ako_postoji")
+    monkeypatch.setenv("SHOFE_MODELI", str(tmp_path))           # prazna mapa modela: ne skida
+    z, nap, _ = S.analiziraj(np.ones(16000, np.int16), 1.0)
+    assert z is None and "nije skinut" in nap
+    assert not list(tmp_path.iterdir())
+    monkeypatch.delenv("SHOFE_ZVUKOVI")
+    assert S.nacin() == "da"
+
+
+# ---------------------------------------------------------------- karta videa
+
+def test_sazetak_i_pregled_pokazuju_smijeh(tmp_path):
+    import analyze
+    import pregled
+    an = {"shofe": "x", "trajanje": 20.0, "trajanje_analize_s": 1.0,
+          "zvuk": {"glasnoca_lufs": -16, "vrh_dbtp": -2, "napomena": "ok"}, "govor": None, "govornici": None,
+          "tisine": [], "postavke": {"tisina_min": 0.5}, "slika": None, "kadrovi": [], "promjene_scene": [],
+          "spojevi_klipova": [], "losi_kadrovi": [], "teme": [], "trenuci": [],
+          "odsjecci": [{"id": 1, "od": 0.0, "do": 4.0, "tekst": "Klima je radila, samo nije bila uključena.",
+                        "glasnoca_db": -20.0, "smijeh": True}],
+          "zvukovi": [{"vrsta": "smijeh", "od": 4.2, "do": 6.0, "sigurnost": 0.77, "iza": 1}]}
+    txt = analyze.summary_text(an)
+    assert "Smijeh iz zvuka: 1, pljesak: 0" in txt
+    assert f"smijeh  {analyze.fmt_time(4.2)}-{analyze.fmt_time(6.0)} (0.77)  iza #1: Klima je radila" in txt
+    assert "! smijeh iza" in txt
+    an2 = {**an, "zvukovi": None, "zvukovi_napomena": "model nije skinut"}
+    assert "Smijeh / pljesak: nije mjereno — model nije skinut" in analyze.summary_text(an2)
+    d = pregled.page_data(tmp_path, an, None)
+    assert d["zvukovi"][0]["iza"] == 1
+    assert 'LANES.push(["zvukovi", "Smijeh"' in pregled.TEMPLATE
+
+
+def test_analyze_bez_zvukova(tmp_path):
+    p = tmp_path / "proj"
+    p.mkdir()
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=f=300:d=3:sample_rate=48000",
+                    "-f", "lavfi", "-i", "color=c=gray:s=160x90:r=10:d=3", "-shortest", "-c:v", "libx264",
+                    "-c:a", "aac", str(p / "source.mp4")], check=True)
+    out = run("analyze.py", p, "--bez-zvukova", "--bez-slike").stdout
+    an = json.loads((p / "analiza.json").read_text(encoding="utf-8"))
+    assert an["zvukovi"] is None and "--bez-zvukova" in an["zvukovi_napomena"]
+    assert "Smijeh / pljesak: isključeno" in out
+
+
+def _model():
+    import govornici
+    import nastupi
+    m = Path(govornici.models_dir()) / nastupi.MODEL
+    return m if m.exists() else None
+
+
+@pytest.mark.skipif(_model() is None and not os.environ.get("SHOFE_GOVORNICI_TEST"),
+                    reason="CED-tiny nije skinut (CI ga ima u predmemoriji)")
+def test_pravi_model_govor_bez_smijeha():
+    """Sintetski hrvatski govor (klip1, klip2) i čisti ton: nijedan smijeh ni pljesak."""
+    import analyze
+    import nastupi
+    at = nastupi.tagger(nastupi.ensure_model())
+    for f in ("klip1.mp4", "klip2.mp4"):
+        x = analyze.decode_audio(FIX / f)
+        P = S.vjerojatnosti(x, at)
+        assert S.nadji(P, len(x) / S.SR) == [], (f, P.max(axis=0))
+    t = np.arange(5 * S.SR) / S.SR
+    ton = (0.3 * np.sin(2 * np.pi * 440 * t) * 32767).astype(np.int16)
+    assert S.nadji(S.vjerojatnosti(ton, at), 5.0) == []
+
+
+# ---------------------------------------------------------------- mjerenje (AMI)
+
+XML_A = """<?xml version="1.0"?><nite:root xmlns:nite="http://nite.sourceforge.net/">
+<w nite:id="EN2002a.A.words0" starttime="1.00" endtime="1.40">so</w>
+<vocalsound nite:id="EN2002a.A.words1" starttime="10.00" endtime="11.00" type="laugh"/>
+<vocalsound nite:id="EN2002a.A.words2" starttime="20.00" endtime="20.40" type="laugh"/>
+<vocalsound nite:id="EN2002a.A.words3" starttime="30.00" endtime="30.50" type="cough"/>
+<vocalsound nite:id="EN2002a.A.words4" type="laugh"/>
+</nite:root>"""
+XML_B = """<nite:root><vocalsound nite:id="x" starttime="10.80" endtime="12.20" type="laugh"/></nite:root>"""
+
+
+def _zip(tmp_path):
+    z = tmp_path / "ami.zip"
+    with zipfile.ZipFile(z, "w") as f:
+        f.writestr("words/EN2002a.A.words.xml", XML_A)
+        f.writestr("words/EN2002a.B.words.xml", XML_B)
+        f.writestr("words/ES2002a.A.words.xml", XML_B)
+    return z
+
+
+def test_ami_referenca(tmp_path):
+    assert MS.smijeh_iz_xml(XML_A) == [(10.0, 11.0), (20.0, 20.4)]
+    ref, po_g = MS.referenca(_zip(tmp_path), "EN2002a")
+    assert po_g == {"A": 2, "B": 1}
+    assert ref == [{"od": 10.0, "do": 12.2, "ljudi": 2, "trajanje": 2.2},
+                   {"od": 20.0, "do": 20.4, "ljudi": 1, "trajanje": 0.4}]
+    assert [MS.vazan(d) for d in ref] == [True, False]
+
+
+def test_ami_ocjena():
+    ref = [{"od": 10.0, "do": 12.2, "ljudi": 2, "trajanje": 2.2}, {"od": 20.0, "do": 20.4, "ljudi": 1, "trajanje": 0.4},
+           {"od": 50.0, "do": 52.0, "ljudi": 1, "trajanje": 2.0}]
+    nad = [{"vrsta": "smijeh", "od": 12.5, "do": 13.0}, {"vrsta": "smijeh", "od": 40.0, "do": 41.0},
+           {"vrsta": "pljesak", "od": 20.0, "do": 21.0}]
+    r = MS.ocijeni(nad, ref, 0.5)
+    assert r["nadeno"] == 2 and r["tocno"] == 1 and r["preciznost"] == 0.5 and r["krivih_na_sat"] == 2.0
+    assert r["odziv_vazni"] == 0.5 and r["odziv_zajednicki"] == 1.0 and r["odziv_svi"] == pytest.approx(0.333)
+    r["sati"] = 0.5
+    u = MS.zbroj([r, r])
+    assert u["nadeno"] == 4 and u["preciznost"] == 0.5 and u["odziv_vazni"] == 0.5 and u["krivih_na_sat"] == 2.0
+
+
+def test_ami_tablica(tmp_path):
+    rad = tmp_path / "rad"
+    rad.mkdir()
+    ref = [{"od": 12.0, "do": 14.0, "ljudi": 2, "trajanje": 2.0}]
+    (rad / "EN2002a.json").write_text(json.dumps({"sastanak": "EN2002a", "trajanje": 30.0, "referenca": ref,
+                                                  "postavke": {"4:1": {"sekundi": 1, "s_na_sat": 120}}}),
+                                      encoding="utf-8")
+    np.save(rad / "EN2002a_4_1.npy", _P(27, [(10, 12, 0.55, 0)]))      # zadani prozor 4 s / korak 1 s
+    rez = MS.tablica(rad)
+    u = rez["postavke"]["4:1"]["pragovi"]["0.3"]["ukupno"]
+    assert u["nadeno"] == 1 and u["preciznost"] == 1.0 and u["odziv_vazni"] == 1.0
+    assert rez["postavke"]["4:1"]["pragovi"]["0.6"]["ukupno"]["nadeno"] == 0
+    txt = MS.ispis(rez)
+    assert "| 4:1 | 120 | 0.3 | 1 | 100 % |" in txt and "Zadano po sastanku (4:1, prag 0.1)" in txt
