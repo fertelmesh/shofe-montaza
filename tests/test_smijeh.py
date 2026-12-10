@@ -34,6 +34,9 @@ def run(script, *args, env=None, ok=True):
     return r
 
 
+K2 = {"prozor": 2.0, "korak": 0.5, "prag": {"smijeh": 0.3}}   # kratki prozor za testove logike
+
+
 def _P(n, dijelovi):
     """dijelovi: [(od_prozor, do_prozor, smijeh, pljesak)] → (n, 2)."""
     P = np.zeros((n, 2), np.float32)
@@ -59,23 +62,27 @@ def test_smijeh_i_pljesak_odvojeno():
 def test_prag_i_nastavak():
     # 0,25 nije dovoljno za početak (prag 0,30), ali produži dio koji je počeo jakim prozorom (≥ 0,18)
     P = _P(40, [(5, 8, 0.25, 0), (8, 10, 0.6, 0), (10, 14, 0.2, 0), (20, 26, 0.25, 0)])
-    z = S.nadji(P, 21.0)
+    z = S.nadji(P, 21.0, **K2)
     assert len(z) == 1
     assert z[0]["od"] == pytest.approx(5 * 0.5 + 0.5) and z[0]["do"] == pytest.approx(13 * 0.5 + 1.5)
-    assert S.nadji(P, 21.0, prag={"smijeh": 0.2})[-1]["od"] == pytest.approx(10.5)   # niži prag: i drugi dio
+    assert S.nadji(P, 21.0, prozor=2.0, korak=0.5, prag={"smijeh": 0.2})[-1]["od"] == pytest.approx(10.5)   # i drugi
+    # zadano (4 s / 1 s, prag 0,10): slabi smijeh pod govorom (0,12) je smijeh, šum modela (0,03) nije
+    z = S.nadji(_P(30, [(10, 12, 0.12, 0)]), 33.0)
+    assert len(z) == 1 and z[0]["od"] == pytest.approx(11.0) and z[0]["do"] == pytest.approx(14.0)
+    assert S.nadji(_P(30, [(10, 12, 0.03, 0)]), 33.0) == []
 
 
 def test_kratka_rupa_spaja_duga_dijeli():
     P = _P(60, [(10, 12, 0.7, 0), (14, 16, 0.7, 0)])     # rupa 2 prozora = 1 s između krajeva → … spojeno
-    assert len(S.nadji(P, 31.0)) == 1
+    assert len(S.nadji(P, 31.0, **K2)) == 1
     P = _P(60, [(10, 12, 0.7, 0), (24, 26, 0.7, 0)])
-    assert len(S.nadji(P, 31.0)) == 2
+    assert len(S.nadji(P, 31.0, **K2)) == 2
 
 
 def test_rub_snimke_i_prazno():
     assert S.nadji(np.zeros((0, 2), np.float32), 10.0) == []
     P = _P(8, [(5, 8, 0.9, 0)])
-    z = S.nadji(P, 4.6)
+    z = S.nadji(P, 4.6, **K2)
     assert z[0]["do"] <= 4.6
 
 
@@ -130,7 +137,7 @@ def test_vjerojatnosti_stupci_i_tisina():
     assert P[:, 1].max() < 0.02                        # pljesak
     assert P[6, 0] == pytest.approx(0.85) and P[0, 0] == 0  # prozor 3–5 s glasan; 0–2 s digitalna tišina: preskočen
     assert at.pozvano < 17
-    z = S.nadji(P, 10.0)
+    z = S.nadji(P, 10.0, **K2)
     assert len(z) == 1 and z[0]["od"] < 5.0 and z[0]["do"] > 4.0
 
 
@@ -250,14 +257,14 @@ def test_ami_ocjena():
 def test_ami_tablica(tmp_path):
     rad = tmp_path / "rad"
     rad.mkdir()
-    ref = [{"od": 5.5, "do": 7.0, "ljudi": 2, "trajanje": 1.5}]
+    ref = [{"od": 12.0, "do": 14.0, "ljudi": 2, "trajanje": 2.0}]
     (rad / "EN2002a.json").write_text(json.dumps({"sastanak": "EN2002a", "trajanje": 30.0, "referenca": ref,
-                                                  "postavke": {"2:0.5": {"sekundi": 1, "s_na_sat": 120}}}),
+                                                  "postavke": {"4:1": {"sekundi": 1, "s_na_sat": 120}}}),
                                       encoding="utf-8")
-    np.save(rad / "EN2002a_2_0.5.npy", _P(57, [(10, 14, 0.55, 0)]))
+    np.save(rad / "EN2002a_4_1.npy", _P(27, [(10, 12, 0.55, 0)]))      # zadani prozor 4 s / korak 1 s
     rez = MS.tablica(rad)
-    u = rez["postavke"]["2:0.5"]["pragovi"]["0.3"]["ukupno"]
+    u = rez["postavke"]["4:1"]["pragovi"]["0.3"]["ukupno"]
     assert u["nadeno"] == 1 and u["preciznost"] == 1.0 and u["odziv_vazni"] == 1.0
-    assert rez["postavke"]["2:0.5"]["pragovi"]["0.6"]["ukupno"]["nadeno"] == 0
+    assert rez["postavke"]["4:1"]["pragovi"]["0.6"]["ukupno"]["nadeno"] == 0
     txt = MS.ispis(rez)
-    assert "| 2:0.5 | 120 | 0.3 | 1 | 100 % |" in txt and "Zadano po sastanku" in txt
+    assert "| 4:1 | 120 | 0.3 | 1 | 100 % |" in txt and "Zadano po sastanku (4:1, prag 0.1)" in txt

@@ -34,8 +34,8 @@ import smijeh  # noqa: E402
 ANOT_URL = "https://groups.inf.ed.ac.uk/ami/AMICorpusAnnotations/ami_public_manual_1.6.2.zip"
 WAV_URL = "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/{m}/audio/{m}.Mix-Headset.wav"
 SASTANCI = "EN2002a,ES2002a,IS1009a,TS3003a"
-POSTAVKE = "2:0.5,1:0.5,4:1"
-PRAGOVI = (0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.6)
+POSTAVKE = "4:1,2:0.5,2:1"
+PRAGOVI = (0.05, 0.07, 0.1, 0.12, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6)
 TOL = 0.5
 
 

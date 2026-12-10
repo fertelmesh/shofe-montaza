@@ -14,7 +14,7 @@ on:
         default: "EN2002a,ES2002a,IS1009a,TS3003a"
       postavke:
         description: "prozor:korak u sekundama (zarezom)"
-        default: "2:0.5,1:0.5,4:1"
+        default: "4:1,2:0.5,2:1"
   pull_request:
     paths:
       - shofe-montaza/scripts/smijeh.py
@@ -33,7 +33,7 @@ jobs:
       PYTHONUTF8: "1"
       SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
       SASTANCI: ${{ inputs.sastanci || 'EN2002a,ES2002a,IS1009a,TS3003a' }}
-      POSTAVKE: ${{ inputs.postavke || '2:0.5,1:0.5,4:1' }}
+      POSTAVKE: ${{ inputs.postavke || '4:1,2:0.5,2:1' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

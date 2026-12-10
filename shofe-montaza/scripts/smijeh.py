@@ -21,11 +21,14 @@ from pathlib import Path
 import numpy as np
 
 SR = 16000
-PROZOR = 2.0       # s zvuka koje model gleda odjednom (smijeh je kratak: 4 s prozor ga razvodni govorom)
-KORAK = 0.5        # s između prozora
+# Izmjereno na AMI (smijeh.yml, 96 min, 188 smijeha): prozor 4 s / korak 1 s je bitno precizniji od 2 s / 0,5 s
+# i 1 s / 0,5 s (91 % naspram 73 % i 55 % uz isti odziv) — model je učen na 10 s isječcima, kratki prozor
+# ga zbunjuje. Model smijehu pod govorom daje malu vjerojatnost, zato je prag nizak.
+PROZOR = 4.0       # s zvuka koje model gleda odjednom (isto kao nastupi.py)
+KORAK = 1.0        # s između prozora
 NASTAVAK = 0.6     # dio traje dok je vjerojatnost ≥ PRAG × NASTAVAK
 SPOJI = 1.0        # s: kraće rupe između dva komada iste vrste se spajaju
-PRAG = {"smijeh": 0.30, "pljesak": 0.40}
+PRAG = {"smijeh": 0.10, "pljesak": 0.40}
 
 # AudioSet indeksi (class_labels_indices.csv uz model; isti poredak kao u nastupi.py)
 GRUPE = {
