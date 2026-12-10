@@ -412,6 +412,64 @@ def uvoz(log, rad):
         raspakiraj(p, rad)
 
 
+def rep(rad, kljuc=None, odmaci=(0.0, 0.5, 0.75, 1.0), maxi=(2.0, 3.0, 4.0)):
+    """M16.3c: koliko važnog smijeha ostaje u montaži iza poante (smijeh.rep_iza) — poanta završi kad smijeh
+    počne, sljedeća riječ 0,5 s iza kraja smijeha. → {"rubovi": pomaci nađeno − referenca (percentili 10–90),
+    "tablica": [{odmak, max, nadeno, zadrzano (udio prvih `max` s smijeha), visak (s po smijehu)}]}."""
+    import smijeh as S
+    kljuc = kljuc or f"{S.CED} {S.PROZOR:g}:{S.KORAK:g}"
+    podaci, ds, de = [], [], []
+    for s in ucitaj_rad(rad):
+        if s.get("negativ"):
+            continue
+        P, prozor, korak = P_grupe(rad, s, kljuc)
+        z = [(x["od"], x["do"]) for x in S.nadji(P, s["trajanje"], prozor, korak) if x["vrsta"] == "smijeh"]
+        podaci.append((s["referenca"], z))
+        for od, do in z:
+            m = [r for r in s["referenca"] if r["od"] < do and r["do"] > od]
+            if m:
+                ds.append(od - min(r["od"] for r in m))
+                de.append(do - max(r["do"] for r in m))
+    pct = (10, 25, 50, 75, 90)
+    out = {"kljuc": kljuc, "rubovi": {"pocetak": [round(float(v), 2) for v in np.percentile(ds, pct)] if ds else [],
+                                      "kraj": [round(float(v), 2) for v in np.percentile(de, pct)] if de else []},
+           "tablica": []}
+    stari = (S.REP_ODMAK, S.REP_MAX)
+    try:
+        for odmak in odmaci:
+            for mx in maxi:
+                S.REP_ODMAK, S.REP_MAX = odmak, mx
+                kept = tot = visak = 0.0
+                n = 0
+                for ref, z in podaci:
+                    for r in ref:
+                        if not vazan(r):
+                            continue
+                        tot += min(r["do"] - r["od"], mx)
+                        hi = S.rep_iza(r["od"], z, r["do"] + 0.5)
+                        if hi <= r["od"]:
+                            continue
+                        n += 1
+                        kept += min(hi, r["do"]) - r["od"]
+                        visak += max(0.0, hi - r["do"])
+                out["tablica"].append({"odmak": odmak, "max": mx, "nadeno": n,
+                                       "zadrzano": round(kept / max(tot, 1e-9), 3),
+                                       "visak": round(visak / max(n, 1), 2)})
+    finally:
+        S.REP_ODMAK, S.REP_MAX = stari
+    return out
+
+
+def cmd_rep(a):
+    r = rep(a.rad, a.kljuc)
+    print(f"{r['kljuc']}: nađeni smijeh − referenca (percentili 10/25/50/75/90): početak {r['rubovi']['pocetak']}, "
+          f"kraj {r['rubovi']['kraj']}")
+    print("| odmak | najviše s | važnih nađeno | zadržano smijeha | višak s po smijehu |")
+    print("|---|---|---|---|---|")
+    for x in r["tablica"]:
+        print(f"| {x['odmak']:g} | {x['max']:g} | {x['nadeno']} | {x['zadrzano']:.0%} | {x['visak']:.2f} |")
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -440,8 +498,11 @@ def main():
     s = sub.add_parser("tablica")
     s.add_argument("--rad", required=True)
     s.add_argument("--json")
+    s = sub.add_parser("rep", help="M16.3c: koliko smijeha iza poante ostaje u montaži")
+    s.add_argument("--rad", required=True)
+    s.add_argument("--kljuc", help="„model prozor:korak” (zadano: kao proizvod)")
     a = ap.parse_args()
-    {"skini": cmd_skini, "mjeri": cmd_mjeri, "negativ": cmd_negativ, "tablica": cmd_tablica,
+    {"rep": cmd_rep, "skini": cmd_skini, "mjeri": cmd_mjeri, "negativ": cmd_negativ, "tablica": cmd_tablica,
      "izvoz": lambda a: izvoz(a.rad, a.paket), "uvoz": lambda a: uvoz(a.log, a.rad)}[a.cmd](a)
 
 

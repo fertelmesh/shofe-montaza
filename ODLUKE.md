@@ -2,6 +2,24 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-10 — Smijeh iza poante nije pauza: montaža ga zadrži do 3 s (M16.3c)
+- **Nalaz:** `render.build_cuts` zadržava samo raspone riječi (+ 0,05 / 0,12 s), pa je smijeh iza poante — koji je u pauzi — u reelu, isječku i „skrati” bio **izrezan kao tišina** (sintetski projekt: od 2 s smijeha ostalo 0,12 s). Ista pritužba korisnika Descripta: uklanjanje tišine makne i smijeh, jer se smijeh „vidi” kao tišina; urednici komedije savjetuju ne skraćivati pauze oko poante.
+- **Odluka (0.99.26):** `edit.json "smijeh": [{"od", "do"}]` (plan.py iz `analiza.json zvukovi`; render / uredi.py dopune stari edit, verzija pamti što je renderirano). Raspon iza zadnje zadržane riječi se produlji do `min(kraj nađenog − 0,75 s, riječ + 3 s, sljedeća riječ)`, ako smijeh počne najkasnije 1,5 s iza riječi i govor se ne nastavi prije `od + 1 s` (nađeni smijeh počinje ~2 s rano, pa bi inače zadržao i pauzu *prije* poante — uhvaćeno u testu). `"zadrzi": false` i izričit `makni` i dalje režu. Isti izračun (`smijeh.rep_iza`) koriste isječci (procjena trajanja, ocjena: „završava smijehom” +, „smijeh odmah iza kraja” −, „smijeh u isječku” +; kraj se utiša 0,5 s) i `skrati` (trajanje misli uključuje smijeh, važnost ≥ 3,8 „smijeh iza”).
+- **Parametri izmjereni** na paketu vjerojatnosti iz CI-ja (8 AMI sastanaka, 150 važnih smijeha; `mjerenje_smijeha.py rep`, sad i korak u smijeh.yml): rubovi nađeno − referenca (percentili 10/25/50/75/90) početak −4,8 / −2,9 / −2,1 / −1,3 / +0,1 s, kraj −0,2 / +0,7 / +1,6 / +2,1 / +3,2 s. Uz poantu na početku pravog smijeha:
+
+| odmak | najviše | zadržano važnog smijeha (do „najviše” s) | višak tišine po smijehu |
+|---|---|---|---|
+| 0 | 3 s | 61 % | 0,34 s |
+| **0,75** | **3 s** | **58 %** | **0,31 s** |
+| 0,75 | 2 s | 58 % | 0,15 s |
+| 0,75 | 4 s | 58 % | 0,35 s |
+| 1,0 | 3 s | 57 % | 0,30 s |
+
+  Prije: 0 %. Gornja granica je otkrivanje (62 % važnih nađeno uz ovaj spoj); 3 s jer zajednički smijeh često traje dulje od 2 s, a reel ne smije stajati — dulji se reže (isječak utiša).
+- **Alternative:** rub smijeha iz glasnoće u renderu (točniji kraj, ali `build_cuts` koristi i uredi.py / titlovi bez zvuka → vremena gotovog videa bi ovisila o dekodiranju) — kao doradu u analizi (M16.3d); smijeh kao zaseban odsječak u `odsjecci` (miješa tekst i zvuk, titlovi i naredbe po sadržaju bi ga vidjeli kao misao); zadržati cijeli nađeni dio (prosječno ~1,6 s tišine viška po smijehu).
+- Bez novih ovisnosti.
+- Izvori: https://feedback.descript.com/feature-requests/p/laughter-detectiontranscriptiontagging , https://podcastengineeringschool.com/not-shortening-comedic-awkward-pauses , https://descript.com/blog/article/learn-how-to-edit-a-comedy-clip-and-make-your-jokes-land
+
 ## 2026-12-10 — Smijeh: CED-small i „bilo koja oznaka smijeha” (noisy-or), prag 0,06 — odziv važnih 46 → 69 % uz 88 % točnih (M16.3b)
 - **Mjerenje (proširen smijeh.yml):** 8 AMI sastanaka (stara 4 + EN2002b, ES2004a, IS1006a, TS3007a; 184 min, 406 smijeha, 150 važnih) i 30 min hrvatskog govora **bez smijeha** (FLEURS hr čisto + ista snimka s bukom auta DEMAND TCAR, SNR 5 dB u govornom pojasu) → krivih na sat u autu. Četiri modela CED (tiny / mini / small / base, Apache-2.0) svaki u svom poslu, prozor 4 s i 8 s. Posao sprema vjerojatnosti 38 oznaka AudioSeta po prozoru (uint8, √p·255) i ispiše ih u log kao paket → `mjerenje_smijeha.py uvoz` pa se lokalno isprobaju načini otkrivanja bez ponovnog puštanja modela.
 - **Rezultat (4 s / 1 s, CI):**

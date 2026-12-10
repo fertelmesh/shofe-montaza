@@ -53,12 +53,13 @@ NAJAVA = {"prvo", "drugo", "trece", "cetvrto", "peto", "sesto", "zadnje", "poslj
           "korak", "pitanje"}
 FILLER = re.compile(r"^(e+|e+m+|m+|mhm|hm+|a+|a+m+|ovaj+|ono+|znaci|kao)$")
 
+SMIJEH_VAZNOST = 3.8  # M16.3c: misao iza koje je smijeh vrijedi kao najjači trenutak ocjene 3 (2,0 + 0,6 × 3)
 TEZINA_OCJENE = 2.0  # važnost² × trajanje: ocjena 5 vrijedi ~2,8× više po sekundi od ocjene 3
 
 
 class Misao:
     __slots__ = ("n", "idx", "od", "do", "trajanje", "tekst", "vaznost", "razlog", "obavezno", "zadnje",
-                 "uz_sljedecu")
+                 "uz_sljedecu", "smijeh")
 
     def __init__(self, idx, words, pad):
         self.idx = idx
@@ -72,6 +73,7 @@ class Misao:
         self.zadnje = 0  # M16.2b: 2 = --nebitno (uvijek van), 1 = Claude ocjena 1 (van prije svih ostalih)
         self.n = 0
         self.uz_sljedecu = False  # M16.2e: --zajedno — ne smije se rezati između ove i sljedeće misli
+        self.smijeh = 0.0  # M16.3c: s smijeha iza misli koji ostaje u videu s njom (uz_smijeh)
 
 
 # ---------------------------------------------------------------- 1. i 2. misli i veze
@@ -180,6 +182,21 @@ def build_thoughts(words, idxs, pad):
     return misli, _lanci(veze)
 
 
+def uz_smijeh(misli, words, smijesi, post=0.12):
+    """M16.3c: misao iza koje se čuje smijeh (edit.json "smijeh") nosi ga sa sobom: render ga ne reže kao pauzu,
+    pa njeno trajanje u videu uključuje smijeh (m.smijeh s). Važnost tek u score()."""
+    import smijeh as SM
+    if not smijesi:
+        return
+    for m in misli:
+        i = m.idx[-1]
+        nxt = words[i + 1]["s"] if i + 1 < len(words) else None
+        r = SM.rep_iza(words[i]["e"], smijesi, nxt) - words[i]["e"]
+        if r >= 0.5:
+            m.smijeh = r
+            m.trajanje += max(0.0, r - post)
+
+
 def _lanci(veze):
     """veze[k] = misao k ne smije ostati bez k−1 → lanci (popisi uzastopnih misli)."""
     lanci = []
@@ -283,6 +300,9 @@ def score(misli, words, analiza=None, ocjene=None, obavezno=(), nebitno=()):
             if best:
                 v = max(v, 2.0 + 0.6 * best[0])
                 r.append(f"{best[1].get('vrsta', 'trenutak')} {best[0]}")
+            if m.smijeh:   # M16.3c: rečenica iza koje se ljudi smiju je poanta
+                v = max(v, SMIJEH_VAZNOST)
+                r.append("smijeh iza")
             if k == 0:
                 v += 1.0
                 r.append("uvod")

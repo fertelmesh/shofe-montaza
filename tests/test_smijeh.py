@@ -355,3 +355,17 @@ def test_ami_paket_kroz_log(tmp_path):
     MS.raspakiraj(MS.izvoz(rad, tmp_path / "p2.npz"), tmp_path / "nazad")
     st = json.loads((tmp_path / "nazad" / "EN2002a.json").read_text(encoding="utf-8"))
     assert set(st["postavke"]) == {"small 4:1", "mini 4:1"}
+
+
+def test_ami_rep_smijeh_ostaje_u_montazi(tmp_path):
+    """M16.3c: mjerenje_smijeha.py rep — koliko važnog smijeha iza poante ostaje (smijeh.rep_iza)."""
+    rad = _rad(tmp_path)
+    r = MS.rep(rad)
+    assert r["kljuc"] == "small 4:1"
+    x = next(x for x in r["tablica"] if x["odmak"] == S.REP_ODMAK and x["max"] == S.REP_MAX)
+    # nađeno 11–14 s (prozori 10 i 11), referenca 12–14 s: poanta završi u 12 s, ostaje do 14 − 0,75 = 13,25 s
+    assert x["nadeno"] == 1 and x["zadrzano"] == pytest.approx(0.625) and x["visak"] == 0
+    assert r["rubovi"]["kraj"][2] == pytest.approx(0.0, abs=0.01) and r["rubovi"]["pocetak"][2] == pytest.approx(-1.0)
+    bez = next(x for x in r["tablica"] if x["odmak"] == 0 and x["max"] == 2.0)
+    assert bez["zadrzano"] == 1.0
+    assert (S.REP_ODMAK, S.REP_MAX) == (0.75, 3.0)   # rep() vrati postavke proizvoda
