@@ -31,3 +31,18 @@ Priprema i ocjena:
     python tests/mjerenje_naredbi.py savrseni tests/fixtures/isjecci/paket_g1.json.gz tests/fixtures/naredbe/naredbe_vox.json
     python tests/mjerenje_naredbi.py agent tests/fixtures/isjecci/paket_g1.json.gz tests/fixtures/naredbe/naredbe_vox.json MAPA --rad KLJUC
     python tests/mjerenje_naredbi.py ocijeni tests/fixtures/isjecci/paket_g1.json.gz tests/fixtures/naredbe/naredbe_vox.json o1=tests/fixtures/naredbe/agent_m16v_opus1.json.gz … [--strogo]
+
+## Novi skup reelova (M16.1b2)
+
+- `paket_pokusaji175.json.gz` — transkripti iz `pokusaji.yml` run 48454885842 (`sjeme` 53 → reelovi sjeme 54–57, nove
+  FLEURS rečenice; whisper large-v3-turbo; PR #175), ispis `mjerenje_pokusaja.py izvoz` iz loga.
+- `naredbe_novi.json` — 35 novih naredbi (`r01`–`r35`), napisane i `slobodno` odlučen **prije** agenata (nijedna nema
+  dva razumna čitanja). Nova vrsta `ponovljeno` (r14): plan.py nije prepoznao ponovljeni pokušaj pa je rečenica u videu
+  dvaput; „makni prvu" → `uloga: pokusaj` = cilj je samo to uzimanje. Ocjena (od M16.1b2): uzimanje koje je plan.py
+  ostavio u videu je misao u videu — za „makni" ide s ciljem, kao susjed ne smije biti okrnjeno, za „zadrži samo …"
+  mora otići. Presude starih agenata (M16.1a, M16.1b1) iste.
+- `agent_m16c_*.json.gz` — zasebni agenti sa skillom 0.99.16: `opus1`, `opus2` (Opus 5.5), `sonnet1`, `sonnet2`
+  (Sonnet 5.5). Sva četiri **35 / 35**, i `--strogo`.
+
+    python tests/mjerenje_naredbi.py savrseni tests/fixtures/naredbe/paket_pokusaji175.json.gz tests/fixtures/naredbe/naredbe_novi.json
+    python tests/mjerenje_naredbi.py ocijeni tests/fixtures/naredbe/paket_pokusaji175.json.gz tests/fixtures/naredbe/naredbe_novi.json o1=tests/fixtures/naredbe/agent_m16c_opus1.json.gz … [--strogo]

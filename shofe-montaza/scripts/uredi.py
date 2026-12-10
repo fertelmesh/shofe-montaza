@@ -37,7 +37,7 @@ from pathlib import Path
 
 import copy
 
-from common import die, fmt_time, load_json, save_json
+from common import die, fmt_time, izlaz_bez_prekida, load_json, save_json
 from render import align_tokens, build_cuts, resolve_style, rijec_out, song_out_spans, word_starts, words_in
 import sadrzaj
 import skrati as sk
@@ -471,7 +471,9 @@ def cmd_sadrzaj(proj, naredba, words, edit, pj, a):
     for i in bez:
         print(f"  napomena: riječ „{words[i]['w']}“ nije ni u jednom odsječku (od/do su skraćeni) — proširi odsječak ručno")
     edges = target if naredba == "zadrzi" else sel if naredba != "makni" else [i for i in sel if i in cur_set]
-    for note in sadrzaj.edge_notes(words, edges):
+    # susjed odabira u videu (makni / zadrži: video prije naredbe, dodaj: video poslije), ne riječ izbačenog pokušaja
+    red = [w["i"] for w in (new_tl if naredba == "dodaj" else cur_tl)]
+    for note in sadrzaj.edge_notes(words, edges, red):
         print(f"  napomena: odabir {note} — ako je to cijela misao, dodaj --cijele-recenice")
     for sid in song_msg:
         n = next(x for x in edit2["nastupi"] if x["id"] == sid)
@@ -906,4 +908,5 @@ def main():
 
 
 if __name__ == "__main__":
+    izlaz_bez_prekida()  # `uredi.py … | head` ne smije prekinuti naredbu prije upisa (M16.1b2)
     sys.exit(main())

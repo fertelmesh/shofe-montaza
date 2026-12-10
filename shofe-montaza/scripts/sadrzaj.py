@@ -266,8 +266,17 @@ def sentence_bounds(words, a, b):
     return a, b
 
 
-def edge_notes(words, idxs):
-    """Upozorenja kad odabir počinje ili završava usred rečenice."""
+def edge_notes(words, idxs, red=None):
+    """Upozorenja kad odabir počinje ili završava usred rečenice.
+
+    `red` (M16.1b2): indeksi riječi redom kako su u videu. Tada je susjed odabira riječ do njega U VIDEU, ne u
+    izvoru — prije je riječ izbačenog pokušaja („… posvjedočiti | Od 1988.", „… također | Ovo otkriće") javljala
+    „počinje usred rečenice" iako je u videu ispred odabira kraj prethodne rečenice. Stanka se i dalje mjeri u
+    izvoru: iza izbačenog pokušaja je duga (granica), iza izbačene poštapalice kratka (rečenica teče dalje)."""
+    if red is not None:
+        pos = {i: k for k, i in enumerate(red)}
+        idxs = [pos[i] for i in idxs if i in pos]
+        words = [words[i] for i in red]
     notes = []
     groups = []
     for i in sorted(set(idxs)):
