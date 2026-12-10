@@ -292,13 +292,13 @@ def tablica(zapisi, primjera=12):
 
 ZADATAK = """# Zadatak
 
-You are Claude, helping Marko edit his reels with the Shofe skill. The skill is in `skill/` — read
+You are Claude, helping Marko edit his videos (reels, podcast episodes, longer videos) with the Shofe skill. The skill is in `skill/` — read
 `skill/SKILL.md` first (at least "Commands by content", "Commands by time in the finished video" and "Revisions").
 
-Every folder `nNN/` below is a separate, independent Shofe project (`shofe_projekt`) of a reel that was already
+Every folder listed below is a separate, independent Shofe project (`shofe_projekt`) of a video that was already
 edited once (plan.py ran, `transcript.txt` and `edit.json` exist). There is no video file in these copies, so do
 not run render.py, plan.py, transcribe.py or analyze.py; use `skill/scripts/uredi.py` (and its `trazi`/`popis`/
-`--proba` if you want). Marko watched the reel as it is now and said the sentence below about that folder. Carry
+`--proba` if you want). Marko watched the video as it is now and said the sentence below about that folder. Carry
 it out exactly as you would for him, with the skill's tools. Do not ask questions: if something is ambiguous,
 take the most reasonable reading and say so in your answer. Each folder is on its own — a command in one folder
 says nothing about another. Run the tools from this folder (the one with this file), e.g.
@@ -317,10 +317,66 @@ def _naredbe_dat(naredbe):
     return json.loads(Path(naredbe).read_text(encoding="utf-8"))["naredbe"]
 
 
+def je_paket_govora(paket):
+    """Paket iz isjecci.yml (VoxPopuli, `referenca.govori`) umjesto pokusaji.yml (FLEURS reelovi)?"""
+    import gzip
+    data = json.loads(gzip.decompress(Path(paket).read_bytes()).decode("utf-8"))
+    return any("govori" in (d.get("referenca") or {}) for d in data.values())
+
+
+def referenca_govora(ref, words):
+    """M16.1b1: referenca VoxPopuli snimke (govori → rečenice, vremena samo po snimkama) → oblik reference
+    reelova: `recenice` [{misao, t, govor}] i `uzimanja` [{misao, uloga: zadrzi, s, e}]. Vrijeme rečenice = od
+    prve do zadnje riječi transkripta poravnate na nju (mjerenje_isjecaka.poravnaj); neporavnate riječi između
+    dvije poravnate iste rečenice pripadaju njoj. Rečenica bez ijedne poravnate riječi nema uzimanja."""
+    import mjerenje_isjecaka as mi
+    rr = mi.ref_rijeci(ref)
+    mapa = mi.poravnaj(words, rr)
+    raspon = {}
+    for i, j in enumerate(mapa):
+        if j is None:
+            continue
+        rec = rr[j]["rec"]
+        a, b = raspon.get(rec, (i, i))
+        raspon[rec] = (min(a, i), max(b, i))
+    recenice, uzimanja = [], []
+    for k, r in enumerate(ref["recenice"]):
+        recenice.append({"misao": k, "t": r["t"], "govor": r["govor"]})
+        if k in raspon:
+            a, b = raspon[k]
+            uzimanja.append({"misao": k, "uloga": "zadrzi", "s": round(words[a]["s"], 3),
+                             "e": round(words[b]["e"], 3), "rijeci": [a, b]})
+    out = dict(ref)
+    out.update(recenice=recenice, uzimanja=uzimanja, izvorne_recenice=ref["recenice"])
+    return out
+
+
+def _radovi_govora(paket, rad):
+    """Paket VoxPopuli (isjecci.yml) → rad/<ime>/{referenca.json (oblik reelova), projekt/} s planom."""
+    import mjerenje_isjecaka as mi
+    tisina = (lambda *a, **k: None)
+    out = {}
+    for r in mi.uvoz(paket, rad):
+        proj = r / "projekt"
+        ref = json.loads((r / "referenca.json").read_text(encoding="utf-8"))
+        words = json.loads((proj / "transcript.json").read_text(encoding="utf-8")).get("words") or []
+        (r / "referenca.json").write_text(json.dumps(referenca_govora(ref, words), ensure_ascii=False),
+                                          encoding="utf-8")
+        mp.planiraj(proj, tisina)
+        if not (proj / "project.json").exists():
+            (proj / "project.json").write_text(json.dumps({"format": "16:9", "width": 1920, "height": 1080,
+                                                           "fps": mp.FPS, "duration": ref["trajanje"],
+                                                           "clips": []}), encoding="utf-8")
+        out[r.name] = r
+    return out
+
+
 def _radovi(paket, rad):
     """Paket → rad/<reel>/{referenca.json, projekt/} s planom (isto kao pokusaji.yml nakon transkripcije)."""
     rad = Path(rad)
     rad.mkdir(parents=True, exist_ok=True)
+    if je_paket_govora(paket):
+        return _radovi_govora(paket, rad)
     tisina = (lambda *a, **k: None)
     out = {}
     for r in mp.uvoz(paket, rad):
@@ -401,6 +457,49 @@ def ocijeni_agenta(radovi, naredbe, spremljeno):
     return out
 
 
+def _skupine(misli):
+    """[3, 4, 5, 9, 10] → [[3, 4, 5], [9, 10]] (uzastopne misli zajedno)."""
+    out = []
+    for m in sorted(misli):
+        if out and m == out[-1][-1] + 1:
+            out[-1].append(m)
+        else:
+            out.append([m])
+    return out
+
+
+def savrseni_citatelj(radovi, naredbe, mapa):
+    """Provjera skupa naredbi (prije agenata): „savršeni čitatelj" zna ciljne misli iz reference i svaku skupinu
+    uzastopnih misli izvrši jednim `uredi.py makni|zadrzi --od … --do …` (citat iz transkripta kao u M10.2a).
+    → isti oblik kao `spremi_agenta` ({mape: {id: edit.json}}), pa ga ocijeni `ocijeni_agenta`. Kad to ne
+    pogodi, problem je u skupu naredbi ili alatu, ne u Claudeovu razumijevanju."""
+    mapa = Path(mapa)
+    out = {"mape": {}, "odgovori": "savršeni čitatelj"}
+    for n in naredbe:
+        r = radovi[n["reel"]]
+        ref = json.loads((r / "referenca.json").read_text(encoding="utf-8"))
+        cilj = mapa / n["id"]
+        if cilj.exists():
+            shutil.rmtree(cilj)
+        shutil.copytree(r / "projekt", cilj, ignore=shutil.ignore_patterns("povijest*"))
+        words = json.loads((cilj / "transcript.json").read_text(encoding="utf-8")).get("words") or []
+        pj = json.loads((cilj / "project.json").read_text(encoding="utf-8"))
+        for sk in (_skupine(n["misli"]) if n["naredba"] == "makni" else [sorted(n["misli"])]):
+            edit = json.loads((cilj / "edit.json").read_text(encoding="utf-8"))
+            prije = mp.zadrzani_rasponi(words, edit, ref["trajanje"])
+            idx = ciljne_rijeci(ref, words, prije, sk)
+            if not idx:
+                continue
+            od, do, _ = citati({"vrsta": "makni_dio"}, words, idx)
+            pojava_n, _ = pojava(words, edit, od, do, idx[0], pj, n["naredba"])
+            kod, izlaz = _uredi(cilj, [n["naredba"], "--od", od] + (["--do", do] if do else [])
+                                + (["--pojava", str(pojava_n)] if pojava_n else []))
+            if kod:
+                print(f"{n['id']}: greška uredi.py: {izlaz.strip().splitlines()[-1:]}", flush=True)
+        out["mape"][n["id"]] = json.loads((cilj / "edit.json").read_text(encoding="utf-8"))
+    return out
+
+
 def tablica_agenata(rez, primjera=20):
     """rez: {ime agenta: [ocjene]} → markdown."""
     vrste = []
@@ -454,7 +553,24 @@ def main(argv=None):
     o.add_argument("agenti", nargs="+", help="ime=spremljeno.json.gz")
     o.add_argument("--rad")
     o.add_argument("--json")
+    v = sub.add_parser("savrseni", help="provjera skupa naredbi: čitatelj koji zna cilj (prije agenata)")
+    v.add_argument("paket")
+    v.add_argument("naredbe")
+    v.add_argument("--rad")
+    v.add_argument("--izlaz", help="spremi kao agent_*.json.gz")
     a = ap.parse_args(argv)
+    if a.cmd == "savrseni":
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            rad = Path(a.rad or tmp)
+            radovi = _radovi(a.paket, rad / "rad")
+            nar = _naredbe_dat(a.naredbe)
+            sp = savrseni_citatelj(radovi, nar, rad / "savrseni")
+            if a.izlaz:
+                Path(a.izlaz).write_bytes(__import__("gzip").compress(
+                    json.dumps(sp, ensure_ascii=False).encode("utf-8"), 9))
+            print(tablica_agenata({"savrseni": ocijeni_agenta(radovi, nar, sp)}))
+        return 0
     if a.cmd == "agent":
         print(pripremi_agenta(a.paket, a.naredbe, a.mapa, a.rad))
         return 0

@@ -1,0 +1,430 @@
+{
+ "opis": "M16.1b1: naredbe Markovim riječima na duljoj snimci (VoxPopuli hr, 25 govora, 26,4 min, Parakeet; paket tests/fixtures/isjecci/paket_g1.json.gz, CC0) — kao „makni dio gdje govori o …“ na epizodi. misli = indeksi rečenica reference (referenca.recenice, poravnate na transkript). vrsta: tema / parafraza / dio (2–4 susjedne rečenice) / govor (cijeli govor po temi ili mjestu) / mjesto / zadrzi (samo jedan govor ostaje od 25) / dvije (dvije odvojene stvari).",
+ "naredbe": [
+  {
+   "id": "v01",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "govor",
+   "misli": [
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82
+   ],
+   "tekst": "makni dio gdje se priča o nogometu i FIFA-i"
+  },
+  {
+   "id": "v02",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "govor",
+   "misli": [
+    60,
+    61,
+    62,
+    63,
+    64,
+    65
+   ],
+   "tekst": "izreži cijeli govor o Kubi"
+  },
+  {
+   "id": "v03",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "govor",
+   "misli": [
+    32,
+    33,
+    34,
+    35,
+    36
+   ],
+   "tekst": "makni dio o ribarstvu"
+  },
+  {
+   "id": "v04",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "dio",
+   "misli": [
+    119,
+    120
+   ],
+   "tekst": "izreži dio gdje kaže da je nemoguće uhvatiti lopova dok krade, nego tek kad troši"
+  },
+  {
+   "id": "v05",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "tema",
+   "misli": [
+    15
+   ],
+   "tekst": "makni dio o poreznim oazama i Panama Papersima"
+  },
+  {
+   "id": "v06",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "parafraza",
+   "misli": [
+    4
+   ],
+   "tekst": "makni ono gdje kaže da Kanada ima bolju demokraciju od Europe"
+  },
+  {
+   "id": "v07",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "tema",
+   "misli": [
+    21
+   ],
+   "tekst": "makni rečenicu o nerođenoj djeci"
+  },
+  {
+   "id": "v08",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "tema",
+   "misli": [
+    136
+   ],
+   "tekst": "makni rečenicu o kloniranim životinjama"
+  },
+  {
+   "id": "v09",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "tema",
+   "misli": [
+    29
+   ],
+   "tekst": "makni rečenicu gdje spominje Brexit"
+  },
+  {
+   "id": "v10",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "parafraza",
+   "misli": [
+    37
+   ],
+   "tekst": "makni ono gdje kaže da odlazak Britanaca ostavlja rupu u proračunu"
+  },
+  {
+   "id": "v11",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "parafraza",
+   "misli": [
+    107
+   ],
+   "tekst": "makni dio gdje hvali kolegu koji je kritizirao Komisiju"
+  },
+  {
+   "id": "v12",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "tema",
+   "misli": [
+    64
+   ],
+   "tekst": "makni rečenicu o Saharovoj nagradi i političkim zatvorenicima"
+  },
+  {
+   "id": "v13",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "dio",
+   "misli": [
+    133,
+    134,
+    135
+   ],
+   "tekst": "izreži dio o praćenju govedine, sve do prijelaznog roka za stočare"
+  },
+  {
+   "id": "v14",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "parafraza",
+   "misli": [
+    99
+   ],
+   "tekst": "makni rečenicu gdje se hvali da je osam godina vodio euroregiju"
+  },
+  {
+   "id": "v15",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "tema",
+   "misli": [
+    58
+   ],
+   "tekst": "izbaci rečenicu o Litvi i pritisku iz Moskve"
+  },
+  {
+   "id": "v16",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "parafraza",
+   "misli": [
+    108
+   ],
+   "tekst": "makni rečenicu da države članice reforme provode bez volje i elana"
+  },
+  {
+   "id": "v17",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "tema",
+   "misli": [
+    86
+   ],
+   "tekst": "makni rečenicu da Azerbajdžan krši ljudska prava"
+  },
+  {
+   "id": "v18",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "mjesto",
+   "misli": [
+    138
+   ],
+   "tekst": "makni zadnju rečenicu cijele snimke"
+  },
+  {
+   "id": "v19",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "govor",
+   "misli": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "tekst": "makni prvi govor, onaj o Kanadi"
+  },
+  {
+   "id": "v20",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "mjesto",
+   "misli": [
+    82
+   ],
+   "tekst": "makni zadnju rečenicu govora o nogometu"
+  },
+  {
+   "id": "v21",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "mjesto",
+   "misli": [
+    125
+   ],
+   "tekst": "makni prvu rečenicu govora o Europolu"
+  },
+  {
+   "id": "v22",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "mjesto",
+   "misli": [
+    65
+   ],
+   "tekst": "makni rečenicu odmah nakon one o dobitnicima Saharove nagrade"
+  },
+  {
+   "id": "v23",
+   "reel": "g1",
+   "naredba": "zadrzi",
+   "vrsta": "zadrzi",
+   "misli": [
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "tekst": "zadrži samo govor o samozapošljavanju"
+  },
+  {
+   "id": "v24",
+   "reel": "g1",
+   "naredba": "zadrzi",
+   "vrsta": "zadrzi",
+   "misli": [
+    103,
+    104,
+    105,
+    106
+   ],
+   "tekst": "zadrži samo govor o tržišnim manipulacijama"
+  },
+  {
+   "id": "v25",
+   "reel": "g1",
+   "naredba": "zadrzi",
+   "vrsta": "zadrzi",
+   "misli": [
+    129,
+    130,
+    131,
+    132,
+    133,
+    134,
+    135,
+    136,
+    137,
+    138
+   ],
+   "tekst": "zadrži samo onaj govor koji počinje s „prevencija je bolja od liječenja“"
+  },
+  {
+   "id": "v26",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "dvije",
+   "misli": [
+    72,
+    79
+   ],
+   "tekst": "makni rečenicu da je nogomet dijete industrijske revolucije i onu da nogomet nije iznimka"
+  },
+  {
+   "id": "v27",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "dvije",
+   "misli": [
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    89
+   ],
+   "tekst": "makni govor o Kubi i govor o Azerbajdžanu"
+  },
+  {
+   "id": "v28",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "dvije",
+   "misli": [
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    37,
+    38,
+    39,
+    40,
+    41
+   ],
+   "tekst": "izbaci oba govora o kohezijskoj politici"
+  },
+  {
+   "id": "v29",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "govor",
+   "misli": [
+    46,
+    47,
+    48,
+    49
+   ],
+   "tekst": "makni dio o autorskim pravima"
+  },
+  {
+   "id": "v30",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "dio",
+   "misli": [
+    90,
+    91
+   ],
+   "tekst": "makni dio gdje govori kako djeca stradaju jer su roditelji sebični"
+  },
+  {
+   "id": "v31",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "parafraza",
+   "misli": [
+    116,
+    117
+   ],
+   "tekst": "makni pitanje što rade porezne vlasti kad nekome naglo poraste imovina, i odgovor na njega"
+  },
+  {
+   "id": "v32",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "parafraza",
+   "misli": [
+    12
+   ],
+   "tekst": "makni dio gdje kaže da Daytonu treba nadogradnja, ali ne iz stranih kuhinja"
+  },
+  {
+   "id": "v33",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "tema",
+   "misli": [
+    70
+   ],
+   "tekst": "makni rečenicu o palestinskoj državi"
+  },
+  {
+   "id": "v34",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "parafraza",
+   "misli": [
+    20
+   ],
+   "tekst": "makni rečenicu da je ljudski život svet"
+  },
+  {
+   "id": "v35",
+   "reel": "g1",
+   "naredba": "makni",
+   "vrsta": "dio",
+   "misli": [
+    121,
+    122,
+    123,
+    124
+   ],
+   "tekst": "makni dio o dampingu, od Fjellnerova izvješća do kraja tog govora"
+  }
+ ]
+}
