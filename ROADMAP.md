@@ -286,6 +286,13 @@ Sinkronizacija (M4.1) dosad je provjerena na sintetskom govoru s čistim pomakom
 - [x] M15.2 Pregled M15: `tests/make_demo_m15.py` → `demo/M15_uvoz.mp4` (1:21, 0,9 MB: 14 formata zapis → nakon uvoza s izmjerenim okretom, bojama i slikom − zvukom; iPhone HLG zapis / stari Shofe 0.99.11 (bijela 192, klin ±45) / sada (228, ±8) / bez HDR-a; 10 klipova spojeno — stari kod na istim datotekama do −100 ms, sada −7…+1 ms; dijelovi spojenog videa s bljeskom i piskom) + `demo/M15_uvoz.png`; demo M14 maknut (link u demo/README.md); issue #173 „Pregled M15” s pitanjem koje mobitele/kamere Marko koristi (default: iPhone + Insta360 + GoPro + diktafon) → **kraj M15** (#172)
 - [ ] M15.3 Markov odgovor na „Pregled M15” (uređaji, po jedan klip sa svakog) `[čeka Marka]`: issue #173
 
-## M16 (sljedeća prekretnica)
+## M16 Naredbe Markovim riječima s pravim Claudeom (SPEC modul 3: „9 od 10 naredbi po sadržaju pogodi pravi dio")
 
-- [ ] M16.0 Plan: usporedi svaki „Gotovo kad” iz SPEC.md s onim što je dosad izmjereno (DNEVNIK, ODLUKE), odaberi najveću rupu koja ne čeka Marka i razloži je ovdje u zadatke
+M10.2 je mjerio samo alat („savršeni čitatelj" zna cilj i citira ga). Naredbu „izreži dio gdje pričam o cijeni" u stvarnosti razumije Claude — to dosad nije bilo mjereno. Usporedba svih „Gotovo kad" u ODLUKE.md (2026-12-10).
+
+- [x] M16.0 Plan: usporedba svakog „Gotovo kad” s izmjerenim (tablica u ODLUKE.md) → najveća rupa bez Marka je modul 3 s pravim Claudeom; manja: smijeh u karti videa (#174)
+- [x] M16.1a Mjerenje: `naredbe_marko.json` (35 naredbi: tema, parafraza, dvije susjedne, zadrži, po mjestu, dvije odvojene) na 4 reela pravog govora (paket `pokusaji.yml` #170) + `mjerenje_naredbi.py agent / spremi / ocijeni` (zasebni agent bez reference, pravi uredi.py, ocjena po zvuku). **0.99.14: Opus 34 / 33, Sonnet 33 / 32 od 35 ✅** (n13 dvosmislena; n15 „Sve u svemu" = svemiru; n32 rečenica prekinuta točkom). Agent našao grešku: riječ 3 ms ispred reza zaokruženog na okvir nije bila ni u titlu ni u `uredi.py` → `render.rijec_out` + podtočka u SKILL.md → **0.99.15: Opus 34 i 34, Sonnet 34 i 35 od 35 (97–100 %)**. Verzija 0.99.15, ODLUKE.md (#174)
+- [ ] M16.1b Naredbe na više reelova i drukčijem govoru: isti postupak na reelovima iz drugog paketa (`pokusaji.yml` s drugim sjemenom) i na govorima VoxPopuli (M12, dulja snimka 26 min — „makni dio gdje govori o …" na epizodi), da 0.99.15 nije ugođen na ovih 35; cilj ≥ 9 / 10 kod svih agenata
+- [ ] M16.2 „Skrati na N sekundi" i „zadrži drugi pokušaj" s pravim Claudeom na pravom govoru: ocjene misli koje Claude da (`skrati --ocjene`) — ostaje li ono što je važno (hook, poanta, ono što je Marko rekao da ostavi), trajanje ≤ N, nijedna rečenica prekinuta; `dodaj` drugog pokušaja vraća pravo uzimanje
+- [ ] M16.3 Smijeh (i pljesak) iz zvuka u karti videa: CED oznake (već u Shofeu za glazbu, AudioSet „Laughter") → `analiza.json` `zvukovi`, Claude ih vidi uz `trenuci` (SPEC modul 2: „najjači trenuci (hook, poanta, smijeh)" — iz teksta se smijeh ne vidi); mjerenje na govoru sa smijehom (licenca!)
+- [ ] M16.4 Pregled M16 (demo + issue)

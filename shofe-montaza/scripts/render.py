@@ -456,13 +456,36 @@ def to_out(t, cuts, starts=None):
     return None
 
 
+RUB_RIJECI = 0.021  # pola okvira pri 24 sl/s: rez je zaokružen na okvir, pa smije „pojesti“ toliko od ruba riječi
+
+
+def rijec_out(s, e, cuts, starts=None, tol=RUB_RIJECI):
+    """Riječ (izvorno s–e) → (s, e) u gotovom videu ili (None, None). Kao to_out, ali rez zaokružen na okvir može
+    početi tik iza početka riječi (riječ 18,830 s, rez 18,833 s) ili završiti tik prije njezina kraja: takva riječ
+    je u videu (čuje se) i mora biti i u titlu i u `uredi.py` (M16.1a: inače `makni` ostavi zalutalu riječ)."""
+    if starts is None:
+        starts = [c["a"] for c in cuts]
+    so, eo = to_out(s, cuts, starts), to_out(e, cuts, starts)
+    if so is None:
+        k = bisect.bisect_right(starts, s + tol + 1e-6) - 1
+        if k >= 0 and s < cuts[k]["a"] <= min(e, s + tol + 1e-6):
+            so = cuts[k]["o"]
+    if eo is None:
+        k = bisect.bisect_right(starts, e + 1e-6) - 1
+        if k >= 0 and max(s, e - tol - 1e-6) <= cuts[k]["b"] < e:
+            eo = cuts[k]["o"] + (cuts[k]["b"] - cuts[k]["a"])
+    if so is None or eo is None:
+        return None, None
+    return so, eo
+
+
 def out_words(words, kept, cuts, highlights):
     res, src = [], []   # src: indeks izvorne riječi (rub odsječka) ili None — za veliko slovo iza reza
     starts = [c["a"] for c in cuts]
     for item in kept:
         if isinstance(item[0], list):  # proporcionalna raspodjela ispravljenog teksta
             idxs, tokens = item
-            spans = [(to_out(words[i]["s"], cuts, starts), to_out(words[i]["e"], cuts, starts)) for i in idxs]
+            spans = [rijec_out(words[i]["s"], words[i]["e"], cuts, starts) for i in idxs]
             spans = [(s, e) for s, e in spans if s is not None and e is not None]
             if not spans:
                 continue
@@ -477,7 +500,7 @@ def out_words(words, kept, cuts, highlights):
                 src.append(idxs[0] if k == 0 else idxs[-1] if k == len(tokens) - 1 else None)
         else:
             i, t = item
-            s, e = to_out(words[i]["s"], cuts, starts), to_out(words[i]["e"], cuts, starts)
+            s, e = rijec_out(words[i]["s"], words[i]["e"], cuts, starts)
             if s is None or e is None:
                 continue
             res.append({"t": t, "s": s, "e": max(e, s + 0.05), "hl": norm_word(t) in highlights})

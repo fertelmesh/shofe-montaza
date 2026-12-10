@@ -2,6 +2,29 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-10 — M16: plan prema „Gotovo kad"; naredbe po sadržaju s pravim Claudeom (M16.0, M16.1a)
+- **Usporedba (M16.0)** — svaki „Gotovo kad" iz SPEC.md naspram izmjerenog:
+  | modul | „Gotovo kad" | izmjereno (bez Marka) | što fali |
+  |---|---|---|---|
+  | 1 Uvoz | svaki testni klip bez ručnog rada | 14 formata sintetski, 20 / 20 (M15) | pravi klipovi (#173, #38) |
+  | 2 Analiza | karta 60 min ≤ 20 min; govornik 9 / 10 | karta 9–13 min (4 jezgre, M14.2b5); govornik 95–100 % VoxPopuli (M9) | Markov laptop (#81); **smijeh** se ne čuje iz teksta (trenuci su samo iz transkripta) |
+  | 3 Montaža | 9 / 10 naredbi po sadržaju | 32 / 33 (M10.2) — ali **„savršeni čitatelj" koji zna cilj i citira ga**; pravi Claude na Markovim riječima nije bio mjeren | → **M16** |
+  | 4 Titlovi | ≤ 2 ispravka po reelu | 1,6–1,9 / min nakon Opusa (M11) | Markov reel (M11.2) |
+  | 5 Efekti | Markov pregled galerije | — | Marko (#67) |
+  | 6 Podcast | 60 min iz 3 izvora bez ručne sinkronizacije | 25 / 25 oznaka, sinkro ≤ 4,2 ms, poglavlja (M14) | Markova epizoda (#166) |
+  | 7 Isječci | 5 / 10 bi objavio | po pravilima 9–10 / 10, ukus agenata 3–6 / 10 (M12) | Marko (#157) |
+  | 8 Tekstovi | sitne izmjene | suci 2–3 / 3 (M13) | Marko (#162) |
+  | 10 DaVinci | otvori se, rezovi i titlovi točni | DTD + rekonstrukcija (M2.6) | Marko u DaVinciju (#18) |
+  Najveća rupa koja ne čeka Marka: modul 3 — naredba „izreži dio gdje pričam o cijeni" prolazi kroz Claudeovo razumijevanje, a to dosad nitko nije mjerio (M10.2 je mjerio samo alat). Druga rupa (manja): smijeh u karti videa (M16.3).
+- **Mjerenje (M16.1a):** 35 naredbi Markovim riječima na 4 reela pravog govora (paket `pokusaji.yml` #170, whisper turbo): tema („makni dio o Gibsonu"), parafraza bez riječi iz snimke („makni rečenicu o dinosaurima", „…o tome kad se netko namjerno probudi usred noći pa opet legne"), dvije susjedne misli, „zadrži samo …", po mjestu („zadnje dvije rečenice", „rečenicu odmah nakon one o Hong Kongu"), dvije odvojene misli. Zasebni agent dobije samo kopiju skilla, 35 projekata i ZADATAK.md (bez reference), radi pravim uredi.py; ocjena po zvuku kao M10.2 (cilj ≤ 25 % ostalo, susjedi ≤ 15 % gubitka). „Savršeni čitatelj" na istom skupu 35 / 35.
+- **Rezultat 0.99.14:** Opus 34 i 33 / 35, Sonnet 33 i 32 / 35 (91–97 %) ✅. Promašaji: n13 „makni ono ‚ovo nije zbogom'" svi (misao su dvije rečenice — naredba dvosmislena, maknuti citiranu rečenicu je razumno); n15 „…o svemiru, onu o Mliječnoj stazi i onu o atomima" 2 / 4 — whisper je „svemiru" čuo kao „Sve u svemu", pa „Sve u svemu sačinjeno je od materije" nije prepoznato kao dio o svemiru; n32 „makni rečenicu o lavovima" 2 / 4 — whisper je jednu rečenicu prekinuo točkom („…pasa. Životinja koje su …"), Sonnet maknuo samo prvi dio (ostao fragment 63 %).
+- **Greška alata (prijavio agent Opus):** riječ „Broj" 18,830 s, rez zaokružen na okvir počinje 18,833 s → `render.to_out` ju nije našao ni za početak ni za kraj: nije bila u `uredi.py timeline` (pa `makni` cijele rečenice nije maknuo nju) ni u titlu (`out_words`), a čuje se 1,3 s. Na 5 reelova 2 od 1825 riječi.
+- **Odluka (0.99.15):** (1) `render.rijec_out(s, e)` — riječ je u videu i kad rez počne do pola okvira (0,021 s, 24 sl/s) iza njezina početka ili završi do pola okvira prije njezina kraja; koriste ga titl (`out_words`), `uredi.timeline` i `predlozi`. Riječ koja počinje dalje izvan reza i dalje je vani (izrezan početak). (2) SKILL.md „Commands by content": transkript je ASR — rečenica zna završiti prerano i ključna riječ zna biti krivo čuta, pa traži po smislu i pogledaj rečenicu prije/poslije; dodaj je samo ako samo nastavlja odabranu ili je očito o istoj stvari, i reci to.
+- **Rezultat 0.99.15 (četiri nova agenta):** Opus 34 i 34, Sonnet 34 i 35 od 35 (**97–100 %**); n15 i n32 4 / 4, ostaje samo dvosmislena n13 (3 / 4); nijedan susjed okrnjen. Napomena: isti skup naredbi kao prije promjene (nema zasebnog skupa za provjeru) — dobitak je mali i očekivan iz uzroka, ne iz ugađanja.
+- Alternative: (a) mjeriti s mojim (orkestratorovim) Claudeom umjesto zasebnih agenata — vidio bih referencu; (b) generirati naredbe automatski iz reference (ključne riječi) — bez parafraza i naredbi po mjestu, a baš to je razlika naspram M10.2; (c) za rub reza produžiti rez umjesto tolerancije — mijenja render i vrijeme svih videa.
+- Licence: nema novih ovisnosti.
+- Izvori: FLEURS (https://huggingface.co/datasets/google/fleurs, CC BY 4.0); M10.2a/b/c u ovom dnevniku; paket iz loga runa 48384577297.
+
 ## 2026-12-09 — HDR → SDR na svakom putu koji čita original kamere; boje u mjerenju uvoza (M15.1b2)
 - Nalaz: podcast iz više kamera ne ide kroz `prepare.py` — `rezija.py` (kadrovi programa, analiza lica, sličice izvještaja), `uspravno.py` (isječci 9:16), `sinkro.py` (mozaik provjere), `spica.py` (Markova špica iz datoteke) i `osoba.py` (video pozadine) čitaju ORIGINALE i HDR nisu pretvarali. Mjerenje (`tests/mjerenje_uvoza.py mjeri --kamere`, 7 putova × 14 formata, ffmpeg 6.1) na starom kodu: iPhone HLG na svih 7 putova ❌ klin ±44, bijela 190, zasićenje boja 0,62–0,88 istine, ton do 32° (zelena → maslinasta, koža → siva); Android PQ ❌ klin ±81, bijela 147, zasićenje 0,41–0,64, ton do 36°. SDR formati na svim putovima ✅.
 - Mjerenje boja (novo): u probne datoteke (`make_uvoz.py`) red od četiri polja BT.709 — crvena (200, 40, 40), zelena (40, 170, 60), plava (40, 70, 200), koža (224, 172, 140); u HDR snimci ista boja u BT.2020. Prolaz: HSV ton ±8°, zasićenje 0,85–1,15 istine, svaki kanal ±24 (koža iznad ~190 mobius malo stisne: 224 → 214). Granice su između izmjerenog ispravnog (≤ 2°, 0,98–1,04) i pogrešnog (≥ 31°, ≤ 0,88).
