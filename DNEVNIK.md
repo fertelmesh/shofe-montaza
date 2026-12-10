@@ -1846,3 +1846,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: **M16.1c** (ponovljena duga rečenica u planu), pa M16.2 (skrati / drugi pokušaj s pravim Claudeom), M16.3 (smijeh iz zvuka).
 - **CI (3e7fef7):** pipeline Linux + Windows, transkripcija Linux, mjerenje pokušaja ✅; transkripcija Windows 1 ❌ `test_transcribe_tiny_skupno_isto_kao_serijski` — whisper *tiny* serijski čuo besmislicu („kronak modom opevite“), skupno točno; poznata nestabilnost tiny modela (opisana u testu), PR ne dira transkripciju → ponovljen samo taj job, zelen. **PR #176 spojen.** Verzija 0.99.17.
+
+## 2026-12-10 07:20 — M16.1c Ponovljena duga rečenica u planu
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173 bez Markova odgovora.
+- **Uzrok:** rečenica o Crvenoj armiji (reel sjeme 55) izgovorena je cijela dvaput — pokušaj 50 riječi / 18,7 s, a `plan.find_retakes` traži raniji početak samo 40 riječi / 30 s unatrag. Tekst je sličan (LCS 0,94 uz „kršoći takvom i ravni" / „kršeći tako mirovni"), pa nije bio problem.
+- Novo (proizvod, 0.99.18): prozor **120 riječi / 45 s**; `_same_word` / `_spojena` prvo provjere jeftine gornje granice difflib omjera i pamte rezultat — isti odgovori, 78 min govora 5,1 s (bez toga 8,6 s, staro 2,4 s). SKILL.md, README.
+- **Rezultat:** pokušaji na paketima #170 + #175 **90 / 92 izbačeno (prije 89), 0 / 122 misli krivo izbačeno**, „u videu dvaput" 2 → 1, WER zadržanog teksta reela 2 28 % → 9 %. 26 min VoxPopuli (čist govor): isti nalazi kao prije, i s prozorom 300 riječi / 120 s. Preostala dva promašaja nisu duljina (drugi tekst; whisper vrijeme ponovnog početka 1,1 s prerano).
+- Mjerenje: nakon popravka r14 bi kod sva 4 agenta M16.1b2 postao „vraćen pokušaj" (ocjena je uspoređivala s planom nove verzije). Sad `agent` zapiše početni plan u `MAPA_rad/plan_prije.json`, `spremi` ga doda agentu (`prije`), `ocijeni` mjeri prema njemu; svih 16 spremljenih agenata dobilo je plan 0.99.17 — presude iste.
+- Testovi: novi `tests/test_pokusaji_dugi.py` (11: uzrok duljina, rečenica jednom u videu i X u transcript.txt, oba paketa 90 / 92 bez krivih, čist govor isti, duga rečenica dvaput / preduga za prozor / anafora nije pokušaj, `_slicno` = difflib, `prije` u agentima i `spremi`); `test_naredbe_novi.py` stari plan (`radovi16`). Lokalno naredbe / pokušaji (99) zeleni.
+- Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
+- Sljedeće: **M16.2** („skrati na N sekundi" i „zadrži drugi pokušaj" s pravim Claudeom na pravom govoru), pa M16.3 (smijeh iz zvuka).

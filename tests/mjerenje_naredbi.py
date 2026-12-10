@@ -408,7 +408,9 @@ def pripremi_agenta(paket, naredbe, mapa, rad=None):
     if mapa.exists():
         shutil.rmtree(mapa)
     mapa.mkdir(parents=True)
-    radovi = _radovi(paket, rad or str(mapa) + "_rad")
+    rad = Path(rad or str(mapa) + "_rad")
+    radovi = _radovi(paket, rad)
+    zapisi_prije(radovi, rad)
     shutil.copytree(ROOT / "shofe-montaza", mapa / "skill",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     popis = []
@@ -423,11 +425,26 @@ def pripremi_agenta(paket, naredbe, mapa, rad=None):
     return mapa
 
 
-def spremi_agenta(mapa, izlaz):
-    """edit.json svake mape nakon agenta (+ ODGOVORI.md) → gzip JSON za ponovljivu ocjenu bez Claudea."""
+PRIJE = "plan_prije.json"
+
+
+def zapisi_prije(radovi, rad):
+    """M16.1c: edit.json svakog reela kakav je agent dobio (plan.py te verzije) → rad/plan_prije.json; `spremi` ga
+    stavi uz agenta, pa ocjena ostaje ista i kad se plan.py kasnije promijeni."""
+    prije = {k: json.loads((r / "projekt" / "edit.json").read_text(encoding="utf-8")) for k, r in radovi.items()}
+    (Path(rad) / PRIJE).write_text(json.dumps(prije, ensure_ascii=False), encoding="utf-8")
+    return prije
+
+
+def spremi_agenta(mapa, izlaz, rad=None):
+    """edit.json svake mape nakon agenta (+ ODGOVORI.md, + `prije` = početni plan iz `rad`, zadano MAPA_rad) → gzip
+    JSON za ponovljivu ocjenu bez Claudea."""
     import gzip
     mapa = Path(mapa)
     out = {"mape": {}, "odgovori": ""}
+    prije = Path(rad or str(mapa) + "_rad") / PRIJE
+    if prije.exists():
+        out["prije"] = json.loads(prije.read_text(encoding="utf-8"))
     for d in sorted(p for p in mapa.iterdir() if p.is_dir() and re.fullmatch(r"[nvr]\d+", p.name)):
         e = d / "edit.json"
         if e.exists():
@@ -445,13 +462,15 @@ def ucitaj_spremljeno(dat):
 
 
 def ocijeni_agenta(radovi, naredbe, spremljeno, strogo=False):
-    """→ [{id, reel, vrsta, tekst, misli, pogodjeno, razlozi, …}] za jednog agenta."""
+    """→ [{id, reel, vrsta, tekst, misli, pogodjeno, razlozi, …}] za jednog agenta. „Prije" je plan koji je agent
+    dobio (`prije` u spremljenom, M16.1c), a bez njega plan.py ove verzije."""
     out = []
     for n in naredbe:
         r = radovi[n["reel"]]
         ref = json.loads((r / "referenca.json").read_text(encoding="utf-8"))
         words = json.loads((r / "projekt" / "transcript.json").read_text(encoding="utf-8")).get("words") or []
-        prije_edit = json.loads((r / "projekt" / "edit.json").read_text(encoding="utf-8"))
+        prije_edit = (spremljeno.get("prije") or {}).get(n["reel"]) \
+            or json.loads((r / "projekt" / "edit.json").read_text(encoding="utf-8"))
         prije = mp.zadrzani_rasponi(words, prije_edit, ref["trajanje"])
         z = dict(n)
         novi = (spremljeno.get("mape") or {}).get(n["id"])
@@ -562,6 +581,7 @@ def main(argv=None):
     s = sub.add_parser("spremi")
     s.add_argument("mapa")
     s.add_argument("--izlaz", required=True)
+    s.add_argument("--rad", help="mapa reference iz `agent --rad` (zadano MAPA_rad): početni plan za ocjenu")
     o = sub.add_parser("ocijeni")
     o.add_argument("paket")
     o.add_argument("naredbe")
@@ -591,7 +611,7 @@ def main(argv=None):
         print(pripremi_agenta(a.paket, a.naredbe, a.mapa, a.rad))
         return 0
     if a.cmd == "spremi":
-        d = spremi_agenta(a.mapa, a.izlaz)
+        d = spremi_agenta(a.mapa, a.izlaz, a.rad)
         print(f"{len(d['mape'])} mapa → {a.izlaz}")
         return 0
     if a.cmd == "ocijeni":

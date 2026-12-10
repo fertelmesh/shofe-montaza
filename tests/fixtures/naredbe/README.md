@@ -46,3 +46,11 @@ Priprema i ocjena:
 
     python tests/mjerenje_naredbi.py savrseni tests/fixtures/naredbe/paket_pokusaji175.json.gz tests/fixtures/naredbe/naredbe_novi.json
     python tests/mjerenje_naredbi.py ocijeni tests/fixtures/naredbe/paket_pokusaji175.json.gz tests/fixtures/naredbe/naredbe_novi.json o1=tests/fixtures/naredbe/agent_m16c_opus1.json.gz … [--strogo]
+
+## Početni plan uz agenta (M16.1c)
+
+Svaki `agent_m16*.json.gz` ima i `prije` = edit.json svakog reela kakav je agent dobio (plan.py te verzije);
+`ocijeni` mjeri prema njemu, pa presude ostaju iste i kad se plan.py promijeni. `agent` ga zapiše u
+`MAPA_rad/plan_prije.json`, `spremi` (uz `--rad` ako nije zadani `MAPA_rad`) ga doda. Postojećim agentima dodan je
+plan iz plan.py 0.99.17. Od 0.99.18 plan.py sam izbaci prvu kopiju rečenice o Crvenoj armiji, pa r14 („makni prvu")
+ima smisla samo uz plan koji su agenti dobili (`radovi16` u `test_naredbe_novi.py`).
