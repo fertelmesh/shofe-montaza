@@ -1906,3 +1906,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: M16.2e, pa M16.3 (smijeh iz zvuka).
 - **CI (e4d0f6c):** transkripcija Linux + Windows, mjerenje ✅; pipeline Linux 1 ❌ / 1699 — `test_pokusaji_dugi::test_spremljeni_agenti_imaju_plan_prije` nije znao nove spremljene agente (`m16e`, `m16f`, dva paketa) → popravljen test.
+- **CI (8812e45):** pipeline Linux + Windows, transkripcija Linux + Windows, mjerenje ✅ → **PR #181 spojen.** Verzija 0.99.22.
