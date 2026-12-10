@@ -845,13 +845,16 @@ def zapisi_izmisljotine(obrada, popis):
 # tiny na klip2 („Drugi korak, skinite filter … vidimo se u Sunčanom putu!") na nekim procesorima napiše samo
 # „Kutina, Kutina, SF klima uređaj, Sunčani4M, klima uređaj" (M16.2c, 38 CI poslova), a turbo skupno na
 # mrmljanju „Kutinaš, Kutinaš, Mousa, …" (mjerenje.yml, M7.2 i dalje). Takve riječi idu u titl, kartu videa i
-# naredbe po sadržaju („izreži dio o Kutini"). Sumnjiv je niz od ≥ ODJEK_NIZ riječi zaredom koje su sve iz upita
-# (ili ≥ 2 s istom riječi dvaput: „Kutina, Kutina"). Njegov dio zvuka prepiše se ponovno BEZ upita:
+# naredbe po sadržaju („izreži dio o Kutini"). Sumnjiv je niz riječi upita zaredom u kojem se isti pojam upita
+# ponovi („Kutina, Kutina") ili ima ≥ ODJEK_POJMOVA različitih pojmova („Fertelmeš, Kutina, SF klima"). Jedan pojam
+# od više riječi („Chandra Shekhar Solanki", „dizalica topline") nije sumnjiv: u mjerenju s imenima iz reference
+# kao upitom (motori, skupno-rjecnik, prvi CI ovog PR-a) whisper je bez upita na stvarno izgovorenom „Chandra
+# Shekhar Solanki" čuo „Ďakujem za pozornosť." — pravo ime ne smije se slušati bez upita. Sumnjiv niz se prepiše
+# ponovno BEZ upita:
 #   - „zadržano": bez upita whisper čuje isto (slova ≥ ODJEK_SLICNO) — Marko je to stvarno rekao („SF klima uređaj");
 #   - „zamijenjeno": bez upita čuje nešto drugo → te riječi umjesto niza;
 #   - „izbačeno": bez upita ne čuje ništa, a pod nizom nije siguran govor (kao izmišljotine).
-ODJEK_NIZ = 3             # toliko riječi iz upita zaredom (bez ijedne druge između)…
-ODJEK_PONOVLJENO = 2      # …ili ovoliko, ako se ista riječ ponovi („Kutina, Kutina")
+ODJEK_POJMOVA = 3         # toliko različitih pojmova upita zaredom (bez ijedne druge riječi između) — ili pojam dvaput
 ODJEK_RAZMAK = 1.5        # stanka dulja od ovoga prekida niz
 ODJEK_OKVIR = 0.25        # zvuk oko niza za ponovno prepisivanje (kao izmišljotine)
 ODJEK_SLICNO = 0.6        # difflib omjer slova (bez kvačica, razmaka i interpunkcije): niz = ono što se čuje bez upita
@@ -869,6 +872,22 @@ def rijeci_upita(upit):
     return {f for f in (rjecnik.fold(x) for x in re.split(r"[\s,;]+", str(upit or ""))) if len(f) >= 2}
 
 
+def pojmovi_upita(upit):
+    """Pojmovi upita kao nizovi riječi („Marko Fertelmeš, Kutina, SF klima." → [(marko, fertelmes), (kutina,),
+    (sf, klima)])."""
+    import rjecnik
+    out = []
+    for dio in re.split(r"[,;]", str(upit or "")):
+        t = tuple(f for f in (rjecnik.fold(x) for x in dio.split()) if f)
+        if t and t not in out:
+            out.append(t)
+    return out
+
+
+def _isti_token(f, t):
+    return f == t or (len(t) >= 4 and f.startswith(t[:-1]) and abs(len(f) - len(t)) <= 3)
+
+
 def iz_upita(rijec, rijeci):
     """Je li riječ iz upita: ista, ili (riječ upita ≥ 4 slova) ista osnova + drugi nastavak, do 3 slova razlike
     („Kutine", „Kutinaš", „klimi"). Kratke riječi upita („put", „sf") samo iste. → riječ upita ili None."""
@@ -878,32 +897,55 @@ def iz_upita(rijec, rijeci):
         return None
     if f in rijeci:
         return f
-    for t in rijeci:
-        if len(t) >= 4 and f.startswith(t[:-1]) and abs(len(f) - len(t)) <= 3:
+    for t in sorted(rijeci):
+        if _isti_token(f, t):
             return t
     return None
 
 
-def nadji_odjek(words, rijeci, niz=ODJEK_NIZ, ponovljeno=ODJEK_PONOVLJENO, razmak=ODJEK_RAZMAK):
-    """Sumnjivi nizovi riječi iz upita → [(i, j)] (j uključen): ≥ `niz` riječi zaredom ili ≥ `ponovljeno` uz
-    ponovljenu riječ. Bez riječi upita → []."""
+def pojmovi_niza(niz, pojmovi):
+    """Riječi niza (sve iz upita) → pojmovi redom: najdulji pojam koji počinje na toj riječi. Riječ koja nije
+    početak cijelog pojma broji se kao prvi pojam u kojem je („Fertelme" bez „Marko" → „Marko Fertelmeš"), osim
+    kad nastavlja pojam koji se preklapa s prethodnim („SF klima uređaj" = „SF klima" + „klima uređaj")."""
+    import rjecnik
+    f = [rjecnik.fold(w["w"]) for w in niz]
+    po_duljini = sorted(pojmovi, key=len, reverse=True)
+    out, k = [], 0
+    while k < len(f):
+        nadjen = next((t for t in po_duljini if k + len(t) <= len(f)
+                       and all(_isti_token(f[k + m], t[m]) for m in range(len(t)))), None)
+        if nadjen is not None:
+            out.append(nadjen)
+            k += len(nadjen)
+            continue
+        prije = out[-1] if out else None
+        nastavak = prije and next((t for t in po_duljini if len(t) >= 2 and _isti_token(prije[-1], t[0])
+                                   and k + len(t) - 1 <= len(f)
+                                   and all(_isti_token(f[k + m - 1], t[m]) for m in range(1, len(t)))), None)
+        if nastavak:
+            k += len(nastavak) - 1
+            continue
+        out.append(next((t for t in pojmovi if any(_isti_token(f[k], x) for x in t)), (f[k],)))
+        k += 1
+    return out
+
+
+def nadji_odjek(words, pojmovi, najmanje=ODJEK_POJMOVA, razmak=ODJEK_RAZMAK):
+    """Sumnjivi nizovi riječi iz upita → [(i, j)] (j uključen): isti pojam dvaput ili ≥ `najmanje` različitih
+    pojmova zaredom. Bez pojmova → []."""
+    rijeci = {x for t in pojmovi for x in t if len(x) >= 2}
     if not rijeci:
         return []
     out, n, i = [], len(words), 0
     while i < n:
-        t = iz_upita(words[i]["w"], rijeci)
-        if not t:
+        if not iz_upita(words[i]["w"], rijeci):
             i += 1
             continue
-        nadjene, j = [t], i
-        while j + 1 < n and words[j + 1]["s"] - words[j]["e"] <= razmak:
-            t2 = iz_upita(words[j + 1]["w"], rijeci)
-            if not t2:
-                break
-            nadjene.append(t2)
+        j = i
+        while j + 1 < n and words[j + 1]["s"] - words[j]["e"] <= razmak and iz_upita(words[j + 1]["w"], rijeci):
             j += 1
-        dulj = j - i + 1
-        if dulj >= niz or (dulj >= ponovljeno and len(set(nadjene)) < dulj):
+        nadjeni = pojmovi_niza(words[i:j + 1], pojmovi)
+        if len(set(nadjeni)) < len(nadjeni) or len(set(nadjeni)) >= najmanje:
             out.append((i, j))
         i = j + 1
     return out
@@ -918,7 +960,7 @@ def popravi_odjek_upita(model, audio, words, opcije, ispis=print, dijag=None):
     """M16.2d: sumnjive nizove riječi iz upita (nadji_odjek) prepiši ponovno bez upita i odluči (vidi gore).
     `opcije` su opcije glavne transkripcije (s upitom). → (words, stat ili None); odluke u ODJEK_ZAPIS."""
     upit = opcije.get("initial_prompt")
-    dijelovi = nadji_odjek(words, rijeci_upita(upit)) if upit else []
+    dijelovi = nadji_odjek(words, pojmovi_upita(upit)) if upit else []
     if not dijelovi:
         return words, None
     import difflib

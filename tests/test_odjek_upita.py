@@ -79,7 +79,7 @@ def test_rijeci_upita_i_prepoznavanje():
     assert T.iz_upita("Kutina,", r) == "kutina"
     assert T.iz_upita("Kutinaš,", r) == "kutina"       # turbo na mrmljanju
     assert T.iz_upita("Kutini", r) == "kutina"         # padež
-    assert T.iz_upita("klimi", r) in ("klima", "klime")
+    assert T.iz_upita("klimi", r) == "klima"
     assert T.iz_upita("Sunčani4M.", r) == "suncani4m"
     assert T.iz_upita("SF", r) == "sf"
     assert T.iz_upita("puto", r) is None               # kratka riječ upita („put") samo ista
@@ -89,20 +89,41 @@ def test_rijeci_upita_i_prepoznavanje():
     assert T.rijeci_upita(None) == set()
 
 
+def test_pojmovi_upita():
+    P = T.pojmovi_upita(UPIT)
+    assert P[:3] == [("marko", "fertelmes"), ("kutina",), ("sf", "klima")]
+    assert ("suncano", "ajmo") in P and ("klima", "uredjaj") in P and ("dizalica", "topline") in P
+    assert T.pojmovi_upita(None) == []
+
+
 def test_nadji_odjek():
-    r = T.rijeci_upita(UPIT)
-    assert T.nadji_odjek(_w(KLIP2_ODJEK), r) == [(0, 7)]
-    assert T.nadji_odjek(_w(MRMLJANJE), r) == [(0, 1)]            # „Kutinaš, Kutinaš" (ponovljeno)
-    # pravi govor: dvije riječi iz upita zaredom bez ponavljanja nisu sumnjive
-    recenica = _w([("Ja", 0.0, 0.2), ("sam", 0.2, 0.4), ("Marko", 0.4, 0.8), ("Fertelmeš", 0.8, 1.4), ("iz", 1.4, 1.5),
-                   ("Kutine.", 1.5, 2.0), ("Gledate", 2.5, 3.0), ("Sunčani", 3.0, 3.5), ("put.", 3.5, 3.8)])
-    assert T.nadji_odjek(recenica, r) == []
-    # tri zaredom jesu (ponovno se provjeri bez upita) — ali stanka prekida niz
-    tri = _w([("Popravak", 0.0, 0.5), ("SF", 0.6, 0.9), ("klima", 0.9, 1.3), ("uređaja.", 1.3, 1.9)])
-    assert T.nadji_odjek(tri, r) == [(1, 3)]
-    sa_stankom = _w([("SF", 0.0, 0.3), ("klima", 0.3, 0.7), ("uređaj.", 3.0, 3.5)])
-    assert T.nadji_odjek(sa_stankom, r) == []
-    assert T.nadji_odjek(_w(KLIP2_ODJEK), set()) == []
+    P = T.pojmovi_upita(UPIT)
+    assert T.nadji_odjek(_w(KLIP2_ODJEK), P) == [(0, 7)]
+    assert T.nadji_odjek(_w(MRMLJANJE), P) == [(0, 1)]            # „Kutinaš, Kutinaš" (isti pojam dvaput)
+    # skupno tiny na klip2 (CI ovog PR-a): „Fertelme" je dio pojma „Marko Fertelmeš"
+    skupno = _w([("Kutina,", 0.6, 1.4), ("Kutina", 1.4, 2.0), ("Fertelme,", 2.0, 3.0), ("klima", 3.0, 4.0),
+                 ("uređaj,", 4.0, 5.0), ("Sunčani4M.", 5.0, 6.0)])
+    assert T.nadji_odjek(skupno, P) == [(0, 5)]
+    # M11.1e: cijeli upit na ponovnom početku („Saturno Fertelmeš, Kutina, SF klima uređercu …") — 3 pojma
+    pokusaj = _w([("Saturno", 0.0, 0.4), ("Fertelmeš,", 0.4, 1.0), ("Kutina,", 1.0, 1.5), ("SF", 1.5, 1.8),
+                  ("klima", 1.8, 2.2), ("uređercu", 2.2, 2.8), ("je", 2.8, 2.9)])
+    assert T.nadji_odjek(pokusaj, P) == [(1, 4)]
+    # pravi govor: pojam od više riječi i dva različita pojma zaredom nisu sumnjivi
+    recenica = _w([("Ja", 0.0, 0.2), ("sam", 0.2, 0.4), ("Marko", 0.4, 0.8), ("Fertelmeš,", 0.8, 1.4),
+                   ("Kutina.", 1.5, 2.0), ("Gledate", 2.5, 3.0), ("Sunčani", 3.0, 3.5), ("put.", 3.5, 3.8)])
+    assert T.nadji_odjek(recenica, P) == []
+    for tekst in ("SF klima uređaj", "servis klime", "dizalica topline", "Sunčano AJMO!"):
+        ws = _w([(x, 0.5 * k, 0.5 * k + 0.4) for k, x in enumerate(["Danas"] + tekst.split() + ["radimo."])])
+        assert T.nadji_odjek(ws, P) == [], tekst
+    # imena iz reference kao upit (mjerenje skupno-rjecnik): jedno ime od tri riječi nije sumnjivo
+    imena = T.pojmovi_upita("Chandra Shekhar Solanki, Wong Kan Seng, Lee Hsien Loong")
+    ime = _w([("rekao", 0.0, 0.4), ("je", 0.4, 0.5), ("Chandra", 0.6, 1.0), ("Shekhar", 1.0, 1.5),
+              ("Solanki", 1.5, 2.1), ("da", 2.2, 2.3)])
+    assert T.nadji_odjek(ime, imena) == []
+    # stanka prekida niz
+    sa_stankom = _w([("Kutina,", 0.0, 0.5), ("Kutina.", 3.0, 3.5)])
+    assert T.nadji_odjek(sa_stankom, P) == []
+    assert T.nadji_odjek(_w(KLIP2_ODJEK), []) == []
 
 
 def test_klip2_cijeli_odjek_zamijenjen_govorom(monkeypatch):
@@ -133,11 +154,13 @@ def test_mrmljanje_odjek_zamijenjen_ostalo_isto(monkeypatch):
 
 
 def test_pravo_izgovoreno_zadrzano(monkeypatch):
-    """Marko stvarno kaže „SF klima uređaj": bez upita whisper čuje „Esef klima uređaj" → ostaje kako je."""
-    words = [("Danas", 0.0, 0.4), ("servisiramo", 0.4, 1.1), ("SF", 1.2, 1.5), ("klima", 1.5, 1.9),
-             ("uređaj", 1.9, 2.4), ("u", 2.5, 2.6), ("Kutini.", 2.6, 3.1)]
-    out, stat, _, _ = _pokreni(monkeypatch, words, [(_isjecak([("Esef", 1.2, 1.5), ("klima", 1.5, 1.9),
-                                                               ("uređaj", 1.9, 2.4)], 0.7), -0.3)])
+    """Marko stvarno kaže „SF klima, Kutina, Sunčani put": bez upita whisper čuje „Esef klima, Kutina, Sunčani
+    put" → ostaje kako je."""
+    words = [("Pozdrav", 0.0, 0.5), ("SF", 1.2, 1.5), ("klima,", 1.5, 1.9), ("Kutina,", 1.9, 2.4),
+             ("Sunčani", 2.5, 2.9), ("put.", 2.9, 3.2), ("Danas", 3.6, 4.0)]
+    out, stat, _, _ = _pokreni(monkeypatch, words, [(_isjecak([("Esef", 1.2, 1.5), ("klima,", 1.5, 1.9),
+                                                               ("Kutina,", 1.9, 2.4), ("Sunčani", 2.5, 2.9),
+                                                               ("put.", 2.9, 3.2)], 0.7), -0.3)])
     assert stat["zadrzano"] == 1 and [w["w"] for w in out] == [w for w, *_ in words]
     assert T.ODJEK_ZAPIS[0]["slicno"] >= T.ODJEK_SLICNO
 
@@ -152,7 +175,8 @@ def test_bez_upita_nista_siguran_govor_zadrzan(monkeypatch):
 
 def test_bez_upita_nista_bez_govora_izbaceno(monkeypatch):
     """Odjek na šumu (VAD bez govora) i bez upita ništa → riječi upita van."""
-    words = [("Bok.", 0.0, 0.4, 0.9), ("Kutina,", 4.0, 4.5, 0.4), ("SF", 4.5, 4.8, 0.3), ("klima.", 4.8, 5.3, 0.3)]
+    words = [("Bok.", 0.0, 0.4, 0.9), ("Kutina,", 4.0, 4.5, 0.4), ("Kutina,", 4.5, 5.0, 0.4), ("SF", 5.0, 5.3, 0.3),
+             ("klima.", 5.3, 5.8, 0.3)]
     out, stat, _, _ = _pokreni(monkeypatch, words, [([], -1.2)], sirovo=[(0.0, 0.4)])
     assert stat["izbaceno"] == 1 and [w["w"] for w in out] == ["Bok."]
 
@@ -165,7 +189,8 @@ def test_petlja_bez_upita_ne_zamjenjuje(monkeypatch):
 
 
 def test_bez_sumnjivih_nema_poziva(monkeypatch):
-    words = [("Ja", 0.0, 0.2), ("sam", 0.2, 0.4), ("Marko", 0.4, 0.8), ("Fertelmeš.", 0.8, 1.4)]
+    words = [("Ja", 0.0, 0.2), ("sam", 0.2, 0.4), ("Marko", 0.4, 0.8), ("Fertelmeš,", 0.8, 1.4), ("SF", 1.5, 1.8),
+             ("klima", 1.8, 2.2), ("uređaj.", 2.2, 2.8)]
     out, stat, m, _ = _pokreni(monkeypatch, words, [])
     assert stat is None and m.pozivi == [] and [w["w"] for w in out] == [w for w, *_ in words]
     # bez upita (SHOFE_UPIT=bez, --prompt nije zadan) nema što ponoviti
