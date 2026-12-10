@@ -17,3 +17,17 @@ Priprema i ocjena:
     (zasebni Claude: „radi samo u MAPA, pročitaj ZADATAK.md i napravi što piše")
     python tests/mjerenje_naredbi.py spremi MAPA --izlaz agent_X.json.gz
     python tests/mjerenje_naredbi.py ocijeni tests/fixtures/naredbe/paket_pokusaji170.json.gz tests/fixtures/naredbe/naredbe_marko.json o3=tests/fixtures/naredbe/agent_m16b_opus3.json.gz …
+
+## Dulja snimka (M16.1b1)
+
+- `naredbe_vox.json` — 35 naredbi Markovim riječima za snimku od 25 govora (VoxPopuli hr, 26,4 min, Parakeet;
+  paket `tests/fixtures/isjecci/paket_g1.json.gz`, CC0): tema, parafraza, dio, cijeli govor, mjesto, „zadrži samo
+  govor o …", dvije odvojene stvari. `misli` = rečenice reference (poravnate na transkript, `referenca_govora`).
+  `slobodno` = rečenice s dva razumna čitanja (smiju ostati ili otići), uz `dvosmisleno` = zašto; `ocijeni --strogo`
+  ih broji. `ispravak` = cilj promijenjen nakon prvog pokretanja jer je naredba opisivala i susjednu rečenicu.
+- `agent_m16v_*.json.gz` — zasebni agenti sa skillom 0.99.15: `opus1`, `opus2` (Opus 5.5), `sonnet1`, `sonnet2`
+  (Sonnet 5.5).
+
+    python tests/mjerenje_naredbi.py savrseni tests/fixtures/isjecci/paket_g1.json.gz tests/fixtures/naredbe/naredbe_vox.json
+    python tests/mjerenje_naredbi.py agent tests/fixtures/isjecci/paket_g1.json.gz tests/fixtures/naredbe/naredbe_vox.json MAPA --rad KLJUC
+    python tests/mjerenje_naredbi.py ocijeni tests/fixtures/isjecci/paket_g1.json.gz tests/fixtures/naredbe/naredbe_vox.json o1=tests/fixtures/naredbe/agent_m16v_opus1.json.gz … [--strogo]

@@ -49,6 +49,9 @@ on:
       izmisljotine:
         description: "M10.8: prazno = kao proizvod (izmišljotine u prijepisu se prepišu ponovno); 0 = isključeno"
         default: ""
+      sjeme:
+        description: "M16.1b2: sjeme reelova (11 = isti reelovi kao dosad; drugo sjeme = drugi rečenice i pokušaji)"
+        default: "11"
       upit:
         description: "M11.1e: prazno = samo proizvod (upit samo u glavnoj transkripciji); svi / bez = još jednom s SHOFE_UPIT (usporedba)"
         default: ""
@@ -87,6 +90,7 @@ jobs:
       MOTOR: ${{ inputs.motor || 'auto' }}
       SHOFE_SKRIVENI_UPIT: ${{ inputs.skriveni_upit || '' }}
       UPIT: ${{ inputs.upit || '' }}
+      SJEME: ${{ inputs.sjeme || '11' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -105,7 +109,7 @@ jobs:
           key: hf-whisper-large-v3-turbo-${{ runner.os }}
       - name: Reelovi s pokušajima (drugo čitanje) i jedan s istom snimkom
         run: |
-          python tests/make_pokusaji.py reel --reelova "$REELOVA" --minuta "$MINUTA" --izvor fleurs_izvor
+          python tests/make_pokusaji.py reel --reelova "$REELOVA" --minuta "$MINUTA" --izvor fleurs_izvor --sjeme "$SJEME"
           python tests/make_pokusaji.py isto --reelova 1 --minuta "$MINUTA" --izvor fleurs_izvor --isto-citanje --sjeme 29
       - name: transcribe.py + plan.py
         run: |

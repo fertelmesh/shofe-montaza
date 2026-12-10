@@ -1823,3 +1823,16 @@ Jedan unos po krugu, najnoviji na dnu.
 - Sljedeće: **M16.1b** (naredbe na novom skupu reelova i na duljem govoru VoxPopuli), pa M16.2 (skrati / drugi pokušaj s pravim Claudeom), M16.3 (smijeh iz zvuka).
 - **CI (c53c2f8):** pipeline Linux ✅, transkripcija Linux + Windows ✅, mjerenje pokušaja ✅; pipeline Windows 1 / 1613 ❌ `test_ci_brzina::test_jednom_za_sve_radi_samo_prvi` — `conftest.jednom_za_sve` oznaku „gotovo" piše s `write_text` (prvo prazna datoteka), radnik koji čeka pročita "" → `Path('.')`. Utrka u testnoj infrastrukturi, ne u ovom PR-u → oznaka se sad upisuje odjednom (`os.replace`).
 - **CI (f2552a7):** pipeline Linux + Windows, transkripcija Linux + Windows, mjerenje pokušaja ✅ → **PR #174 spojen**. Verzija 0.99.15.
+
+## 2026-12-10 03:00 — M16.1b1 Naredbe po sadržaju na duljoj snimci (VoxPopuli 26 min)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173 bez Markova odgovora.
+- M16.1b podijeljen: **b1** duga snimka (lokalno, paket VoxPopuli već u repu), **b2** novi skup reelova (treba whisper u CI-ju).
+- Novo (mjerenje): `naredbe_vox.json` (35 naredbi na 25 govora: tema, parafraza, dio, cijeli govor, mjesto, „zadrži samo govor o …", dvije odvojene); `mjerenje_naredbi.py` čita i paket isjecci.yml (rečenice reference poravnate na transkript, 139 / 139), `savrseni` (čitatelj koji zna cilj: 35 / 35), `slobodno` + `ocijeni --strogo`, `spremi` uzima i mape `vNN`; ZADATAK.md agenta općenit (video, ne samo reel).
+- **Rezultat (4 zasebna agenta, skill 0.99.15):** strogo Opus 30 / 28, Sonnet 28 / 28 od 35 — pet naredbi svi promašili isto (jedna greška skupa: v16 opisuje i susjednu rečenicu → ispravljeno; četiri s dva razumna čitanja → `slobodno` s obrazloženjem). **S `slobodno`: Opus 35 i 33, Sonnet 34 i 33 od 35 (94–100 %) ✅**, strogo 83–89 %. Pravi promašaji (5 / 140): pola rečenice na „rečenicu o …", pozdrav govora ostao sam, početak govora ostao, rez u susjednu rečenicu.
+- Novo (proizvod, 0.99.16): SKILL.md „Edges of a part" (cijela rečenica; cijeli dio s pozdravom na duljoj snimci; provjera redaka uz rub reza). README. Mjeri se na novom skupu (M16.1b2), ne na ovom.
+- `pokusaji.yml`: ulaz `sjeme`; pokrenut run **48454885842** (sjeme 53) na ovoj grani → paket novih reelova za M16.1b2.
+- Testovi: novi `tests/test_naredbe_vox.py` (13: prepoznavanje paketa, poravnanje 139 rečenica, skup naredbi i obrazloženja, savršeni čitatelj na 6 naredbi, `slobodno` naspram strogo, 4 spremljena agenta ≥ 90 %). Lokalno test_naredbe_vox + test_naredbe_agent (26) zeleni.
+- Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
+- Sljedeće: **M16.1b2** (paket iz runa 48454885842, 35 novih naredbi sa `slobodno` zadanim unaprijed, 4 agenta sa 0.99.16), pa M16.2, M16.3.
+- **PR #175: CI zelen** (pipeline Linux + Windows, transkripcija Linux + Windows, mjerenje pokušaja), spojen. Verzija 0.99.16. Run 48454885842 (sjeme 53) gotov ✅ — paket za M16.1b2 je u njegovu logu (`=== PAKET POCETAK ===`).
+
