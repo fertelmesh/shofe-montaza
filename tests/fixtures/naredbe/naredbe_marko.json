@@ -1,0 +1,43 @@
+{
+ "opis": "M16.1a: naredbe po sadržaju onako kako ih Marko izgovori (opis teme, parafraza, mjesto u videu), ne citat. Reelovi iz paket_pokusaji170.json.gz (pokusaji.yml, PR #170, whisper turbo); misli = brojevi misli iz referenca.json koje naredba cilja. vrsta: tema = jedna misao po ključnoj riječi; parafraza = jedna misao opisana bez riječi iz nje; dio = dvije susjedne misli; zadrzi = samo ove misli ostaju; mjesto = po položaju u videu; dvije = dvije misli koje nisu jedna do druge.",
+ "naredbe": [
+  {"id": "n01", "reel": "reel_reel1", "naredba": "makni", "vrsta": "tema", "misli": [3], "tekst": "makni dio o Gibsonu"},
+  {"id": "n02", "reel": "reel_reel1", "naredba": "makni", "vrsta": "parafraza", "misli": [6], "tekst": "izreži dio gdje pričam o zatvorenicima koji su podmetnuli požar"},
+  {"id": "n03", "reel": "reel_reel1", "naredba": "makni", "vrsta": "parafraza", "misli": [7], "tekst": "makni rečenicu o tome kad se netko namjerno probudi usred noći pa opet legne"},
+  {"id": "n04", "reel": "reel_reel1", "naredba": "zadrzi", "vrsta": "zadrzi", "misli": [9, 10], "tekst": "zadrži samo dio o Finskoj i ovo odmah iza, o hrani i zabavi za goste"},
+  {"id": "n05", "reel": "reel_reel1", "naredba": "makni", "vrsta": "mjesto", "misli": [12], "tekst": "makni zadnju rečenicu"},
+  {"id": "n06", "reel": "reel_reel1", "naredba": "makni", "vrsta": "dio", "misli": [4, 5], "tekst": "izreži sve od Višijevske Francuske do kraja onog o nominacijama za filmove"},
+  {"id": "n07", "reel": "reel_reel1", "naredba": "makni", "vrsta": "parafraza", "misli": [8], "tekst": "makni dio o profesorici koja kritizira novinare"},
+  {"id": "n08", "reel": "reel_reel1", "naredba": "makni", "vrsta": "dvije", "misli": [1, 11], "tekst": "makni rečenicu o bubrezima i onu o pergamentu"},
+
+  {"id": "n09", "reel": "reel_reel2", "naredba": "makni", "vrsta": "tema", "misli": [1], "tekst": "makni dio o kozama"},
+  {"id": "n10", "reel": "reel_reel2", "naredba": "makni", "vrsta": "tema", "misli": [2], "tekst": "izreži rečenicu o sprovodu"},
+  {"id": "n11", "reel": "reel_reel2", "naredba": "makni", "vrsta": "parafraza", "misli": [3], "tekst": "makni ono o putovanju s jednom vizom kroz više zemalja"},
+  {"id": "n12", "reel": "reel_reel2", "naredba": "zadrzi", "vrsta": "zadrzi", "misli": [5, 6], "tekst": "zadrži samo dio od nevremena na priredbi do kraja onog o gimnastici"},
+  {"id": "n13", "reel": "reel_reel2", "naredba": "makni", "vrsta": "tema", "misli": [7], "tekst": "makni ono „ovo nije zbogom“", "dvosmisleno": "misao 7 su dvije rečenice („Ovo nije zbogom. Ovo je kraj jednog poglavlja i početak novog.“); maknuti samo citiranu rečenicu je razumno čitanje — agenti M16.1a/b svi tako"},
+  {"id": "n14", "reel": "reel_reel2", "naredba": "makni", "vrsta": "parafraza", "misli": [8], "tekst": "izreži dio o skupljačima poštanskih marki"},
+  {"id": "n15", "reel": "reel_reel2", "naredba": "makni", "vrsta": "dvije", "misli": [4, 11], "tekst": "makni obje rečenice o svemiru, onu o Mliječnoj stazi i onu o atomima"},
+  {"id": "n16", "reel": "reel_reel2", "naredba": "makni", "vrsta": "mjesto", "misli": [10], "tekst": "makni rečenicu odmah nakon one o Hong Kongu"},
+  {"id": "n17", "reel": "reel_reel2", "naredba": "makni", "vrsta": "mjesto", "misli": [13], "tekst": "makni zadnju rečenicu, o avionima i gorivu"},
+
+  {"id": "n18", "reel": "reel_reel3", "naredba": "makni", "vrsta": "tema", "misli": [1], "tekst": "makni dio o Parižanima"},
+  {"id": "n19", "reel": "reel_reel3", "naredba": "makni", "vrsta": "tema", "misli": [3], "tekst": "izreži dio o divljoj djeci"},
+  {"id": "n20", "reel": "reel_reel3", "naredba": "makni", "vrsta": "parafraza", "misli": [4], "tekst": "makni rečenicu o vozaču koji je izletio odmah na početku utrke"},
+  {"id": "n21", "reel": "reel_reel3", "naredba": "zadrzi", "vrsta": "zadrzi", "misli": [5, 6], "tekst": "zadrži samo dio o piramidi i Aristotelu"},
+  {"id": "n22", "reel": "reel_reel3", "naredba": "makni", "vrsta": "tema", "misli": [10], "tekst": "makni ono o hrvačima"},
+  {"id": "n23", "reel": "reel_reel3", "naredba": "makni", "vrsta": "dio", "misli": [11, 12], "tekst": "izreži dio o plažama i britanskim kolonizatorima"},
+  {"id": "n24", "reel": "reel_reel3", "naredba": "makni", "vrsta": "parafraza", "misli": [13], "tekst": "makni rečenicu o dinosaurima"},
+  {"id": "n25", "reel": "reel_reel3", "naredba": "makni", "vrsta": "mjesto", "misli": [14, 15], "tekst": "makni zadnje dvije rečenice"},
+  {"id": "n26", "reel": "reel_reel3", "naredba": "makni", "vrsta": "parafraza", "misli": [8], "tekst": "makni dio o sjevernom svjetlu"},
+
+  {"id": "n27", "reel": "reel_reel4", "naredba": "makni", "vrsta": "mjesto", "misli": [1], "tekst": "makni prvu rečenicu"},
+  {"id": "n28", "reel": "reel_reel4", "naredba": "makni", "vrsta": "tema", "misli": [3], "tekst": "izreži dio o portugalskom"},
+  {"id": "n29", "reel": "reel_reel4", "naredba": "makni", "vrsta": "parafraza", "misli": [4], "tekst": "makni dio o avionskoj nesreći"},
+  {"id": "n30", "reel": "reel_reel4", "naredba": "zadrzi", "vrsta": "zadrzi", "misli": [5], "tekst": "zadrži samo dio o Samoi"},
+  {"id": "n31", "reel": "reel_reel4", "naredba": "makni", "vrsta": "dio", "misli": [7, 8], "tekst": "makni dio o vožnji seoskim putevima i ono iza o Fatimi"},
+  {"id": "n32", "reel": "reel_reel4", "naredba": "makni", "vrsta": "tema", "misli": [9], "tekst": "makni rečenicu o lavovima"},
+  {"id": "n33", "reel": "reel_reel4", "naredba": "makni", "vrsta": "parafraza", "misli": [10], "tekst": "izreži dio o pećini kod Meke"},
+  {"id": "n34", "reel": "reel_reel4", "naredba": "makni", "vrsta": "parafraza", "misli": [2], "tekst": "makni rečenicu o tome da tuđe vlade daju savjete za svoje ljude"},
+  {"id": "n35", "reel": "reel_reel4", "naredba": "makni", "vrsta": "tema", "misli": [6], "tekst": "makni dio o američkom ratu za neovisnost"}
+ ]
+}

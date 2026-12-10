@@ -112,8 +112,7 @@ class Video:
                 mid = (w["s"] + w["e"]) / 2
                 if any(a <= mid < b for a, b in self.songs):
                     continue
-                os_ = render.to_out(w["s"], self.cuts, starts)
-                oe = render.to_out(w["e"], self.cuts, starts)
+                os_, oe = render.rijec_out(w["s"], w["e"], self.cuts, starts)
                 if os_ is None or oe is None:
                     continue
                 vw.append({"i": i, "w": txt or w["w"], "f": fold(txt or w["w"]), "s": w["s"], "e": w["e"],

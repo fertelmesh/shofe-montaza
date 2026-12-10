@@ -38,7 +38,7 @@ from pathlib import Path
 import copy
 
 from common import die, fmt_time, load_json, save_json
-from render import align_tokens, build_cuts, resolve_style, song_out_spans, to_out, word_starts, words_in
+from render import align_tokens, build_cuts, resolve_style, rijec_out, song_out_spans, word_starts, words_in
 import sadrzaj
 import skrati as sk
 import spica
@@ -115,7 +115,7 @@ def timeline(words, edit, pj):
         else:
             pairs = [item]
         for i, tok in pairs:
-            s, e = to_out(words[i]["s"], cuts, starts), to_out(words[i]["e"], cuts, starts)
+            s, e = rijec_out(words[i]["s"], words[i]["e"], cuts, starts)
             if s is None or e is None:
                 continue
             out.append({"i": i, "s": s / speed, "e": e / speed, "t": tok, "seg": owner.get(i)})

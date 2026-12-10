@@ -124,10 +124,18 @@ def jednom_za_sve(zajednicko, napravi, cekaj=1800.0, korak=0.5):
     try:
         rez = napravi(zajednicko)
     except BaseException:
-        greska.write_text("x", encoding="utf-8")
+        _upisi_odjednom(greska, "x")
         raise
-    gotovo.write_text(str(rez), encoding="utf-8")
+    _upisi_odjednom(gotovo, str(rez))
     return rez
+
+
+def _upisi_odjednom(put, tekst):
+    """Oznaka se pojavi tek s cijelim sadržajem (os.replace): `write_text` prvo napravi praznu datoteku, pa je
+    radnik koji čeka na Windowsu znao pročitati "" → Path('.') (test_ci_brzina, PR #174)."""
+    tmp = put.with_name(put.name + ".tmp")
+    tmp.write_text(tekst, encoding="utf-8")
+    os.replace(tmp, put)
 
 
 @pytest.fixture(scope="session")

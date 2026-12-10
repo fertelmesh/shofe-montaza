@@ -279,6 +279,158 @@ def tablica(zapisi, primjera=12):
     return "\n".join(red)
 
 
+# --- M16.1a: pravi Claude na naredbama Markovim riječima -----------------------------------------------------
+#
+# „Savršeni čitatelj" gore zna ciljne misli i citira ih. Ovdje zaseban Claude (agent) dobije samo kopiju skilla,
+# projekte (transcript.txt, edit.json …) i Markove naredbe običnim riječima (tests/fixtures/naredbe/
+# naredbe_marko.json: tema, parafraza, dvije susjedne misli, „zadrži samo …", „zadnja rečenica", dvije odvojene
+# misli) — bez reference. Sve što radi, radi pravim uredi.py. Ocjena je ista kao gore (po zvuku, render.build_cuts).
+#
+#   python tests/mjerenje_naredbi.py agent  PAKET NAREDBE MAPA     → MAPA/skill, MAPA/nNN/ (projekti), MAPA/ZADATAK.md
+#   python tests/mjerenje_naredbi.py spremi MAPA --izlaz DAT.json.gz   edit.json svake mape (+ ODGOVORI.md)
+#   python tests/mjerenje_naredbi.py ocijeni PAKET NAREDBE ime=DAT.json.gz [...] [--json IZLAZ]
+
+ZADATAK = """# Zadatak
+
+You are Claude, helping Marko edit his reels with the Shofe skill. The skill is in `skill/` — read
+`skill/SKILL.md` first (at least "Commands by content", "Commands by time in the finished video" and "Revisions").
+
+Every folder `nNN/` below is a separate, independent Shofe project (`shofe_projekt`) of a reel that was already
+edited once (plan.py ran, `transcript.txt` and `edit.json` exist). There is no video file in these copies, so do
+not run render.py, plan.py, transcribe.py or analyze.py; use `skill/scripts/uredi.py` (and its `trazi`/`popis`/
+`--proba` if you want). Marko watched the reel as it is now and said the sentence below about that folder. Carry
+it out exactly as you would for him, with the skill's tools. Do not ask questions: if something is ambiguous,
+take the most reasonable reading and say so in your answer. Each folder is on its own — a command in one folder
+says nothing about another. Run the tools from this folder (the one with this file), e.g.
+`python skill/scripts/uredi.py n01 makni …`.
+
+When you are done with all folders, write `ODGOVORI.md`: one line per folder — what you did and the
+one-line answer you would give Marko.
+
+## Naredbe
+
+{naredbe}
+"""
+
+
+def _naredbe_dat(naredbe):
+    return json.loads(Path(naredbe).read_text(encoding="utf-8"))["naredbe"]
+
+
+def _radovi(paket, rad):
+    """Paket → rad/<reel>/{referenca.json, projekt/} s planom (isto kao pokusaji.yml nakon transkripcije)."""
+    rad = Path(rad)
+    rad.mkdir(parents=True, exist_ok=True)
+    tisina = (lambda *a, **k: None)
+    out = {}
+    for r in mp.uvoz(paket, rad):
+        mp.planiraj(r / "projekt", tisina)
+        proj = r / "projekt"
+        if not (proj / "project.json").exists():
+            ref = json.loads((r / "referenca.json").read_text(encoding="utf-8"))
+            (proj / "project.json").write_text(json.dumps({"format": "9:16", "width": 1080, "height": 1920,
+                                                           "fps": mp.FPS, "duration": ref["trajanje"], "clips": []}),
+                                               encoding="utf-8")
+        out[r.name] = r
+    return out
+
+
+def pripremi_agenta(paket, naredbe, mapa, rad=None):
+    """Mapa za zasebnog Claudea: kopija skilla, jedna mapa projekta po naredbi, ZADATAK.md. Referenca ostaje u
+    `rad` (zadano: MAPA + „_rad"), izvan mape koju agent vidi."""
+    mapa = Path(mapa)
+    if mapa.exists():
+        shutil.rmtree(mapa)
+    mapa.mkdir(parents=True)
+    radovi = _radovi(paket, rad or str(mapa) + "_rad")
+    shutil.copytree(ROOT / "shofe-montaza", mapa / "skill",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    popis = []
+    for n in _naredbe_dat(naredbe):
+        proj = radovi[n["reel"]] / "projekt"
+        cilj = mapa / n["id"]
+        cilj.mkdir()
+        for ime in ("transcript.json", "transcript.txt", "edit.json", "project.json"):
+            shutil.copy2(proj / ime, cilj / ime)
+        popis.append(f"- `{n['id']}/`: „{n['tekst']}“")
+    (mapa / "ZADATAK.md").write_text(ZADATAK.format(naredbe="\n".join(popis)), encoding="utf-8")
+    return mapa
+
+
+def spremi_agenta(mapa, izlaz):
+    """edit.json svake mape nakon agenta (+ ODGOVORI.md) → gzip JSON za ponovljivu ocjenu bez Claudea."""
+    import gzip
+    mapa = Path(mapa)
+    out = {"mape": {}, "odgovori": ""}
+    for d in sorted(p for p in mapa.iterdir() if p.is_dir() and re.fullmatch(r"n\d+", p.name)):
+        e = d / "edit.json"
+        if e.exists():
+            out["mape"][d.name] = json.loads(e.read_text(encoding="utf-8"))
+    if (mapa / "ODGOVORI.md").exists():
+        out["odgovori"] = (mapa / "ODGOVORI.md").read_text(encoding="utf-8")
+    Path(izlaz).parent.mkdir(parents=True, exist_ok=True)
+    Path(izlaz).write_bytes(gzip.compress(json.dumps(out, ensure_ascii=False).encode("utf-8"), 9))
+    return out
+
+
+def ucitaj_spremljeno(dat):
+    import gzip
+    return json.loads(gzip.decompress(Path(dat).read_bytes()).decode("utf-8"))
+
+
+def ocijeni_agenta(radovi, naredbe, spremljeno):
+    """→ [{id, reel, vrsta, tekst, misli, pogodjeno, razlozi, …}] za jednog agenta."""
+    out = []
+    for n in naredbe:
+        r = radovi[n["reel"]]
+        ref = json.loads((r / "referenca.json").read_text(encoding="utf-8"))
+        words = json.loads((r / "projekt" / "transcript.json").read_text(encoding="utf-8")).get("words") or []
+        prije_edit = json.loads((r / "projekt" / "edit.json").read_text(encoding="utf-8"))
+        prije = mp.zadrzani_rasponi(words, prije_edit, ref["trajanje"])
+        z = dict(n)
+        novi = (spremljeno.get("mape") or {}).get(n["id"])
+        if novi is None:
+            z.update(pogodjeno=False, razlozi=["nema_mape"])
+        elif novi == prije_edit:
+            z.update(pogodjeno=False, razlozi=["nepromijenjeno"])
+        else:
+            poslije = mp.zadrzani_rasponi(words, novi, ref["trajanje"])
+            z.update(ocijeni(ref, {"naredba": n["naredba"], "misli": n["misli"]}, prije, poslije))
+            z["naredbe_alata"] = [x.get("naredba") for x in novi.get("izrezi") or [] if x.get("naredba")]
+        out.append(z)
+    return out
+
+
+def tablica_agenata(rez, primjera=20):
+    """rez: {ime agenta: [ocjene]} → markdown."""
+    vrste = []
+    for rs in rez.values():
+        for r in rs:
+            if r["vrsta"] not in vrste:
+                vrste.append(r["vrsta"])
+    imena = list(rez)
+    red = ["### Naredbe po sadržaju Markovim riječima, pravi Claude (M16.1a)", "",
+           "| vrsta | naredbi | " + " | ".join(imena) + " |", "|---|---|" + "---|" * len(imena)]
+    for v in vrste:
+        n = sum(1 for r in next(iter(rez.values())) if r["vrsta"] == v)
+        red.append(f"| {v} | {n} | " + " | ".join(
+            str(sum(r["pogodjeno"] for r in rs if r["vrsta"] == v)) for rs in rez.values()) + " |")
+    uk = []
+    for rs in rez.values():
+        ok = sum(r["pogodjeno"] for r in rs)
+        uk.append(f"**{ok} / {len(rs)} ({_pc(ok, len(rs))})** {'✅' if rs and ok / len(rs) >= CILJ else '❌'}")
+    red.append(f"| **ukupno** | {len(next(iter(rez.values())))} | " + " | ".join(uk) + " |")
+    mis = [(ime, r) for ime, rs in rez.items() for r in rs if not r["pogodjeno"]]
+    if mis:
+        red += ["", "Promašaji:", ""]
+        for ime, r in mis[:primjera]:
+            red.append(f"- {ime} {r['id']} ({r['reel']}, {r['vrsta']}, misli {r['misli']}) „{r['tekst']}“: "
+                       f"{', '.join(r.get('razlozi') or [])}; cilj ostalo {r.get('cilj_ostalo')}, drugima "
+                       f"izgubljeno do {r.get('drugi_gubitak')}, drugima ostalo do {r.get('drugi_ostalo')}"
+                       + (f"; alat: {' / '.join(r['naredbe_alata'])}" if r.get("naredbe_alata") else ""))
+    return "\n".join(red)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -288,7 +440,41 @@ def main(argv=None):
     m.add_argument("--json")
     t = sub.add_parser("tablica")
     t.add_argument("rad", nargs="+")
+    g = sub.add_parser("agent")
+    g.add_argument("paket")
+    g.add_argument("naredbe")
+    g.add_argument("mapa")
+    g.add_argument("--rad")
+    s = sub.add_parser("spremi")
+    s.add_argument("mapa")
+    s.add_argument("--izlaz", required=True)
+    o = sub.add_parser("ocijeni")
+    o.add_argument("paket")
+    o.add_argument("naredbe")
+    o.add_argument("agenti", nargs="+", help="ime=spremljeno.json.gz")
+    o.add_argument("--rad")
+    o.add_argument("--json")
     a = ap.parse_args(argv)
+    if a.cmd == "agent":
+        print(pripremi_agenta(a.paket, a.naredbe, a.mapa, a.rad))
+        return 0
+    if a.cmd == "spremi":
+        d = spremi_agenta(a.mapa, a.izlaz)
+        print(f"{len(d['mape'])} mapa → {a.izlaz}")
+        return 0
+    if a.cmd == "ocijeni":
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            radovi = _radovi(a.paket, a.rad or tmp)
+            nar = _naredbe_dat(a.naredbe)
+            rez = {}
+            for x in a.agenti:
+                ime, dat = x.split("=", 1)
+                rez[ime] = ocijeni_agenta(radovi, nar, ucitaj_spremljeno(dat))
+        print(tablica_agenata(rez))
+        if a.json:
+            Path(a.json).write_text(json.dumps(rez, ensure_ascii=False, indent=1), encoding="utf-8")
+        return 0
     if a.cmd == "mjeri":
         zapisi = [mjeri_rad(r, a.po_vrsti) for r in a.rad]
     else:
