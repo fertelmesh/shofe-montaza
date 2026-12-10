@@ -1822,3 +1822,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: **M16.1b** (naredbe na novom skupu reelova i na duljem govoru VoxPopuli), pa M16.2 (skrati / drugi pokušaj s pravim Claudeom), M16.3 (smijeh iz zvuka).
 - **CI (c53c2f8):** pipeline Linux ✅, transkripcija Linux + Windows ✅, mjerenje pokušaja ✅; pipeline Windows 1 / 1613 ❌ `test_ci_brzina::test_jednom_za_sve_radi_samo_prvi` — `conftest.jednom_za_sve` oznaku „gotovo" piše s `write_text` (prvo prazna datoteka), radnik koji čeka pročita "" → `Path('.')`. Utrka u testnoj infrastrukturi, ne u ovom PR-u → oznaka se sad upisuje odjednom (`os.replace`).
+- **CI (f2552a7):** pipeline Linux + Windows, transkripcija Linux + Windows, mjerenje pokušaja ✅ → **PR #174 spojen**. Verzija 0.99.15.
