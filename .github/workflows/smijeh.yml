@@ -41,10 +41,12 @@ jobs:
           python-version: "3.12"
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: python -m pip install -r requirements-dev.txt
+      # ključ predmemorije ne smije imati zarez
+      - run: echo "AMI_KLJUC=$(echo "$SASTANCI" | tr ',' '-')" >> "$GITHUB_ENV"
       - uses: actions/cache@v5
         with:
           path: ami_izvor
-          key: ami-smijeh-${{ inputs.sastanci || 'EN2002a,ES2002a,IS1009a,TS3003a' }}-v1
+          key: ami-smijeh-${{ env.AMI_KLJUC }}-v1
       - name: AMI zvuk i oznake
         run: python tests/mjerenje_smijeha.py skini --izvor ami_izvor --sastanci "$SASTANCI"
       - name: Vjerojatnosti smijeha (CED-tiny)
