@@ -12,6 +12,7 @@ import json
 import re
 from pathlib import Path
 
+import smijeh
 from common import STYLES_DIR, die, ffmpeg, fmt_time, load_json, run, save_json
 from sadrzaj import fold
 
@@ -58,6 +59,7 @@ def granice(words, c):
     return a, b
 
 
+PRETAPANJE_SMIJEHA = 0.5         # s: isječak koji završava smijehom utiša se na kraju (M16.3c)
 PRETAPANJE_PJESME = (0.08, 1.2)   # s: isječak iz pjesme krene na udarac (kratko) i lagano se utiša na kraju
 
 
@@ -112,6 +114,14 @@ def edit_za_isjecak(base, words, c, duration, stil=None):
         if y > x:
             izrezi.append({"od": x, "do": y, "naredba": r.get("naredba") or f"isječak {c['id']}"})
     e["izrezi"] = izrezi
+    if not pjesma and "smijeh" in e:
+        # samo smijeh unutar isječka (otisak ne ovisi o smijehu drugdje); isječak koji završava smijehom
+        # se na kraju kratko utiša, da rez ne presiječe smijeh naglo (M16.3c)
+        e["smijeh"] = [z for z in e["smijeh"] if float(z["do"]) > od - 0.5 and float(z["od"]) <= do + smijeh.REP_POCETAK]
+        sljedeca = words[b + 1]["s"] if b + 1 < len(words) else None
+        if smijeh.rep_iza(do, smijeh.iz_edita(e), sljedeca) - do >= 0.5 and not e.get("pretapanje_zvuka"):
+            e["pretapanje_zvuka"] = [0.0, PRETAPANJE_SMIJEHA]
+            notes.append("završava smijehom — smijeh ostaje, zvuk se na kraju kratko utiša")
     for k in PREUZMI:
         if k in c and c[k] not in (None, "") and not (k == "naglasi" and not c[k]):
             e[k] = c[k]
@@ -344,6 +354,7 @@ def renderiraj(proj, data, cs, brzo=False, kvaliteta="dobra", stil=None, kadar=N
         raise Greska(f"nema edit.json. Prvo: python plan.py {proj.name} --stil podcast (i pregledaj ga), "
                      f"pa ponovo render isječaka")
     base = load_json(proj / "edit.json")
+    smijeh.dopuni_edit(proj, base)   # M16.3c: smijeh iza poante ostaje i u isječku
     pj = load_json(proj / "project.json")
     words = load_json(proj / "transcript.json")["words"]
     usp = None

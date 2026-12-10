@@ -165,6 +165,69 @@ def uz_odsjecke(zvukovi, odsjecci, iza_najvise=2.0):
     return zvukovi
 
 
+# ---------------------------------------------------------------- smijeh ostaje u montaži (M16.3c)
+# Rezanje pauza zadrži samo riječi (+ 0,12 s), a smijeh iza poante je u pauzi → bio je izrezan (isto se žale
+# korisnici Descripta: „uklanjanje tišine makne i smijeh"). Sad se raspon iza zadnje zadržane riječi produlji kroz
+# smijeh koji tu počinje. Rubovi su iz prozora od 4 s, pa su široki: na 8 AMI sastanaka nađeni smijeh završava
+# ~1,6 s (medijan) iza pravog kraja i počne ~2 s prije → kraj se uzme REP_ODMAK ranije, najviše REP_MAX iza
+# riječi (dulji smijeh se u reelu utiša na rezu). ODLUKE.md 2026-12-10 (M16.3c).
+REP_POCETAK = 1.5   # s: smijeh mora početi najkasnije toliko iza kraja riječi (nađeni počinje ~2 s ranije od pravog)
+REP_ODMAK = 0.75    # s: kraj produljenja = kraj nađenog smijeha − ovo
+REP_MAX = 3.0       # s: najviše toliko smijeha iza riječi
+REP_GOVOR = 1.0     # s: ako sljedeća riječ počne prije od + ovo, govor se nastavio prije smijeha (nađeni od je rano)
+
+
+def iz_edita(edit):
+    """edit.json "smijeh" → [(od, do)] (stavka s "zadrzi": false se preskače)."""
+    out = []
+    for z in (edit or {}).get("smijeh") or []:
+        try:
+            if z.get("zadrzi", True):
+                out.append((float(z["od"]), float(z["do"])))
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
+    return sorted(out)
+
+
+def rep_iza(kraj, smijesi, sljedeca=None):
+    """Do kad ostaje zvuk iza riječi koja završava u `kraj` zbog smijeha koji tu počinje (kraj ako nema smijeha);
+    nikad preko početka sljedeće riječi `sljedeca`."""
+    hi = kraj
+    for od, do in smijesi:
+        if od > kraj + REP_POCETAK:
+            break
+        if sljedeca is not None and sljedeca < od + REP_GOVOR:
+            continue   # pauza prije poante, ne iza nje: smijeh je počeo tek nakon sljedeće rečenice
+        if do - REP_ODMAK > hi:
+            hi = max(hi, min(do - REP_ODMAK, kraj + REP_MAX))
+    if sljedeca is not None:
+        hi = min(hi, max(sljedeca, kraj))
+    return hi
+
+
+def za_edit(zvukovi):
+    """analiza.json "zvukovi" → edit.json "smijeh" (samo smijeh; pljesak je kraj nastupa / zdravica)."""
+    return [{"od": z["od"], "do": z["do"]} for z in zvukovi or [] if z.get("vrsta") == "smijeh"]
+
+
+def dopuni_edit(proj, edit):
+    """Ako edit nema "smijeh", upiše ga iz analiza.json (stari projekti, plan.py). → True ako je upisano."""
+    if not isinstance(edit, dict) or "smijeh" in edit:
+        return False
+    p = Path(proj) / "analiza.json"
+    if not p.exists():
+        return False
+    try:
+        import json
+        zv = json.loads(p.read_text(encoding="utf-8")).get("zvukovi")
+    except (OSError, ValueError, AttributeError):
+        return False
+    if zv is None:   # nije mjereno — možda kasnije
+        return False
+    edit["smijeh"] = za_edit(zv)
+    return True
+
+
 # ---------------------------------------------------------------- iz analyze.py
 
 def nacin():

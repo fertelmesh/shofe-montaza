@@ -17,6 +17,7 @@ import efekti
 import zvukovi
 import grafika
 import prijelazi
+import smijeh
 import spica
 import titlovi
 import verzije
@@ -369,6 +370,7 @@ def loudness_plan(mom, parts, levels, target=TARGET_I):
 def build_cuts(words, edit, st, fps, total):
     pre, post = st.get("rezanje", [0.05, 0.12])
     spans = cut_spans(edit)
+    smijesi = smijeh.iz_edita(edit)   # M16.3c: smijeh iza zadnje zadržane riječi ostaje (nije pauza)
     # pjesma se nikad ne reže iznutra: zadržana ide cijela (i dijelovi bez riječi), izbačena cijela van;
     # izrezi (naredbe) je ne diraju, osim izričitih s "u_pjesmi" (uredi.py --u-pjesmi)
     songs, songs_out = song_spans(edit)
@@ -417,6 +419,8 @@ def build_cuts(words, edit, st, fps, total):
                 if run_start > 0:
                     lo = max(lo, words[run_start - 1]["e"])
                 hi = b_w["e"] + post
+                if smijesi:
+                    hi = max(hi, smijeh.rep_iza(b_w["e"], smijesi, words[i + 1]["s"] if i + 1 < len(words) else None))
                 if i + 1 < len(words):
                     hi = min(hi, words[i + 1]["s"])
                 ranges.append([max(lo, 0.0), min(hi, total)])
@@ -1132,6 +1136,8 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
     words = load_json(proj / "transcript.json")["words"]
     edit = copy.deepcopy(edit_raw)
     edit_raw = copy.deepcopy(edit_raw)  # neizmijenjena kopija za verzije/edit_vN.json
+    if smijeh.dopuni_edit(proj, edit):   # stari edit.json bez "smijeh" (M16.3c): verzija pamti što je u videu
+        edit_raw["smijeh"] = edit["smijeh"]
     W, H, fps = pj["width"], pj["height"], pj["fps"]
     if izvor:
         W, H = izvor["W"], izvor["H"]

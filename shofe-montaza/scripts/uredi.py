@@ -42,6 +42,7 @@ from common import die, fmt_time, izlaz_bez_prekida, load_json, save_json
 from render import align_tokens, build_cuts, resolve_style, rijec_out, song_out_spans, word_starts, words_in
 import sadrzaj
 import skrati as sk
+import smijeh
 import spica
 import verzije
 
@@ -558,6 +559,7 @@ def cmd_skrati(proj, words, edit, pj, a):
     speed = float(edit.get("brzina") or 1.0)
     pre, post = resolve_style(edit).get("rezanje", [0.05, 0.12])
     misli, lanci = sk.build_thoughts(words, sorted(w["i"] for w in cur_tl), pre + post)
+    sk.uz_smijeh(misli, words, smijeh.iz_edita(edit), post)   # M16.3c: smijeh iza misli ide s njom
     an = load_json(proj / "analiza.json") if (proj / "analiza.json").exists() else None
     try:
         ocjene = sk.parse_ocjene(a.ocjene, len(misli))
@@ -781,6 +783,7 @@ def main():
     pj = load_json(proj / "project.json")
     words = load_json(proj / "transcript.json")["words"]
     edit = load_json(proj / "edit.json")
+    smijeh.dopuni_edit(proj, edit)   # M16.3c: kao render (stari edit.json bez "smijeh")
     ref, label = reference_edit(proj, edit, a)
     content = any([a.od, a.do, a.rijeci, a.odsjecak, a.tema])
     if naredba == "skrati":

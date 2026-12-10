@@ -44,6 +44,7 @@ import numpy as np
 import sadrzaj
 import serija
 import skrati as sk
+import smijeh
 from common import die, load_json, save_json, version
 from govornici import load_words, speaker_names
 from sadrzaj import SENT_END, fold, kraj_recenice
@@ -154,9 +155,16 @@ class Snimka:
         s = np.array([w["s"] for w in words], float)
         e = np.array([w["e"] for w in words], float)
         dur = np.maximum(e - s, 0.0)
+        # M16.3c: smijeh iz zvuka (analiza.json) ostaje iza riječi koju prati — u montaži nije pauza
+        self.smijesi = smijeh.iz_edita({"smijeh": smijeh.za_edit(self.an.get("zvukovi"))})
+        self.rep = np.zeros(len(words))   # s smijeha iza riječi i (do sljedeće riječi)
+        for i in range(len(words)) if self.smijesi else ():
+            nxt = s[i + 1] if i + 1 < len(words) else None
+            self.rep[i] = max(0.0, smijeh.rep_iza(e[i], self.smijesi, nxt) - e[i])
         gap = np.zeros(len(words))
         if len(words) > 1:
-            gap[:-1] = np.clip(s[1:] - e[:-1], 0.0, PAUZA_REZ)
+            gap[:-1] = np.maximum(np.clip(s[1:] - e[:-1], 0.0, PAUZA_REZ),
+                                  np.minimum(self.rep[:-1], np.maximum(s[1:] - e[:-1], 0.0)))
         self.cd = np.concatenate([[0.0], np.cumsum(dur)])
         self.cg = np.concatenate([[0.0], np.cumsum(gap)])
         self.misli, self.lanci = sk.build_thoughts(words, list(range(len(words))), 0.0) if words else ([], [])
@@ -178,7 +186,26 @@ class Snimka:
 
     def est(self, a, b):
         """Procjena trajanja isječka od riječi a do b kad se pauze skrate (kao u montaži)."""
-        return float(self.cd[b + 1] - self.cd[a] + self.cg[b] - self.cg[a]) + 0.3
+        return float(self.cd[b + 1] - self.cd[a] + self.cg[b] - self.cg[a]) + 0.3 + max(0.0, self.rep[b] - 0.12)
+
+    def smijeh_iza(self, b):
+        """Sekunde smijeha koje u isječku ostaju iza zadnje riječi b (0 = ne završava smijehom)."""
+        return float(self.rep[b]) if 0 <= b < len(self.rep) else 0.0
+
+    def smijeh_poslije(self, b, najvise=8.0):
+        """Smijeh koji počne nakon što isječak već završi (iza sljedeće rečenice, ≤ najvise s iza kraja) —
+        poanta koju gledatelj ne dobije. → (od, do) ili None."""
+        if b + 1 >= len(self.words):
+            return None
+        kraj, dalje = self.words[b]["e"], self.words[b + 1]["s"]
+        for od, do in self.smijesi:
+            if kraj + smijeh.REP_POCETAK < od <= kraj + najvise and od > dalje:
+                return od, do
+        return None
+
+    def smijeh_unutra(self, a, b):
+        """Broj smijeha iza riječi unutar isječka (bez onog na kraju)."""
+        return int(np.sum(self.rep[a:b] >= 0.5))
 
     def nastavlja(self, i):
         """True ako rečenica koja počinje riječju i nastavlja prethodnu (veznik/zamjenica, isti govornik,
@@ -317,6 +344,14 @@ def ocijeni(sn, a, b):
         r_minus.append("duga stanka u sredini (dvije cjeline?)")
     if sn.pause_after(b) >= PAUZA_GRANICA:
         z += 0.2
+    # M16.3c: smijeh iza zadnje rečenice je najbolji kraj (poanta je sjela); smijeh tek iza sljedeće rečenice =
+    # isječak staje tik prije poante
+    if sn.smijeh_iza(b) >= 0.5:
+        z += 0.25
+        r_plus.append("završava smijehom (ostaje u isječku)")
+    elif sn.smijeh_poslije(b):
+        z -= 0.25
+        r_minus.append("smijeh odmah iza kraja — poanta je možda dalje")
     teme = sn.an.get("teme") or []
     if teme:
         shares = []
@@ -371,6 +406,10 @@ def ocijeni(sn, a, b):
             r_minus.append("nema označenih trenutaka")
     else:
         s = gust
+    nsm = sn.smijeh_unutra(a, b)
+    if nsm:
+        s += 0.08 * min(nsm, 2)
+        r_plus.append("smijeh u isječku" if nsm == 1 else f"smijeh u isječku ({nsm}×)")
     fill = sum(bool(POSTAPALICE.match(t)) for t in toks) / max(len(toks), 1)
     if fill > 0.08:
         s -= min(0.5, (fill - 0.08) * 4)

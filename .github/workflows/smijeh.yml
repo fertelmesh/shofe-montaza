@@ -84,6 +84,9 @@ jobs:
       - name: Tablica
         if: always()
         run: python tests/mjerenje_smijeha.py tablica --rad rad --json rad/smijeh.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Smijeh iza poante u montaži (M16.3c)
+        if: always()
+        run: python tests/mjerenje_smijeha.py rep --rad rad --kljuc "${{ matrix.model }} 4:1" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Paket za lokalnu analizu (base64 u logu)
         if: always()
         run: |

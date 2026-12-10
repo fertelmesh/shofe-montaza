@@ -13,6 +13,7 @@ from pathlib import Path
 
 import nastupi as NA
 import rjecnik
+import smijeh
 from common import (HESITATION, NASTAVAK_STANKA, die, fmt_time, je_nastavak, je_poluglas, list_styles, load_json,
                     norm_word, save_json, spoji_tekst)
 from govornici import load_words, speaker_names
@@ -255,6 +256,7 @@ def main():
         "titlovi": True,
         "odsjecci": segs,
     }
+    smijeh.dopuni_edit(proj, edit)   # M16.3c: smijeh iz analiza.json ostaje iza poante (render ga ne reže kao pauzu)
     fixed = [] if a.bez_rjecnika else rjecnik.apply_edit(edit)
     songs = NA.active(NA.load(proj))
     if songs:
@@ -295,6 +297,9 @@ def main():
         print(f"\nRječnik ispravio {n} {'riječ' if n == 1 else 'riječi'}: {', '.join(uniq)}"
               f" (python rjecnik.py popis; pogrešan ispravak samo vrati u tekstu)")
     print(f"\n{len(segs)} odsječaka, {dropped} označeno za izbacivanje, ~{kept:.1f}s govora ostaje.")
+    if edit.get("smijeh"):
+        print(f"Smijeh iz zvuka ({len(edit['smijeh'])}): ostaje iza rečenice koju prati (do {smijeh.REP_MAX:g} s), "
+              f"ne reže se kao pauza — edit.json \"smijeh\" (\"zadrzi\": false = ipak izreži)")
     if songs:
         print(f"Pjesme ({len(songs)}) idu cijele, bez titlova: {', '.join(n['id'] for n in songs)} (nastupi.py popis)")
     elif (proj / "rezija.json").exists() and not (proj / "nastupi.json").exists():
