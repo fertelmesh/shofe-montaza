@@ -1927,3 +1927,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Novi zadaci: **M16.3b** veći odziv smijeha (relativni prag, CED-mini/base, buka auta), **M16.3c** isječci i „skrati" ne režu smijeh iza poante.
 - Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: M16.3b, M16.3c, pa M16.4 pregled M16.
+- **CI (346800f):** pipeline Linux + Windows, transkripcija Linux + Windows, mjerenje smijeha ✅ (usput: ključ predmemorije sa zarezom i AMI 503 popravljeni u istom PR-u) → **PR #183 spojen.** Verzija 0.99.24.
