@@ -995,6 +995,8 @@ def popravi_odjek_upita(model, audio, words, opcije, ispis=print, dijag=None):
                                  "p": round(w.probability, 2)})
         if len(nove) > SKRIVENO_RIJECI_U_S * (q - p) + 2:
             petlja, nove = True, []
+        if nove and je_izmisljotina(" ".join(w["w"] for w in nove)):
+            nove = []   # bez upita „Hvala što pratite kanal." (CI, pravo ime) — to nije ono što se čuje
         slicno = round(difflib.SequenceMatcher(None, _slova(niz), _slova(nove), autojunk=False).ratio(), 2) \
             if nove else 0.0
         prosjek_p = sum(w.get("p", 1.0) for w in niz) / len(niz)

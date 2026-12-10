@@ -288,3 +288,13 @@ def test_mjerenje_odjek_na_snimci():
     rez = MT.odjek_na_snimci(odj, [{"vrsta": "mrmljanje", "s": 1.0, "e": 6.0}])
     assert [z["gdje"] for z in rez["popis"]] == ["mrmljanje", "govor"]
     assert rez["zamijenjeno"] == 1 and "rijeci" not in rez["popis"][0]
+
+
+def test_bez_upita_izmisljotina_nije_zamjena(monkeypatch):
+    """Bez upita whisper na kratkom isječku zna čuti „Hvala što pratite kanal." (CI motori, Linux, na pravom imenu)
+    → to nije zamjena; siguran govor ispod niza ostaje."""
+    words = [("Kutina,", 1.0, 1.5, 0.95), ("Kutina!", 1.6, 2.1, 0.93)]
+    out, stat, _, _ = _pokreni(monkeypatch, words, [(_isjecak([("Hvala", 1.0, 1.3), ("što", 1.3, 1.5),
+                                                               ("pratite", 1.5, 1.8), ("kanal.", 1.8, 2.1)], 0.5),
+                                                     -0.3)], sirovo=[(0.9, 2.2)])
+    assert stat["zadrzano"] == 1 and [w["w"] for w in out] == ["Kutina,", "Kutina!"]
