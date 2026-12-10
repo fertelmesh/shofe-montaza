@@ -1880,3 +1880,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Novi zadatak **M16.2d**: odjek upita u glavnom prolazu (zaštita `samo_upit` zasad samo u popravcima; s turbom zabilježen na mrmljanju u M7.2).
 - Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: **M16.2b** („skrati na N sekundi" s pravim Claudeom), pa M16.2d, M16.3 (smijeh iz zvuka).
+- **CI (bada7e1):** pipeline Linux + Windows, transkripcija Linux + Windows (oba na EPYC 7763; sjeme: dva procesa isti tekst, bez sjemena različit), mjerenje pokušaja, mjerenje transkripcije `govor` / `fleurs` / `motori` ✅ → **PR #179 spojen.** Verzija 0.99.20. Dugo mjerenje transkripcije (`mjeri`, do 75 min, bez praga) u trenutku spajanja još je radilo — rezultat je u artefaktu runa 48524343986.
