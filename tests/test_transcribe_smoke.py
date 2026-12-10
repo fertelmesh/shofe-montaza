@@ -118,7 +118,8 @@ else:
     from faster_whisper import WhisperModel
     model = WhisperModel("tiny", device="cpu", compute_type="int8", cpu_threads=2)
 # samo uzorkovanje (temperatura 1,0): ono što serijski radi kad dekodiranje s temperaturom 0 ne prođe pragove
-segs, _ = model.transcribe(sys.argv[2], language="hr", temperature=1.0, best_of=1,
+audio = transcribe.load_audio(sys.argv[2])   # naš ffmpeg, kao proizvod (PyAV u CI-ju ne radi)
+segs, _ = model.transcribe(audio, language="hr", temperature=1.0, best_of=1,
                            condition_on_previous_text=False, vad_filter=False)
 print(json.dumps([s.text for s in segs], ensure_ascii=False))
 """
