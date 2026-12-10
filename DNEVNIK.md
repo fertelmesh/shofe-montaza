@@ -1916,3 +1916,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: novi `tests/test_skrati_nastavci.py` (19: prepoznavanje nastavaka, povezi / rezovi, svojstva odabira na 3000 nasumičnih slučajeva, greške parsiranja, CLI na reelu s Apijom, savršeni 0 visećih, alat ≤ 15, ocjena hvata viseći, 2 spremljena agenta); `test_naredbe_skrati` stari agenti po staroj ocjeni + viseći poimence. Lokalno skrati / isječci / naredbe / pokušaji zeleni.
 - Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: M16.3 (smijeh iz zvuka u karti videa), pa M16.4 pregled M16.
+- **CI (81d3410):** pipeline Linux + Windows, transkripcija Linux + Windows, mjerenje pokušaja i isječaka ✅ → **PR #182 spojen.** Verzija 0.99.23. (Lokalno pod `-n 4` jednom pao `test_naslovna::test_izbor_kadra_i_teksta_ostaje` — redoslijed testova u xdistu; serijski i u CI-ju zelen, PR ne dira naslovnu.)
