@@ -1868,4 +1868,5 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: novi `tests/test_naredbe_uzmi.py` (13: dva paketa, skup naredbi, savršeni čitatelj, ocjena hvata samo-`dodaj` / ništa / krivu misao, 4 spremljena agenta 24 / 24, `--recenice` nakon izreza — pada na starom kodu — i bez izreza isto); `test_pokusaji_dugi` prihvaća ključeve dva paketa. Lokalno naredbe / pokušaji / titlovi (95) zeleni.
 - Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: **M16.2b** („skrati na N sekundi" s pravim Claudeom), pa M16.3 (smijeh iz zvuka).
+- **CI (039ec55):** pipeline Linux + Windows, transkripcija Linux, mjerenje pokušaja ✅; transkripcija Windows ❌ opet `test_transcribe_tiny_skupno_isto_kao_serijski` (tiny serijski „kronak modom opevite“, PR ne dira transkripciju) → ponovljen job zelen. **PR #178 spojen.** Verzija 0.99.19. Ta nestabilnost je sad 4 od zadnjih 5 PR-ova → novi zadatak **M16.2c**: vjerojatni uzrok je faster-whisperov pad na uzorkovanje s temperaturom > 0 (nasumično) kad tiny ne prođe pragove — test treba deterministično dekodiranje.
 
