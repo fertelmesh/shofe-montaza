@@ -1937,3 +1937,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `test_smijeh.py` +4 (noisy-or, model iz arhive, kvantizacija, paket kroz log s vremenskim oznakama GitHuba; tablica s negativima); `test_mjerenje_lanca` zna za model smijeha.
 - Za Marka: ništa novo; prvo pokretanje analize jednom skine ~100 MB. #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: M16.3c (isječci i „skrati” ne režu smijeh iza poante), pa M16.4 pregled M16.
+- **CI (cb78910):** pipeline Linux + Windows, transkripcija Linux + Windows, mjerenje smijeha (small: 159 nađenih, 88 %, važni 69 %, 0 / 0 u autu — iste brojke kao prvo pokretanje), lanac Windows ✅ → **PR #184 spojen.** Verzija 0.99.25. Lanac Linux (`mjerenje_lanca.py` sad skida i model smijeha prije mjerenja) u trenutku spajanja još je radio.
