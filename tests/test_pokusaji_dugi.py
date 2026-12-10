@@ -168,8 +168,11 @@ def test_slicno_isto_kao_difflib():
 def test_spremljeni_agenti_imaju_plan_prije():
     for f in sorted(FIX.glob("agent_m16*.json.gz")):
         d = mn.ucitaj_spremljeno(f)
-        reelovi = {"g1"} if "m16v" in f.name else {"isto_reel1", "reel_reel1", "reel_reel2", "reel_reel3",
-                                                    "reel_reel4"}
+        reelovi = {"isto_reel1", "reel_reel1", "reel_reel2", "reel_reel3", "reel_reel4"}
+        if "m16v" in f.name:
+            reelovi = {"g1"}
+        elif "m16d" in f.name:  # M16.2a: dva paketa, ključ „<paket>:<reel>"
+            reelovi = {f"{p}:{r}" for p in ("pokusaji170", "pokusaji175") for r in reelovi}
         assert set(d["prije"]) == reelovi, f.name
     stari = mn.ucitaj_spremljeno(FIX / "agent_m16c_opus1.json.gz")["prije"]["reel_reel2"]
     red = next(s for s in stari["odsjecci"] if s["tekst"].startswith("Međutim, ti su planovi"))

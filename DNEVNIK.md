@@ -1858,3 +1858,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: **M16.2** („skrati na N sekundi" i „zadrži drugi pokušaj" s pravim Claudeom na pravom govoru), pa M16.3 (smijeh iz zvuka).
 - **CI (4b6e7f0):** pipeline Linux + Windows, transkripcija Linux, mjerenje pokušaja ✅; transkripcija Windows ❌ dvaput `test_transcribe_tiny_skupno_isto_kao_serijski` (tiny serijski čuo „kronak modom opevite“ — isto i na `main` 85b35a9, PR ne dira transkripciju) → treći pokušaj zelen. **PR #177 spojen.** Verzija 0.99.18. Ta tiny nestabilnost na Windowsu sad je češća (3 od zadnja 4) — ako se nastavi, zaseban zadatak.
+
+## 2026-12-10 09:30 — M16.2a „Zadrži drugi pokušaj" s pravim Claudeom
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173 bez Markova odgovora.
+- M16.2 podijeljen: **a** „zadrži drugi pokušaj" (ovaj krug), **b** „skrati na N sekundi" s pravim Claudeom.
+- Novo (mjerenje): `naredbe_pokusaji.json` — 24 naredbe na 8 reelova iz paketa #170 i #175 („rečenicu o brani sam rekao dvaput — ostavi prvu", „za ono o atomima uzmi prvi pokušaj", „prvu rečenicu u videu uzmi kako sam je rekao prvi put", „uzmi verziju gdje kažem ‚no savjeti …‘", dvije odjednom, 4 × traženo već u videu → ispravno ništa ne mijenjati). `mjerenje_naredbi.py`: više paketa (ključ `<paket>:<reel>`), naredba `uzmi` u ocjeni i savršenom čitatelju (24 / 24).
+- **Rezultat (4 zasebna agenta, skill 0.99.18): Opus 24 i 24, Sonnet 24 i 24 od 24 ✅** — traženo uzimanje cijelo u videu, drugo van, nijedan susjed okrnjen; sva 4 „bez promjene" netaknuta.
+- **Greška proizvoda (našao agent Opus):** `titlovi.py --recenice` (drugo čitanje titla) gledao je samo `zadrzi`, pa je nakon `makni` i dalje ispisivao maknutu verziju (piramida dvaput). Novo (0.99.19): tekst iz riječi gotovog videa (`uredi.timeline`). SKILL.md: zamjena uzimanja s `dodaj`/`makni --odsjecak` (citat pogađa oba), cijelo uzimanje kad su dvije rečenice ponovljene zajedno, „već je u videu → ništa", ispravak teksta vraćenog uzimanja. README.
+- Testovi: novi `tests/test_naredbe_uzmi.py` (13: dva paketa, skup naredbi, savršeni čitatelj, ocjena hvata samo-`dodaj` / ništa / krivu misao, 4 spremljena agenta 24 / 24, `--recenice` nakon izreza — pada na starom kodu — i bez izreza isto); `test_pokusaji_dugi` prihvaća ključeve dva paketa. Lokalno naredbe / pokušaji / titlovi (95) zeleni.
+- Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
+- Sljedeće: **M16.2b** („skrati na N sekundi" s pravim Claudeom), pa M16.3 (smijeh iz zvuka).
+
