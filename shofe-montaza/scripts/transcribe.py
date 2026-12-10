@@ -312,9 +312,29 @@ def odaberi_nacin(nacin, trajanje, uredaj, ram_gb):
     return "skupno", skupina
 
 
+# M16.2c: kad dekodiranje s temperaturom 0 ne prođe whisperove pragove (sigurnost < −1, ponavljanje > 2,4),
+# serijski faster-whisper pokuša ponovno UZORKOVANJEM (temperatura 0,2 … 1,0). CTranslate2 bez zadanog sjemena
+# svaki put uzme nasumično (std::random_device) → ista snimka na istom računalu mogla je dati drukčiji prijepis.
+# Fiksno sjeme prije prvog dekodiranja: isti zvuk + isti model + isto računalo = isti prijepis (lakše
+# ponoviti ono što Marko prijavi, nastavak dijelova dosljedan). Kvaliteta ista: sjeme ne mijenja razdiobu.
+SJEME = 4242
+
+
+def postavi_sjeme(sjeme=SJEME):
+    """ctranslate2.set_random_seed prije prvog dekodiranja u procesu (generator svake niti uzme sjeme pri prvoj
+    upotrebi). True ako je postavljeno."""
+    try:
+        import ctranslate2
+        ctranslate2.set_random_seed(int(sjeme))
+        return True
+    except Exception:  # noqa: BLE001  (stara inačica bez te funkcije: kao prije, nasumično)
+        return False
+
+
 def load_model(name, device, niti):
     from faster_whisper import WhisperModel
 
+    postavi_sjeme()
     if device in ("auto", "cuda"):
         try:
             import ctranslate2

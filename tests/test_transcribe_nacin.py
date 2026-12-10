@@ -241,3 +241,22 @@ def test_ponestane_memorije_pa_serijski(lazni, tmp_path):
 def test_izricito_serijski(lazni, tmp_path):
     _, log, tr = _pokreni(lazni, _projekt(tmp_path, 330), "--nacin", "serijski")
     assert [x["sto"] for x in log] == ["model", "serijski"] and tr["obrada"]["nacin"] == "serijski"
+
+
+def test_load_model_postavi_sjeme_prije_modela(monkeypatch):
+    """M16.2c: fiksno sjeme CTranslate2 prije učitavanja whispera — uzorkovanje pri ponovnom dekodiranju
+    (temperatura > 0) je isto u svakom pokretanju. Pravo uzorkovanje: test_transcribe_smoke (CI)."""
+    from types import SimpleNamespace as NS
+    redom = []
+    ct2 = NS(set_random_seed=lambda s: redom.append(("sjeme", s)), get_cuda_device_count=lambda: 0)
+    fw = NS(WhisperModel=lambda name, **kw: redom.append(("model", name, kw.get("device"))) or "M")
+    monkeypatch.setitem(sys.modules, "ctranslate2", ct2)
+    monkeypatch.setitem(sys.modules, "faster_whisper", fw)
+    assert transcribe.load_model("tiny", "auto", 4) == ("M", "cpu")
+    assert redom == [("sjeme", transcribe.SJEME), ("model", "tiny", "cpu")]
+    # stara inačica bez set_random_seed: model se ipak učita (kao prije, nasumično)
+    redom.clear()
+    monkeypatch.setitem(sys.modules, "ctranslate2", NS(get_cuda_device_count=lambda: 0))
+    assert transcribe.postavi_sjeme() is False
+    assert transcribe.load_model("tiny", "cpu", 4) == ("M", "cpu")
+    assert redom == [("model", "tiny", "cpu")]
