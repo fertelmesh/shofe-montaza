@@ -1845,3 +1845,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: novi `tests/test_naredbe_novi.py` (14). Lokalno 283 testa naredbi / uredi / sadržaja / isječaka / titlova zelena; testovi popravaka padaju na starom kodu.
 - Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: **M16.1c** (ponovljena duga rečenica u planu), pa M16.2 (skrati / drugi pokušaj s pravim Claudeom), M16.3 (smijeh iz zvuka).
+- **CI (3e7fef7):** pipeline Linux + Windows, transkripcija Linux, mjerenje pokušaja ✅; transkripcija Windows 1 ❌ `test_transcribe_tiny_skupno_isto_kao_serijski` — whisper *tiny* serijski čuo besmislicu („kronak modom opevite“), skupno točno; poznata nestabilnost tiny modela (opisana u testu), PR ne dira transkripciju → ponovljen samo taj job, zelen. **PR #176 spojen.** Verzija 0.99.17.
