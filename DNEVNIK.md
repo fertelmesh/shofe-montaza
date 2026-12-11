@@ -2019,3 +2019,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo; #188, #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: M17.2d.
 - **CI (41c22e7):** pipeline Windows palo na `test_smijeh_montaza::test_uredi_skrati_cuva_smijeh` (8,0 s → 7,7 s): „riječi” u tom testu su čisti tonovi od 160 Hz, novi model u njima nađe 3 lažna „eee” (0,1–0,2 s). Test mjeri smijeh, ne poluglas → `SHOFE_POLUGLASOVI=0` u njegovom okruženju (sljedeći krug, 14:15).
+- **CI (9867a29):** pipeline Linux + Windows (Linux ponovljen: `test_prijelazi` — ffmpeg pao signalom −11 u prijelazu „zamah”, lokalno prolazi, nevezano uz poluglas), transkripcija, pokušaji, poluglasovi na neviđenoj datoteci 60 kroz pravi lanac: **reel 21 / 64 (33 %), dugo 18 / 64 (28 %)**, 0 pokvarenih ✅ → **PR #194 spojen.** Verzija 0.99.30.
+
+## 2026-12-11 14:15 — M17.2d1 Poluglas: drugi stupanj (dulji kontekst)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #194 (M17.2c) dovršen: Windows pao na `test_smijeh_montaza` (sintetski tonovi = „eee” za novi model) → test bez poluglasa; spojen (gore). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188 bez Markova odgovora.
+- M17.2d podijeljen: d1 dulji kontekst (ovaj krug), d2 w2v-BERT ONNX / konvolucija u CI-ju.
+- Novo (proizvod, 0.99.31): `poluglas.py` — model može imati **drugi stupanj** (`D_…`): MLP 16 nad vjerojatnostima prvog stupnja ±1 s (+ prosjeci), mirnoćom na dužim prozorima, nemirom mela, glasnoćom, riječju okvira i susjedima (`znacajke_susjeda`: višak prethodne / sljedeće riječi, stanke). `vjerojatnosti_okvira(..., prvi=True)` = samo prvi. Model bez `D_…` radi kao prije. `uci_poluglas.py`: `oof`, `uci_drugi`, `uci_oba`, `uci --drugi`, `unakrsno --drugi`. SKILL.md, README.
+- **Rezultat (lokalno unakrsno, istih 16 paketa, čiste datoteke, prag 0,7 / 0,5):** reel **41 → 34 %**, lažnih 0,29 → 0,26 / min; dugo **37 → 33 %**, 0,29 → 0,22 / min; pokvarenih riječi 2 → 6 u ~260 min. Buka auta bez promjene (57 % / 45 %).
+- Odbačeno (ODLUKE): dulji kontekst u prvom stupnju (reel bolje, dugo lošije), rast nađenog „eee” po sličnosti mela i fiksno proširenje (36 % poluglasova koji se čuju nađen je, ali izrezan djelomično — širenje pomaže 2–4 boda uz 4–10 pokvarenih riječi), niži nastavak, veći drugi stupanj. Torch s download.pytorch.org u okruženju zatvoren.
+- Testovi: `test_poluglas.py` +5 (susjedi, pomični prosjek, ulaz drugog stupnja vidi ±1 s, model s `D_…` u komadima isto i `prvi`, `uci_oba` + `unakrsno --drugi` na malim paketima). Lokalno test_poluglas, test_smijeh_montaza, test_mjerenje_poluglasova (47) + test_montaza, test_pipeline, test_pokusaji, test_titlovi, test_kraj_recenice, test_prijelazi, test_skrati (83) zeleni.
+- Za Marka: ništa novo; #188, #173, #166, #162, #157 i #38 i dalje vrijede.
+- Sljedeće: M17.2d2 ili M17.2e (buka auta — za Sunčani4M važnije: u buci se i dalje čuje više od pola).

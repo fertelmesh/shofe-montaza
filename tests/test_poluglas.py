@@ -302,3 +302,79 @@ def test_prag_u_modelu(tmp_path):
     words = [{"w": "eeeee", "s": 0.0, "e": 2.0}]
     assert poluglas.iz_vjerojatnosti(p, words, 0.0, 0.5, 0.3) == [(0.4, 0.8, 0.7)]
     assert poluglas.iz_vjerojatnosti(p, words, 0.0, 0.8, 0.6) == []
+
+
+# --- M17.2d: drugi stupanj -------------------------------------------------------------------------------------
+
+def test_znacajke_susjeda():
+    """Višak susjednih riječi, stanka prije / iza riječi okvira (u stanci: do susjednih riječi), okvir u stanci."""
+    words = [{"w": "dobar", "s": 0.2, "e": 0.6}, {"w": "dan", "s": 1.0, "e": 2.0}]
+    F = poluglas.znacajke_susjeda(words, 120)
+    vd, vn = poluglas.visak(words[0]), poluglas.visak(words[1])
+    assert F[5] == pytest.approx([0, vd, 2.0, 0.09, 1], abs=1e-5)          # prije prve riječi
+    assert F[20] == pytest.approx([0, vn, 2.0, 0.4, 0], abs=1e-5)          # u „dobar"
+    assert F[40] == pytest.approx([vd, vn, 0.21, 0.19, 1], abs=1e-5)       # stanka između
+    assert F[60] == pytest.approx([vd, 0, 0.4, 2.0, 0], abs=1e-5)          # u „dan", iza nema riječi
+    assert F[110] == pytest.approx([vn, 0, 0.21, 2.0, 1], abs=1e-5)
+    assert poluglas.znacajke_susjeda([], 3).tolist() == [[0, 0, 2, 2, 1]] * 3
+    G = poluglas.znacajke_susjeda([{"w": "a", "s": 1.2, "e": 1.6}], 100, pomak=1.0)   # vrijeme riječi − pomak
+    assert G[5, 3] == pytest.approx(0.09, abs=1e-5) and G[15, 4] == 0
+
+
+def test_okvir_prosjek():
+    a = np.arange(10, dtype=np.float32)
+    b = poluglas._okvir_prosjek(a, 3)
+    assert b.shape == a.shape and b[4] == pytest.approx(4) and b[0] == pytest.approx(1 / 3)
+    M = np.random.default_rng(0).normal(size=(50, 4)).astype(np.float32)
+    assert np.allclose(poluglas._okvir_prosjek(M, 5)[10], M[8:13].mean(0), atol=1e-5)
+
+
+def test_matrica_drugog_vidi_prvi_stupanj_1_s_oko_okvira():
+    rng = np.random.default_rng(5)
+    db, mel = poluglas.znacajke(rng.normal(0, 0.05, SR * 4).astype(np.float32))
+    words = [{"w": "aaaa", "s": 0.5, "e": 2.5}]
+    osn = poluglas._osnova(db, mel, words)
+    p1 = np.zeros(len(db), np.float32)
+    p1[100] = 1.0
+    F = poluglas.matrica_drugog(p1, osn, words)
+    k = len(poluglas.D_POMACI)
+    assert F.shape == (len(db), k + 3 + 3 + 3 + 1 + 5 + 5)
+    assert F[50, k - 1] == 1.0 and F[150, 0] == 1.0 and F[100, k // 2] == 1.0   # pomak +50 / −50 / 0 okvira
+    assert F[40, :k].sum() == 0                                                  # 1,2 s daleko: ne vidi
+
+
+def test_model_s_drugim_stupnjem_u_komadima(monkeypatch):
+    """Model s ključevima D_… → konačna vjerojatnost = drugi stupanj nad prvim; `prvi=True` samo prvi; komadi isto."""
+    rng = np.random.default_rng(6)
+    db, mel = poluglas.znacajke(rng.normal(0, 0.05, SR * 3).astype(np.float32))
+    words = [{"w": "aaaaa", "s": 0.3, "e": 2.6}]
+    m = {k: v for k, v in poluglas.ucitaj().items() if not k.startswith("D_")}
+    D = poluglas.matrica_drugog(np.zeros(len(db)), poluglas._osnova(db, mel, words), words).shape[1]
+    m.update(D_mu=np.zeros(D, np.float32), D_sd=np.ones(D, np.float32), D_W0=rng.normal(0, 0.3, (D, 4)).astype(
+        np.float32), D_b0=np.zeros(4, np.float32), D_W1=rng.normal(0, 1, (4, 1)).astype(np.float32),
+        D_b1=np.zeros(1, np.float32))
+    assert poluglas.ima_drugi(m) and not poluglas.ima_drugi({"W0": 0})
+    p1 = poluglas.vjerojatnosti_okvira(db, mel, words, model=m, prvi=True)
+    p = poluglas.vjerojatnosti_okvira(db, mel, words, model=m)
+    osn = poluglas._osnova(db, mel, words)
+    assert np.allclose(p1, poluglas.vjerojatnosti(poluglas.matrica(db, mel, words), m), atol=1e-6)
+    assert np.allclose(p, poluglas.vjerojatnosti(poluglas.matrica_drugog(p1, osn, words), m, "D_"), atol=1e-6)
+    monkeypatch.setattr(poluglas, "KOMAD", 17)
+    assert np.allclose(p, poluglas.vjerojatnosti_okvira(db, mel, words, model=m), atol=1e-6)
+
+
+def test_uci_oba_i_unakrsno_s_drugim(tmp_path):
+    """`uci --drugi`: prvi stupanj na svemu + drugi; `unakrsno --drugi` mjeri svaku skupinu modelom koji je nije
+    vidio u prvom stupnju."""
+    pytest.importorskip("sklearn")
+    import uci_poluglas as U
+    parovi = [f"{g}={_paket(tmp_path / g, s)}" for g, s in (("160", 1), ("250", 3), ("300", 4))]
+    m = U.uci_oba(parovi, prag=(0.7, 0.5))
+    assert poluglas.ima_drugi(m) and poluglas.pragovi(m) == pytest.approx((0.7, 0.5))
+    U.spremi(m, tmp_path / "m.npz")
+    m2 = poluglas.ucitaj(tmp_path / "m.npz")
+    ((_, db, mel, _, words, _, _),) = U.projekti(tmp_path / "160")
+    p = poluglas.vjerojatnosti_okvira(db, mel, words, model=m2)
+    assert p.shape == (len(db),) and np.all((p >= 0) & (p <= 1))
+    rez, ukupno = U.unakrsno(parovi, ispis=lambda *a, **k: None, pragovi=[(0.5, 0.3)], drugi=True)
+    assert len(rez[(0.5, 0.3)]) == 3 and ukupno[(0.5, 0.3)]["reel"]["poluglasova"] == 6
