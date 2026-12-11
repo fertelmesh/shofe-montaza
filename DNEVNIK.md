@@ -1970,3 +1970,11 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Kraj M16.** Issue „Pregled M16” za Marka (3–5 naredbi njegovim riječima na pravom reelu; smijeh iza vica).
 - Sljedeće: M17.0 plan (sljedeća rupa prema „Gotovo kad”), M17.1.
 - **CI (939e332):** pipeline Linux + Windows, transkripcija Linux + Windows ✅ → **PR #187 spojen.** Issue **#188** „Pregled M16” (za Marka: 3–5 naredbi njegovim riječima na pravom reelu, smijeh iza vica).
+
+## 2026-12-11 04:40 — M17.0 Plan prema „Gotovo kad” + M17.1 kraj smijeha do sljedeće rečenice
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188 bez Markova odgovora.
+- **M17.0:** tablica „Gotovo kad” naspram izmjerenog osvježena nakon M16 (ODLUKE.md). Modul 3 s pravim Claudeom 556 / 564 ✅; sve ostalo čeka Marka osim jedne rupe: SPEC modul 3 kaže „automatski makne … **poluglasove**”, a to na pravom govoru nikad nije mjereno (FLEURS je čitan, whisper „eee” većinom ne zapisuje ili ga upije u susjednu riječ). Plan: **M17.2a** mjerenje s `classla/wav2vecbert2-filledPause` (Apache-2.0, F1 hr 0,91) kao referencom na VoxPopuli hr u CI-ju, **M17.2b** popravak prema nalazu; **M17.3** riječi niske sigurnosti whispera Claudeu u koraku 7 (titlovi spontanog govora).
+- **M17.1 (proizvod, 0.99.28):** `smijeh.granica_govora` — `kraj_zvuka` nikad iza prve riječi rečenice iza poante (samo kad se zna `iza`; tih smijeh → kraj na toj riječi). Pravi lanac dema M16 (espeak reel, pravi CED-small): „utihne 00:16.00” → **00:14.95** (stvarni kraj 14,67 s); video isti (20,3 s). SKILL.md, README.
+- Testovi: `test_smijeh.py` +2 (granica, bez `iza`, tih smijeh, rečenica iza nađenog, analyze.py s transkriptom). Cijeli `pytest tests` lokalno (-n 6): 1744 prošlo, 28 preskočeno, 1 palo — `test_davinci::test_timeline_shows_same_picture_and_sound_as_shofe` (lokalno pada i na `main`, okolina; u CI-ju zelen).
+- Za Marka: ništa novo; #188, #173, #166, #162, #157 i #38 i dalje vrijede.
+- Sljedeće: M17.2a mjerenje poluglasova na pravom govoru.

@@ -2,6 +2,28 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-11 — M17: plan prema „Gotovo kad” nakon M16; kraj smijeha ne prelazi sljedeću rečenicu (M17.0, M17.1)
+- **Usporedba (M17.0)** — tablica M16.0 osvježena izmjerenim u M16:
+  | modul | „Gotovo kad" / „Radi" | izmjereno (bez Marka) | što fali |
+  |---|---|---|---|
+  | 1 Uvoz | svaki testni klip bez ručnog rada | 14 formata sintetski, 20 / 20, HDR na 7 putova (M15) | pravi klipovi (#173, #38) |
+  | 2 Analiza | karta 60 min ≤ 20 min; govornik 9 / 10; smijeh | karta 9–13 min (4 jezgre); govornik 95–100 % (M9); smijeh 88 % točnih, 69 % važnih nađeno (M16.3b) | Markov laptop (#81) |
+  | 3 Montaža | 9 / 10 naredbi po sadržaju | **556 / 564 (99 %) s pravim Claudeom** (M16, 18 agenata) ✅ | Markov reel (#188) |
+  | 3 Montaža („Radi”) | automatski makne pauze, **poluglasove** i ponovljene pokušaje | pauze ✅, pokušaji 49–50 / 50 (M10); **poluglasovi nikad mjereni na pravom govoru** — FLEURS je čitani govor bez „eee”, a `plan.py` reže samo poluglas koji whisper zapiše (`FILLER`) | → **M17.2** |
+  | 4 Titlovi | ≤ 2 ispravka po reelu | 1,6–1,9 / min nakon Opusa, čitani govor (M11) | Markov reel (M11.2); moguće M17.3 |
+  | 5 Efekti | Markov pregled | — | Marko (#67) |
+  | 6 Podcast | 60 min iz 3 izvora | 25 / 25 oznaka, sinkro ≤ 4,2 ms (M14) | Markova epizoda (#166) |
+  | 7 Isječci | 5 / 10 bi objavio | pravila 9–10 / 10, ukus agenata 3–6 / 10 (suhi govori) | Marko (#157) |
+  | 8 Tekstovi | sitne izmjene | suci 2–3 / 3 (M13) | Marko (#162) |
+  | 10 DaVinci | rezovi i titlovi točni | DTD + rekonstrukcija (M2.6) | Marko (#18) |
+- **Najveća rupa bez Marka: poluglasovi („eee”, „mmm”, „ovaj”) na pravom govoru.** Whisper poluglasove većinom ne zapisuje (CrisperWhisper: ispušta disfluencije i krivo stavlja vrijeme riječi oko njih). Ako ih ne zapiše, a vrijeme riječi ih ne pokrije, izreže ih rezanje pauza; ako ih „upije” u susjednu riječ (riječ produžena preko „eee”), ostaju u videu i nitko ih ne vidi. Koliko čega — nije mjereno. Marko snima spontano (reelovi, podcast u autu), pa je to vjerojatno prvo što bi čuo.
+- **Referenca bez ručnog označavanja:** `classla/wav2vecbert2-filledPause` (Apache-2.0; w2v-BERT 2.0 s klasifikacijom okvira od 20 ms, treniran na slovenskom ROG-u; na hrvatskom ParlaSpeechu F1 0,913, odziv 0,94, preciznost 0,89; njime su označeni poluglasovi u ParlaSpeech 3.0). U CI-ju (ima HuggingFace) na govoru VoxPopuli hr (CC0, već u `isjecci.yml` / `govornici.yml` — dio govora je slobodan, ne čitan) → vremena poluglasova → pravi transcribe + plan + `build_cuts` → koliko poluglasa (s, komada) ostaje u videu i zašto (zapisan / upijen u riječ / u rupi). Alternativa: ParlaSpeech 3.0 (CLARIN.SI, isti model već primijenjen, TextGrid) — veći, ali licencu i preuzimanje treba provjeriti; ParlaSpeech-HR 2.0 na HF-u poluglasove nema.
+- **Druga rupa (manja): titlovi.** 1,6–1,9 pogreške u minuti nakon Opusa na čitanom govoru je na granici cilja za reel od 1 min, a spontani govor je teži. Kandidat M17.3: riječi niske sigurnosti whispera označiti Claudeu u koraku 7 (vidi gdje je whisper nesiguran) — mjeriti agentima kao M11.1.
+- **M17.1 (0.99.28):** na demo reelu M16 smijeh je stvarno 12,1–14,7 s, nađen 10–16 s, a `kraj_zvuka` je bio 16,0 — zadnji glasni niz unutar nađenog smijeha bila je sljedeća rečenica iza 0,9 s tišine. Montaža je bila ispravna (`rep_iza` staje na sljedećoj riječi), ali karta videa i procjene trajanja (isječci, `skrati`) vidjeli su prekasni kraj. **Odluka:** `smijeh.granica_govora` — prva riječ (s trajanjem) iza kraja odsječka poante (`iza`); ako je unutar nađenog smijeha, glasni niz se traži samo do nje, a nema li niza, kraj = ta riječ. Bez `iza` granice nema: nađeni smijeh počinje ~2 s rano, pa riječi iza `od` mogu biti sama poanta (granica bi tada odrezala smijeh). **Rezultat (pravi CED-small na reelu dema M16):** „utihne 00:16.00” → **00:14.95** (stvarno 14,67); video isti (20,3 s).
+- Alternative za M17.1: (a) granica = prva riječ iza `od` + 1 s (bez `iza`) — reže smijeh kad je nađeni početak rano, a poanta duga; (b) kraj_zvuka = min(stari, sljedeća riječ) — za tih smijeh daje sljedeću riječ, ali glasni niz unutar govora i dalje broji govor.
+- Licence: nema novih ovisnosti. (Model poluglasova Apache-2.0 — tek u M17.2, samo za mjerenje dok se ne odluči.)
+- Izvori: https://arxiv.org/html/2511.01619v1 (ParlaSpeech 3.0, poluglasovi modelom, F1 hr 0,913), https://huggingface.co/classla/wav2vecbert2-filledPause/raw/main/README.md (Apache-2.0, okviri 20 ms, naknadna obrada), https://huggingface.co/datasets/classla/ParlaSpeech-HR/raw/main/README.md (2.0 bez poluglasova), https://arxiv.org/html/2408.16589v1 (CrisperWhisper: whisper ispušta disfluencije).
+
 ## 2026-12-11 — Kraj smijeha iz glasnoće: zadnji glasni niz ≥ 0,4 s unutar nađenog smijeha (M16.3d)
 - **Pitanje:** nađeni smijeh (prozori 4 s) završi medijanom 1,6 s iza pravog; zadržava li zato montaža tišinu iza smijeha i pomaže li glasnoća (50 ms, ista kao tišine u analyze.py)?
 - **Mjerenje (novo):** `smijeh.yml` sad sprema i razinu zvuka (uint8, 0,5 dB) i vremena svih riječi iz oznaka AMI-ja → `mjerenje_smijeha.py rub` s **pravom sljedećom riječi** iza smijeha (M16.3c je pretpostavljao riječ 0,5 s iza kraja). Isti 8 sastanaka, 150 važnih smijeha; svaki redak i za obje polovice skupa.

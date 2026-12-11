@@ -624,7 +624,7 @@ def analyze(proj, with_video=True, min_silence=0.5, gap=0.30, zvuk_out=None, brz
         import smijeh
         smijeh.uz_odsjecke(zvukovi_l, segs)
         if len(db):
-            smijeh.rub_iz_glasnoce(zvukovi_l, db, WIN, thr)   # M16.3d: gdje je smijeh stvarno utihnuo
+            smijeh.rub_iz_glasnoce(zvukovi_l, db, WIN, thr, segs, words)   # M16.3d / M17.1: gdje je smijeh utihnuo
         n_s = sum(z["vrsta"] == "smijeh" for z in zvukovi_l)
         print(f"Smijeh / pljesak iz zvuka: {n_s} / {len(zvukovi_l) - n_s} ({t_zv:.0f}s)")
     else:

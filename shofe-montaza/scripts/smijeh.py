@@ -255,12 +255,35 @@ def kraj_iz_glasnoce(od, do, db, win, prag, rep=RUB_REP, traje=RUB_TRAJE, most=N
     return round(min(do, (a + int(dugi[-1])) * win + rep), 2)
 
 
-def rub_iz_glasnoce(zvukovi, db, win, prag_tisine):
-    """analyze.py: svakom smijehu `kraj_zvuka` (vidi gore). Pljesak ostaje kakav jest."""
+def granica_govora(z, odsjecci, rijeci):
+    """Početak prve riječi sljedeće rečenice iza poante (odsječak `iza`) ako je unutar nađenog smijeha, inače None.
+    Smijeh ne traje preko nje: glasni niz iza toga je govor, ne smijeh (M17.1 — demo M16: smijeh stvarno završi
+    14,7 s, nađen do 16 s, a rečenica iza 0,9 s tišine dala je „utihne 00:16.00"). Bez `iza` granice nema: nađeni
+    smijeh počinje ~2 s rano, pa riječi iza `od` mogu biti sama poanta."""
+    if z.get("iza") is None or not rijeci:
+        return None
+    s = next((s for s in odsjecci or [] if s.get("id") == z["iza"]), None)
+    if s is None:
+        return None
+    kraj_poante = float(s["do"])
+    for w in rijeci:
+        ws = float(w["s"])
+        if ws >= kraj_poante - 1e-3 and float(w.get("e", ws)) > ws:   # prva prava riječ iza poante
+            return round(ws, 2) if float(z["od"]) < ws < float(z["do"]) else None
+    return None
+
+
+def rub_iz_glasnoce(zvukovi, db, win, prag_tisine, odsjecci=None, rijeci=None):
+    """analyze.py: svakom smijehu `kraj_zvuka` (vidi gore), najviše do prve riječi rečenice iza poante
+    (granica_govora; `odsjecci` s id-jevima, `rijeci` s "s"/"e"). Pljesak ostaje kakav jest."""
     for z in zvukovi or []:
         if z.get("vrsta") != "smijeh":
             continue
-        k = kraj_iz_glasnoce(z["od"], z["do"], db, win, prag_tisine + RUB_PRAG)
+        g = granica_govora(z, odsjecci, rijeci)
+        do = z["do"] if g is None else g
+        k = kraj_iz_glasnoce(z["od"], do, db, win, prag_tisine + RUB_PRAG)
+        if k is None and g is not None:
+            k = g   # nema glasnog niza prije sljedeće rečenice: smijeh (tih) je najkasnije tu stao
         if k is not None:
             z["kraj_zvuka"] = k
     return zvukovi
