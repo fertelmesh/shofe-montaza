@@ -2042,3 +2042,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `test_poluglas.py` +4 (razina govornog pojasa vidi govor ispod brujanja, podloga prati skok buke, model s `cisti` računa na čistom ulazu / bez njega kao prije, `uci` zapiše `cisti` / `oduzmi`).
 - Za Marka: ništa novo; ako ti u epizodi iz auta „eee” ostaje ili nešto zvuči odrezano, javi vrijeme (#166). #188, #173, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: M17.2d2 (jači model) ili M17.3.
+- **CI (553351e):** pipeline Linux + Windows, transkripcija, pokušaji, poluglasovi na neviđenoj datoteci 60 @ 10 dB kroz pravi lanac: **reel 21 / 64 (33 %), dugo 23 / 64 (36 %; 0.99.31 41 %)**, 0 pokvarenih ✅ → **PR #196 spojen** (upisano u sljedećem krugu). Verzija 0.99.32.
+
+## 2026-12-11 18:10 — M17.2d2a Poluglas: 1-D konvolucija kao prvi stupanj
+- Živa specifikacija: Claude Docs alati u ovom krugu nisu korišteni — vrijedi SPEC.md. PR #196 (M17.2e1) dovršen i spojen (gore). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188 bez Markova odgovora.
+- M7.5b5 preskočen kao i dosad (uvjetan: „samo ako je RAM problem” — nije mjereno da jest). M17.2d2 podijeljen: d2a konvolucija (ovaj krug), d2b w2v-BERT u ONNX-u.
+- Okolina: torch s PyPI-ja (2.15, 540 MB, bez CUDA paketa) **lokalno radi** — ranije zaključeno da nije dostupan (bio je zatvoren samo download.pytorch.org). HuggingFace i dalje zatvoren.
+- Novo (kod, ponašanje isto): `poluglas.py` — `kanali`, `konv1d`, `konv_logiti`, `ima_konv`: model s ključevima `C_…` računa prvi stupanj konvolucijom (numpy, 64 min < 1 s); bez njih kao prije. `uci_poluglas.py --konv ['{…}']` (uci / unakrsno; torch samo za učenje).
+- **Rezultat (unakrsno, istih 24 paketa, 0,7 / 0,5):** konvolucija (48 kanala, ±0,6 s) reel **39 %** / 0,17 lažnih / min, dugo **37 %** / 0,18 — MLP (0.99.32) 39 % / 0,16 i 36 % / 0,16. Veća (64 kanala, ±1,2 s, 14 epoha; ~40 min učenja na 2 jezgre): 0,8 / 0,6 reel 40 % / 0,14, dugo 38 % / 0,12; 0,6 / 0,4 dugo 33 % / 0,18. Isto → isporučeni model se ne mijenja. Nalaz (ODLUKE): tri arhitekture završe na istom mjestu → granica je ulaz (32 mel pojasa / 20 ms + vremena riječi), ne model.
+- Testovi: `test_poluglas.py` +4 (konv1d = petlja s razmakom i rubovima, numpy = torch Conv1d, model s `C_…` + drugi stupanj u proizvodu, `uci_oba` / `unakrsno` s `--konv` → npz → numpy; dva s torchom se bez njega preskaču). Lokalno test_poluglas + test_mjerenje_poluglasova: 45 zelenih.
+- Za Marka: ništa novo; #188, #173, #166, #162, #157 i #38 i dalje vrijede.
+- Sljedeće: M17.2d2b (referentni w2v-BERT u ONNX-u samo za reel — veličina, brzina) ili M17.3.

@@ -437,3 +437,86 @@ def test_uci_cisti_zapise_u_model(tmp_path, monkeypatch):
     assert poluglas.model_cisti(m) == 0.5
     ((_, db, mel, _, words, _, _),) = U.projekti(r)
     assert poluglas.vjerojatnosti_okvira(db, mel, words, model=m).shape == (len(db),)
+
+
+# --- M17.2d2: konvolucijski prvi stupanj ----------------------------------------------------------------------
+
+def _konv_model(rng, ulaz=41, C=6, razmaci=(1, 2, 4), J=5):
+    m = {"C_mu": rng.normal(0, 0.1, ulaz).astype(np.float32), "C_sd": np.ones(ulaz, np.float32),
+         "C_d": np.array(razmaci, np.int32), "C_Wo": rng.normal(0, 1, (C, 1)).astype(np.float32),
+         "C_bo": np.zeros(1, np.float32)}
+    for i, _ in enumerate(razmaci):
+        m[f"C_W{i}"] = rng.normal(0, 0.3, (J, ulaz if i == 0 else C, C)).astype(np.float32)
+        m[f"C_b{i}"] = rng.normal(0, 0.1, C).astype(np.float32)
+    return m
+
+
+def test_konv1d_kao_petlja():
+    """Konvolucija s razmakom d i ponovljenim rubovima = izravna petlja po okvirima."""
+    rng = np.random.default_rng(1)
+    x = rng.normal(size=(30, 3)).astype(np.float32)
+    W = rng.normal(size=(5, 3, 2)).astype(np.float32)
+    b = np.array([0.5, -1], np.float32)
+    for d in (1, 3):
+        y = poluglas.konv1d(x, W, b, d)
+        ref = np.zeros((30, 2), np.float32)
+        for t in range(30):
+            ref[t] = b + sum(x[min(29, max(0, t + (j - 2) * d))] @ W[j] for j in range(5))
+        assert np.allclose(y, ref, atol=1e-5)
+
+
+def test_konv_isto_kao_torch():
+    """Težine iz torcha (Cout × Cin × k → k × Cin × Cout) daju u numpyju isti izlaz kao torch Conv1d (replicate)."""
+    torch = pytest.importorskip("torch")
+    rng = np.random.default_rng(2)
+    m = _konv_model(rng, ulaz=7, C=5)
+    x = rng.normal(size=(200, 7)).astype(np.float32)
+    h = torch.from_numpy(((x - m["C_mu"]) / m["C_sd"]).T[None].copy())
+    for i, d in enumerate(m["C_d"]):
+        s = torch.nn.Conv1d(h.shape[1], 5, 5, dilation=int(d), padding=2 * int(d), padding_mode="replicate")
+        with torch.no_grad():
+            s.weight.copy_(torch.from_numpy(m[f"C_W{i}"].transpose(2, 1, 0).copy()))
+            s.bias.copy_(torch.from_numpy(m[f"C_b{i}"]))
+            y = torch.relu(s(h))
+        h = h + y if i > 0 else y
+    ref = (h[0].T.numpy() @ m["C_Wo"] + m["C_bo"])[:, 0]
+    assert np.allclose(poluglas.konv_logiti(x, m), ref, atol=1e-4)
+
+
+def test_model_s_konvolucijom_i_drugim_stupnjem():
+    """Model s C_… → prvi stupanj je konvolucija nad `kanali`; drugi stupanj (D_…) nad njom kao i prije."""
+    rng = np.random.default_rng(3)
+    db, mel = poluglas.znacajke(rng.normal(0, 0.05, SR * 3).astype(np.float32))
+    words = [{"w": "aaaaa", "s": 0.3, "e": 2.6}]
+    osn = poluglas._osnova(db, mel, words)
+    X = poluglas.kanali(osn)
+    assert X.shape == (len(db), 41)
+    m = _konv_model(rng)
+    assert poluglas.ima_konv(m) and not poluglas.ima_konv({"W0": 0})
+    p1 = poluglas.vjerojatnosti_okvira(db, mel, words, model=m)
+    assert np.allclose(p1, poluglas.konv_vjerojatnosti(X, m), atol=1e-6) and np.all((p1 >= 0) & (p1 <= 1))
+    D = poluglas.matrica_drugog(p1, osn, words).shape[1]
+    m.update(D_mu=np.zeros(D, np.float32), D_sd=np.ones(D, np.float32), D_W0=rng.normal(0, 0.3, (D, 1)).astype(
+        np.float32), D_b0=np.zeros(1, np.float32))
+    p = poluglas.vjerojatnosti_okvira(db, mel, words, model=m)
+    assert np.allclose(p, poluglas.vjerojatnosti(poluglas.matrica_drugog(p1, osn, words), m, "D_"), atol=1e-6)
+    assert np.allclose(poluglas.vjerojatnosti_okvira(db, mel, words, model=m, prvi=True), p1)
+
+
+def test_uci_konv_i_unakrsno(tmp_path, monkeypatch):
+    """`--konv`: konvolucija naučena torchom, spremljena u npz, proizvod je računa numpyjem; unakrsno s drugim."""
+    pytest.importorskip("torch")
+    pytest.importorskip("sklearn")
+    import uci_poluglas as U
+    monkeypatch.setattr(U, "KONV", {"kanali": 8, "razmaci": [1, 2], "epohe": 2, "duljina": 200, "serija": 4})
+    parovi = [f"{g}={_paket(tmp_path / g, s)}" for g, s in (("160", 1), ("250", 3), ("300", 4))]
+    m = U.uci_oba(parovi, prag=(0.7, 0.5))
+    assert poluglas.ima_konv(m) and poluglas.ima_drugi(m) and "W0" not in m
+    U.spremi(m, tmp_path / "m.npz")
+    m2 = poluglas.ucitaj(tmp_path / "m.npz")
+    assert m2["C_W0"].shape == (5, 41, 8) and list(m2["C_d"]) == [1, 2]
+    ((_, db, mel, _, words, _, _),) = U.projekti(tmp_path / "160")
+    p = poluglas.vjerojatnosti_okvira(db, mel, words, model=m2)
+    assert p.shape == (len(db),) and np.all((p >= 0) & (p <= 1))
+    rez, ukupno = U.unakrsno(parovi, ispis=lambda *a, **k: None, pragovi=[(0.5, 0.3)], drugi=True)
+    assert len(rez[(0.5, 0.3)]) == 3 and ukupno[(0.5, 0.3)]["reel"]["poluglasova"] == 6

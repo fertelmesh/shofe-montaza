@@ -15,6 +15,10 @@ i nauči mali MLP (sklearn samo ovdje, ne u proizvodu: težine se spreme u npz i
         prvog stupnja izvan skupine — svaka skupina modelom učenim na ostalima — pa ih vidi kakve će biti na novoj snimci)
   python tests/uci_poluglas.py unakrsno ... --drugi
 
+  python tests/uci_poluglas.py unakrsno ... --drugi --konv ['{"kanali": 64, "razmaci": [1, 2, 4, 8, 16]}']
+        M17.2d2: prvi stupanj je 1-D konvolucija (torch samo za učenje — `pip install torch` s PyPI-ja; proizvod je
+        računa numpyjem, poluglas.konv_logiti); postavke u KONV_ZADANO
+
 M17.2c: lake negativne okvire (referenca < 0,02 i ≥ 0,3 s od svakog mogućeg poluglasa) uzima se svaki ~treći, s
 težinom 1 / udio — isti cilj učenja, trećina memorije (8 h paketa stane u ~1 GB).
 """
@@ -85,7 +89,106 @@ def skup(radovi, udio=1.0, sjeme=0, tezine=False):
     return (X, Y, T) if tezine else (X, Y)
 
 
+KONV = None                  # M17.2d2: dict postavki konvolucije (uci --konv) ili None = MLP
+KONV_ZADANO = {"kanali": 48, "razmaci": (1, 2, 4, 8), "jezgra": 5, "epohe": 10, "duljina": 1000, "serija": 32,
+               "lr": 2e-3, "wd": 1e-4}
+
+
+def nizovi(radovi):
+    """M17.2d2: [(X n × 41, y n)] po projektu — ulaz konvolucije kao u proizvodu (poluglas.kanali)."""
+    out = []
+    for r in radovi:
+        for _, db, mel, p, words, _, _ in projekti(r):
+            if len(db) < 2:
+                continue
+            X = poluglas.kanali(poluglas._osnova(db, mel, words, cisti=CISTI))
+            out.append((X, (p >= PRAG_REF).astype(np.float32)))
+    return out
+
+
+def uci_konv(radovi, sjeme=0, ispis=None, prag=None, postavke=None, **_):
+    """M17.2d2: konvolucijski prvi stupanj (torch samo ovdje, za učenje; proizvod računa numpyjem
+    poluglas.konv_logiti). Uči na komadima od `duljina` okvira nasumično izrezanim iz projekata."""
+    import torch
+    from torch import nn
+    k = dict(KONV_ZADANO, **(postavke or {}))
+    torch.manual_seed(sjeme)
+    rng = np.random.default_rng(sjeme)
+    nz = nizovi(radovi)
+    Xs = np.vstack([x for x, _ in nz])
+    mu, sd = Xs.mean(0), Xs.std(0) + 1e-6
+    del Xs
+    nz = [(((x - mu) / sd).astype(np.float32), y) for x, y in nz]
+    C, J, raz = k["kanali"], k["jezgra"], tuple(k["razmaci"])
+    ulaz = nz[0][0].shape[1]
+
+    class Mreza(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.sl = nn.ModuleList([nn.Conv1d(ulaz if i == 0 else C, C, J, dilation=d, padding=(J // 2) * d,
+                                               padding_mode="replicate") for i, d in enumerate(raz)])
+            self.izlaz = nn.Conv1d(C, 1, 1)
+
+        def forward(self, x):
+            h = x
+            for i, s in enumerate(self.sl):
+                y = torch.relu(s(h))
+                h = h + y if i > 0 else y
+            return self.izlaz(h)[:, 0]
+
+    net = Mreza()
+    opt = torch.optim.AdamW(net.parameters(), lr=k["lr"], weight_decay=k["wd"])
+    L = k["duljina"]
+    ukupno = sum(len(y) for _, y in nz)
+    koraka = max(1, ukupno // (L * k["serija"]))
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=k["lr"], total_steps=koraka * k["epohe"])
+    tez = np.array([len(y) for _, y in nz], np.float64)
+    tez /= tez.sum()
+    if ispis:
+        ispis(f"  konvolucija: {ukupno} okvira ({int(sum(y.sum() for _, y in nz))} poluglas), {len(radovi)} paketa, "
+              f"{k['epohe']} epoha × {koraka} koraka")
+    net.train()
+    for ep in range(k["epohe"]):
+        zbroj = 0.0
+        for _ in range(koraka):
+            xb, yb = [], []
+            for i in rng.choice(len(nz), k["serija"], p=tez):
+                x, y = nz[i]
+                if len(y) <= L:
+                    a = 0
+                    x = np.pad(x, ((0, L - len(y)), (0, 0)), mode="edge")
+                    y = np.pad(y, (0, L - len(y)))
+                else:
+                    a = int(rng.integers(0, len(y) - L + 1))
+                xb.append(x[a:a + L])
+                yb.append(y[a:a + L])
+            xb = torch.from_numpy(np.stack(xb)).transpose(1, 2)
+            yb = torch.from_numpy(np.stack(yb))
+            loss = nn.functional.binary_cross_entropy_with_logits(net(xb), yb)
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            sched.step()
+            zbroj += loss.item()
+        if ispis:
+            ispis(f"    epoha {ep + 1}: gubitak {zbroj / koraka:.4f}")
+    net.eval()
+    m = {"C_mu": mu.astype(np.float32), "C_sd": sd.astype(np.float32), "C_d": np.array(raz, np.int32)}
+    for i, s in enumerate(net.sl):
+        m[f"C_W{i}"] = s.weight.detach().numpy().transpose(2, 1, 0).astype(np.float32).copy()   # k × Cin × Cout
+        m[f"C_b{i}"] = s.bias.detach().numpy().astype(np.float32).copy()
+    m["C_Wo"] = net.izlaz.weight.detach().numpy()[:, :, 0].T.astype(np.float32).copy()
+    m["C_bo"] = net.izlaz.bias.detach().numpy().astype(np.float32).copy()
+    if prag:
+        m["prag"], m["nastavak"] = np.float32(prag[0]), np.float32(prag[1])
+    if CISTI is not None:
+        m["cisti"], m["oduzmi"] = np.float32(1), np.float32(CISTI)
+    return m
+
+
 def uci(radovi, skriveni=SKRIVENI, sjeme=0, udio=LAKI_UDIO, alpha=1e-2, ispis=None, prag=None):
+    if KONV is not None:
+        return uci_konv(radovi, sjeme=sjeme, ispis=ispis, prag=prag, postavke=KONV)
     from sklearn.neural_network import MLPClassifier
     X, y, t = skup(radovi, udio=udio, sjeme=sjeme, tezine=True)
     mu = np.average(X, axis=0, weights=t)
@@ -160,7 +263,7 @@ def uci_oba(parovi, ispis=None, prag=None, drugi_skriveni=(16,), **kw):
 
 def spremi(m, put):
     Path(put).parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(put, **m)
+    np.savez_compressed(put, **{k: v for k, v in m.items() if not k.startswith("_")})
 
 
 def provjeri(model, radovi, ispis=print):
@@ -266,6 +369,8 @@ def main(argv=None):
     s.add_argument("--drugi", action="store_true", help="M17.2d: + drugi stupanj (RAD kao SKUPINA=RAD)")
     s.add_argument("--cisti", type=float, nargs="?", const=poluglas.BUKA_ODUZMI,
                    help="M17.2e: ulaz bez buke (razina iz govornog pojasa; broj = faktor oduzimanja podloge, 0 = ne)")
+    s.add_argument("--konv", nargs="?", const="{}", help='M17.2d2: konvolucijski prvi stupanj (torch), npr. --konv '
+                   "'{\"kanali\": 48, \"epohe\": 10}'")
     s = sub.add_parser("provjeri")
     s.add_argument("--uci", nargs="+", required=True)
     s.add_argument("--test", nargs="+", required=True)
@@ -278,13 +383,16 @@ def main(argv=None):
                    help="parovi prag/nastavak histereze odvojeni zarezom, npr. 0.5/0.3,0.7/0.4")
     s.add_argument("--drugi", action="store_true", help="M17.2d: + drugi stupanj")
     s.add_argument("--cisti", type=float, nargs="?", const=poluglas.BUKA_ODUZMI, help="M17.2e: kao kod `uci`")
+    s.add_argument("--konv", nargs="?", const="{}", help='M17.2d2: konvolucijski prvi stupanj (torch), npr. --konv '
+                   "'{\"kanali\": 48, \"epohe\": 10}'")
     s.add_argument("--json")
     s = sub.add_parser("primijeni")
     s.add_argument("rad")
     s.add_argument("--model")
     a = ap.parse_args(argv)
-    global CISTI
+    global CISTI, KONV
     CISTI = getattr(a, "cisti", None)
+    KONV = json.loads(a.konv) if getattr(a, "konv", None) else None
     if a.cmd == "uci":
         kw = dict(skriveni=[int(x) for x in a.skriveni.split(",")], udio=a.udio, alpha=a.alpha, ispis=print,
                   prag=tuple(float(v) for v in a.prag.split("/")) if a.prag else None)
