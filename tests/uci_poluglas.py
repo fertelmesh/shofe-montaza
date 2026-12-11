@@ -8,6 +8,11 @@ i nauči mali MLP (sklearn samo ovdje, ne u proizvodu: težine se spreme u npz i
   python tests/uci_poluglas.py uci RAD [RAD ...] --model models/poluglas.npz
   python tests/uci_poluglas.py provjeri --uci RAD ... --test RAD ...      okviri: preciznost / odziv na drugoj datoteci
   python tests/uci_poluglas.py primijeni RAD [--model M]                  edit["poluglasovi"] iz paketa → ocjena
+  python tests/uci_poluglas.py unakrsno 160=RAD 160=RAD 250=RAD ...       M17.2c: svaka skupina (datoteka Sabora,
+        čista i s bukom zajedno) mjeri se modelom učenim na SVIM OSTALIMA → poštena brojka za svaki RAD i ukupno
+
+M17.2c: lake negativne okvire (referenca < 0,02 i ≥ 0,3 s od svakog mogućeg poluglasa) uzima se svaki ~treći, s
+težinom 1 / udio — isti cilj učenja, trećina memorije (8 h paketa stane u ~1 GB).
 """
 import argparse
 import json
@@ -25,6 +30,9 @@ import poluglas  # noqa: E402
 
 SKRIVENI = (32,)
 PRAG_REF = 0.5
+LAKI_UDIO = 0.35             # udio lakih negativnih okvira koji ulaze u učenje (s težinom 1 / LAKI_UDIO)
+LAKI_P = 0.02
+LAKI_RAZMAK = 15             # okvira (0,3 s) od svakog okvira s referencom ≥ 0,3
 
 
 def projekti(rad):
@@ -45,22 +53,45 @@ def projekti(rad):
     return out
 
 
-def skup(radovi):
-    X, Y = [], []
+def laki(p, razmak=LAKI_RAZMAK, prag=LAKI_P):
+    """Okviri koji su sigurno daleko od poluglasa (referenca < prag i ≥ razmak okvira od p ≥ 0,3)."""
+    p = np.asarray(p)
+    blizu = np.convolve((p >= 0.3).astype(np.float32), np.ones(2 * razmak + 1, np.float32), "same") > 0
+    return (p < prag) & ~blizu
+
+
+def skup(radovi, udio=1.0, sjeme=0, tezine=False):
+    """X, y (i težine kad `tezine`): okviri svih projekata; lakih negativnih samo `udio` (težina 1 / udio)."""
+    rng = np.random.default_rng(sjeme)
+    X, Y, T = [], [], []
     for r in radovi:
         for _, db, mel, p, words, _, _ in projekti(r):
-            X.append(poluglas.matrica(db, mel, words))
-            Y.append((p >= PRAG_REF).astype(np.int8))
-    return np.vstack(X), np.concatenate(Y)
+            M = poluglas.matrica(db, mel, words)
+            uzmi = np.ones(len(p), bool)
+            t = np.ones(len(p), np.float32)
+            if udio < 1:
+                lak = laki(p)
+                uzmi = ~lak | (rng.random(len(p)) < udio)
+                t[lak] = 1 / udio
+            X.append(M[uzmi])
+            Y.append((p[uzmi] >= PRAG_REF).astype(np.int8))
+            T.append(t[uzmi])
+    X, Y, T = np.vstack(X), np.concatenate(Y), np.concatenate(T)
+    return (X, Y, T) if tezine else (X, Y)
 
 
-def uci(radovi, skriveni=SKRIVENI, sjeme=0):
+def uci(radovi, skriveni=SKRIVENI, sjeme=0, udio=LAKI_UDIO, alpha=1e-2, ispis=None):
     from sklearn.neural_network import MLPClassifier
-    X, y = skup(radovi)
-    mu, sd = X.mean(0), X.std(0) + 1e-6
-    clf = MLPClassifier(hidden_layer_sizes=skriveni, alpha=1e-2, max_iter=300, random_state=sjeme,
+    X, y, t = skup(radovi, udio=udio, sjeme=sjeme, tezine=True)
+    mu = np.average(X, axis=0, weights=t)
+    sd = np.sqrt(np.average((X - mu) ** 2, axis=0, weights=t)) + 1e-6
+    X -= mu
+    X /= sd
+    if ispis:
+        ispis(f"  učenje: {len(y)} okvira ({int(y.sum())} poluglas), {len(radovi)} paketa")
+    clf = MLPClassifier(hidden_layer_sizes=tuple(skriveni), alpha=alpha, max_iter=300, random_state=sjeme,
                         early_stopping=True)
-    clf.fit((X - mu) / sd, y)
+    clf.fit(X, y, sample_weight=t)
     m = {"mu": mu.astype(np.float32), "sd": sd.astype(np.float32)}
     for k, (W, b) in enumerate(zip(clf.coefs_, clf.intercepts_)):
         m[f"W{k}"], m[f"b{k}"] = W.astype(np.float32), b.astype(np.float32)
@@ -97,6 +128,47 @@ def primijeni(rad, model=None, ispis=print):
     return mpg.ocijeni_rad(rad, ispis=ispis)
 
 
+def skupine(parovi):
+    """["160=put", ...] → {skupina: [put, ...]} (bez „=” skupina je ime mape)."""
+    out = {}
+    for a in parovi:
+        g, _, r = a.partition("=") if "=" in a else (Path(a).name, "", a)
+        out.setdefault(g, []).append(r)
+    return out
+
+
+def unakrsno(parovi, ispis=print, **kw):
+    """Svaka skupina modelom učenim na svim ostalima → {rad: ocjena} + ukupno po načinu (reel / dugo)."""
+    sk = skupine(parovi)
+    rez = {}
+    for g, test in sk.items():
+        ostali = [r for h, rr in sk.items() if h != g for r in rr]
+        ispis(f"skupina {g}: uči na {len(ostali)} paketa, mjeri {len(test)}")
+        m = uci(ostali, ispis=ispis, **kw)
+        for r in test:
+            rez[r] = primijeni(r, m, ispis=lambda *a, **k: None)
+            o = rez[r]
+            ispis(f"  {Path(r).name}: čuje se {o['cuje_se']} / {o['poluglasova']}, lažnih {o['iz_zvuka_lazno']} "
+                  f"({o['iz_zvuka_lazno'] / max(o['minuta'], 1e-6):.2f} / min), pokvarenih "
+                  f"{len(o['pokvarene_rijeci'])}")
+    ukupno = {}
+    for r, o in rez.items():
+        nacin = o.get("nacin") or ("dugo" if "dugo" in Path(r).name else "reel")
+        u = ukupno.setdefault(nacin, {"poluglasova": 0, "cuje_se": 0, "minuta": 0.0, "lazni": 0, "pokvarene": 0})
+        u["poluglasova"] += o["poluglasova"]
+        u["cuje_se"] += o["cuje_se"]
+        u["minuta"] += o["minuta"]
+        u["lazni"] += o["iz_zvuka_lazno"]
+        u["pokvarene"] += len(o["pokvarene_rijeci"])
+    for nacin, u in sorted(ukupno.items()):
+        u["udio_cuje"] = round(u["cuje_se"] / max(1, u["poluglasova"]), 3)
+        u["lazni_min"] = round(u["lazni"] / max(u["minuta"], 1e-6), 2)
+        ispis(f"{nacin}: čuje se {u['cuje_se']} / {u['poluglasova']} ({100 * u['udio_cuje']:.0f} %), "
+              f"lažnih {u['lazni']} ({u['lazni_min']:.2f} / min), pokvarenih riječi {u['pokvarene']} "
+              f"u {u['minuta']:.0f} min")
+    return rez, ukupno
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -106,6 +178,12 @@ def main(argv=None):
     s = sub.add_parser("provjeri")
     s.add_argument("--uci", nargs="+", required=True)
     s.add_argument("--test", nargs="+", required=True)
+    s = sub.add_parser("unakrsno")
+    s.add_argument("rad", nargs="+", help="SKUPINA=RAD (skupina = datoteka Sabora; ista skupina nikad u učenju i mjerenju)")
+    s.add_argument("--skriveni", default="32", help="npr. 32 ili 64,32")
+    s.add_argument("--udio", type=float, default=LAKI_UDIO)
+    s.add_argument("--alpha", type=float, default=1e-2)
+    s.add_argument("--json")
     s = sub.add_parser("primijeni")
     s.add_argument("rad")
     s.add_argument("--model")
@@ -115,6 +193,12 @@ def main(argv=None):
         print(f"spremljeno: {a.model}")
     elif a.cmd == "provjeri":
         provjeri(uci(a.uci), a.test)
+    elif a.cmd == "unakrsno":
+        rez, ukupno = unakrsno(a.rad, skriveni=[int(x) for x in a.skriveni.split(",")], udio=a.udio, alpha=a.alpha)
+        if a.json:
+            Path(a.json).write_text(json.dumps({"ukupno": ukupno, "radovi": {
+                r: {k: o[k] for k in ("poluglasova", "cuje_se", "minuta", "iz_zvuka_lazno", "pokvarene_rijeci")}
+                for r, o in rez.items()}}, ensure_ascii=False, indent=1), encoding="utf-8")
     elif a.cmd == "primijeni":
         primijeni(a.rad, poluglas.ucitaj(Path(a.model)) if a.model else None)
 
