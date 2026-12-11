@@ -10,6 +10,9 @@ Učen na referenci `classla/wav2vecbert2-filledPause` (Apache-2.0) na govorima i
 CLARIN.SI, CC BY-SA 4.0 — samo značajke za učenje, snimke se ne isporučuju)
 (tests/uci_poluglas.py; ODLUKE.md 2026-12-11 M17.2b, M17.2c). Težine: models/poluglas.npz (47 kB, numpy); od 0.99.30
 model nosi i svoj prag histereze (`prag` / `nastavak`, izabran unakrsnom provjerom po datotekama Sabora).
+Od 0.99.31 (M17.2d) model ima i **drugi stupanj** (ključevi `D_…`): mali MLP koji gleda vjerojatnosti prvog
+stupnja ±1 s oko okvira (dulji kontekst: gdje „eee” počinje i završava, je li sam ili usred riječi), mirnoću
+spektra, glasnoću i riječi / stanke oko okvira. Prag modela vrijedi za konačnu vjerojatnost.
 
 edit.json "poluglasovi": [{"od", "do", "p"}] — render.py izreže te dijelove i usred riječi (riječ ostaje u titlu);
 "zadrzi": true = ipak ostavi (ne reži). SHOFE_POLUGLASOVI=0 isključi.
@@ -37,6 +40,13 @@ SPOJI = 0.06                 # s: kraće rupe između dva komada se spajaju
 ZASTITA_VISAK = 0.15         # s: riječ razvučena manje od toga je „normalna"…
 ZASTITA_UDIO = 0.5           # …i poluglas koji bi izrezao barem toliko od nje se ne reže (M17.2b: lažnih riječi 9 → 2)
 KOMAD = 20000                # okvira odjednom (memorija)
+# M17.2d — drugi stupanj: vjerojatnosti prvog na ovim pomacima (okviri) i pomični prosjeci, + mirnoća na
+# dužim prozorima, nemir mela ±0,2 s, glasnoća, riječ okvira i susjedne riječi / stanke
+D_POMACI = tuple(range(-50, 51, 5))      # ±1 s
+D_PROSJECI = (11, 25, 51)
+MIRNOCA2 = (31, 51)
+NEMIR = 21
+STANKA_MAX = 2.0             # s: udaljenost do susjedne riječi se reže na ovo
 MODEL = Path(__file__).resolve().parent.parent / "models" / "poluglas.npz"
 
 
@@ -112,6 +122,50 @@ def znacajke_rijeci(words, n, pomak=0.0):
     return F
 
 
+def znacajke_susjeda(words, n, pomak=0.0):
+    """M17.2d, po okviru: višak trajanja prethodne i sljedeće riječi, stanka prije i iza riječi u kojoj okvir
+    stoji (u stanci: udaljenost od kraja prethodne / do početka sljedeće riječi; nema je → STANKA_MAX), u stanci."""
+    F = np.zeros((n, 5), np.float32)
+    ww = []
+    for w in words or []:
+        try:
+            s, e = float(w["s"]) - pomak, float(w["e"]) - pomak
+        except (KeyError, TypeError, ValueError):
+            continue
+        if e > s:
+            ww.append((s, e, visak(w)))
+    ww.sort()
+    if not ww:
+        F[:, 2:4] = STANKA_MAX
+        F[:, 4] = 1.0
+        return F
+    t = (np.arange(n) + 0.5) * OKVIR
+    S = np.array([w[0] for w in ww])
+    E = np.array([w[1] for w in ww])
+    V = np.array([w[2] for w in ww], np.float32)
+    i = np.searchsorted(S, t, side="right") - 1            # zadnja riječ koja je počela do okvira
+    ic = np.clip(i, 0, len(ww) - 1)
+    u = (i >= 0) & (t < E[ic])                             # okvir je u riječi i
+    prev, nxt = np.where(u, i - 1, i), i + 1               # u stanci: prethodna = zadnja završena
+    ima_p, ima_n = prev >= 0, nxt < len(ww)
+    pc, nc = np.clip(prev, 0, len(ww) - 1), np.clip(nxt, 0, len(ww) - 1)
+    F[:, 0] = np.where(ima_p, V[pc], 0)
+    F[:, 1] = np.where(ima_n, V[nc], 0)
+    F[:, 2] = np.where(ima_p, np.minimum(np.where(u, S[ic], t) - E[pc], STANKA_MAX), STANKA_MAX)
+    F[:, 3] = np.where(ima_n, np.minimum(S[nc] - np.where(u, E[ic], t), STANKA_MAX), STANKA_MAX)
+    F[:, 4] = (~u).astype(np.float32)
+    return F
+
+
+def _okvir_prosjek(a, w):
+    """Pomični prosjek po vremenu (os 0) širine w okvira (rubovi ponovljeni)."""
+    a = np.asarray(a, np.float32)
+    h = w // 2
+    pad = np.concatenate([np.repeat(a[:1], h, 0), a, np.repeat(a[-1:], h, 0)], 0)
+    c = np.cumsum(np.concatenate([np.zeros_like(pad[:1]), pad], 0), 0, dtype=np.float64)
+    return ((c[w:] - c[:-w]) / w).astype(np.float32)
+
+
 def _osnova(db, mel, words, pomak=0.0):
     db = np.asarray(db, np.float32)
     mel = np.asarray(mel, np.float32) / 2 - 120
@@ -140,6 +194,20 @@ def matrica(db, mel, words, pomak=0.0):
     return _redci(_osnova(db, mel, words, pomak))
 
 
+def matrica_drugog(p1, osn, words, pomak=0.0):
+    """M17.2d: ulaz drugog stupnja (n × 41) — vjerojatnosti prvog stupnja ±1 s i njihovi prosjeci, mirnoća
+    (i na 0,6 / 1 s), nemir mela ±0,2 s, glasnoća, riječ okvira (znacajke_rijeci), susjedi (znacajke_susjeda)."""
+    m, mir, e, wf = osn
+    p1 = np.asarray(p1, np.float32)
+    n = len(p1)
+    d = np.abs(np.diff(m, axis=0, prepend=m[:1])).mean(1)
+    nemir = np.sqrt(np.maximum(_okvir_prosjek(m ** 2, NEMIR) - _okvir_prosjek(m, NEMIR) ** 2, 0)).mean(1)
+    F = [_pomak(p1, k)[:, None] for k in D_POMACI] + [_okvir_prosjek(p1, w)[:, None] for w in D_PROSJECI]
+    F += [mir, np.stack([_okvir_prosjek(d, w) for w in MIRNOCA2] + [nemir], 1), e[:, None], wf,
+          znacajke_susjeda(words, n, pomak)]
+    return np.hstack(F).astype(np.float32)
+
+
 # ---------------------------------------------------------------- model
 
 _model = None
@@ -156,14 +224,14 @@ def ucitaj(put=MODEL):
     return _model
 
 
-def vjerojatnosti(X, model=None):
-    """MLP (ReLU, sigmoid) po retcima X → vjerojatnost poluglasa."""
+def vjerojatnosti(X, model=None, sloj=""):
+    """MLP (ReLU, sigmoid) po retcima X → vjerojatnost poluglasa. `sloj` "D_" = drugi stupanj (M17.2d)."""
     m = model or ucitaj()
-    h = (X - m["mu"]) / m["sd"]
+    h = (X - m[sloj + "mu"]) / m[sloj + "sd"]
     k = 0
-    while f"W{k}" in m:
-        h = h @ m[f"W{k}"] + m[f"b{k}"]
-        if f"W{k + 1}" in m:
+    while f"{sloj}W{k}" in m:
+        h = h @ m[f"{sloj}W{k}"] + m[f"{sloj}b{k}"]
+        if f"{sloj}W{k + 1}" in m:
             h = np.maximum(h, 0)
         k += 1
     return (1 / (1 + np.exp(-np.clip(h[:, 0], -30, 30)))).astype(np.float32)
@@ -190,13 +258,21 @@ def intervali(p, prag=PRAG, nastavak=NASTAVAK, najkraci=NAJKRACI, spoji=SPOJI, o
     return [(round(a, 3), round(b, 3), round(q, 3)) for a, b, q in out if b - a >= najkraci - 1e-9]
 
 
-def vjerojatnosti_okvira(db, mel, words, pomak=0.0, model=None):
-    """Vjerojatnost poluglasa za svaki okvir od 20 ms (okvir 0 = `pomak` u vremenu riječi)."""
+def ima_drugi(model=None):
+    return "D_W0" in (model or ucitaj())
+
+
+def vjerojatnosti_okvira(db, mel, words, pomak=0.0, model=None, prvi=False):
+    """Vjerojatnost poluglasa za svaki okvir od 20 ms (okvir 0 = `pomak` u vremenu riječi). Model s drugim
+    stupnjem (M17.2d) → konačna vjerojatnost; `prvi` = samo prvi stupanj."""
     if len(db) < 2:
         return np.zeros(len(db), np.float32)
     osn = _osnova(db, mel, words, pomak)
     n = len(db)   # u komadima: 60 min = 180 000 okvira × 365 značajki bi bilo ~260 MB odjednom
-    return np.concatenate([vjerojatnosti(_redci(osn, k, min(n, k + KOMAD)), model) for k in range(0, n, KOMAD)])
+    p1 = np.concatenate([vjerojatnosti(_redci(osn, k, min(n, k + KOMAD)), model) for k in range(0, n, KOMAD)])
+    if prvi or not ima_drugi(model):
+        return p1
+    return vjerojatnosti(matrica_drugog(p1, osn, words, pomak), model, "D_")
 
 
 def pragovi(model=None):

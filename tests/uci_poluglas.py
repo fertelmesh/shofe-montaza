@@ -11,6 +11,10 @@ i nauči mali MLP (sklearn samo ovdje, ne u proizvodu: težine se spreme u npz i
   python tests/uci_poluglas.py unakrsno 160=RAD 160=RAD 250=RAD ...       M17.2c: svaka skupina (datoteka Sabora,
         čista i s bukom zajedno) mjeri se modelom učenim na SVIM OSTALIMA → poštena brojka za svaki RAD i ukupno
 
+  python tests/uci_poluglas.py uci 160=RAD 250=RAD ... --drugi    M17.2d: + drugi stupanj (uči se na vjerojatnostima
+        prvog stupnja izvan skupine — svaka skupina modelom učenim na ostalima — pa ih vidi kakve će biti na novoj snimci)
+  python tests/uci_poluglas.py unakrsno ... --drugi
+
 M17.2c: lake negativne okvire (referenca < 0,02 i ≥ 0,3 s od svakog mogućeg poluglasa) uzima se svaki ~treći, s
 težinom 1 / udio — isti cilj učenja, trećina memorije (8 h paketa stane u ~1 GB).
 """
@@ -100,6 +104,57 @@ def uci(radovi, skriveni=SKRIVENI, sjeme=0, udio=LAKI_UDIO, alpha=1e-2, ispis=No
     return m
 
 
+def oof(sk, ispis=None, **kw):
+    """M17.2d: vjerojatnosti prvog stupnja „izvan skupine” — {rad: {ime: p}} (svaka skupina modelom učenim na
+    ostalima) + {skupina: model}."""
+    out, modeli = {}, {}
+    for g, test in sk.items():
+        modeli[g] = uci([r for h, rr in sk.items() if h != g for r in rr], ispis=ispis, **kw)
+        for r in test:
+            out[r] = {ime: poluglas.vjerojatnosti_okvira(db, mel, words, model=modeli[g], prvi=True)
+                      for ime, db, mel, _, words, _, _ in projekti(r)}
+    return out, modeli
+
+
+def uci_drugi(radovi, p1, skriveni=(16,), sjeme=0, udio=LAKI_UDIO, alpha=1e-2, ispis=None):
+    """Drugi stupanj na `p1` = {rad: {ime: p}} (vjerojatnosti prvog stupnja izvan skupine) → ključevi D_…"""
+    from sklearn.neural_network import MLPClassifier
+    rng = np.random.default_rng(sjeme)
+    X, Y, T = [], [], []
+    for r in radovi:
+        for ime, db, mel, p, words, _, _ in projekti(r):
+            F = poluglas.matrica_drugog(p1[r][ime], poluglas._osnova(db, mel, words), words)
+            lak = laki(p)
+            uzmi = ~lak | (rng.random(len(p)) < udio)
+            t = np.ones(len(p), np.float32)
+            t[lak] = 1 / udio
+            X.append(F[uzmi])
+            Y.append((p[uzmi] >= PRAG_REF).astype(np.int8))
+            T.append(t[uzmi])
+    X, y, t = np.vstack(X), np.concatenate(Y), np.concatenate(T)
+    mu = np.average(X, axis=0, weights=t)
+    sd = np.sqrt(np.average((X - mu) ** 2, axis=0, weights=t)) + 1e-6
+    if ispis:
+        ispis(f"  drugi stupanj: {len(y)} okvira ({int(y.sum())} poluglas), {X.shape[1]} značajki")
+    clf = MLPClassifier(hidden_layer_sizes=tuple(skriveni), alpha=alpha, max_iter=300, random_state=sjeme,
+                        early_stopping=True)
+    clf.fit((X - mu) / sd, y, sample_weight=t)
+    m = {"D_mu": mu.astype(np.float32), "D_sd": sd.astype(np.float32)}
+    for k, (W, b) in enumerate(zip(clf.coefs_, clf.intercepts_)):
+        m[f"D_W{k}"], m[f"D_b{k}"] = W.astype(np.float32), b.astype(np.float32)
+    return m
+
+
+def uci_oba(parovi, ispis=None, prag=None, drugi_skriveni=(16,), **kw):
+    """Model za proizvod s drugim stupnjem: prvi stupanj na svim paketima, drugi na vjerojatnostima izvan skupine."""
+    sk = skupine(parovi)
+    radovi = [r for rr in sk.values() for r in rr]
+    p1, _ = oof(sk, ispis=ispis, **kw)
+    m = uci(radovi, ispis=ispis, prag=prag, **kw)
+    m.update(uci_drugi(radovi, p1, skriveni=drugi_skriveni, ispis=ispis))
+    return m
+
+
 def spremi(m, put):
     Path(put).parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(put, **m)
@@ -162,15 +217,24 @@ def zbroj(rez):
     return ukupno
 
 
-def unakrsno(parovi, ispis=print, pragovi=((poluglas.PRAG, poluglas.NASTAVAK),), **kw):
-    """Svaka skupina modelom učenim na svim ostalima. → ({par: {rad: ocjena}}, {par: {nacin: zbroj}})."""
+def unakrsno(parovi, ispis=print, pragovi=((poluglas.PRAG, poluglas.NASTAVAK),), drugi=False,
+             drugi_skriveni=(16,), **kw):
+    """Svaka skupina modelom učenim na svim ostalima. → ({par: {rad: ocjena}}, {par: {nacin: zbroj}}).
+    `drugi` (M17.2d): + drugi stupanj učen na vjerojatnostima prvog izvan skupine OSTALIH skupina (prvi stupanj
+    koji ih je dao vidio je i mjerenu skupinu — malo curenje, ali mjerena skupina sama nikad nije u učenju)."""
     sk = skupine(parovi)
     pragovi = [tuple(x) for x in pragovi]
     rez = {par: {} for par in pragovi}
+    if drugi:
+        p1, modeli = oof(sk, **kw)
     for g, test in sk.items():
         ostali = [r for h, rr in sk.items() if h != g for r in rr]
         ispis(f"skupina {g}: uči na {len(ostali)} paketa, mjeri {len(test)}")
-        m = uci(ostali, ispis=ispis, **kw)
+        if drugi:
+            m = dict(modeli[g])
+            m.update(uci_drugi(ostali, p1, skriveni=drugi_skriveni, ispis=ispis))
+        else:
+            m = uci(ostali, ispis=ispis, **kw)
         for r in test:
             for par, o in primijeni(r, m, ispis=lambda *a, **k: None, pragovi=pragovi).items():
                 rez[par][r] = o
@@ -196,6 +260,7 @@ def main(argv=None):
     s.add_argument("--udio", type=float, default=LAKI_UDIO)
     s.add_argument("--alpha", type=float, default=1e-2)
     s.add_argument("--prag", help="prag/nastavak spremljen u model, npr. 0.7/0.4")
+    s.add_argument("--drugi", action="store_true", help="M17.2d: + drugi stupanj (RAD kao SKUPINA=RAD)")
     s = sub.add_parser("provjeri")
     s.add_argument("--uci", nargs="+", required=True)
     s.add_argument("--test", nargs="+", required=True)
@@ -206,22 +271,23 @@ def main(argv=None):
     s.add_argument("--alpha", type=float, default=1e-2)
     s.add_argument("--pragovi", default=f"{poluglas.PRAG}/{poluglas.NASTAVAK}",
                    help="parovi prag/nastavak histereze odvojeni zarezom, npr. 0.5/0.3,0.7/0.4")
+    s.add_argument("--drugi", action="store_true", help="M17.2d: + drugi stupanj")
     s.add_argument("--json")
     s = sub.add_parser("primijeni")
     s.add_argument("rad")
     s.add_argument("--model")
     a = ap.parse_args(argv)
     if a.cmd == "uci":
-        spremi(uci([x.partition("=")[2] or x for x in a.rad], skriveni=[int(x) for x in a.skriveni.split(",")],
-                   udio=a.udio, alpha=a.alpha, ispis=print,
-                   prag=tuple(float(v) for v in a.prag.split("/")) if a.prag else None), a.model)
+        kw = dict(skriveni=[int(x) for x in a.skriveni.split(",")], udio=a.udio, alpha=a.alpha, ispis=print,
+                  prag=tuple(float(v) for v in a.prag.split("/")) if a.prag else None)
+        spremi(uci_oba(a.rad, **kw) if a.drugi else uci([x.partition("=")[2] or x for x in a.rad], **kw), a.model)
         print(f"spremljeno: {a.model}")
     elif a.cmd == "provjeri":
         provjeri(uci(a.uci), a.test)
     elif a.cmd == "unakrsno":
         pr = [tuple(float(v) for v in x.split("/")) for x in a.pragovi.split(",")]
         rez, ukupno = unakrsno(a.rad, skriveni=[int(x) for x in a.skriveni.split(",")], udio=a.udio, alpha=a.alpha,
-                               pragovi=pr)
+                               pragovi=pr, drugi=a.drugi)
         if a.json:
             Path(a.json).write_text(json.dumps([{"prag": par[0], "nastavak": par[1], "ukupno": ukupno[par], "radovi": {
                 r: {k: o[k] for k in ("poluglasova", "cuje_se", "minuta", "iz_zvuka_lazno", "pokvarene_rijeci")}
