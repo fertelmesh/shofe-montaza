@@ -2,6 +2,16 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-11 — Poluglasovi na pravom govoru: kako se mjeri; VoxPopuli ih gotovo nema (M17.2a)
+- **Odluka (mjerenje):** `tests/mjerenje_poluglasova.py` + `poluglasovi.yml`. Referenca = `classla/wav2vecbert2-filledPause` (Apache-2.0, okviri 20 ms) na svaku snimku posebno (≤ 30 s kao u treningu), naknadna obrada kao u kartici modela (< 0,08 s van, poluglas u prvom / zadnjem okviru snimke van). Pa pravi transcribe.py + plan.py + `render.build_cuts` u dva načina kao kod Marka: `reel` (svaki govor svoj projekt, `--motor auto` → whisper) i `dugo` (cijela snimka → Parakeet). Za svaki poluglas: koliko ga ostane u videu i zašto (zapisan / upijen u riječ / napisan kao riječ / rupa < 0,3 s u odsječku / rub reza; izrezan: plan / odsječak / pauza) + riječi koje plan makne kao poluglas, a referenca tu poluglasa nema (moguće prava riječ).
+- **„Čuje se” = neprekinut komad ≥ 0,15 s u videu.** Rub reza (≈ 0,1 s iza riječi + 0,05 s prije sljedeće, poravnato na sličice) daje dva komadića s dvije strane reza — to je produžen samoglasnik, ne „eee”. Prag je konstanta (`CUJE_OD`), tablica pokazuje i sekunde u videu pa se može preispitati.
+- Paket u log (transkripti, edit, vjerojatnosti modela uint8, razina i 32 mel pojasa po 20 ms) → M17.2b lokalno (`uvoz`, `plan`) bez modela i bez whispera.
+- **Nalaz (CI, 20 govora zastupnika, 21 min):** model nađe **samo 3 poluglasa (0,14 na minutu, ukupno 1 s)**; okvira s vjerojatnošću ≥ 0,1 je tek 144 (≈ 3 s), pa nije stvar praga. Govori u Europskom parlamentu su pripremljeni i čitani — za ovo pitanje VoxPopuli nije pravi govor. Whisper (`reel`, 2655 riječi) nije zapisao nijedan poluglas i **sva 3 je upio u susjednu riječ** („želim” 0,7 s preko „eee” u sredini, „na” i „makroregionalne” produženi unatrag) — u videu ostaju, a u transkriptu se ne vide. Parakeet (`dugo`): 1 izrezan s pauzom, 1 upijen na kraju riječi („Hvala.” 0,7 s), 1 u stanci 0,24 s unutar odsječka. Smjer se potvrđuje (upijanje, ne zapisivanje), ali 3 poluglasa nisu mjerenje.
+- **Sljedeće (M17.2a2):** ParlaSpeech-HR 2.0 (Hrvatski sabor, `classla/ParlaSpeech-HR` na HF-u, parquet; rasprave i replike su spontanije, a model je na ParlaSpeechu-HR i provjeren: F1 0,91). Skida se samo jedan dio (shard), ne sprema se u repozitorij; licenca CC BY-SA 4.0 (CLARIN.SI) — samo za mjerenje u CI-ju, ništa se ne isporučuje.
+- Alternative: (a) niži prag modela na VoxPopuliju — vjerojatnosti su gotovo svuda ~0, nema što naći; (b) espeak / sintetski „eee” — ne govori ništa o tome kako ga whisper upija; (c) ručno označavanje — nema Marka, a to je posao za model.
+- Licence: torch (BSD-3) + transformers (Apache-2.0) samo u poslu `referenca` u CI-ju, ne u proizvodu ni u requirements.
+- Izvori: https://huggingface.co/classla/wav2vecbert2-filledPause (kartica: okviri 20 ms, naknadna obrada), https://huggingface.co/datasets/classla/ParlaSpeech-HR (polja, parquet), https://arxiv.org/html/2511.01619v1 (ParlaSpeech 3.0, poluglasovi modelom).
+
 ## 2026-12-11 — M17: plan prema „Gotovo kad” nakon M16; kraj smijeha ne prelazi sljedeću rečenicu (M17.0, M17.1)
 - **Usporedba (M17.0)** — tablica M16.0 osvježena izmjerenim u M16:
   | modul | „Gotovo kad" / „Radi" | izmjereno (bez Marka) | što fali |

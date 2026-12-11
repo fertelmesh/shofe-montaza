@@ -1,0 +1,127 @@
+name: poluglasovi na pravom govoru
+
+# M17.2a: SPEC modul 3 („Radi”) — „automatski makne pauze, poluglasove i ponovljene pokušaje”. plan.py reže samo
+# poluglas koji transkripcija zapiše; koliko „eee” / „mmm” na PRAVOM govoru ostane u videu nikad nije mjereno.
+# Referenca bez ručnog označavanja: classla/wav2vecbert2-filledPause (Apache-2.0, w2v-BERT 2.0, okviri 20 ms,
+# F1 0,91 na hrvatskom ParlaSpeechu) na govorima zastupnika iz VoxPopuli hr (CC0, tests/make_govori.py; ne sprema
+# se u repozitorij). torch + transformers samo ovdje (posao `referenca`), ne u proizvodu.
+# Pa pravi transcribe.py + plan.py + render.build_cuts, dva načina kao kod Marka: `reel` (svaki govor svoj
+# projekt → whisper) i `dugo` (cijela snimka → Parakeet). tests/mjerenje_poluglasova.py: koliko poluglasova se
+# čuje u videu i zašto (zapisan / upijen u riječ / kao riječ / rupa / rub). Paket (transkripti, edit, vjerojatnosti
+# modela, razina i mel po 20 ms) u log kao base64 — za M17.2b lokalno (`uvoz`, pa `plan`). Točnost ne ovisi o
+# sustavu → samo Linux. Ručno i PR koji mijenja ovo mjerenje.
+
+on:
+  workflow_dispatch:
+    inputs:
+      minuta:
+        description: "minuta govora"
+        default: "20"
+      sjeme:
+        description: "sjeme (redoslijed zastupnika iza prvoga, stanke)"
+        default: "5"
+  pull_request:
+    paths:
+      - tests/mjerenje_poluglasova.py
+      - .github/workflows/poluglasovi.yml
+
+concurrency:
+  group: poluglasovi-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+  HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+  MINUTA: ${{ inputs.minuta || '20' }}
+  SJEME: ${{ inputs.sjeme || '5' }}
+
+jobs:
+  referenca:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt pyarrow
+      # torch (BSD-3) + transformers (Apache-2.0) samo za referencu u CI-ju; proizvod ih ne treba
+      - run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "transformers>=4.45"
+      - uses: actions/cache@v5
+        with:
+          path: voxpopuli_izvor
+          key: voxpopuli-hr-test-v1
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/huggingface/hub/models--classla--wav2vecbert2-filledPause
+          key: hf-classla-filledpause-v1
+      - name: Snimka od cijelih govora
+        run: python tests/make_govori.py govor --minuta "$MINUTA" --sjeme "$SJEME" --izvor voxpopuli_izvor
+      - name: Poluglasovi modelom (referenca)
+        run: python tests/mjerenje_poluglasova.py referenca govor --rad ref --threads 4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: poluglasovi-referenca
+          path: |
+            govor/govor.wav
+            govor/referenca.json
+            ref/poluglasovi.json
+            ref/p.npy
+          retention-days: 7
+
+  montaza:
+    needs: referenca
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        nacin: [reel, dugo]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      # runner.temp nije dostupan u env-u posla → mapa modela (kao isjecci.yml) kroz GITHUB_ENV
+      - run: echo "SHOFE_MODELI=$RUNNER_TEMP/shofe-modeli" >> "$GITHUB_ENV"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt -r requirements.txt
+      # isti ključevi kao isjecci.yml (whisper, Parakeet fp32)
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/huggingface
+          key: hf-whisper-large-v3-turbo-${{ runner.os }}
+      - uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/shofe-modeli/parakeet-tdt-0.6b-v3-fp32
+          key: shofe-parakeet-fp32-v1-${{ runner.os }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: poluglasovi-referenca
+          path: .
+      - name: transcribe.py + plan.py + ocjena (${{ matrix.nacin }})
+        run: python tests/mjerenje_poluglasova.py mjeri govor ref rad/${{ matrix.nacin }} --nacin ${{ matrix.nacin }}
+      - name: Tablica
+        if: always()
+        run: python tests/mjerenje_poluglasova.py tablica rad/${{ matrix.nacin }} --json rad/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
+      # artefakti se iz agentova okruženja ne mogu skinuti, log može
+      - name: Paket za lokalnu analizu (base64 u logu)
+        if: always()
+        run: |
+          python tests/mjerenje_poluglasova.py izvoz rad/${{ matrix.nacin }} --paket paket.npz
+          ls -la paket.npz
+          echo "=== PAKET POLUGLASOVI POCETAK ==="
+          base64 -w 76 paket.npz
+          echo "=== PAKET POLUGLASOVI KRAJ ==="
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: poluglasovi-${{ matrix.nacin }}
+          path: |
+            rad/tablica.json
+            rad/*/ocjena.json
+            paket.npz
+          retention-days: 90
