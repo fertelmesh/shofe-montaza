@@ -2018,3 +2018,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `test_poluglas.py` +5 (laki okviri, udio i težine, skupine, unakrsno — skupina nikad u učenju, viši prag nikad više rezova; prag u modelu), `test_buka_auta.py` +1. Lokalno test_poluglas, test_mjerenje_poluglasova, test_buka_auta, test_montaza, test_titlovi: 76 zelenih (osim `test_titlovi::test_cli_version_and_errors`, pada i na `main` lokalno, okolina).
 - Za Marka: ništa novo; #188, #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: M17.2d.
+- **CI (41c22e7):** pipeline Windows palo na `test_smijeh_montaza::test_uredi_skrati_cuva_smijeh` (8,0 s → 7,7 s): „riječi” u tom testu su čisti tonovi od 160 Hz, novi model u njima nađe 3 lažna „eee” (0,1–0,2 s). Test mjeri smijeh, ne poluglas → `SHOFE_POLUGLASOVI=0` u njegovom okruženju (sljedeći krug, 14:15).

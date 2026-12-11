@@ -26,7 +26,9 @@ import serija  # noqa: E402
 import skrati as sk  # noqa: E402
 import smijeh  # noqa: E402
 
-ENV = dict(os.environ, PYTHONUTF8="1", SHOFE_ZVUKOVI="0")
+# SHOFE_POLUGLASOVI=0: „riječi” su ovdje čisti tonovi od 160 Hz — za model poluglasa to je razvučen samoglasnik
+# (od 0.99.30 nađe 3 lažna „eee” od 0,1–0,2 s i skrati video); ovdje se mjeri samo smijeh.
+ENV = dict(os.environ, PYTHONUTF8="1", SHOFE_ZVUKOVI="0", SHOFE_POLUGLASOVI="0")
 ST = {"rezanje": [0.05, 0.12]}
 
 
