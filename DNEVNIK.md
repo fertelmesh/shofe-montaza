@@ -1949,3 +1949,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: M16.3d, pa M16.4 pregled M16.
 - **CI (e731e22):** pipeline Linux + Windows, transkripcija Linux + Windows, mjerenje pokušaja i isječaka, mjerenje smijeha (`rep` na svježem pokretanju: početak −2,1 s / kraj +1,6 s medijan; odmak 0,75 / 3 s → **59 % važnog smijeha zadržano**, 0,31 s viška) ✅ → **PR #185 spojen.** Verzija 0.99.26.
+
+## 2026-12-11 00:11 — M16.3d Kraj smijeha iz glasnoće
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173 bez Markova odgovora.
+- Novo (mjerenje): `smijeh.yml` sprema i razinu zvuka po 50 ms (kao analyze.py) i vremena svih riječi iz oznaka AMI-ja; novi `mjerenje_smijeha.py rub` mjeri tišinu iza smijeha do **prave** sljedeće riječi (M16.3c je pretpostavljao riječ 0,5 s iza smijeha), svaki redak i za obje polovice skupa. Paket iz loga posla 149627635274 → odabir lokalno.
+- **Nalaz:** u razgovoru iza važnog smijeha netko progovori medijanom za 0,35 s, pa kasni kraj nađenog smijeha uglavnom pada na sljedeću rečenicu (rep_iza je ne prelazi): 0.99.26 ostavlja 0,26 s tišine po smijehu, iza 20 % > 0,5 s. „Zadnji glasni prozor” ne pomaže (šušanj, udah, klik su glasniji od praga tišine).
+- Novo (proizvod, 0.99.27): `smijeh.rub_iz_glasnoce` u analyze.py → `analiza.json` smijeh `kraj_zvuka` = kraj zadnjeg niza ≥ 0,4 s glasnijeg od praga tišine (rupe ≤ 0,1 s premoštene) + 0,3 s; `iz_edita` daje `(od, kraj_repa)` (bez `kraj_zvuka` stari kraj − 0,75 s); `analiza.txt` „utihne …”. SKILL.md, README.
+- **Rezultat (8 AMI sastanaka):** višak 0,26 → 0,22 s, > 0,5 s tišine 20 → 17 %, smijeha zadržano 58 → 59 %, isto na obje polovice. Skroman dobitak na sastancima; u reelu s tišinom iza smijeha očekuje se veći (sintetski: 0,45 s manje, valni oblik pogledan — smijeh cijeli, tišina kraća).
+- Testovi: `test_smijeh.py` +4, `test_smijeh_montaza.py` +1 (pravi render sa smijehom u naletima). Lokalno ≈ 330 testova analize / isječaka / skrati / serije / uredi / rendera zeleni osim `test_grafika::test_render_bez_hyperframesa_ne_pada` (lokalno pada i na `main`, okolina).
+- Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
+- Sljedeće: M16.4 pregled M16 (demo + issue).
