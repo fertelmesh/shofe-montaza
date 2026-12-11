@@ -364,10 +364,12 @@ def ocijeni(poluglasovi, projekti, pauza=PAUZA, cuje_od=CUJE_OD):
                                     else "pocetak")
                     o["rijec_trajanje"] = round(g["e"] - g["s"], 3)
             else:
-                prev = [w for w in W if w["e"] <= a + 0.05]
-                nxt = [w for w in W if w["s"] >= b - 0.05]
-                razmak = (nxt[0]["s"] - prev[-1]["e"]) if prev and nxt else None
-                isti = bool(prev and nxt and prev[-1]["odsjecak"] == nxt[0]["odsjecak"])
+                # riječ prije poluglasa i riječ odmah iza nje (ona može i početi usred poluglasa)
+                ip = [k for k, w in enumerate(W) if w["e"] <= a + 0.05]
+                prev = W[ip[-1]] if ip else None
+                nxt = W[ip[-1] + 1] if ip and ip[-1] + 1 < len(W) else None
+                razmak = (nxt["s"] - prev["e"]) if prev and nxt else None
+                isti = bool(prev and nxt and prev["odsjecak"] == nxt["odsjecak"])
                 o["razlog"] = "rupa" if (razmak is not None and razmak < pauza and isti) else "rub"
                 if razmak is not None:
                     o["razmak"] = round(razmak, 3)

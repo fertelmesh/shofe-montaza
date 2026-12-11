@@ -1979,3 +1979,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo; #188, #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: M17.2a mjerenje poluglasova na pravom govoru.
 - **CI (bfe68fb):** pipeline Linux + Windows, transkripcija Linux + Windows, mjerenje smijeha ✅ → **PR #189 spojen.** Verzija 0.99.28.
+
+## 2026-12-11 07:00 — M17.2a Mjerenje poluglasova na pravom govoru
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188 bez Markova odgovora.
+- Novo (mjerenje, proizvod se ne mijenja): `tests/mjerenje_poluglasova.py` + `.github/workflows/poluglasovi.yml`. Posao `referenca`: `classla/wav2vecbert2-filledPause` (Apache-2.0; torch + transformers samo ovdje) na svaku snimku VoxPopulija iz `make_govori.py` (21 min, 20 govora, 101 snimka; model ~7 min na procesoru). Posao `montaza` (reel → whisper po govoru, dugo → Parakeet cijela snimka): pravi transcribe.py + plan.py + `render.build_cuts` → koliko se poluglasova čuje (neprekinut komad ≥ 0,15 s) i zašto: zapisan / upijen (kraj / početak / sredina riječi) / kao riječ / rupa < 0,3 s / rub reza; izrezani: plan / odsječak / pauza; riječi koje plan makne bez poluglasa ispod. Paket (transkripti, edit, vjerojatnosti modela, razina i mel po 20 ms) u log → `uvoz` / `plan` lokalno.
+- **Nalaz:** u govorima Europskog parlamenta model nađe **samo 3 poluglasa u 21 min** (0,14 / min; i uz prag 0,1 tek ~3 s takvih okvira) — govori su pripremljeni i čitani. Whisper nijedan ne zapiše i **sva 3 upije u susjednu riječ** (ostaju u videu); Parakeet: 1 izrezan, 1 upijen, 1 u kratkoj stanci. Smjer potvrđen, ali to nije mjerenje → novi zadatak **M17.2a2**: isto na ParlaSpeech-HR (Sabor, spontanije rasprave).
+- Usput (iz CI paketa): razmak „rupe” mjerio se do krive riječi kad sljedeća riječ počne usred poluglasa → popravljeno + test.
+- Testovi: novi `tests/test_mjerenje_poluglasova.py` (12: naknadna obrada kao u modelu, komadi ≤ 30 s, referenca lažnim modelom, mel/razina, svaki razlog u oba načina kroz pravi plan.py, neprekinut komad, rupa kad riječ počne usred poluglasa, tablica, paket kroz log pa `plan`). Pravi `ucitaj_model` provjeren lokalno na sićušnom nasumičnom w2v-BERT-u.
+- Za Marka: ništa novo; #188, #173, #166, #162, #157 i #38 i dalje vrijede.
+- Sljedeće: M17.2a2 (ParlaSpeech-HR), pa M17.2b.

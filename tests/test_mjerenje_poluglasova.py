@@ -171,6 +171,17 @@ def test_cuje_se_samo_neprekinut_komad():
     assert rez["poluglasovi"][0]["razlog"] == "rub"
 
 
+def test_rupa_kad_sljedeca_rijec_pocne_usred_poluglasa():
+    """Parakeet u CI-ju: „igrama" do 987,26, poluglas 987,32–987,60, „želim" od 987,50 — stanka 0,24 s je u
+    odsječku (ne reže se), a razmak se mjeri do „želim", ne do riječi iza nje."""
+    words = [{"w": "igrama", "s": 0.70, "e": 1.264}, {"w": "želim", "s": 1.504, "e": 1.984},
+             {"w": "uspjeh", "s": 1.984, "e": 2.464}]
+    edit = {"odsjecci": [{"id": 1, "od": 0.70, "do": 2.464, "tekst": "igrama želim uspjeh", "zadrzi": True}]}
+    o = mpg.ocijeni([{"s": 1.32, "e": 1.60}], [{"ime": "x", "pomak": 0.0, "trajanje": 3.0, "words": words,
+                                                 "edit": edit}])["poluglasovi"][0]
+    assert o["cuje"] and o["razlog"] == "rupa" and o["razmak"] == pytest.approx(0.24, abs=0.001)
+
+
 def test_tablica(izmjereno):
     t = mpg.tablica([izmjereno["reel"][1], izmjereno["dugo"][1]])
     for s in ("Poluglasovi na pravom govoru", "4 (67 %)", "❌", "upijen", "kao_rijec", "rupa", "zapisan",
