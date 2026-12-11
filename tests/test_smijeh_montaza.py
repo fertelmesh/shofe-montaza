@@ -60,16 +60,18 @@ def edit_iz(words, smijesi=None):
 
 # ---------------------------------------------------------------- smijeh.rep_iza
 def test_rep_iza():
-    # nađeni smijeh počne ~2 s prije pravog i završi ~1,6 s iza → kraj − 0,75, najviše 3 s iza riječi
-    assert smijeh.rep_iza(10.0, [(8.5, 13.0)]) == pytest.approx(12.25)
-    assert smijeh.rep_iza(10.0, [(9.0, 20.0)]) == pytest.approx(10.0 + smijeh.REP_MAX)
-    assert smijeh.rep_iza(10.0, [(9.0, 20.0)], sljedeca=11.2) == pytest.approx(11.2)   # nikad preko sljedeće riječi
+    # rep_iza dobije (od, kraj_repa) iz iz_edita; bez ruba iz glasnoće kraj_repa = nađeni kraj − 0,75 s
+    sm = lambda od, do: smijeh.iz_edita({"smijeh": [{"od": od, "do": do}]})  # noqa: E731
+    assert smijeh.rep_iza(10.0, sm(8.5, 13.0)) == pytest.approx(12.25)
+    assert smijeh.rep_iza(10.0, sm(9.0, 20.0)) == pytest.approx(10.0 + smijeh.REP_MAX)
+    assert smijeh.rep_iza(10.0, sm(9.0, 20.0), sljedeca=11.2) == pytest.approx(11.2)   # nikad preko sljedeće riječi
     # sljedeća riječ prije nego što je smijeh mogao početi (nađeni počinje ~2 s rano): pauza prije poante
-    assert smijeh.rep_iza(10.0, [(9.5, 16.0)], sljedeca=10.4) == 10.0
-    assert smijeh.rep_iza(10.0, [(11.6, 14.0)]) == 10.0          # počne predaleko iza riječi: nije njen smijeh
-    assert smijeh.rep_iza(10.0, [(5.0, 10.5)]) == 10.0           # završi (− odmak) prije kraja riječi
+    assert smijeh.rep_iza(10.0, sm(9.5, 16.0), sljedeca=10.4) == 10.0
+    assert smijeh.rep_iza(10.0, sm(11.6, 14.0)) == 10.0          # počne predaleko iza riječi: nije njen smijeh
+    assert smijeh.rep_iza(10.0, sm(5.0, 10.5)) == 10.0           # završi (− odmak) prije kraja riječi
     assert smijeh.rep_iza(10.0, []) == 10.0
-    assert smijeh.iz_edita({"smijeh": [{"od": 3, "do": 5}, {"od": 1, "do": 2, "zadrzi": False}, {"x": 1}]}) == [(3.0, 5.0)]
+    assert smijeh.iz_edita({"smijeh": [{"od": 3, "do": 5}, {"od": 1, "do": 2, "zadrzi": False}, {"x": 1}]}) == \
+        [(3.0, 5.0 - smijeh.REP_ODMAK)]
     assert smijeh.za_edit([{"vrsta": "smijeh", "od": 1, "do": 2, "sigurnost": 0.1, "iza": 3},
                            {"vrsta": "pljesak", "od": 5, "do": 7}]) == [{"od": 1, "do": 2}]
 
@@ -187,7 +189,7 @@ def test_skrati_misao_sa_smijehom():
     e_k = words[k]["e"]
     misli, lanci = sk.build_thoughts(words, list(range(len(words))), 0.17)
     t0 = [m.trajanje for m in misli]
-    sk.uz_smijeh(misli, words, [(e_k - 1.8, e_k + 3.0)])
+    sk.uz_smijeh(misli, words, [(e_k - 1.8, e_k + 3.0 - smijeh.REP_ODMAK)])   # (od, kraj_repa)
     m = next(m for m in misli if m.idx[-1] == k)
     assert m.smijeh == pytest.approx(2.25, abs=0.01)
     assert m.trajanje - t0[misli.index(m)] == pytest.approx(2.25 - 0.12, abs=0.01)

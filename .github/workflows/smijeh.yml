@@ -87,6 +87,9 @@ jobs:
       - name: Smijeh iza poante u montaži (M16.3c)
         if: always()
         run: python tests/mjerenje_smijeha.py rep --rad rad --kljuc "${{ matrix.model }} 4:1" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Kraj smijeha iz glasnoće, prave riječi iza smijeha (M16.3d)
+        if: always()
+        run: python tests/mjerenje_smijeha.py rub --rad rad --kljuc "${{ matrix.model }} 4:1" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Paket za lokalnu analizu (base64 u logu)
         if: always()
         run: |

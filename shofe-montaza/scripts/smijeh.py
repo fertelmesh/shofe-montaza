@@ -177,13 +177,23 @@ REP_MAX = 3.0       # s: najviše toliko smijeha iza riječi
 REP_GOVOR = 1.0     # s: ako sljedeća riječ počne prije od + ovo, govor se nastavio prije smijeha (nađeni od je rano)
 
 
+def kraj_repa(z):
+    """Do kad smijeh iz analiza.json / edit.json smije ostati iza poante: rub iz glasnoće (`kraj_zvuka`, M16.3d)
+    ako ga analiza zna, inače kraj nađenog − REP_ODMAK (stari projekti, analiza prije 0.99.27)."""
+    do = float(z["do"])
+    k = z.get("kraj_zvuka")
+    if k is None:
+        return do - REP_ODMAK
+    return min(float(k), do) if RUB_NACIN == "glasnoca" else min(float(k), do - REP_ODMAK)
+
+
 def iz_edita(edit):
-    """edit.json "smijeh" → [(od, do)] (stavka s "zadrzi": false se preskače)."""
+    """edit.json "smijeh" → [(od, kraj)] (kraj_repa; stavka s "zadrzi": false se preskače)."""
     out = []
     for z in (edit or {}).get("smijeh") or []:
         try:
             if z.get("zadrzi", True):
-                out.append((float(z["od"]), float(z["do"])))
+                out.append((float(z["od"]), kraj_repa(z)))
         except (AttributeError, KeyError, TypeError, ValueError):
             continue
     return sorted(out)
@@ -191,15 +201,15 @@ def iz_edita(edit):
 
 def rep_iza(kraj, smijesi, sljedeca=None):
     """Do kad ostaje zvuk iza riječi koja završava u `kraj` zbog smijeha koji tu počinje (kraj ako nema smijeha);
-    nikad preko početka sljedeće riječi `sljedeca`."""
+    nikad preko početka sljedeće riječi `sljedeca`. `smijesi` = [(od, kraj_repa)] iz iz_edita."""
     hi = kraj
-    for od, do in smijesi:
+    for od, k in smijesi:
         if od > kraj + REP_POCETAK:
             break
         if sljedeca is not None and sljedeca < od + REP_GOVOR:
             continue   # pauza prije poante, ne iza nje: smijeh je počeo tek nakon sljedeće rečenice
-        if do - REP_ODMAK > hi:
-            hi = max(hi, min(do - REP_ODMAK, kraj + REP_MAX))
+        if k > hi:
+            hi = max(hi, min(k, kraj + REP_MAX))
     if sljedeca is not None:
         hi = min(hi, max(sljedeca, kraj))
     return hi
@@ -207,7 +217,44 @@ def rep_iza(kraj, smijesi, sljedeca=None):
 
 def za_edit(zvukovi):
     """analiza.json "zvukovi" → edit.json "smijeh" (samo smijeh; pljesak je kraj nastupa / zdravica)."""
-    return [{"od": z["od"], "do": z["do"]} for z in zvukovi or [] if z.get("vrsta") == "smijeh"]
+    return [{"od": z["od"], "do": z["do"], **({"kraj_zvuka": z["kraj_zvuka"]} if z.get("kraj_zvuka") is not None else {})}
+            for z in zvukovi or [] if z.get("vrsta") == "smijeh"]
+
+
+# ---------------------------------------------------------------- rub smijeha iz glasnoće (M16.3d)
+# Nađeni smijeh je iz prozora od 4 s, pa završi ~1,6 s (medijan) iza pravog; iza smijeha je često tišina do
+# sljedeće rečenice, koju je montaža zadržavala. Glasnoća u prozorima od 50 ms (analyze.window_db) zna gdje je
+# zvuk prestao: kraj = zadnji prozor unutar nađenog smijeha glasniji od praga tišine analize + RUB_PRAG dB,
+# + RUB_REP s (rep smijeha je tih). Izmjereno na 8 AMI sastanaka s pravim riječima iza smijeha
+# (mjerenje_smijeha.py rub, ODLUKE.md 2026-12-11).
+RUB_PRAG = 0.0       # dB iznad praga tišine (analyze.silence_threshold)
+RUB_REP = 0.15       # s iza zadnjeg glasnog prozora
+RUB_NACIN = "glasnoca"   # "glasnoca" = samo glasnoća; "oboje" = i najviše kraj nađenog − REP_ODMAK
+
+
+def kraj_iz_glasnoce(od, do, db, win, prag, rep=RUB_REP):
+    """Kraj zadnjeg prozora razine `db` (dBFS po `win` s) unutar [od, do] glasnijeg od `prag`, + rep (najviše do);
+    None ako je cijeli dio tiši od praga."""
+    a, b = max(0, int(od / win)), min(len(db), int(np.ceil(do / win)))
+    if b <= a:
+        return None
+    glasno = np.flatnonzero(np.asarray(db[a:b]) >= prag)
+    if not len(glasno):
+        return None
+    return round(min(do, (a + int(glasno[-1]) + 1) * win + rep), 2)
+
+
+def rub_iz_glasnoce(zvukovi, db, win, prag_tisine, pomak=None, rep=None):
+    """analyze.py: svakom smijehu `kraj_zvuka` (vidi gore). Pljesak ostaje kakav jest."""
+    pomak = RUB_PRAG if pomak is None else pomak
+    rep = RUB_REP if rep is None else rep
+    for z in zvukovi or []:
+        if z.get("vrsta") != "smijeh":
+            continue
+        k = kraj_iz_glasnoce(z["od"], z["do"], db, win, prag_tisine + pomak, rep)
+        if k is not None:
+            z["kraj_zvuka"] = k
+    return zvukovi
 
 
 def dopuni_edit(proj, edit):

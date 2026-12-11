@@ -369,3 +369,49 @@ def test_ami_rep_smijeh_ostaje_u_montazi(tmp_path):
     bez = next(x for x in r["tablica"] if x["odmak"] == 0 and x["max"] == 2.0)
     assert bez["zadrzano"] == 1.0
     assert (S.REP_ODMAK, S.REP_MAX) == (0.75, 3.0)   # rep() vrati postavke proizvoda
+
+
+def test_ami_rijeci_i_glasnoca():
+    """M16.3d: riječi iz oznaka AMI-ja (bez interpunkcije) i razina zvuka kroz uint8 (0,5 dB)."""
+    xml = ('<w nite:id="a" starttime="1.5" endtime="1.9">Okay</w><w nite:id="b" starttime="1.9" endtime="1.9" '
+           'punc="true">.</w><vocalsound type="laugh" starttime="2" endtime="3"/><w starttime="3.25" endtime="3.5">so</w>')
+    assert MS.rijeci_iz_xml(xml) == [(1.5, 1.9), (3.25, 3.5)]
+    db = np.array([-90.0, -61.3, -20.0, 0.0])
+    assert np.allclose(MS.dekvant_db(MS.kvant_db(db)), db, atol=0.25)
+
+
+def test_ami_rub_kraj_iz_glasnoce(tmp_path):
+    """M16.3d: mjerenje_smijeha.py rub — poanta 5–12 s, smijeh 12–14 s, tišina, sljedeća riječ u 17 s."""
+    rad = _rad(tmp_path)
+    db = np.full(600, -70.0)
+    db[100:240] = -25.0     # govor do poante
+    db[240:280] = -20.0     # smijeh 12–14 s
+    db[340:400] = -25.0     # sljedeća rečenica 17–20 s
+    np.save(rad / "EN2002a__db.npy", MS.kvant_db(db))
+    np.save(rad / "EN2002a__rijeci.npy", np.array([[500, 1200], [1700, 2000]], np.int32))
+    r = MS.rub(rad)
+    stari = r["tablica"][0]
+    assert "0.99.26" in stari["nacin"] and stari["zadrzano"] == pytest.approx(0.625) and stari["visak"] == 0
+    x = next(x for x in r["tablica"] if x.get("nacin") == "glasnoca" and x["pomak"] == 0 and x["rep"] == 0.15)
+    assert x["nadeno"] == 1 and x["zadrzano"] == 1.0 and x["visak"] == 0   # cijeli smijeh, bez tišine iza
+    assert r["pauza_iza"][1] == pytest.approx(3.0)
+    # pravi kraj ranije od nađenog: smijeh 12–13 s, tišina do 17 s → kraj iz glasnoće 13,15 s, 0,99.26 13,25 s
+    db[260:280] = -70.0
+    np.save(rad / "EN2002a__db.npy", MS.kvant_db(db))
+    x = next(x for x in MS.rub(rad)["tablica"] if x.get("nacin") == "glasnoca" and x["pomak"] == 0 and x["rep"] == 0.15)
+    assert x["rub_kraj"][2] == pytest.approx(-0.85, abs=0.01)   # kraj_repa − kraj pravog smijeha iz reference (14 s)
+
+
+def test_rub_iz_glasnoce():
+    """M16.3d: kraj smijeha = zadnji glasni prozor unutar nađenog + rep; iz_edita ga koristi umjesto do − odmak."""
+    db = np.full(400, -70.0)
+    db[100:150] = -20.0                           # smijeh 5–7,5 s, nađeno 4–10 s
+    zv = [{"vrsta": "smijeh", "od": 4.0, "do": 10.0}, {"vrsta": "pljesak", "od": 12.0, "do": 15.0},
+          {"vrsta": "smijeh", "od": 16.0, "do": 18.0}]   # cijeli tih → ostaje bez kraj_zvuka
+    S.rub_iz_glasnoce(zv, db, 0.05, -50.0)
+    assert zv[0]["kraj_zvuka"] == pytest.approx(7.5 + S.RUB_REP)
+    assert "kraj_zvuka" not in zv[1] and "kraj_zvuka" not in zv[2]
+    e = {"smijeh": S.za_edit(zv)}
+    assert e["smijeh"][0]["kraj_zvuka"] == zv[0]["kraj_zvuka"] and "kraj_zvuka" not in e["smijeh"][1]
+    assert S.iz_edita(e) == [(4.0, pytest.approx(7.5 + S.RUB_REP)), (16.0, 18.0 - S.REP_ODMAK)]
+    assert S.kraj_iz_glasnoce(4.0, 7.45, db, 0.05, -50.0) == 7.45    # nikad preko nađenog kraja
