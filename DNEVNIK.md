@@ -1978,3 +1978,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `test_smijeh.py` +2 (granica, bez `iza`, tih smijeh, rečenica iza nađenog, analyze.py s transkriptom). Cijeli `pytest tests` lokalno (-n 6): 1744 prošlo, 28 preskočeno, 1 palo — `test_davinci::test_timeline_shows_same_picture_and_sound_as_shofe` (lokalno pada i na `main`, okolina; u CI-ju zelen).
 - Za Marka: ništa novo; #188, #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: M17.2a mjerenje poluglasova na pravom govoru.
+- **CI (bfe68fb):** pipeline Linux + Windows, transkripcija Linux + Windows, mjerenje smijeha ✅ → **PR #189 spojen.** Verzija 0.99.28.
