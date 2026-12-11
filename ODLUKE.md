@@ -2,6 +2,22 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-11 — Poluglas: 1-D konvolucija kao prvi stupanj — isto kao MLP, model ostaje (M17.2d2a)
+- **Odluka:** isporučeni `models/poluglas.npz` (0.99.32) se **ne mijenja**. U kod ide samo mogućnost: model s ključevima `C_…` (1-D konvolucija po vremenu) kao prvi stupanj — numpy `poluglas.konv1d` / `konv_logiti` u proizvodu, učenje torchom u `tests/uci_poluglas.py --konv` (torch nije ovisnost proizvoda ni CI-ja; testovi s torchom se bez njega preskaču).
+- Što: ulaz po okviru = isti kao MLP bez ručnog konteksta — mel 32 pojasa normiran na snimku, mirnoća (3), glasnoća (1), riječ okvira (5) = 41 kanal; mreža: konvolucije jezgre 5 s razmacima (dilacija) 1, 2, 4, 8 (±0,6 s), 48 kanala, ReLU, rezidualno od 2. sloja, izlaz 1 × 1; AdamW + OneCycle, 10 epoha, komadi od 20 s, rubovi ponovljeni (kao `_pomak`). Drugi stupanj (M17.2d1) isti, učen na vjerojatnostima konvolucije izvan skupine. Numpy = torch do 4e-7; 64 min snimke numpyjem < 1 s.
+- **Mjerenje** (`uci_poluglas.py unakrsno --drugi [--konv]`, istih 24 paketa M17.2e1, svaka datoteka Sabora modelom koji je nije vidio):
+  | | reel: čuje se | reel: lažnih / min | dugo: čuje se | dugo: lažnih / min | čisto reel / dugo | buka reel / dugo |
+  |---|---|---|---|---|---|---|
+  | MLP (0.99.32), 0,7 / 0,5 | 304 / 774 (39 %) | 0,16 | 278 / 774 (36 %) | 0,16 | 34 / 33 % | 44 / 39 % |
+  | konvolucija 48 kan., 0,7 / 0,5 | 299 (39 %) | 0,17 | 288 (37 %) | 0,18 | 36 / 34 % | 42 / 41 % |
+  | konvolucija 48 kan., 0,6 / 0,4 | 282 (36 %) | 0,22 | 277 (36 %) | 0,23 | 32 / 33 % | 41 / 38 % |
+  | konvolucija 48 kan., 0,5 / 0,3 | 262 (34 %) | 0,32 | 266 (34 %) | 0,29 | 29 / 32 % | 39 / 37 % |
+  Pri istoj stopi lažnih rezova konvolucija i MLP su isti (±1–2 boda = šum sjemena). Niži prag samo mijenja odziv za lažne.
+- **Nalaz:** tri različite arhitekture (MLP 32 s ručnim kontekstom ±0,24 s, + drugi stupanj ±1 s, konvolucija ±0,6 s) završe na istom mjestu (~35–40 % se čuje uz ~0,17 lažnih / min) → granica nije model nego **ulaz**: 32 mel pojasa iz 25 ms i whisperova / Parakeetova vremena riječi. Referentni model (w2v-BERT, F1 0,91 na ParlaSpeech-HR) gleda sirovi zvuk kroz 600 M parametara naučenih na 4,5 M sati govora. Sljedeće (M17.2d2b): koliko bi koštao sam referentni model u ONNX-u samo za reel.
+- Alternative: (a) GRU / LSTM nad melom — isti ulaz, iste informacije; numpy izvedba rekurzije sporija; (b) konvolucija nad sirovijim ulazom (80 pojasa, 10 ms) — traži nove pakete iz CI-ja (paketi nose samo 32 pojasa / 20 ms); kandidat ako M17.2d2b bude preskup; (c) veća konvolucija (64 kanala, razmaci do 16 = ±1,2 s, 14 epoha) — vidi DNEVNIK.
+- Licence: torch (BSD-3-Clause) samo za učenje na razvojnom stroju, ne isporučuje se i nije u `requirements*.txt`.
+- Izvori: dilatirane konvolucije za nizove (TCN) — Bai, Kolter, Koltun 2018, https://arxiv.org/abs/1803.01271 ; WaveNet (dilacija) — https://arxiv.org/abs/1609.03499 ; torch `Conv1d` (`padding_mode`) — https://pytorch.org/docs/stable/generated/torch.nn.Conv1d.html ; licenca https://github.com/pytorch/pytorch/blob/main/LICENSE ; podaci: paketi M17.2e1 (24 posla iz unosa ispod i M17.2c).
+
 ## 2026-12-11 — Poluglas u buci auta: više bučnih podataka, ne posebne značajke (M17.2e1, 0.99.32)
 - **Odluka (proizvod):** `models/poluglas.npz` iznova naučen (oba stupnja, ista arhitektura i prag 0,7 / 0,5) na **24 paketa**: 6 datoteka Sabora čisto (reel + dugo) i **svaka i s bukom auta** — novo 40 @ 10 dB, 100 @ 15 dB, 200 @ 5 dB, 300 @ 10 dB (uz postojeće 160 @ 10, 250 @ 5). Bučni paketi su iz `poluglasovi.yml` s ulazom `buka` (DEMAND TCAR, referenca na čistom govoru, whisper / Parakeet i značajke na bučnom).
 - Zašto M17.2e prije M17.2d2: Sunčani4M se snima u autu; u buci je poluglas ostajao u videu ~20 bodova češće nego na čistom (reel 57 % naspram 34 %).

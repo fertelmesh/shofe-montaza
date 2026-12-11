@@ -13,6 +13,8 @@ model nosi i svoj prag histereze (`prag` / `nastavak`, izabran unakrsnom provjer
 Od 0.99.31 (M17.2d) model ima i **drugi stupanj** (ključevi `D_…`): mali MLP koji gleda vjerojatnosti prvog
 stupnja ±1 s oko okvira (dulji kontekst: gdje „eee” počinje i završava, je li sam ili usred riječi), mirnoću
 spektra, glasnoću i riječi / stanke oko okvira. Prag modela vrijedi za konačnu vjerojatnost.
+M17.2d2: prvi stupanj može biti i **1-D konvolucija** po vremenu (ključevi `C_…`, numpy `konv1d`; uči se torchom
+u tests/uci_poluglas.py `--konv`) nad istim značajkama po okviru (`kanali`). Model bez `C_…` radi kao prije.
 Od 0.99.32 (M17.2e, buka auta za Sunčani4M) model je učen i na istim govorima s bukom auta. Model s ključem
 `cisti` računao bi na ulazu bez buke (`bez_buke`: razina okvira samo iz govornog pojasa ~470–4500 Hz, podloga
 buke po mel pojasu oduzeta u snazi) — isprobano, s dovoljno bučnih podataka isto kao bez, pa ga isporučeni
@@ -312,6 +314,46 @@ def ima_drugi(model=None):
     return "D_W0" in (model or ucitaj())
 
 
+def ima_konv(model=None):
+    return "C_W0" in (model or ucitaj())
+
+
+def kanali(osn):
+    """M17.2d2: ulaz konvolucije po okviru (n × 41) — mel normiran na snimku (32), mirnoća (3), glasnoća (1),
+    riječ okvira (znacajke_rijeci, 5). Kontekst konvolucija nauči sama (±0,6 s)."""
+    m, mir, e, wf = osn
+    return np.hstack([m, mir, e[:, None], wf]).astype(np.float32)
+
+
+def konv1d(x, W, b, d=1):
+    """1-D konvolucija po vremenu (os 0): x n × Cin, W k × Cin × Cout, razmak (dilacija) d, rubovi ponovljeni
+    (kao torch `padding_mode="replicate"`) → n × Cout."""
+    k = W.shape[0]
+    out = np.empty((len(x), W.shape[2]), np.float32)
+    out[:] = b
+    for j in range(k):
+        out += _pomak(x, (j - k // 2) * d) @ W[j]
+    return out
+
+
+def konv_logiti(X, model):
+    """M17.2d2: konvolucijski prvi stupanj (ključevi C_…) → logit po okviru. Slojevi C_W{k} (k × Cin × Cout, ReLU;
+    sloj s Cin = Cout je rezidualan: h = h + ReLU(konv(h))), C_d = razmaci slojeva, izlaz C_Wo (C × 1)."""
+    h = (X - model["C_mu"]) / model["C_sd"]
+    dil = [int(v) for v in np.atleast_1d(model["C_d"])]
+    k = 0
+    while f"C_W{k}" in model:
+        W = model[f"C_W{k}"]
+        y = np.maximum(konv1d(h, W, model[f"C_b{k}"], dil[k]), 0)
+        h = h + y if W.shape[1] == W.shape[2] else y
+        k += 1
+    return (h @ model["C_Wo"] + model["C_bo"])[:, 0]
+
+
+def konv_vjerojatnosti(X, model):
+    return (1 / (1 + np.exp(-np.clip(konv_logiti(X, model), -30, 30)))).astype(np.float32)
+
+
 def vjerojatnosti_okvira(db, mel, words, pomak=0.0, model=None, prvi=False):
     """Vjerojatnost poluglasa za svaki okvir od 20 ms (okvir 0 = `pomak` u vremenu riječi). Model s drugim
     stupnjem (M17.2d) → konačna vjerojatnost; `prvi` = samo prvi stupanj."""
@@ -319,7 +361,10 @@ def vjerojatnosti_okvira(db, mel, words, pomak=0.0, model=None, prvi=False):
         return np.zeros(len(db), np.float32)
     osn = _osnova(db, mel, words, pomak, model_cisti(model))
     n = len(db)   # u komadima: 60 min = 180 000 okvira × 365 značajki bi bilo ~260 MB odjednom
-    p1 = np.concatenate([vjerojatnosti(_redci(osn, k, min(n, k + KOMAD)), model) for k in range(0, n, KOMAD)])
+    if ima_konv(model):   # M17.2d2: konvolucija (60 min ≈ 180 000 × 48 × 4 B ≈ 35 MB po sloju)
+        p1 = konv_vjerojatnosti(kanali(osn), model or ucitaj())
+    else:
+        p1 = np.concatenate([vjerojatnosti(_redci(osn, k, min(n, k + KOMAD)), model) for k in range(0, n, KOMAD)])
     if prvi or not ima_drugi(model):
         return p1
     return vjerojatnosti(matrica_drugog(p1, osn, words, pomak), model, "D_")
