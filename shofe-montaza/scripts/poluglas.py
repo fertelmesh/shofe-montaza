@@ -8,7 +8,8 @@ u videu tako, M17.2a2), pa ga rez po riječima ne može maknuti. Ovdje ga traži
 znak — koliko je riječ u kojoj okvir stoji dulja nego što bi po broju slova trebala biti (razvučena riječ).
 Učen na referenci `classla/wav2vecbert2-filledPause` (Apache-2.0) na govorima iz Hrvatskog sabora (ParlaSpeech-HR 2.0,
 CLARIN.SI, CC BY-SA 4.0 — samo značajke za učenje, snimke se ne isporučuju)
-(tests/uci_poluglas.py; ODLUKE.md 2026-12-11 M17.2b). Težine: models/poluglas.npz (47 kB, numpy).
+(tests/uci_poluglas.py; ODLUKE.md 2026-12-11 M17.2b, M17.2c). Težine: models/poluglas.npz (47 kB, numpy); od 0.99.30
+model nosi i svoj prag histereze (`prag` / `nastavak`, izabran unakrsnom provjerom po datotekama Sabora).
 
 edit.json "poluglasovi": [{"od", "do", "p"}] — render.py izreže te dijelove i usred riječi (riječ ostaje u titlu);
 "zadrzi": true = ipak ostavi (ne reži). SHOFE_POLUGLASOVI=0 isključi.
@@ -189,15 +190,33 @@ def intervali(p, prag=PRAG, nastavak=NASTAVAK, najkraci=NAJKRACI, spoji=SPOJI, o
     return [(round(a, 3), round(b, 3), round(q, 3)) for a, b, q in out if b - a >= najkraci - 1e-9]
 
 
+def vjerojatnosti_okvira(db, mel, words, pomak=0.0, model=None):
+    """Vjerojatnost poluglasa za svaki okvir od 20 ms (okvir 0 = `pomak` u vremenu riječi)."""
+    if len(db) < 2:
+        return np.zeros(len(db), np.float32)
+    osn = _osnova(db, mel, words, pomak)
+    n = len(db)   # u komadima: 60 min = 180 000 okvira × 365 značajki bi bilo ~260 MB odjednom
+    return np.concatenate([vjerojatnosti(_redci(osn, k, min(n, k + KOMAD)), model) for k in range(0, n, KOMAD)])
+
+
+def pragovi(model=None):
+    """(prag, nastavak) histereze: iz modela ako ih nosi (M17.2c, izabrani unakrsnom provjerom), inače PRAG / NASTAVAK."""
+    m = model or ucitaj()
+    return (round(float(m["prag"]), 3) if "prag" in m else PRAG,
+            round(float(m["nastavak"]), 3) if "nastavak" in m else NASTAVAK)
+
+
+def iz_vjerojatnosti(p, words, pomak=0.0, prag=PRAG, nastavak=NASTAVAK):
+    nadjeni = [(round(a + pomak, 3), round(b + pomak, 3), q) for a, b, q in intervali(p, prag, nastavak)]
+    return zastiti(nadjeni, words)
+
+
 def nadji_iz_znacajki(db, mel, words, pomak=0.0, model=None):
     """[(od, do, p)] u vremenu riječi (okvir 0 = `pomak`)."""
     if len(db) < 2:
         return []
-    osn = _osnova(db, mel, words, pomak)
-    n = len(db)   # u komadima: 60 min = 180 000 okvira × 365 značajki bi bilo ~260 MB odjednom
-    p = np.concatenate([vjerojatnosti(_redci(osn, k, min(n, k + KOMAD)), model) for k in range(0, n, KOMAD)])
-    nadjeni = [(round(a + pomak, 3), round(b + pomak, 3), q) for a, b, q in intervali(p)]
-    return zastiti(nadjeni, words)
+    prag, nastavak = pragovi(model)
+    return iz_vjerojatnosti(vjerojatnosti_okvira(db, mel, words, pomak, model), words, pomak, prag, nastavak)
 
 
 def visak(w):

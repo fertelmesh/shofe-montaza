@@ -274,9 +274,31 @@ def test_unakrsno_skupina_nikad_u_ucenju(tmp_path, monkeypatch):
         vidjeni.append(sorted(Path(x).name for x in r))
         return pravi(r, **kw)
     monkeypatch.setattr(U, "uci", uci)
-    rez, ukupno = U.unakrsno([f"{g}={r}" for g, rr in radovi.items() for r in rr], ispis=lambda *a, **k: None)
+    rez, ukupno = U.unakrsno([f"{g}={r}" for g, rr in radovi.items() for r in rr], ispis=lambda *a, **k: None,
+                             pragovi=[(0.5, 0.3), (0.99, 0.98)])
     assert vidjeni == [["250r", "300r"], ["160d", "160r", "300r"], ["160d", "160r", "250r"]]
-    assert len(rez) == 4
-    assert set(ukupno) == {"reel", "dugo"}
-    assert ukupno["reel"]["poluglasova"] == 6 and ukupno["dugo"]["poluglasova"] == 2
-    assert all(0 <= u["cuje_se"] <= u["poluglasova"] for u in ukupno.values())
+    assert set(rez) == set(ukupno) == {(0.5, 0.3), (0.99, 0.98)}
+    assert len(rez[(0.5, 0.3)]) == 4
+    uk = ukupno[(0.5, 0.3)]
+    assert set(uk) == {"reel", "dugo"}
+    assert uk["reel"]["poluglasova"] == 6 and uk["dugo"]["poluglasova"] == 2
+    assert all(0 <= u["cuje_se"] <= u["poluglasova"] for u in uk.values())
+    # viši prag: nikad više rezova iz zvuka
+    for r in rez[(0.5, 0.3)]:
+        assert rez[(0.99, 0.98)][r]["iz_zvuka"] <= rez[(0.5, 0.3)][r]["iz_zvuka"]
+
+
+def test_prag_u_modelu(tmp_path):
+    """M17.2c: model nosi svoj prag / nastavak (izabran unakrsno); bez njih vrijede PRAG / NASTAVAK."""
+    m = dict(poluglas.ucitaj())
+    assert poluglas.pragovi(m) == pytest.approx(
+        (float(m.get("prag", poluglas.PRAG)), float(m.get("nastavak", poluglas.NASTAVAK))))
+    bez = {k: v for k, v in m.items() if k not in ("prag", "nastavak")}
+    assert poluglas.pragovi(bez) == (poluglas.PRAG, poluglas.NASTAVAK)
+    sa = dict(bez, prag=np.float32(0.8), nastavak=np.float32(0.6))
+    assert poluglas.pragovi(sa) == pytest.approx((0.8, 0.6))
+    p = np.zeros(100, np.float32)
+    p[20:40] = 0.7
+    words = [{"w": "eeeee", "s": 0.0, "e": 2.0}]
+    assert poluglas.iz_vjerojatnosti(p, words, 0.0, 0.5, 0.3) == [(0.4, 0.8, 0.7)]
+    assert poluglas.iz_vjerojatnosti(p, words, 0.0, 0.8, 0.6) == []

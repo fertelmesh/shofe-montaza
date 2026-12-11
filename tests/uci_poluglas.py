@@ -80,7 +80,7 @@ def skup(radovi, udio=1.0, sjeme=0, tezine=False):
     return (X, Y, T) if tezine else (X, Y)
 
 
-def uci(radovi, skriveni=SKRIVENI, sjeme=0, udio=LAKI_UDIO, alpha=1e-2, ispis=None):
+def uci(radovi, skriveni=SKRIVENI, sjeme=0, udio=LAKI_UDIO, alpha=1e-2, ispis=None, prag=None):
     from sklearn.neural_network import MLPClassifier
     X, y, t = skup(radovi, udio=udio, sjeme=sjeme, tezine=True)
     mu = np.average(X, axis=0, weights=t)
@@ -95,6 +95,8 @@ def uci(radovi, skriveni=SKRIVENI, sjeme=0, udio=LAKI_UDIO, alpha=1e-2, ispis=No
     m = {"mu": mu.astype(np.float32), "sd": sd.astype(np.float32)}
     for k, (W, b) in enumerate(zip(clf.coefs_, clf.intercepts_)):
         m[f"W{k}"], m[f"b{k}"] = W.astype(np.float32), b.astype(np.float32)
+    if prag:
+        m["prag"], m["nastavak"] = np.float32(prag[0]), np.float32(prag[1])
     return m
 
 
@@ -115,17 +117,23 @@ def provjeri(model, radovi, ispis=print):
     return out
 
 
-def primijeni(rad, model=None, ispis=print):
-    """Kao plan.py u proizvodu: edit["poluglasovi"] iz zvuka (paket) u svakom projektu, pa ocjena mjerenja."""
+def primijeni(rad, model=None, ispis=print, pragovi=None):
+    """Kao plan.py u proizvodu: edit["poluglasovi"] iz zvuka (paket) u svakom projektu, pa ocjena mjerenja.
+    `pragovi` = [(prag, nastavak), ...] → {par: ocjena} (vjerojatnosti se računaju jednom)."""
     import mjerenje_poluglasova as mpg
     rad = Path(rad)
-    n = 0
-    for ime, db, mel, _, words, edit, _ in projekti(rad):
-        edit["poluglasovi"] = poluglas.za_edit(poluglas.nadji_iz_znacajki(db, mel, words, model=model))
-        n += len(edit["poluglasovi"])
-        (rad / ime / "projekt" / "edit.json").write_text(json.dumps(edit, ensure_ascii=False), encoding="utf-8")
-    ispis(f"{rad.name}: {n} poluglasova iz zvuka")
-    return mpg.ocijeni_rad(rad, ispis=ispis)
+    pr = [(ime, words, edit, poluglas.vjerojatnosti_okvira(db, mel, words, model=model))
+          for ime, db, mel, _, words, edit, _ in projekti(rad)]
+    out = {}
+    for par in pragovi or [poluglas.pragovi(model)]:
+        n = 0
+        for ime, words, edit, p in pr:
+            edit["poluglasovi"] = poluglas.za_edit(poluglas.iz_vjerojatnosti(p, words, 0.0, *par))
+            n += len(edit["poluglasovi"])
+            (rad / ime / "projekt" / "edit.json").write_text(json.dumps(edit, ensure_ascii=False), encoding="utf-8")
+        ispis(f"{rad.name} (prag {par[0]:g} / {par[1]:g}): {n} poluglasova iz zvuka")
+        out[tuple(par)] = mpg.ocijeni_rad(rad, ispis=ispis)
+    return out if pragovi else out[next(iter(out))]
 
 
 def skupine(parovi):
@@ -137,20 +145,8 @@ def skupine(parovi):
     return out
 
 
-def unakrsno(parovi, ispis=print, **kw):
-    """Svaka skupina modelom učenim na svim ostalima → {rad: ocjena} + ukupno po načinu (reel / dugo)."""
-    sk = skupine(parovi)
-    rez = {}
-    for g, test in sk.items():
-        ostali = [r for h, rr in sk.items() if h != g for r in rr]
-        ispis(f"skupina {g}: uči na {len(ostali)} paketa, mjeri {len(test)}")
-        m = uci(ostali, ispis=ispis, **kw)
-        for r in test:
-            rez[r] = primijeni(r, m, ispis=lambda *a, **k: None)
-            o = rez[r]
-            ispis(f"  {Path(r).name}: čuje se {o['cuje_se']} / {o['poluglasova']}, lažnih {o['iz_zvuka_lazno']} "
-                  f"({o['iz_zvuka_lazno'] / max(o['minuta'], 1e-6):.2f} / min), pokvarenih "
-                  f"{len(o['pokvarene_rijeci'])}")
+def zbroj(rez):
+    """{rad: ocjena} → {nacin: zbroj} (reel / dugo)."""
     ukupno = {}
     for r, o in rez.items():
         nacin = o.get("nacin") or ("dugo" if "dugo" in Path(r).name else "reel")
@@ -160,12 +156,33 @@ def unakrsno(parovi, ispis=print, **kw):
         u["minuta"] += o["minuta"]
         u["lazni"] += o["iz_zvuka_lazno"]
         u["pokvarene"] += len(o["pokvarene_rijeci"])
-    for nacin, u in sorted(ukupno.items()):
+    for u in ukupno.values():
         u["udio_cuje"] = round(u["cuje_se"] / max(1, u["poluglasova"]), 3)
         u["lazni_min"] = round(u["lazni"] / max(u["minuta"], 1e-6), 2)
-        ispis(f"{nacin}: čuje se {u['cuje_se']} / {u['poluglasova']} ({100 * u['udio_cuje']:.0f} %), "
-              f"lažnih {u['lazni']} ({u['lazni_min']:.2f} / min), pokvarenih riječi {u['pokvarene']} "
-              f"u {u['minuta']:.0f} min")
+    return ukupno
+
+
+def unakrsno(parovi, ispis=print, pragovi=((poluglas.PRAG, poluglas.NASTAVAK),), **kw):
+    """Svaka skupina modelom učenim na svim ostalima. → ({par: {rad: ocjena}}, {par: {nacin: zbroj}})."""
+    sk = skupine(parovi)
+    pragovi = [tuple(x) for x in pragovi]
+    rez = {par: {} for par in pragovi}
+    for g, test in sk.items():
+        ostali = [r for h, rr in sk.items() if h != g for r in rr]
+        ispis(f"skupina {g}: uči na {len(ostali)} paketa, mjeri {len(test)}")
+        m = uci(ostali, ispis=ispis, **kw)
+        for r in test:
+            for par, o in primijeni(r, m, ispis=lambda *a, **k: None, pragovi=pragovi).items():
+                rez[par][r] = o
+                ispis(f"  {Path(r).name} (prag {par[0]:g} / {par[1]:g}): čuje se {o['cuje_se']} / {o['poluglasova']}, "
+                      f"lažnih {o['iz_zvuka_lazno']} ({o['iz_zvuka_lazno'] / max(o['minuta'], 1e-6):.2f} / min), "
+                      f"pokvarenih {len(o['pokvarene_rijeci'])}")
+    ukupno = {par: zbroj(rr) for par, rr in rez.items()}
+    for par, uk in ukupno.items():
+        for nacin, u in sorted(uk.items()):
+            ispis(f"prag {par[0]:g} / {par[1]:g} · {nacin}: čuje se {u['cuje_se']} / {u['poluglasova']} "
+                  f"({100 * u['udio_cuje']:.0f} %), lažnih {u['lazni']} ({u['lazni_min']:.2f} / min), "
+                  f"pokvarenih riječi {u['pokvarene']} u {u['minuta']:.0f} min")
     return rez, ukupno
 
 
@@ -175,6 +192,10 @@ def main(argv=None):
     s = sub.add_parser("uci")
     s.add_argument("rad", nargs="+")
     s.add_argument("--model", default=str(poluglas.MODEL))
+    s.add_argument("--skriveni", default="32")
+    s.add_argument("--udio", type=float, default=LAKI_UDIO)
+    s.add_argument("--alpha", type=float, default=1e-2)
+    s.add_argument("--prag", help="prag/nastavak spremljen u model, npr. 0.7/0.4")
     s = sub.add_parser("provjeri")
     s.add_argument("--uci", nargs="+", required=True)
     s.add_argument("--test", nargs="+", required=True)
@@ -183,22 +204,28 @@ def main(argv=None):
     s.add_argument("--skriveni", default="32", help="npr. 32 ili 64,32")
     s.add_argument("--udio", type=float, default=LAKI_UDIO)
     s.add_argument("--alpha", type=float, default=1e-2)
+    s.add_argument("--pragovi", default=f"{poluglas.PRAG}/{poluglas.NASTAVAK}",
+                   help="parovi prag/nastavak histereze odvojeni zarezom, npr. 0.5/0.3,0.7/0.4")
     s.add_argument("--json")
     s = sub.add_parser("primijeni")
     s.add_argument("rad")
     s.add_argument("--model")
     a = ap.parse_args(argv)
     if a.cmd == "uci":
-        spremi(uci(a.rad), a.model)
+        spremi(uci([x.partition("=")[2] or x for x in a.rad], skriveni=[int(x) for x in a.skriveni.split(",")],
+                   udio=a.udio, alpha=a.alpha, ispis=print,
+                   prag=tuple(float(v) for v in a.prag.split("/")) if a.prag else None), a.model)
         print(f"spremljeno: {a.model}")
     elif a.cmd == "provjeri":
         provjeri(uci(a.uci), a.test)
     elif a.cmd == "unakrsno":
-        rez, ukupno = unakrsno(a.rad, skriveni=[int(x) for x in a.skriveni.split(",")], udio=a.udio, alpha=a.alpha)
+        pr = [tuple(float(v) for v in x.split("/")) for x in a.pragovi.split(",")]
+        rez, ukupno = unakrsno(a.rad, skriveni=[int(x) for x in a.skriveni.split(",")], udio=a.udio, alpha=a.alpha,
+                               pragovi=pr)
         if a.json:
-            Path(a.json).write_text(json.dumps({"ukupno": ukupno, "radovi": {
+            Path(a.json).write_text(json.dumps([{"prag": par[0], "nastavak": par[1], "ukupno": ukupno[par], "radovi": {
                 r: {k: o[k] for k in ("poluglasova", "cuje_se", "minuta", "iz_zvuka_lazno", "pokvarene_rijeci")}
-                for r, o in rez.items()}}, ensure_ascii=False, indent=1), encoding="utf-8")
+                for r, o in rez[par].items()}} for par in rez], ensure_ascii=False, indent=1), encoding="utf-8")
     elif a.cmd == "primijeni":
         primijeni(a.rad, poluglas.ucitaj(Path(a.model)) if a.model else None)
 
