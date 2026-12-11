@@ -12,9 +12,12 @@ Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na
   | konvolucija 48 kan., 0,7 / 0,5 | 299 (39 %) | 0,17 | 288 (37 %) | 0,18 | 36 / 34 % | 42 / 41 % |
   | konvolucija 48 kan., 0,6 / 0,4 | 282 (36 %) | 0,22 | 277 (36 %) | 0,23 | 32 / 33 % | 41 / 38 % |
   | konvolucija 48 kan., 0,5 / 0,3 | 262 (34 %) | 0,32 | 266 (34 %) | 0,29 | 29 / 32 % | 39 / 37 % |
-  Pri istoj stopi lažnih rezova konvolucija i MLP su isti (±1–2 boda = šum sjemena). Niži prag samo mijenja odziv za lažne.
+  | konvolucija 64 kan., razmaci 1–16 (±1,2 s), 14 epoha, 0,7 / 0,5 | 291 (38 %) | 0,19 | 273 (35 %) | 0,15 | 34 / 35 % | 42 / 36 % |
+  | isto, 0,8 / 0,6 | 312 (40 %) | 0,14 | 295 (38 %) | 0,12 | 36 / 36 % | 45 / 40 % |
+  | isto, 0,6 / 0,4 | 258 (33 %) | 0,26 | 254 (33 %) | 0,18 | 29 / 30 % | 38 / 35 % |
+  Pri istoj stopi lažnih rezova konvolucija i MLP su isti (±1–3 boda = šum sjemena; veća konvolucija u dugoj snimci možda 2–3 boda bolja, premalo za novi model bez potvrde). Niži prag samo mijenja odziv za lažne.
 - **Nalaz:** tri različite arhitekture (MLP 32 s ručnim kontekstom ±0,24 s, + drugi stupanj ±1 s, konvolucija ±0,6 s) završe na istom mjestu (~35–40 % se čuje uz ~0,17 lažnih / min) → granica nije model nego **ulaz**: 32 mel pojasa iz 25 ms i whisperova / Parakeetova vremena riječi. Referentni model (w2v-BERT, F1 0,91 na ParlaSpeech-HR) gleda sirovi zvuk kroz 600 M parametara naučenih na 4,5 M sati govora. Sljedeće (M17.2d2b): koliko bi koštao sam referentni model u ONNX-u samo za reel.
-- Alternative: (a) GRU / LSTM nad melom — isti ulaz, iste informacije; numpy izvedba rekurzije sporija; (b) konvolucija nad sirovijim ulazom (80 pojasa, 10 ms) — traži nove pakete iz CI-ja (paketi nose samo 32 pojasa / 20 ms); kandidat ako M17.2d2b bude preskup; (c) veća konvolucija (64 kanala, razmaci do 16 = ±1,2 s, 14 epoha) — vidi DNEVNIK.
+- Alternative: (a) GRU / LSTM nad melom — isti ulaz, iste informacije; numpy izvedba rekurzije sporija; (b) konvolucija nad sirovijim ulazom (80 pojasa, 10 ms) — traži nove pakete iz CI-ja (paketi nose samo 32 pojasa / 20 ms); kandidat ako M17.2d2b bude preskup; (c) veća konvolucija (64 kanala, ±1,2 s) — u tablici, isto.
 - Licence: torch (BSD-3-Clause) samo za učenje na razvojnom stroju, ne isporučuje se i nije u `requirements*.txt`.
 - Izvori: dilatirane konvolucije za nizove (TCN) — Bai, Kolter, Koltun 2018, https://arxiv.org/abs/1803.01271 ; WaveNet (dilacija) — https://arxiv.org/abs/1609.03499 ; torch `Conv1d` (`padding_mode`) — https://pytorch.org/docs/stable/generated/torch.nn.Conv1d.html ; licenca https://github.com/pytorch/pytorch/blob/main/LICENSE ; podaci: paketi M17.2e1 (24 posla iz unosa ispod i M17.2c).
 
