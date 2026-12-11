@@ -12,7 +12,8 @@ Dio počne kad vjerojatnost prijeđe PRAG, traje dok je iznad PRAG × NASTAVAK; 
 Model, način i pragovi izmjereni su na 8 pravih sastanaka sa smijehom (AMI, CC BY 4.0) i na hrvatskom govoru bez
 smijeha, čistom i u buci auta (tests/mjerenje_smijeha.py, smijeh.yml, ODLUKE.md 2026-12-10, M16.3b).
 
-analiza.json "zvukovi": [{"vrsta": "smijeh"|"pljesak", "od", "do", "sigurnost", "iza": id odsječka prije}].
+analiza.json "zvukovi": [{"vrsta": "smijeh"|"pljesak", "od", "do", "sigurnost", "iza": id odsječka prije,
+"kraj_zvuka": gdje je smijeh utihnuo prema glasnoći (M16.3d; samo smijeh, kad se zna)}].
 Model se skida pri prvom pokretanju (~100 MB arhiva, ostaje 23 MB). SHOFE_ZVUKOVI=0 isključi, `ako_postoji` =
 samo ako je model već skinut (testovi), bez toga se skine.
 """
@@ -182,9 +183,7 @@ def kraj_repa(z):
     ako ga analiza zna, inače kraj nađenog − REP_ODMAK (stari projekti, analiza prije 0.99.27)."""
     do = float(z["do"])
     k = z.get("kraj_zvuka")
-    if k is None:
-        return do - REP_ODMAK
-    return min(float(k), do) if RUB_NACIN == "glasnoca" else min(float(k), do - REP_ODMAK)
+    return do - REP_ODMAK if k is None else min(float(k), do)
 
 
 def iz_edita(edit):
@@ -222,36 +221,46 @@ def za_edit(zvukovi):
 
 
 # ---------------------------------------------------------------- rub smijeha iz glasnoće (M16.3d)
-# Nađeni smijeh je iz prozora od 4 s, pa završi ~1,6 s (medijan) iza pravog; iza smijeha je često tišina do
-# sljedeće rečenice, koju je montaža zadržavala. Glasnoća u prozorima od 50 ms (analyze.window_db) zna gdje je
-# zvuk prestao: kraj = zadnji prozor unutar nađenog smijeha glasniji od praga tišine analize + RUB_PRAG dB,
-# + RUB_REP s (rep smijeha je tih). Izmjereno na 8 AMI sastanaka s pravim riječima iza smijeha
-# (mjerenje_smijeha.py rub, ODLUKE.md 2026-12-11).
+# Nađeni smijeh je iz prozora od 4 s, pa završi ~1,6 s (medijan) iza pravog. Iza smijeha je ili govor (sljedeća
+# riječ ga ionako zaustavi u rep_iza) ili tišina, koju je montaža zadržavala. Glasnoća u prozorima od 50 ms
+# (analyze.window_db) pokaže gdje je zvuk stao: kraj = kraj zadnjeg niza od barem RUB_TRAJE s glasnijeg od praga
+# tišine analize + RUB_PRAG dB unutar nađenog smijeha (rupe ≤ RUB_MOST između „ha" i „ha" premoštene), + RUB_REP s
+# (rep smijeha je tih). Jedan glasni prozor (šušanj, udah, klik mikrofona) nije dovoljan. Na 8 AMI sastanaka s pravim riječima iza smijeha
+# (mjerenje_smijeha.py rub): tišine viška 0,26 → 0,22 s po smijehu, iza 20 → 17 % smijeha ostane > 0,5 s tišine,
+# zadržano smijeha 58 → 59 %, isto na obje polovice skupa (ODLUKE.md 2026-12-11).
 RUB_PRAG = 0.0       # dB iznad praga tišine (analyze.silence_threshold)
-RUB_REP = 0.15       # s iza zadnjeg glasnog prozora
-RUB_NACIN = "glasnoca"   # "glasnoca" = samo glasnoća; "oboje" = i najviše kraj nađenog − REP_ODMAK
+RUB_TRAJE = 0.4      # s: najkraći glasni niz koji se računa kao smijeh
+RUB_REP = 0.3        # s iza zadnjeg glasnog niza
+RUB_MOST = 0.1       # s: kraće rupe unutar niza (između „ha" i „ha") se premoste
 
 
-def kraj_iz_glasnoce(od, do, db, win, prag, rep=RUB_REP):
-    """Kraj zadnjeg prozora razine `db` (dBFS po `win` s) unutar [od, do] glasnijeg od `prag`, + rep (najviše do);
-    None ako je cijeli dio tiši od praga."""
+def kraj_iz_glasnoce(od, do, db, win, prag, rep=RUB_REP, traje=RUB_TRAJE, most=None):
+    """Kraj zadnjeg niza od ≥ `traje` s prozora razine `db` (dBFS po `win` s) unutar [od, do] glasnijih od `prag`,
+    + rep (najviše do); rupe ≤ `most` s unutar niza se premoste. None ako takvog niza nema (onda vrijedi kraj
+    nađenog − REP_ODMAK)."""
+    most = RUB_MOST if most is None else most
     a, b = max(0, int(od / win)), min(len(db), int(np.ceil(do / win)))
     if b <= a:
         return None
-    glasno = np.flatnonzero(np.asarray(db[a:b]) >= prag)
-    if not len(glasno):
+    m = np.concatenate([[False], np.asarray(db[a:b]) >= prag, [False]]).astype(np.int8)
+    d = np.diff(m)
+    pocetci, krajevi = np.flatnonzero(d == 1), np.flatnonzero(d == -1)
+    if most > 0 and len(pocetci) > 1:   # „ha-ha-ha": kratke rupe između naleta smijeha su dio istog niza
+        spoj = (pocetci[1:] - krajevi[:-1]) <= int(round(most / win))
+        pocetci = np.concatenate([pocetci[:1], pocetci[1:][~spoj]])
+        krajevi = np.concatenate([krajevi[:-1][~spoj], krajevi[-1:]])
+    dugi = krajevi[(krajevi - pocetci) >= max(1, int(round(traje / win)))]
+    if not len(dugi):
         return None
-    return round(min(do, (a + int(glasno[-1]) + 1) * win + rep), 2)
+    return round(min(do, (a + int(dugi[-1])) * win + rep), 2)
 
 
-def rub_iz_glasnoce(zvukovi, db, win, prag_tisine, pomak=None, rep=None):
+def rub_iz_glasnoce(zvukovi, db, win, prag_tisine):
     """analyze.py: svakom smijehu `kraj_zvuka` (vidi gore). Pljesak ostaje kakav jest."""
-    pomak = RUB_PRAG if pomak is None else pomak
-    rep = RUB_REP if rep is None else rep
     for z in zvukovi or []:
         if z.get("vrsta") != "smijeh":
             continue
-        k = kraj_iz_glasnoce(z["od"], z["do"], db, win, prag_tisine + pomak, rep)
+        k = kraj_iz_glasnoce(z["od"], z["do"], db, win, prag_tisine + RUB_PRAG)
         if k is not None:
             z["kraj_zvuka"] = k
     return zvukovi

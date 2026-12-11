@@ -2,6 +2,27 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-11 — Kraj smijeha iz glasnoće: zadnji glasni niz ≥ 0,4 s unutar nađenog smijeha (M16.3d)
+- **Pitanje:** nađeni smijeh (prozori 4 s) završi medijanom 1,6 s iza pravog; zadržava li zato montaža tišinu iza smijeha i pomaže li glasnoća (50 ms, ista kao tišine u analyze.py)?
+- **Mjerenje (novo):** `smijeh.yml` sad sprema i razinu zvuka (uint8, 0,5 dB) i vremena svih riječi iz oznaka AMI-ja → `mjerenje_smijeha.py rub` s **pravom sljedećom riječi** iza smijeha (M16.3c je pretpostavljao riječ 0,5 s iza kraja). Isti 8 sastanaka, 150 važnih smijeha; svaki redak i za obje polovice skupa.
+- **Nalaz 1:** stvarni višak je manji nego što rubovi sugeriraju — u razgovoru iza smijeha medijanom za 0,35 s netko govori, pa „kasni kraj” uglavnom pada na sljedeću rečenicu, koju rep_iza ionako ne prelazi. 0.99.26: **0,26 s tišine viška po smijehu, iza 20 % smijeha > 0,5 s.**
+- **Nalaz 2:** „zadnji prozor glasniji od praga tišine” ne pomaže (0,28 s, 23 %) — šušanj, udah i klik mikrofona iza smijeha su glasniji od praga. Prag prema vršnoj razini smijeha (−10 … −25 dB) samo mijenja omjer (manje viška = manje smijeha).
+- **Odluka (0.99.27):** `analiza.json` smijeh dobije `kraj_zvuka` = kraj zadnjeg niza od **≥ 0,4 s** glasnijeg od praga tišine analize (rupe ≤ 0,1 s između „ha” i „ha” premoštene) unutar nađenog smijeha, + 0,3 s; nema li ga, vrijedi stari kraj − 0,75 s. Montaža, isječci i `skrati` uzmu ga preko `smijeh.iz_edita` (`kraj_repa`).
+
+| način | zadržano smijeha | višak s / smijeh | višak > 0,5 s | stara 4 · nova 4 (zadržano, višak, > 0,5 s) |
+|---|---|---|---|---|
+| nađeno − 0,75 s (0.99.26) | 58 % | 0,26 | 20 % | 49 % 0,26 22 % · 65 % 0,26 20 % |
+| zadnji glasni prozor, rep 0,3 | 60 % | 0,28 | 23 % | 52 % 0,27 23 % · 67 % 0,29 23 % |
+| niz ≥ 0,3 s, rep 0,3 | 59 % | 0,22 | 17 % | 51 % 0,22 18 % · 66 % 0,22 16 % |
+| **niz ≥ 0,4 s, most 0,1 s, rep 0,3 (0.99.27)** | **59 %** | **0,22** | **17 %** | **51 % 0,24 18 % · 66 % 0,21 16 %** |
+| niz ≥ 0,5 s, +3 dB | 54 % | 0,21 | 16 % | 46 % 0,19 15 % · 61 % 0,21 16 % |
+| prag = vrh smijeha − 10 dB, niz ≥ 0,3 s | 51 % | 0,17 | 13 % | — |
+
+  Dobitak je skroman (−15 % viška, −3 boda smijeha s > 0,5 s tišine) ali na obje polovice i bez gubitka smijeha. Most 0,1 s: bez njega bi smijeh u kratkim naletima (sintetski „ha-ha” 5 Hz u testu) bio niz od 0,1 s i ne bi se računao; na AMI-ju isti rezultat. U pravom reelu (jedan govornik, tišina iza smijeha publike) očekuje se više koristi nego na sastancima — provjerit će se na Markovim snimkama.
+- **Alternative:** model smijeha po okvirima (Gillick i sur. 2021; Knox i sur. 2008 na ICSI sastancima) — točniji rubovi, ali PyTorch / bez gotovog ONNX-a i još jedan model; kraći prozor CED-a (1–2 s) — ranije izmjereno znatno lošije (M16.3); glasnoća u renderu (vremena gotovog videa bi ovisila o dekodiranju, uredi.py i titlovi nemaju zvuk).
+- Bez novih ovisnosti.
+- Izvori: https://www.isca-archive.org/interspeech_2008/knox08_interspeech.html , https://github.com/jrgillick/laughter-detection , https://www.inf.u-szeged.hu/~ggabor/publlist/2017-interspeech-laughter.pdf ; mjerenje: smijeh.yml run 48679883230 (paket u logu posla 149627635274).
+
 ## 2026-12-10 — Smijeh iza poante nije pauza: montaža ga zadrži do 3 s (M16.3c)
 - **Nalaz:** `render.build_cuts` zadržava samo raspone riječi (+ 0,05 / 0,12 s), pa je smijeh iza poante — koji je u pauzi — u reelu, isječku i „skrati” bio **izrezan kao tišina** (sintetski projekt: od 2 s smijeha ostalo 0,12 s). Ista pritužba korisnika Descripta: uklanjanje tišine makne i smijeh, jer se smijeh „vidi” kao tišina; urednici komedije savjetuju ne skraćivati pauze oko poante.
 - **Odluka (0.99.26):** `edit.json "smijeh": [{"od", "do"}]` (plan.py iz `analiza.json zvukovi`; render / uredi.py dopune stari edit, verzija pamti što je renderirano). Raspon iza zadnje zadržane riječi se produlji do `min(kraj nađenog − 0,75 s, riječ + 3 s, sljedeća riječ)`, ako smijeh počne najkasnije 1,5 s iza riječi i govor se ne nastavi prije `od + 1 s` (nađeni smijeh počinje ~2 s rano, pa bi inače zadržao i pauzu *prije* poante — uhvaćeno u testu). `"zadrzi": false` i izričit `makni` i dalje režu. Isti izračun (`smijeh.rep_iza`) koriste isječci (procjena trajanja, ocjena: „završava smijehom” +, „smijeh odmah iza kraja” −, „smijeh u isječku” +; kraj se utiša 0,5 s) i `skrati` (trajanje misli uključuje smijeh, važnost ≥ 3,8 „smijeh iza”).

@@ -503,96 +503,127 @@ def rep(rad, kljuc=None, odmaci=(0.0, 0.5, 0.75, 1.0), maxi=(2.0, 3.0, 4.0)):
     return out
 
 
-RUB_POMACI = (-6.0, -3.0, 0.0, 3.0, 6.0)
-RUB_REPOVI = (0.0, 0.15, 0.3)
+RUB_POMACI = (-3.0, 0.0, 3.0)
+RUB_TRAJANJA = ((0.05, 0.0), (0.3, 0.0), (0.3, 0.1), (0.4, 0.1), (0.5, 0.1))   # (najkraći niz, premoštena rupa) s
+RUB_REPOVI = (0.15, 0.3)
+# polovice skupa: prva 4 sastanka (M16.3) i druga 4 (M16.3b) — odluka mora vrijediti na obje
+STARA = ("EN2002a", "ES2002a", "IS1009a", "TS3003a")
 
 
 def _postotak(v, p):
     return round(float(np.percentile(v, p)), 2) if len(v) else None
 
 
-def rub(rad, kljuc=None, pomaci=RUB_POMACI, repovi=RUB_REPOVI, mx=None):
-    """M16.3d: kraj smijeha iz glasnoće naspram kraja nađenog − REP_ODMAK (0.99.26), s PRAVIM riječima.
-
-    Za svaki važni smijeh iz reference: poanta završi kad smijeh počne, sljedeća riječ = prva riječ (bilo čija) koja
-    počne iza kraja smijeha. Montaža (smijeh.rep_iza) zadrži do `hi` → zadržano = udio prvih `mx` s smijeha,
-    višak = tišina iza smijeha koja ostane (do sljedeće riječi). Rubovi = kraj_repa − kraj pravog smijeha."""
-    import bisect
+def snimke_rub(rad, kljuc):
+    """Sastanci s razinom zvuka i riječima (M16.3d) → [{ref, z (nađeni smijeh), db, thr, pocetci}]."""
     import analyze
     import smijeh as S
-    kljuc = kljuc or f"{S.CED} {S.PROZOR:g}:{S.KORAK:g}"
-    mx = mx or S.REP_MAX
-    snimke = []
+    out = []
     for s in ucitaj_rad(rad):
         if s.get("negativ") or not (Path(rad) / f"{s['sastanak']}__db.npy").exists():
             continue
         P, prozor, korak = P_grupe(rad, s, kljuc)
         db = dekvant_db(np.load(Path(rad) / f"{s['sastanak']}__db.npy"))
         rij = np.load(Path(rad) / f"{s['sastanak']}__rijeci.npy").astype(np.float64) / 100
-        z = [x for x in S.nadji(P, s["trajanje"], prozor, korak) if x["vrsta"] == "smijeh"]
-        thr = analyze.silence_threshold(db)[0]
-        snimke.append({"ref": s["referenca"], "z": z, "db": db, "thr": thr, "pocetci": list(rij[:, 0])})
+        out.append({"sastanak": s["sastanak"], "ref": s["referenca"], "db": db,
+                    "z": [x for x in S.nadji(P, s["trajanje"], prozor, korak) if x["vrsta"] == "smijeh"],
+                    "thr": analyze.silence_threshold(db)[0], "pocetci": list(rij[:, 0])})
+    return out
+
+
+def _sljedeca(sn, t):
+    import bisect
+    i = bisect.bisect_left(sn["pocetci"], t)
+    return sn["pocetci"][i] if i < len(sn["pocetci"]) else None
+
+
+def ocijeni_rub(snimke, kraj_fn, mx):
+    """kraj_fn(nađeni smijeh, snimka) → kraj_repa. Vidi rub()."""
+    import smijeh as S
+    kept = tot = 0.0
+    visci, rubovi = [], []
+    for sn in snimke:
+        sm = sorted((x["od"], kraj_fn(x, sn)) for x in sn["z"])
+        for od, k in sm:
+            pr = [r for r in sn["ref"] if r["od"] < k + 0.5 and r["do"] > od]
+            if pr:
+                rubovi.append(k - max(r["do"] for r in pr))
+        for r in sn["ref"]:
+            if not vazan(r):
+                continue
+            tot += min(r["do"] - r["od"], mx)
+            slj = _sljedeca(sn, r["do"])
+            slj = r["do"] + 30 if slj is None else slj
+            hi = S.rep_iza(r["od"], sm, slj)
+            if hi <= r["od"]:
+                continue
+            kept += min(hi, r["do"], r["od"] + mx) - r["od"]
+            visci.append(max(0.0, min(hi, slj) - r["do"]))
+    v = np.array(visci)
+    return {"nadeno": len(v), "zadrzano": round(kept / max(tot, 1e-9), 3),
+            "visak": round(float(v.mean()), 2) if len(v) else 0.0, "visak_med": _postotak(v, 50),
+            "visak_preko_05": round(float((v > 0.5).mean()), 3) if len(v) else 0.0,
+            "rub_kraj": [_postotak(rubovi, p) for p in (10, 25, 50, 75, 90)]}
+
+
+def rub(rad, kljuc=None, pomaci=RUB_POMACI, trajanja=RUB_TRAJANJA, repovi=RUB_REPOVI, mx=None):
+    """M16.3d: kraj smijeha iz glasnoće (smijeh.kraj_iz_glasnoce) naspram kraja nađenog − REP_ODMAK (0.99.26),
+    s PRAVIM riječima.
+
+    Za svaki važni smijeh iz reference: poanta završi kad smijeh počne, sljedeća riječ = prva riječ (bilo čija) koja
+    počne iza kraja smijeha. Montaža (smijeh.rep_iza) zadrži do `hi` → zadržano = udio prvih `mx` s smijeha,
+    višak = tišina iza smijeha koja ostane (do sljedeće riječi). Rubovi = kraj_repa − kraj pravog smijeha.
+    Svaki redak i za polovice skupa (`stara`, `nova`)."""
+    import smijeh as S
+    kljuc = kljuc or f"{S.CED} {S.PROZOR:g}:{S.KORAK:g}"
+    mx = mx or S.REP_MAX
+    snimke = snimke_rub(rad, kljuc)
     if not snimke:
         sys.exit("nema razine zvuka (mjerenje prije M16.3d?)")
+    dijelovi = {"stara": [x for x in snimke if x["sastanak"] in STARA],
+                "nova": [x for x in snimke if x["sastanak"] not in STARA]}
 
-    def ocijeni_nacin(kraj_fn):
-        kept = tot = 0.0
-        visci, rubovi = [], []
-        for sn in snimke:
-            sm = sorted((x["od"], kraj_fn(x, sn)) for x in sn["z"])
-            for od, k in sm:
-                pr = [r for r in sn["ref"] if r["od"] < k + 0.5 and r["do"] > od]
-                if pr:
-                    rubovi.append(k - max(r["do"] for r in pr))
-            for r in sn["ref"]:
-                if not vazan(r):
-                    continue
-                tot += min(r["do"] - r["od"], mx)
-                i = bisect.bisect_left(sn["pocetci"], r["do"])
-                slj = sn["pocetci"][i] if i < len(sn["pocetci"]) else r["do"] + 30
-                hi = S.rep_iza(r["od"], sm, slj)
-                if hi <= r["od"]:
-                    continue
-                kept += min(hi, r["do"], r["od"] + mx) - r["od"]
-                visci.append(max(0.0, min(hi, slj) - r["do"]))
-        v = np.array(visci)
-        return {"nadeno": len(v), "zadrzano": round(kept / max(tot, 1e-9), 3),
-                "visak": round(float(v.mean()), 2) if len(v) else 0.0, "visak_med": _postotak(v, 50),
-                "visak_preko_05": round(float((v > 0.5).mean()), 3) if len(v) else 0.0,
-                "rub_kraj": [_postotak(rubovi, p) for p in (10, 25, 50, 75, 90)]}
+    def red(kraj_fn, **opis):
+        r = {**opis, **ocijeni_rub(snimke, kraj_fn, mx)}
+        for ime, sn in dijelovi.items():
+            if sn:
+                o = ocijeni_rub(sn, kraj_fn, mx)
+                r[ime] = {k: o[k] for k in ("zadrzano", "visak", "visak_preko_05")}
+        return r
 
-    pauze = []
-    for sn in snimke:
-        for r in sn["ref"]:
-            if vazan(r):
-                i = bisect.bisect_left(sn["pocetci"], r["do"])
-                if i < len(sn["pocetci"]):
-                    pauze.append(sn["pocetci"][i] - r["do"])
+    pauze = [p - r["do"] for sn in snimke for r in sn["ref"] if vazan(r)
+             for p in [_sljedeca(sn, r["do"])] if p is not None]
     out = {"kljuc": kljuc, "max": mx, "pauza_iza": [_postotak(pauze, p) for p in (25, 50, 75, 90)],
-           "tablica": [{"nacin": f"nađeno − {S.REP_ODMAK:g} s (0.99.26)", **ocijeni_nacin(
-               lambda x, sn: x["do"] - S.REP_ODMAK)}]}
-    for nacin in ("glasnoca", "oboje"):
-        for pomak in pomaci:
+           "zadano": {"pomak": S.RUB_PRAG, "traje": S.RUB_TRAJE, "most": S.RUB_MOST, "rep": S.RUB_REP},
+           "tablica": [red(lambda x, sn: x["do"] - S.REP_ODMAK, nacin=f"nađeno − {S.REP_ODMAK:g} s (0.99.26)")]}
+    for pomak in pomaci:
+        for traje, most in trajanja:
             for rp in repovi:
-                def kraj_fn(x, sn, pomak=pomak, rp=rp, nacin=nacin):
-                    k = S.kraj_iz_glasnoce(x["od"], x["do"], sn["db"], 0.05, sn["thr"] + pomak, rp)
-                    if k is None:
-                        return x["do"] - S.REP_ODMAK
-                    return min(k, x["do"]) if nacin == "glasnoca" else min(k, x["do"] - S.REP_ODMAK)
-                out["tablica"].append({"nacin": nacin, "pomak": pomak, "rep": rp, **ocijeni_nacin(kraj_fn)})
+                def kraj_fn(x, sn, pomak=pomak, traje=traje, most=most, rp=rp):
+                    k = S.kraj_iz_glasnoce(x["od"], x["do"], sn["db"], 0.05, sn["thr"] + pomak, rp, traje, most)
+                    return x["do"] - S.REP_ODMAK if k is None else min(k, x["do"])
+                out["tablica"].append(red(kraj_fn, nacin="glasnoća", pomak=pomak, traje=traje, most=most, rep=rp))
     return out
 
 
 def cmd_rub(a):
     r = rub(a.rad, a.kljuc)
+    z = r["zadano"]
     print(f"## Kraj smijeha iz glasnoće (M16.3d) — {r['kljuc']}, najviše {r['max']:g} s smijeha iza poante\n")
-    print(f"Pauza od kraja važnog smijeha do sljedeće riječi (percentili 25/50/75/90): {r['pauza_iza']} s\n")
-    print("| način | dB iznad praga tišine | rep s | važnih s repom | zadržano smijeha | višak s (prosjek / medijan) "
-          "| višak > 0,5 s | kraj − pravi (p10/25/50/75/90) |")
-    print("|---|---|---|---|---|---|---|---|")
+    print(f"Pauza od kraja važnog smijeha do sljedeće riječi (percentili 25/50/75/90): {r['pauza_iza']} s. "
+          f"Proizvod: {z['pomak']:g} dB iznad praga tišine, niz ≥ {z['traje']:g} s (rupe ≤ {z['most']:g} s premoštene), "
+          f"rep {z['rep']:g} s (**).\n")
+    print("| način | dB | niz s | most s | rep s | važnih s repom | zadržano | višak s (prosjek / medijan) | višak > 0,5 s "
+          "| stara 4 / nova 4 (zadržano, višak, > 0,5 s) | kraj − pravi (p10/25/50/75/90) |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|")
+    p = lambda v: f"{v:.0%}"  # noqa: E731
     for x in r["tablica"]:
-        print(f"| {x['nacin']} | {x.get('pomak', '–')} | {x.get('rep', '–')} | {x['nadeno']} | {x['zadrzano']:.0%} "
-              f"| {x['visak']:.2f} / {x['visak_med']} | {x['visak_preko_05']:.0%} | {x['rub_kraj']} |")
+        zad = "**" if (x.get("pomak"), x.get("traje"), x.get("most"), x.get("rep")) == tuple(z.values()) else ""
+        pol = " · ".join(f"{p(x[k]['zadrzano'])} {x[k]['visak']:.2f} {p(x[k]['visak_preko_05'])}"
+                         for k in ("stara", "nova") if k in x)
+        print(f"| {zad}{x['nacin']}{zad} | {x.get('pomak', '–')} | {x.get('traje', '–')} | {x.get('most', '–')} | {x.get('rep', '–')} "
+              f"| {x['nadeno']} | {p(x['zadrzano'])} | {x['visak']:.2f} / {x['visak_med']} | {p(x['visak_preko_05'])} "
+              f"| {pol} | {x['rub_kraj']} |")
 
 
 def cmd_rep(a):

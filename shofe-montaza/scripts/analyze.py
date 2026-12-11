@@ -459,7 +459,8 @@ def summary_text(an):
         for z in zv:
             s = by_id.get(z.get("iza"))
             tekst = f"  iza #{s['id']}: {s.get('tekst', '')[-70:]}" if s else ""
-            L.append(f"   {z['vrsta']:7} {fmt_time(z['od'])}-{fmt_time(z['do'])} ({z['sigurnost']:.2f}){tekst}")
+            kz = f", utihne {fmt_time(z['kraj_zvuka'])}" if z.get("kraj_zvuka") is not None else ""
+            L.append(f"   {z['vrsta']:7} {fmt_time(z['od'])}-{fmt_time(z['do'])} ({z['sigurnost']:.2f}{kz}){tekst}")
     L.append("")
     if an["odsjecci"]:
         L.append("Odsječci (dB = glasnoća, s/s = slogova u sekundi; ! = odstupa):")
@@ -622,6 +623,8 @@ def analyze(proj, with_video=True, min_silence=0.5, gap=0.30, zvuk_out=None, brz
     if zvukovi_l is not None:
         import smijeh
         smijeh.uz_odsjecke(zvukovi_l, segs)
+        if len(db):
+            smijeh.rub_iz_glasnoce(zvukovi_l, db, WIN, thr)   # M16.3d: gdje je smijeh stvarno utihnuo
         n_s = sum(z["vrsta"] == "smijeh" for z in zvukovi_l)
         print(f"Smijeh / pljesak iz zvuka: {n_s} / {len(zvukovi_l) - n_s} ({t_zv:.0f}s)")
     else:
