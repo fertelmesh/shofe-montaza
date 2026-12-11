@@ -1988,3 +1988,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: novi `tests/test_mjerenje_poluglasova.py` (12: naknadna obrada kao u modelu, komadi ≤ 30 s, referenca lažnim modelom, mel/razina, svaki razlog u oba načina kroz pravi plan.py, neprekinut komad, rupa kad riječ počne usred poluglasa, tablica, paket kroz log pa `plan`). Pravi `ucitaj_model` provjeren lokalno na sićušnom nasumičnom w2v-BERT-u.
 - Za Marka: ništa novo; #188, #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: M17.2a2 (ParlaSpeech-HR), pa M17.2b.
+- **PR #191 spojen** (347dd85; upisano u sljedećem krugu).
+
+## 2026-12-11 08:15 — M17.2a2 Poluglasovi na govorima u Saboru
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188 bez Markova odgovora.
+- Novo (mjerenje, proizvod se ne mijenja): `tests/make_sabor.py` — jedna parquet datoteka ParlaSpeech-HR 2.0 (~600 MB, samo CI + predmemorija, CC BY-SA samo za mjerenje) → neprekinuti govori iz id-a ParlaMinta (snimke istog istupa bez rupe, ≥ 3, ≤ ~150 s), najviše 2 po zastupniku, isti `referenca.json` kao `make_govori.py`. `poluglasovi.yml`: ulazi `izvor` (zadano `sabor`) i `datoteka` (zadano 160), 30 min.
+- **Nalaz (dvije datoteke: 160 = ožujak 2019. na PR-u, 250 = ožujak 2021. ručno; 54 zastupnika, 64 min):** model nađe **150 poluglasova (1,9–2,7 / min)** — VoxPopuli 0,14 / min. Transkripcija ih gotovo ne zapiše (whisper 1, Parakeet 2 × „e”). **Whisper (reel): 133 / 150 (89 %) se čuje u videu, svi upijeni u riječ** (u sredini 103 — riječ razvučena preko „eee”, npr. „usluge” 4,1 s). **Parakeet (dugo): 87 / 150 (58 %)** — upijen na početku / kraju riječi, rupa, „ovaj” kao riječ. Obje datoteke isti obrazac. Zaključak u ODLUKE.md: M17.2b mora naći poluglas iz zvuka.
+- Paketi za M17.2b (base64 u logu): poslovi 149851619590 / 149851619569 (datoteka 160, reel / dugo), 149862150654 / 149862150610 (250).
+- Testovi: novi `tests/test_make_sabor.py` (6: id ParlaMinta, neprekinuti nizovi, presijecanje dugog istupa, miješanje govornika, ime datoteke, pravo slaganje iz lažne parquet datoteke istog oblika — preskače se bez pyarrowa). Lokalno `test_make_sabor` + `test_mjerenje_poluglasova` + `test_ci_brzina` zeleni.
+- Za Marka: ništa novo; #188, #173, #166, #162, #157 i #38 i dalje vrijede.
+- Sljedeće: M17.2b popravak (rez poluglasa unutar razvučene riječi iz zvuka), mjeren na istim paketima.
+- **CI (c1c4d41):** pipeline Linux + Windows, transkripcija Linux + Windows, poluglasovi (referenca + reel + dugo) ✅.
