@@ -59,6 +59,8 @@ on:
     paths:
       - shofe-montaza/scripts/plan.py
       - shofe-montaza/scripts/transcribe.py
+      - shofe-montaza/scripts/poluglas.py
+      - shofe-montaza/models/poluglas.npz
       - tests/make_pokusaji.py
       - tests/mjerenje_pokusaja.py
       - shofe-montaza/scripts/uredi.py

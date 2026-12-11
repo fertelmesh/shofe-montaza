@@ -13,6 +13,11 @@ name: poluglasovi na pravom govoru
 # M17.2a2: VoxPopuli (čitani govori u EP-u) ima samo 3 poluglasa u 21 min → zadano je sad `izvor: sabor` —
 # ParlaSpeech-HR 2.0 (Hrvatski sabor, rasprave i replike; CC BY-SA 4.0, samo mjerenje, ništa u repozitoriju),
 # tests/make_sabor.py, jedna parquet datoteka (~450 MB) s HF-a u predmemoriji.
+# M17.2c: ulaz `buka` (SNR u govornom pojasu, npr. 10) — referenca na čistom govoru, pa buka auta (DEMAND TCAR,
+# make_buka_auta.py) u govor.wav prije montaže: oznake ostaju točne, a transkripcija i značajke paketa su iz
+# bučne snimke (Sunčani4M se snima u autu). Grupa uključuje datoteku i buku → više pokretanja paralelno.
+# Zadana datoteka je 60: model poluglasa (M17.2c) učen je na 40 / 100 / 160 / 200 / 250 / 300, pa PR
+# mjeri na snimci koju model nije vidio.
 
 on:
   workflow_dispatch:
@@ -22,30 +27,36 @@ on:
         default: "sabor"
       datoteka:
         description: "sabor: redni broj parquet datoteke (0–325, redom po datumu sjednice)"
-        default: "160"
+        default: "60"
       minuta:
         description: "minuta govora"
         default: "30"
       sjeme:
         description: "sjeme (redoslijed zastupnika iza prvoga, stanke)"
         default: "5"
+      buka:
+        description: "bez ili SNR buke auta u dB (govorni pojas), npr. 10"
+        default: "bez"
   pull_request:
     paths:
       - tests/mjerenje_poluglasova.py
       - tests/make_sabor.py
+      - shofe-montaza/scripts/poluglas.py
+      - shofe-montaza/models/poluglas.npz
       - .github/workflows/poluglasovi.yml
 
 concurrency:
-  group: poluglasovi-${{ github.ref }}
+  group: poluglasovi-${{ github.ref }}-${{ inputs.datoteka || '60' }}-${{ inputs.buka || 'bez' }}
   cancel-in-progress: true
 
 env:
   PYTHONUTF8: "1"
   HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
   IZVOR: ${{ inputs.izvor || 'sabor' }}
-  DATOTEKA: ${{ inputs.datoteka || '160' }}
+  DATOTEKA: ${{ inputs.datoteka || '60' }}
   MINUTA: ${{ inputs.minuta || '30' }}
   SJEME: ${{ inputs.sjeme || '5' }}
+  BUKA: ${{ inputs.buka || 'bez' }}
 
 jobs:
   referenca:
@@ -86,6 +97,17 @@ jobs:
           python tests/make_sabor.py govor --minuta "$MINUTA" --sjeme "$SJEME" --izvor sabor_izvor --datoteka "$DATOTEKA"
       - name: Poluglasovi modelom (referenca)
         run: python tests/mjerenje_poluglasova.py referenca govor --rad ref --threads 4
+      - uses: actions/cache@v5
+        if: env.BUKA != 'bez'
+        with:
+          path: demand_izvor
+          key: demand-tcar-16k-v1
+      - name: Buka auta (oznake ostaju s čistog govora)
+        if: env.BUKA != 'bez'
+        run: |
+          python tests/make_buka_auta.py napravi govor govor_buka --snr "$BUKA" --buka demand --izvor demand_izvor
+          cp govor_buka/govor.wav govor/govor.wav
+          cp govor_buka/referenca.json govor/referenca.json
       - uses: actions/upload-artifact@v4
         with:
           name: poluglasovi-referenca

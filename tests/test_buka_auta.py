@@ -262,3 +262,18 @@ def test_tablica_s_procjenom_i_7_5_db():
     assert "| 9,9 dB |" in tab and "| 5,3 dB ⚠️ |" in tab and "| 1,3 dB ⚠️ |" in tab
     _, redci, _ = mb.tablica([_rez(5, 0.15, 0.16)])               # stara mjerenja bez procjene
     assert redci[0]["snr_procjena_db"] is None
+
+
+def test_referenca_govora_bez_vremena_recenica(tmp_path):
+    """M17.2c: make_govori / make_sabor rečenice nemaju s / e (raspon snimki) → govor iz snimki, isti SNR."""
+    d, x, rec = _govor_dir(tmp_path)
+    ref = json.loads((d / "referenca.json").read_text(encoding="utf-8"))
+    ref["snimke"] = [{"id": i, "govor": 0, "s": r["s"], "e": r["e"], "t": r["t"]} for i, r in enumerate(rec)]
+    ref["recenice"] = [{"t": r["t"], "govor": 0, "prva_snimka": i, "zadnja_snimka": i} for i, r in enumerate(rec)]
+    (d / "referenca.json").write_text(json.dumps(ref), encoding="utf-8")
+    assert mb.odsjecci_govora(ref) == ref["snimke"]
+    p = mb.napravi(d, tmp_path / "s10", 10.0, buka="sinteticka")
+    assert p["snr_govorni_pojas_db"] == pytest.approx(10.0, abs=0.5)
+    novi = json.loads((tmp_path / "s10" / "referenca.json").read_text(encoding="utf-8"))
+    assert novi["recenice"] == ref["recenice"] and novi["snimke"] == ref["snimke"]
+    assert mb.odsjecci_govora({"recenice": [{"t": "x"}]}) == []

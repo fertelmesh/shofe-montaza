@@ -186,6 +186,16 @@ def razvuci(buka, n, sjeme=11):
     return out[:n].astype(np.float32)
 
 
+def odsjecci_govora(ref):
+    """Rasponi govora iz reference: rečenice (FLEURS: s, e) ili, kad rečenice nemaju vremena (make_govori /
+    make_sabor: rečenica = raspon snimki), snimke pa govori (M17.2c)."""
+    for kljuc in ("recenice", "snimke", "govori"):
+        r = [x for x in ref.get(kljuc) or [] if "s" in x and "e" in x]
+        if r:
+            return r
+    return []
+
+
 def govor_aktivan(x, recenice):
     """Uzorci govora unutar rečenica reference, samo iznad −40 dB od vrha rečenice (bez stanki u rečenici)."""
     dijelovi = []
@@ -268,7 +278,7 @@ def napravi(govor_dir, izlaz, snr_db, buka="demand", izvor=None, sjeme=11, mjera
         elif buka == "unutrasnjost":
             b = buka_unutrasnjost(min(len(x) / SR, 300.0), sjeme)
             opis = "sintetska unutrašnjost auta (spektar kao DEMAND TCAR)"
-        zvuk, podaci = pomijesaj(x, ref["recenice"], razvuci(b, len(x), sjeme), snr_db, mjera)
+        zvuk, podaci = pomijesaj(x, odsjecci_govora(ref), razvuci(b, len(x), sjeme), snr_db, mjera)
         podaci.update({"buka": buka, "izvor_buke": opis, "datoteka": datoteka, "trazeni_snr_db": snr_db})
     podaci["snr_procjena_db"], podaci["upozorenje"] = procjena(zvuk)
     pisi_wav(izlaz / "govor.wav", zvuk)
@@ -305,7 +315,7 @@ def umjeri(govor_dir, razine, buka="demand", izvor=None, sjeme=11):
         if snr is None:
             zvuk, stvarni = x, None
         else:
-            zvuk, pod = pomijesaj(x, ref["recenice"], b, snr)
+            zvuk, pod = pomijesaj(x, odsjecci_govora(ref), b, snr)
             stvarni = pod["snr_govorni_pojas_db"]
         p, upoz = procjena(zvuk)
         redci.append({"snr_db": stvarni, "procjena_db": p, "upozorenje": upoz, "buka": opis,

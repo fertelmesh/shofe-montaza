@@ -200,3 +200,105 @@ def test_zastiti_normalnu_rijec():
     n = [(1.0, 1.15, 0.9), (2.5, 3.0, 0.9), (1.18, 1.3, 0.8)]
     assert poluglas.zastiti(n, words) == [(2.5, 3.0, 0.9), (1.18, 1.3, 0.8)]
     assert poluglas.visak(words[1]) == pytest.approx(2.0 - 0.16 - 0.3)
+
+
+def _paket(rad, sjeme, nacin="reel"):
+    """Mali paket kao iz CI-ja: šum + dva „eee” (ton 150 Hz s harmonicima) koje referenca označi."""
+    rng = np.random.default_rng(sjeme)
+    x = rng.normal(0, 0.02, SR * 20).astype(np.float32)
+    t = np.arange(int(0.5 * SR)) / SR
+    eee = sum(0.2 / k * np.sin(2 * np.pi * 150 * k * t) for k in range(1, 6)).astype(np.float32)
+    for s in (5.0, 13.0):
+        x[int(s * SR):int(s * SR) + len(eee)] += eee
+    db, mel = poluglas.znacajke(x)
+    p = np.zeros(len(db), np.uint8)
+    for s in (5.0, 13.0):
+        p[int(s / 0.02):int((s + 0.5) / 0.02)] = 255
+    rad.mkdir(parents=True)
+    np.savez_compressed(rad / "znacajke.npz", db=db, mel=mel)
+    np.save(rad / "p.npy", p)
+    (rad / "poluglasovi.json").write_text(json.dumps({"poluglasovi": [{"s": 5.0, "e": 5.5}, {"s": 13.0, "e": 13.5}]}),
+                                          encoding="utf-8")
+    (rad / "projekti.json").write_text(json.dumps({"nacin": nacin, "projekti": [
+        {"ime": "reel00", "pomak": 0.0, "trajanje": 20.0}]}), encoding="utf-8")
+    d = rad / "reel00" / "projekt"
+    d.mkdir(parents=True)
+    words = [{"w": "dobar", "s": 1.0, "e": 1.4}, {"w": "dan", "s": 4.6, "e": 5.8}, {"w": "svima", "s": 9.0, "e": 9.5},
+             {"w": "hvala", "s": 12.9, "e": 13.9}]
+    (d / "transcript.json").write_text(json.dumps({"words": words}), encoding="utf-8")
+    (d / "edit.json").write_text(json.dumps({"stil": "suncani", "odsjecci": [
+        {"id": 1, "od": 1.0, "do": 13.9, "tekst": "dobar dan svima hvala", "zadrzi": True}]}), encoding="utf-8")
+    return rad
+
+
+def test_laki_okviri():
+    import uci_poluglas as U
+    p = np.zeros(100, np.float32)
+    p[50:55] = 0.9
+    p[10] = 0.05
+    lak = U.laki(p, razmak=15)
+    assert not lak[35:70].any()            # poluglas i 0,3 s oko njega nikad nisu „laki"
+    assert not lak[10]                     # referenca nesigurna (≥ 0,02)
+    assert lak[:10].all() and lak[71:].all()
+
+
+def test_skup_udio_tezine(tmp_path):
+    """M17.2c: lakih negativnih ~udio, s težinom 1 / udio; svi poluglasovi i okviri blizu njih ostaju."""
+    import uci_poluglas as U
+    rad = _paket(tmp_path / "a", 1)
+    X1, y1 = U.skup([rad])
+    X, y, t = U.skup([rad], udio=0.3, sjeme=2, tezine=True)
+    assert len(X1) == 1000 and y.sum() == y1.sum() == 50
+    assert 0.3 * 1000 < len(X) < 0.6 * 1000
+    assert np.allclose(np.unique(t), [1.0, 1 / 0.3], atol=1e-3)
+    assert (t[y == 1] == 1).all()
+    assert abs(t.sum() - 1000) < 120       # težine vrate ukupnu masu okvira
+
+
+def test_skupine():
+    import uci_poluglas as U
+    assert U.skupine(["160=a/r", "160=a/d", "250=b/r", "c/s300"]) == {"160": ["a/r", "a/d"], "250": ["b/r"],
+                                                                       "s300": ["c/s300"]}
+
+
+def test_unakrsno_skupina_nikad_u_ucenju(tmp_path, monkeypatch):
+    """Svaki paket se mjeri modelom koji ga nije vidio (ni njegov par s bukom iz iste skupine)."""
+    pytest.importorskip("sklearn")
+    import uci_poluglas as U
+    radovi = {"160": [_paket(tmp_path / "160r", 1), _paket(tmp_path / "160d", 2, "dugo")],
+              "250": [_paket(tmp_path / "250r", 3)], "300": [_paket(tmp_path / "300r", 4)]}
+    vidjeni = []
+    pravi = U.uci
+
+    def uci(r, **kw):
+        vidjeni.append(sorted(Path(x).name for x in r))
+        return pravi(r, **kw)
+    monkeypatch.setattr(U, "uci", uci)
+    rez, ukupno = U.unakrsno([f"{g}={r}" for g, rr in radovi.items() for r in rr], ispis=lambda *a, **k: None,
+                             pragovi=[(0.5, 0.3), (0.99, 0.98)])
+    assert vidjeni == [["250r", "300r"], ["160d", "160r", "300r"], ["160d", "160r", "250r"]]
+    assert set(rez) == set(ukupno) == {(0.5, 0.3), (0.99, 0.98)}
+    assert len(rez[(0.5, 0.3)]) == 4
+    uk = ukupno[(0.5, 0.3)]
+    assert set(uk) == {"reel", "dugo"}
+    assert uk["reel"]["poluglasova"] == 6 and uk["dugo"]["poluglasova"] == 2
+    assert all(0 <= u["cuje_se"] <= u["poluglasova"] for u in uk.values())
+    # viši prag: nikad više rezova iz zvuka
+    for r in rez[(0.5, 0.3)]:
+        assert rez[(0.99, 0.98)][r]["iz_zvuka"] <= rez[(0.5, 0.3)][r]["iz_zvuka"]
+
+
+def test_prag_u_modelu(tmp_path):
+    """M17.2c: model nosi svoj prag / nastavak (izabran unakrsno); bez njih vrijede PRAG / NASTAVAK."""
+    m = dict(poluglas.ucitaj())
+    assert poluglas.pragovi(m) == pytest.approx(
+        (float(m.get("prag", poluglas.PRAG)), float(m.get("nastavak", poluglas.NASTAVAK))))
+    bez = {k: v for k, v in m.items() if k not in ("prag", "nastavak")}
+    assert poluglas.pragovi(bez) == (poluglas.PRAG, poluglas.NASTAVAK)
+    sa = dict(bez, prag=np.float32(0.8), nastavak=np.float32(0.6))
+    assert poluglas.pragovi(sa) == pytest.approx((0.8, 0.6))
+    p = np.zeros(100, np.float32)
+    p[20:40] = 0.7
+    words = [{"w": "eeeee", "s": 0.0, "e": 2.0}]
+    assert poluglas.iz_vjerojatnosti(p, words, 0.0, 0.5, 0.3) == [(0.4, 0.8, 0.7)]
+    assert poluglas.iz_vjerojatnosti(p, words, 0.0, 0.8, 0.6) == []
