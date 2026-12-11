@@ -99,6 +99,10 @@ def test_pokreni_i_usporedi(tmp_path):
     r = redovi[1]
     assert r["oznaka"] == "pomak" and r["max_dp"] == pytest.approx(0.9)
     assert r["odziv"] > 0.9 and r["preciznost"] > 0.9        # pomak 0,1 s se još preklapa
+    # kraći komadi: više početaka komada → „poluglas" na početku svakog (lažni model broji od početka komada)
+    c = po.pokreni(g, _laz(), tmp_path / "p" / "k10.npz", najdulje=10.0, ispis=lambda *x, **k: None)
+    assert c["komad_s"] == 10.0 and c["minuta"] == a["minuta"]
+    assert not np.array_equal(np.load(tmp_path / "p" / "k10.npz")["p"], R["p"])
     t = po.tablica(redovi, {"model": "x", "parametara": 6e8, "fp32": {"bajtova": 2.4e9},
                             "int8": {"bajtova": 6.1e8}})
     assert "| pomak |" in t and "fp32 2400 MB" in t and "600 M" in t
@@ -118,6 +122,10 @@ def test_izvoz_malog_modela_isto_kao_torch(tmp_path):
     po.pokreni(g, po.torch_vjerojatnosti(mapa, niti=1), tmp_path / "p" / "torch.npz", **tiho)
     po.pokreni(g, po.onnx_vjerojatnosti(tmp_path / "onnx" / "fp32.onnx", niti=1), tmp_path / "p" / "fp32.npz", **tiho)
     po.pokreni(g, po.onnx_vjerojatnosti(tmp_path / "onnx" / "int8.onnx", niti=1), tmp_path / "p" / "int8.npz", **tiho)
-    redovi = po.usporedi(tmp_path / "p" / "torch.npz", [tmp_path / "p" / "fp32.npz", tmp_path / "p" / "int8.npz"])
+    po.pokreni(g, po.onnx_vjerojatnosti(tmp_path / "onnx" / "fp32.onnx", niti=1, arena=False),
+               tmp_path / "p" / "bez.npz", **tiho)
+    redovi = po.usporedi(tmp_path / "p" / "torch.npz", [tmp_path / "p" / "fp32.npz", tmp_path / "p" / "int8.npz",
+                                                       tmp_path / "p" / "bez.npz"])
+    assert redovi[3]["max_dp"] < 1e-3                        # bez arene isti rezultat
     assert redovi[1]["max_dp"] < 1e-3                        # fp32 + numpy ulaz = transformers + torch
     assert redovi[2]["max_dp"] < 0.05                        # int8 blizu

@@ -207,12 +207,15 @@ def izvezi(ime, izlaz, opset=17, int8=True, ispis=print):
     return info
 
 
-def onnx_vjerojatnosti(put, niti=4):
-    """→ f(zvuk) = vjerojatnost poluglasa po 20 ms (broj okvira kao transformers)."""
+def onnx_vjerojatnosti(put, niti=4, arena=True):
+    """→ f(zvuk) = vjerojatnost poluglasa po 20 ms (broj okvira kao transformers). `arena=False`: onnxruntime ne
+    drži memoriju za ponovnu upotrebu (manji vrh RAM-a, možda sporije)."""
     import onnxruntime as ort
     so = ort.SessionOptions()
     so.intra_op_num_threads = niti
     so.inter_op_num_threads = 1
+    so.enable_cpu_mem_arena = bool(arena)
+    so.enable_mem_pattern = bool(arena)
     s = ort.InferenceSession(str(put), so, providers=["CPUExecutionProvider"])
 
     def f(x):
@@ -252,9 +255,10 @@ def _rss_mb():
         return None
 
 
-def pokreni(govor, vjerojatnosti, izlaz, oznaka="", ispis=print):
-    """Kao mjerenje_poluglasova.referenca (snimke iz referenca.json, komadi ≤ 30 s), ali sprema float p po 20 ms,
-    intervale i vrijeme → izlaz.npz + izlaz.json."""
+def pokreni(govor, vjerojatnosti, izlaz, oznaka="", najdulje=mp.NAJDULJE_S, ispis=print):
+    """Kao mjerenje_poluglasova.referenca (snimke iz referenca.json, komadi ≤ `najdulje` s; model učen na ≤ 30 s),
+    ali sprema float p po 20 ms, intervale i vrijeme → izlaz.npz + izlaz.json. Pažnja w2v-BERT-a (relative_key)
+    raste s kvadratom duljine komada → kraći komadi = manji vrh RAM-a."""
     govor = Path(govor)
     ref = json.loads((govor / "referenca.json").read_text(encoding="utf-8"))
     x = mp.citaj_wav(govor / "govor.wav")
@@ -263,7 +267,7 @@ def pokreni(govor, vjerojatnosti, izlaz, oznaka="", ispis=print):
     pol, sek, uzoraka = [], 0.0, 0
     for sn in ref["snimke"]:
         a0, b0 = int(round(sn["s"] * SR)), min(len(x), int(round(sn["e"] * SR)))
-        for a, b in mp.komadi(b0 - a0):
+        for a, b in mp.komadi(b0 - a0, najdulje):
             a, b = a0 + a, a0 + b
             t0 = time.perf_counter()
             p = np.asarray(vjerojatnosti(x[a:b]), np.float32)
@@ -274,7 +278,7 @@ def pokreni(govor, vjerojatnosti, izlaz, oznaka="", ispis=print):
             P[o:o + m] = p[:m]
             pol += [(round(a / SR + s, 3), round(a / SR + e, 3)) for s, e in mp.intervali(p)]
     minuta = uzoraka / SR / 60
-    info = {"oznaka": oznaka, "minuta": round(minuta, 2), "sekundi": round(sek, 1),
+    info = {"oznaka": oznaka, "komad_s": najdulje, "minuta": round(minuta, 2), "sekundi": round(sek, 1),
             "s_po_minuti": round(sek / max(minuta, 1e-9), 2), "rss_mb": _rss_mb(), "poluglasova": len(pol)}
     izlaz = Path(izlaz)
     izlaz.parent.mkdir(parents=True, exist_ok=True)
@@ -355,6 +359,8 @@ def main(argv=None):
     a.add_argument("--izlaz", required=True)
     a.add_argument("--niti", type=int, default=4)
     a.add_argument("--oznaka", default="")
+    a.add_argument("--komad", type=float, default=mp.NAJDULJE_S, help="najdulji komad u sekundama (zadano 30)")
+    a.add_argument("--bez-arene", action="store_true", help="onnxruntime bez memorijske arene")
     a = sub.add_parser("usporedi")
     a.add_argument("ref")
     a.add_argument("drugi", nargs="+")
@@ -367,14 +373,14 @@ def main(argv=None):
         izvezi(ime, args.izlaz, opset=args.opset, int8=not args.bez_int8)
     elif args.cmd == "pokreni":
         if args.onnx:
-            f = onnx_vjerojatnosti(args.onnx, niti=args.niti)
+            f = onnx_vjerojatnosti(args.onnx, niti=args.niti, arena=not args.bez_arene)
             oznaka = args.oznaka or f"onnx {Path(args.onnx).stem}"
         elif args.torch:
             f = torch_vjerojatnosti(args.model, niti=args.niti, s_numpy=args.numpy)
             oznaka = args.oznaka or ("torch + numpy ulaz" if args.numpy else "torch (transformers)")
         else:
             ap.error("--onnx ili --torch")
-        pokreni(args.govor, f, args.izlaz, oznaka=oznaka)
+        pokreni(args.govor, f, args.izlaz, oznaka=oznaka, najdulje=args.komad)
     elif args.cmd == "usporedi":
         redovi = usporedi(args.ref, args.drugi)
         izv = json.loads(Path(args.izvoz).read_text(encoding="utf-8")) if args.izvoz else None

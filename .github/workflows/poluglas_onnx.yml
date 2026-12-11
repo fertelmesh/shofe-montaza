@@ -4,7 +4,7 @@ name: poluglas w2v-BERT u ONNX-u
 # parametara) — koliko bi koštao u proizvodu samo za reel. tests/poluglas_onnx.py: izvoz torch → ONNX fp32 + int8
 # (dinamička kvantizacija MatMul, po tenzoru i po kanalu), ulaz modela računa numpy (bez transformersa), pa na
 # govoru iz Sabora (ParlaSpeech-HR, ista snimka kao poluglasovi.yml): veličina, sekunde po minuti govora na
-# 4 i 2 niti, RAM, i slaganje s torchom (Δp po okviru, poluglasovi: odziv / preciznost / F1). torch +
+# 4 i 2 niti, RAM (i s kraćim komadima / bez arene onnxruntimea), i slaganje s torchom (Δp po okviru, poluglasovi: odziv / preciznost / F1). torch +
 # transformers + onnxscript samo ovdje. Ručno i PR koji mijenja ovo mjerenje.
 
 on:
@@ -75,11 +75,14 @@ jobs:
           python tests/poluglas_onnx.py pokreni govor --onnx onnx/int8.onnx --izlaz p/int8.npz --niti 4
           python tests/poluglas_onnx.py pokreni govor --onnx onnx/int8pc.onnx --izlaz p/int8pc.npz --niti 4
           python tests/poluglas_onnx.py pokreni govor --onnx onnx/int8pc.onnx --izlaz p/int8pc_2.npz --niti 2 --oznaka "onnx int8pc, 2 niti"
+          python tests/poluglas_onnx.py pokreni govor --onnx onnx/int8pc.onnx --izlaz p/int8pc_ba.npz --bez-arene --oznaka "onnx int8pc, bez arene"
+          python tests/poluglas_onnx.py pokreni govor --onnx onnx/int8pc.onnx --izlaz p/int8pc_15.npz --komad 15 --oznaka "onnx int8pc, komadi 15 s"
+          python tests/poluglas_onnx.py pokreni govor --onnx onnx/int8pc.onnx --izlaz p/int8pc_10.npz --komad 10 --oznaka "onnx int8pc, komadi 10 s"
       - name: Tablica
         if: always()
         run: |
           nproc
-          python tests/poluglas_onnx.py usporedi p/torch.npz p/fp32.npz p/int8.npz p/int8pc.npz p/int8pc_2.npz --izvoz onnx/izvoz.json --json p/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python tests/poluglas_onnx.py usporedi p/torch.npz p/fp32.npz p/int8.npz p/int8pc.npz p/int8pc_2.npz p/int8pc_ba.npz p/int8pc_15.npz p/int8pc_10.npz --izvoz onnx/izvoz.json --json p/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
