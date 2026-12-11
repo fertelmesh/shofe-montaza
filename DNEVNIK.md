@@ -1969,3 +1969,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: novi `tests/test_demo_m16.py` (odgovori agenata u 5 različitih zapisa, sažimanje izvatka, brojke = testovi, 5 primjera pogođeno sa stvarnim odgovorom, sinteza smijeha, datoteke). Lokalno test_demo_m14/15/16 zeleni (24).
 - **Kraj M16.** Issue „Pregled M16” za Marka (3–5 naredbi njegovim riječima na pravom reelu; smijeh iza vica).
 - Sljedeće: M17.0 plan (sljedeća rupa prema „Gotovo kad”), M17.1.
+- **CI (939e332):** pipeline Linux + Windows, transkripcija Linux + Windows ✅ → **PR #187 spojen.** Issue **#188** „Pregled M16” (za Marka: 3–5 naredbi njegovim riječima na pravom reelu, smijeh iza vica).
