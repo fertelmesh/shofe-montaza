@@ -378,3 +378,62 @@ def test_uci_oba_i_unakrsno_s_drugim(tmp_path):
     assert p.shape == (len(db),) and np.all((p >= 0) & (p <= 1))
     rez, ukupno = U.unakrsno(parovi, ispis=lambda *a, **k: None, pragovi=[(0.5, 0.3)], drugi=True)
     assert len(rez[(0.5, 0.3)]) == 3 and ukupno[(0.5, 0.3)]["reel"]["poluglasova"] == 6
+
+
+# --- M17.2e: buka auta -----------------------------------------------------------------------------------------
+
+def test_razina_govornog_pojasa_bez_brujanja():
+    """Brujanje motora (80 Hz, glasno) prekrije širokopojasnu razinu; razina iz govornog pojasa i dalje vidi
+    govor (ton 1 kHz) koji se pali i gasi."""
+    rng = np.random.default_rng(2)
+    x = 0.5 * _ton(80, 4.0, 1.0) + rng.normal(0, 0.003, SR * 4).astype(np.float32)
+    x[SR:2 * SR] += _ton(1000, 1.0, 0.05)
+    db, mel = poluglas.znacajke(x)
+    _, razina = poluglas.bez_buke(mel.astype(np.float32) / 2 - 120, oduzmi=0)
+    assert abs(float(db[75]) - float(db[25])) <= 1           # širokopojasno: govor se ne vidi
+    assert razina[75] - razina[25] > 15                        # govorni pojas: vidi se
+
+
+def test_podloga_buke_prati_promjenu():
+    """Podloga = niski percentil snage po pojasu u prozorima od 10 s; prati skok buke, kratka snimka → jedan broj."""
+    rng = np.random.default_rng(3)
+    P = np.concatenate([np.full((1500, 2), 1.0), np.full((1500, 2), 100.0)]) * rng.uniform(1, 3, (3000, 2))
+    N = poluglas.podloga_buke(P.astype(np.float32))
+    assert N.shape == P.shape
+    assert 0.9 < N[200, 0] < 1.5 and 90 < N[2800, 0] < 150
+    k = poluglas.podloga_buke(P[:100].astype(np.float32))
+    assert np.allclose(k, k[0]) and 0.9 < k[0, 0] < 1.5
+    mel_db = 10 * np.log10(P.astype(np.float32))
+    m, r = poluglas.bez_buke(mel_db, oduzmi=1.0)
+    assert m.shape == mel_db.shape and r.shape == (3000,)
+    assert np.all(m <= mel_db + 1e-3) and np.all(m >= mel_db - 10 * np.log10(1 / poluglas.BUKA_POD) - 25)
+
+
+def test_model_cisti_trazi_ulaz_bez_buke():
+    """Model s ključem `cisti` računa na ulazu bez buke (matrica(..., cisti=True)); bez njega kao prije."""
+    rng = np.random.default_rng(4)
+    x = 0.3 * _ton(90, 3.0, 1.0) + rng.normal(0, 0.05, SR * 3).astype(np.float32)
+    db, mel = poluglas.znacajke(x)
+    words = [{"w": "aaaaa", "s": 0.3, "e": 2.6}]
+    m = {k: v for k, v in poluglas.ucitaj().items() if not k.startswith("D_") and k not in ("cisti", "oduzmi")}
+    assert poluglas.model_cisti(m) is None
+    assert poluglas.model_cisti(dict(m, cisti=np.float32(1), oduzmi=np.float32(0))) == 0.0
+    assert poluglas.model_cisti(dict(m, cisti=np.float32(1))) == poluglas.BUKA_ODUZMI
+    obicno = poluglas.vjerojatnosti_okvira(db, mel, words, model=m)
+    assert np.allclose(obicno, poluglas.vjerojatnosti(poluglas.matrica(db, mel, words), m), atol=1e-6)
+    mc = dict(m, cisti=np.float32(1))
+    cisto = poluglas.vjerojatnosti_okvira(db, mel, words, model=mc)
+    assert np.allclose(cisto, poluglas.vjerojatnosti(poluglas.matrica(db, mel, words, cisti=True), mc), atol=1e-6)
+    assert not np.allclose(poluglas.matrica(db, mel, words), poluglas.matrica(db, mel, words, cisti=True))
+
+
+def test_uci_cisti_zapise_u_model(tmp_path, monkeypatch):
+    pytest.importorskip("sklearn")
+    import uci_poluglas as U
+    r = _paket(tmp_path / "a", 1)
+    assert "cisti" not in U.uci([r])
+    monkeypatch.setattr(U, "CISTI", 0.5)
+    m = U.uci([r])
+    assert poluglas.model_cisti(m) == 0.5
+    ((_, db, mel, _, words, _, _),) = U.projekti(r)
+    assert poluglas.vjerojatnosti_okvira(db, mel, words, model=m).shape == (len(db),)

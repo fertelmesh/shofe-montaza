@@ -2030,3 +2030,15 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `test_poluglas.py` +5 (susjedi, pomični prosjek, ulaz drugog stupnja vidi ±1 s, model s `D_…` u komadima isto i `prvi`, `uci_oba` + `unakrsno --drugi` na malim paketima). Lokalno test_poluglas, test_smijeh_montaza, test_mjerenje_poluglasova (47) + test_montaza, test_pipeline, test_pokusaji, test_titlovi, test_kraj_recenice, test_prijelazi, test_skrati (83) zeleni.
 - Za Marka: ništa novo; #188, #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: M17.2d2 ili M17.2e (buka auta — za Sunčani4M važnije: u buci se i dalje čuje više od pola).
+- **CI (50640c2):** pipeline Linux + Windows (Windows prvi put prekinut na 45 min pri 95 % — spor stroj, i Linux je trajao 35 umjesto 26 min za iste testove; ponovljen zelen), transkripcija, pokušaji, poluglasovi ✅ → **PR #195 spojen** (upisano u sljedećem krugu). Verzija 0.99.31.
+
+## 2026-12-11 16:15 — M17.2e1 Poluglas u buci auta
+- Živa specifikacija: Claude Docs alati u ovom krugu nisu korišteni — vrijedi SPEC.md. PR #195 (M17.2d1) dovršen i spojen (gore). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188 bez Markova odgovora.
+- Redoslijed: M17.2e ispred M17.2d2 (Sunčani4M se snima u autu; u buci je razlika bila ~20 bodova). M17.2e podijeljen: e1 (ovaj krug), e2 provjera na Markovoj snimci iz auta `[čeka Marka]`.
+- Podaci: 4 nova ručna pokretanja `poluglasovi.yml` s bukom — 40 @ 10, 100 @ 15, 200 @ 5, 300 @ 10 dB → sad svaka od 6 datoteka Sabora ima i bučnu inačicu (24 paketa).
+- Novo (proizvod, 0.99.32): `models/poluglas.npz` iznova naučen na 24 paketa (ista arhitektura, oba stupnja, prag 0,7 / 0,5). `poluglas.py`: `bez_buke` / `podloga_buke` / `model_cisti` — ulaz bez buke (razina iz govornog pojasa + spektralno oduzimanje) kad model nosi ključ `cisti`; isporučeni model ga ne nosi (isprobano, s dovoljno bučnih podataka isto kao bez). `uci_poluglas.py --cisti [faktor]`. README, SKILL.md.
+- **Rezultat (unakrsno, 0,7 / 0,5):** iste bučne snimke kao prije (160 @ 10, 250 @ 5): reel **57 → 49 %**, dugo **45 → 39 %**, lažnih 0,34 → 0,14 / min; svih 6 bučnih: reel 44 %, dugo 40 % — **8 / 7 bodova lošije od čistog (cilj ≤ 10 ✅)**; čisto reel 36 %, dugo 33 % (bez pogoršanja u granicama šuma). Nalaz: širokopojasna razina u autu je samo brujanje (korelacija s čistim 0,02), ali model to sam nauči kad ima bučnih primjera.
+- Glavni (0.99.31) na neviđenoj datoteci 60 @ 10 dB kroz pravi lanac (ručno, posao 150158091455): dugo 26 / 64 (41 %) — usporedba s ovim PR-om u CI-ju (60 @ 10 na grani).
+- Testovi: `test_poluglas.py` +4 (razina govornog pojasa vidi govor ispod brujanja, podloga prati skok buke, model s `cisti` računa na čistom ulazu / bez njega kao prije, `uci` zapiše `cisti` / `oduzmi`).
+- Za Marka: ništa novo; ako ti u epizodi iz auta „eee” ostaje ili nešto zvuči odrezano, javi vrijeme (#166). #188, #173, #162, #157 i #38 i dalje vrijede.
+- Sljedeće: M17.2d2 (jači model) ili M17.3.
