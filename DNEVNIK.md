@@ -1959,3 +1959,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `test_smijeh.py` +4, `test_smijeh_montaza.py` +1 (pravi render sa smijehom u naletima). Lokalno ≈ 330 testova analize / isječaka / skrati / serije / uredi / rendera zeleni osim `test_grafika::test_render_bez_hyperframesa_ne_pada` (lokalno pada i na `main`, okolina).
 - Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: M16.4 pregled M16 (demo + issue).
+- **CI (71bffa1):** pipeline Linux + Windows, transkripcija Linux + Windows, mjerenje smijeha (`rub` na svježem pokretanju: iste brojke — 0.99.26 58 % / 0,26 s / 20 %, 0.99.27 59 % / 0,22 s / 17 %) ✅ → **PR #186 spojen.** Verzija 0.99.27.
