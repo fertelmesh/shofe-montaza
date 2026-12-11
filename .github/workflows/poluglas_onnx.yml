@@ -1,0 +1,90 @@
+name: poluglas w2v-BERT u ONNX-u
+
+# M17.2d2b: referentni model poluglasa (classla/wav2vecbert2-filledPause, w2v-BERT 2.0, Apache-2.0, ~600 M
+# parametara) — koliko bi koštao u proizvodu samo za reel. tests/poluglas_onnx.py: izvoz torch → ONNX fp32 + int8
+# (dinamička kvantizacija MatMul, po tenzoru i po kanalu), ulaz modela računa numpy (bez transformersa), pa na
+# govoru iz Sabora (ParlaSpeech-HR, ista snimka kao poluglasovi.yml): veličina, sekunde po minuti govora na
+# 4 i 2 niti, RAM, i slaganje s torchom (Δp po okviru, poluglasovi: odziv / preciznost / F1). torch +
+# transformers + onnxscript samo ovdje. Ručno i PR koji mijenja ovo mjerenje.
+
+on:
+  workflow_dispatch:
+    inputs:
+      datoteka:
+        description: "redni broj parquet datoteke ParlaSpeech-HR (0–325)"
+        default: "60"
+      minuta:
+        description: "minuta govora"
+        default: "10"
+      sjeme:
+        description: "sjeme"
+        default: "5"
+  pull_request:
+    paths:
+      - tests/poluglas_onnx.py
+      - .github/workflows/poluglas_onnx.yml
+
+concurrency:
+  group: poluglas-onnx-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+  HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+  DATOTEKA: ${{ inputs.datoteka || '60' }}
+  MINUTA: ${{ inputs.minuta || '10' }}
+  SJEME: ${{ inputs.sjeme || '5' }}
+
+jobs:
+  onnx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt pyarrow
+      # torch (BSD-3) + transformers (Apache-2.0) + onnxscript (MIT) samo za izvoz i referencu; proizvod ih ne treba
+      - run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "transformers>=4.45" onnxscript
+      - uses: actions/cache@v5
+        with:
+          path: sabor_izvor
+          key: parlaspeech-hr-${{ env.DATOTEKA }}-v1
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/huggingface/hub/models--classla--wav2vecbert2-filledPause
+          key: hf-classla-filledpause-v1
+      - name: Snimka od govora u Saboru (ParlaSpeech-HR)
+        run: |
+          python tests/make_sabor.py popis --izvor sabor_izvor --datoteka "$DATOTEKA"
+          python tests/make_sabor.py govor --minuta "$MINUTA" --sjeme "$SJEME" --izvor sabor_izvor --datoteka "$DATOTEKA"
+      - name: Referenca (torch + transformers)
+        run: python tests/poluglas_onnx.py pokreni govor --torch --izlaz p/torch.npz --niti 4
+      - name: Izvoz u ONNX (fp32, int8, int8 po kanalu)
+        run: |
+          python tests/poluglas_onnx.py izvoz --izlaz onnx
+          ls -la onnx
+          df -h .
+      - name: ONNX na govoru
+        run: |
+          python tests/poluglas_onnx.py pokreni govor --onnx onnx/fp32.onnx --izlaz p/fp32.npz --niti 4
+          python tests/poluglas_onnx.py pokreni govor --onnx onnx/int8.onnx --izlaz p/int8.npz --niti 4
+          python tests/poluglas_onnx.py pokreni govor --onnx onnx/int8pc.onnx --izlaz p/int8pc.npz --niti 4
+          python tests/poluglas_onnx.py pokreni govor --onnx onnx/int8pc.onnx --izlaz p/int8pc_2.npz --niti 2 --oznaka "onnx int8pc, 2 niti"
+      - name: Tablica
+        if: always()
+        run: |
+          nproc
+          python tests/poluglas_onnx.py usporedi p/torch.npz p/fp32.npz p/int8.npz p/int8pc.npz p/int8pc_2.npz --izvoz onnx/izvoz.json --json p/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: poluglas-onnx
+          path: |
+            p/*.json
+            onnx/izvoz.json
+          retention-days: 30
