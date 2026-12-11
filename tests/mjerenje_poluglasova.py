@@ -9,9 +9,11 @@ Koliko čega — ovdje.
 
 Referenca bez ručnog označavanja: `classla/wav2vecbert2-filledPause` (Apache-2.0; w2v-BERT 2.0, okviri 20 ms;
 na hrvatskom ParlaSpeechu F1 0,91) — samo u CI-ju (HuggingFace; torch + transformers samo ovdje, ne u proizvodu).
-Model se pusti na svaku snimku VoxPopulija posebno (5–25 s, kao u treningu ≤ 30 s), naknadna obrada kao u modelu:
+Model se pusti na svaku snimku izvora posebno (5–30 s, kao u treningu ≤ 30 s), naknadna obrada kao u modelu:
 poluglas kraći od 0,08 s van, poluglas na samom početku ili kraju snimke van (rub segmentacije).
-Govor: tests/make_govori.py (cijeli govori zastupnika iz VoxPopuli hr, CC0 — Europski parlament, dio slobodan).
+Govor (isti referenca.json): tests/make_sabor.py (M17.2a2, zadano — govori u Hrvatskom saboru iz ParlaSpeech-HR,
+rasprave i replike) ili tests/make_govori.py (M17.2a — VoxPopuli hr, Europski parlament; čitano, 3 poluglasa u
+21 min).
 
 Dva načina, oba kao kod Marka (zadane postavke proizvoda):
   * `reel` — svaki govor (~1–2 min) svoj projekt → transcribe.py `--motor auto` (= whisper, kao reel);
