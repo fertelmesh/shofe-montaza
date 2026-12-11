@@ -435,3 +435,56 @@ def test_analyze_kraj_smijeha_iz_glasnoce(tmp_path, monkeypatch):
         [{"vrsta": "smijeh", "od": 0.5, "do": 3.5, "sigurnost": 0.2}], "", 0.1))
     z = analyze.analyze(p, with_video=False)["zvukovi"][0]
     assert z["do"] == 3.5 and z["kraj_zvuka"] == pytest.approx(1.5 + S.RUB_REP, abs=0.06)
+
+
+def test_rub_ne_prelazi_sljedecu_recenicu():
+    """M17.1: glasni niz iza tišine je sljedeća rečenica, ne smijeh (demo M16: smijeh stvarno do 14,7 s, nađen
+    10–16 s, rečenica iza 0,9 s tišine → bilo je „utihne 00:16.00")."""
+    db = np.full(400, -70.0)
+    db[int(12.1 / 0.05):int(14.7 / 0.05)] = -20.0   # smijeh
+    db[int(15.6 / 0.05):int(17.0 / 0.05)] = -25.0   # sljedeća rečenica
+    segs = [{"id": 3, "od": 8.0, "do": 12.0}, {"id": 4, "od": 15.6, "do": 17.0}]
+    rijeci = [{"w": "poanta.", "s": 11.4, "e": 12.0}, {"w": "nula", "s": 13.0, "e": 13.0},
+              {"w": "Dalje", "s": 15.6, "e": 16.0}, {"w": "ide", "s": 16.0, "e": 17.0}]
+    zv = [{"vrsta": "smijeh", "od": 10.0, "do": 16.0, "iza": 3}]
+    assert S.granica_govora(zv[0], segs, rijeci) == 15.6       # riječ nultog trajanja ne računa se
+    S.rub_iz_glasnoce(zv, db, 0.05, -50.0, segs, rijeci)
+    assert zv[0]["kraj_zvuka"] == pytest.approx(14.7 + S.RUB_REP, abs=0.06)
+    staro = [dict(zv[0])]
+    del staro[0]["kraj_zvuka"]
+    S.rub_iz_glasnoce(staro, db, 0.05, -50.0)                  # bez riječi: kao 0.99.27
+    assert staro[0]["kraj_zvuka"] == 16.0
+    bez_iza = [{"vrsta": "smijeh", "od": 10.0, "do": 16.0}]   # bez poante granice nema (riječi iza od su možda poanta)
+    S.rub_iz_glasnoce(bez_iza, db, 0.05, -50.0, segs, rijeci)
+    assert bez_iza[0]["kraj_zvuka"] == 16.0
+    # tih smijeh (nema glasnog niza prije sljedeće rečenice) → najkasnije do nje, ne do − odmak iza nje
+    tih = np.full(400, -70.0)
+    tih[int(15.6 / 0.05):int(17.0 / 0.05)] = -25.0
+    z = [{"vrsta": "smijeh", "od": 10.0, "do": 16.0, "iza": 3}]
+    S.rub_iz_glasnoce(z, tih, 0.05, -50.0, segs, rijeci)
+    assert z[0]["kraj_zvuka"] == 15.6 and S.kraj_repa(z[0]) == 15.6
+    # sljedeća rečenica tek iza nađenog smijeha → bez granice, isto kao prije
+    kasno = [{"w": "poanta.", "s": 11.4, "e": 12.0}, {"w": "Dalje", "s": 16.5, "e": 17.0}]
+    z = [{"vrsta": "smijeh", "od": 10.0, "do": 16.0, "iza": 3}]
+    assert S.granica_govora(z[0], segs, kasno) is None
+    assert S.granica_govora(z[0], [{"id": 9, "od": 0, "do": 1}], rijeci) is None
+
+
+def test_analyze_kraj_smijeha_do_sljedece_recenice(tmp_path, monkeypatch):
+    """M17.1 kroz analyze.py: poanta 0–1,5 s, smijeh 1,6–3 s, tišina, sljedeća rečenica 3,8–5 s; model „čuje"
+    smijeh 0,5–5 s → kraj_zvuka 3,3 s (prije 5,0), i analiza.txt kaže „utihne 00:03.3"."""
+    import analyze
+    p = tmp_path / "proj"
+    p.mkdir()
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=f=300:d=5:sample_rate=48000",
+                    "-af", "volume='if(between(t,1.5,1.6)+between(t,3.0,3.8),0,1)':eval=frame",
+                    "-c:a", "aac", str(p / "source.mp4")], check=True)
+    (p / "transcript.json").write_text(json.dumps({"language": "hr", "words": [
+        {"w": "Eto", "s": 0.0, "e": 0.7}, {"w": "poanta.", "s": 0.7, "e": 1.5},
+        {"w": "Idemo", "s": 3.8, "e": 4.4}, {"w": "dalje.", "s": 4.4, "e": 5.0}]}), encoding="utf-8")
+    monkeypatch.setattr(S, "analiziraj", lambda x, t, threads=2: (
+        [{"vrsta": "smijeh", "od": 0.5, "do": 5.0, "sigurnost": 0.2}], "", 0.1))
+    a = analyze.analyze(p, with_video=False)
+    z = a["zvukovi"][0]
+    assert z["iza"] == a["odsjecci"][0]["id"]
+    assert z["kraj_zvuka"] == pytest.approx(3.0 + S.RUB_REP, abs=0.06)
