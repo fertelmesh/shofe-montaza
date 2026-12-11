@@ -1960,3 +1960,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo; #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: M16.4 pregled M16 (demo + issue).
 - **CI (71bffa1):** pipeline Linux + Windows, transkripcija Linux + Windows, mjerenje smijeha (`rub` na svježem pokretanju: iste brojke — 0.99.26 58 % / 0,26 s / 20 %, 0.99.27 59 % / 0,22 s / 17 %) ✅ → **PR #186 spojen.** Verzija 0.99.27.
+
+## 2026-12-11 02:30 — M16.4 Pregled M16 (demo + issue)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173 bez Markova odgovora.
+- Novo: `tests/make_demo_m16.py` (lokalno, bez Claudea; model smijeha jednom s GitHuba) → `demo/M16_naredbe.mp4` (2:41, 6,0 MB) + `demo/M16_naredbe.png`. (1) 5 primjera iz **spremljenih pravih agenata** (Opus / Sonnet 5.5): Markova naredba → naredba alata kako ju je agent napisao → njegov odgovor iz ODGOVORI.md → transkript (whisper) s prekriženim / vraćenim rečenicama + traka cijelog reela; presuda istom ocjenom kao testovi. (2) Tablica svih M16 mjerenja izračunata iznova: **556 / 564 (99 %)**, 18 pokretanja agenata; najčešći promašaj dvosmislena n13. (3) Smijeh: espeak reel (vic + sintetski smijeh od 4 glasa „ha-ha”) kroz pravi lanac prepare → analyze (CED-small ga je stvarno našao: 10–16 s, sigurnost 0,27; stvarni 12,1–14,7 s) → plan → render, 0.99.25 (bez `smijeh`) 0:17 naspram 0.99.27 0:20; valni oblik i kadrovi pogledani — smijeh je u novom videu, tišina iza njega nije.
+- Nalaz usput: `kraj_zvuka` = 16,0 s („utihne 00:16.00” u analiza.txt) — glasni niz unutar nađenog smijeha bila je sljedeća rečenica iza 0,9 s tišine. Montaža je ispravna (rep_iza staje na sljedećoj riječi), ali karta i procjene trajanja vide prekasni kraj → novi zadatak **M17.1**.
+- Demo M15 maknut iz `demo/` (link na a55d55e u demo/README.md); `test_demo_m15` provjerava link.
+- Testovi: novi `tests/test_demo_m16.py` (odgovori agenata u 5 različitih zapisa, sažimanje izvatka, brojke = testovi, 5 primjera pogođeno sa stvarnim odgovorom, sinteza smijeha, datoteke). Lokalno test_demo_m14/15/16 zeleni (24).
+- **Kraj M16.** Issue „Pregled M16” za Marka (3–5 naredbi njegovim riječima na pravom reelu; smijeh iza vica).
+- Sljedeće: M17.0 plan (sljedeća rupa prema „Gotovo kad”), M17.1.

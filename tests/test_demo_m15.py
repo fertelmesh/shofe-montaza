@@ -86,9 +86,7 @@ def test_dio_spoja_uspravno_na_sredini(tmp_path):
 
 
 def test_demo_datoteke():
-    for ime in ("M15_uvoz.mp4", "M15_uvoz.png"):
-        p = D.DEMO / ime
-        assert p.exists() and p.stat().st_size / 1e6 <= D.M2.MAX_MB, ime
+    # M16.4: demo M15 zamijenjen demom M16; ostaje u povijesti (link u demo/README.md)
     readme = (D.DEMO / "README.md").read_text(encoding="utf-8")
-    assert "M15_uvoz.mp4" in readme and "make_demo_m15.py" in readme
+    assert "make_demo_m15.py" in readme and "#173" in readme
     assert not list(D.DEMO.glob("M14_*"))
