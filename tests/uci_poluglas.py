@@ -37,6 +37,7 @@ PRAG_REF = 0.5
 LAKI_UDIO = 0.35             # udio lakih negativnih okvira koji ulaze u učenje (s težinom 1 / LAKI_UDIO)
 LAKI_P = 0.02
 LAKI_RAZMAK = 15             # okvira (0,3 s) od svakog okvira s referencom ≥ 0,3
+CISTI = None                 # M17.2e: faktor oduzimanja buke (poluglas.bez_buke); model nosi `cisti` / `oduzmi`
 
 
 def projekti(rad):
@@ -70,7 +71,7 @@ def skup(radovi, udio=1.0, sjeme=0, tezine=False):
     X, Y, T = [], [], []
     for r in radovi:
         for _, db, mel, p, words, _, _ in projekti(r):
-            M = poluglas.matrica(db, mel, words)
+            M = poluglas.matrica(db, mel, words, cisti=CISTI)
             uzmi = np.ones(len(p), bool)
             t = np.ones(len(p), np.float32)
             if udio < 1:
@@ -101,6 +102,8 @@ def uci(radovi, skriveni=SKRIVENI, sjeme=0, udio=LAKI_UDIO, alpha=1e-2, ispis=No
         m[f"W{k}"], m[f"b{k}"] = W.astype(np.float32), b.astype(np.float32)
     if prag:
         m["prag"], m["nastavak"] = np.float32(prag[0]), np.float32(prag[1])
+    if CISTI is not None:
+        m["cisti"], m["oduzmi"] = np.float32(1), np.float32(CISTI)
     return m
 
 
@@ -123,7 +126,7 @@ def uci_drugi(radovi, p1, skriveni=(16,), sjeme=0, udio=LAKI_UDIO, alpha=1e-2, i
     X, Y, T = [], [], []
     for r in radovi:
         for ime, db, mel, p, words, _, _ in projekti(r):
-            F = poluglas.matrica_drugog(p1[r][ime], poluglas._osnova(db, mel, words), words)
+            F = poluglas.matrica_drugog(p1[r][ime], poluglas._osnova(db, mel, words, cisti=CISTI), words)
             lak = laki(p)
             uzmi = ~lak | (rng.random(len(p)) < udio)
             t = np.ones(len(p), np.float32)
@@ -261,6 +264,8 @@ def main(argv=None):
     s.add_argument("--alpha", type=float, default=1e-2)
     s.add_argument("--prag", help="prag/nastavak spremljen u model, npr. 0.7/0.4")
     s.add_argument("--drugi", action="store_true", help="M17.2d: + drugi stupanj (RAD kao SKUPINA=RAD)")
+    s.add_argument("--cisti", type=float, nargs="?", const=poluglas.BUKA_ODUZMI,
+                   help="M17.2e: ulaz bez buke (razina iz govornog pojasa; broj = faktor oduzimanja podloge, 0 = ne)")
     s = sub.add_parser("provjeri")
     s.add_argument("--uci", nargs="+", required=True)
     s.add_argument("--test", nargs="+", required=True)
@@ -272,11 +277,14 @@ def main(argv=None):
     s.add_argument("--pragovi", default=f"{poluglas.PRAG}/{poluglas.NASTAVAK}",
                    help="parovi prag/nastavak histereze odvojeni zarezom, npr. 0.5/0.3,0.7/0.4")
     s.add_argument("--drugi", action="store_true", help="M17.2d: + drugi stupanj")
+    s.add_argument("--cisti", type=float, nargs="?", const=poluglas.BUKA_ODUZMI, help="M17.2e: kao kod `uci`")
     s.add_argument("--json")
     s = sub.add_parser("primijeni")
     s.add_argument("rad")
     s.add_argument("--model")
     a = ap.parse_args(argv)
+    global CISTI
+    CISTI = getattr(a, "cisti", None)
     if a.cmd == "uci":
         kw = dict(skriveni=[int(x) for x in a.skriveni.split(",")], udio=a.udio, alpha=a.alpha, ispis=print,
                   prag=tuple(float(v) for v in a.prag.split("/")) if a.prag else None)

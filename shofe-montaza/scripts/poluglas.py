@@ -13,6 +13,10 @@ model nosi i svoj prag histereze (`prag` / `nastavak`, izabran unakrsnom provjer
 Od 0.99.31 (M17.2d) model ima i **drugi stupanj** (ključevi `D_…`): mali MLP koji gleda vjerojatnosti prvog
 stupnja ±1 s oko okvira (dulji kontekst: gdje „eee” počinje i završava, je li sam ili usred riječi), mirnoću
 spektra, glasnoću i riječi / stanke oko okvira. Prag modela vrijedi za konačnu vjerojatnost.
+Od 0.99.32 (M17.2e, buka auta za Sunčani4M) model je učen i na istim govorima s bukom auta. Model s ključem
+`cisti` računao bi na ulazu bez buke (`bez_buke`: razina okvira samo iz govornog pojasa ~470–4500 Hz, podloga
+buke po mel pojasu oduzeta u snazi) — isprobano, s dovoljno bučnih podataka isto kao bez, pa ga isporučeni
+model ne traži (ODLUKE.md M17.2e1).
 
 edit.json "poluglasovi": [{"od", "do", "p"}] — render.py izreže te dijelove i usred riječi (riječ ostaje u titlu);
 "zadrzi": true = ipak ostavi (ne reži). SHOFE_POLUGLASOVI=0 isključi.
@@ -48,6 +52,14 @@ MIRNOCA2 = (31, 51)
 NEMIR = 21
 STANKA_MAX = 2.0             # s: udaljenost do susjedne riječi se reže na ovo
 MODEL = Path(__file__).resolve().parent.parent / "models" / "poluglas.npz"
+# M17.2e: buka (auto) — razina okvira samo iz govornog pojasa (bez brujanja motora) i podloga buke po mel pojasu
+# (BUKA_PERCENTIL snage u pomičnom prozoru) oduzeta u snazi: max(P − oduzmi·N, BUKA_POD·N). Model s ključem
+# `cisti` (= 1; `oduzmi` = faktor) to traži; stari model bez njega radi kao prije.
+BUKA_PERCENTIL = 10
+BUKA_PROZOR = 500            # okvira (10 s) — podloga prati promjenu buke (ubrzanje, prozor)
+BUKA_ODUZMI = 1.0
+BUKA_POD = 0.1
+GOVOR_POJASI = slice(5, 26)  # mel pojasi ~300–4500 Hz: razina okvira bez brujanja motora
 
 
 def ukljuceno():
@@ -166,9 +178,47 @@ def _okvir_prosjek(a, w):
     return ((c[w:] - c[:-w]) / w).astype(np.float32)
 
 
-def _osnova(db, mel, words, pomak=0.0):
+def podloga_buke(P, prozor=BUKA_PROZOR, percentil=BUKA_PERCENTIL):
+    """Podloga buke (n × pojasi, snaga): percentil snage po pojasu u prozorima od `prozor` okvira (pola preklopa),
+    linearno između središta prozora. Kratka snimka (≤ prozor) → jedan percentil za cijelu."""
+    P = np.asarray(P, np.float32)
+    n = len(P)
+    if n <= prozor:
+        return np.repeat(np.percentile(P, percentil, axis=0)[None, :], n, 0).astype(np.float32)
+    h = prozor // 2
+    sred = list(range(h, n - h, h)) or [n // 2]
+    N = np.stack([np.percentile(P[max(0, c - h):c + h], percentil, axis=0) for c in sred])
+    t = np.arange(n)
+    return np.stack([np.interp(t, sred, N[:, j]) for j in range(P.shape[1])], 1).astype(np.float32)
+
+
+def bez_buke(mel_db, oduzmi=None):
+    """M17.2e: log-mel (dB) → (log-mel, razina okvira u dB samo iz govornog pojasa GOVOR_POJASI). Širokopojasna
+    razina (RMS) u autu je gotovo sva brujanje motora ispod 300 Hz (s razinom čistog govora korelira 0,02, razina
+    govornog pojasa 0,87). `oduzmi` (zadano BUKA_ODUZMI; 0 = ne) = spektralno oduzimanje podloge buke."""
+    P = 10 ** (np.asarray(mel_db, np.float32) / 10)
+    oduzmi = BUKA_ODUZMI if oduzmi is None else oduzmi
+    if oduzmi > 0:
+        N = podloga_buke(P)
+        P = np.maximum(P - oduzmi * N, BUKA_POD * N)
+    razina = 10 * np.log10(P[:, GOVOR_POJASI].sum(1) + 1e-12)
+    return (10 * np.log10(P + 1e-12)).astype(np.float32), razina.astype(np.float32)
+
+
+def model_cisti(model=None):
+    """M17.2e: None = ulaz kao prije; broj = model traži ulaz bez buke (bez_buke) s tim faktorom oduzimanja."""
+    m = model or ucitaj()
+    if "cisti" not in m or float(m["cisti"]) <= 0:
+        return None
+    return float(m["oduzmi"]) if "oduzmi" in m else BUKA_ODUZMI
+
+
+def _osnova(db, mel, words, pomak=0.0, cisti=None):
+    """`cisti` (M17.2e): None / False = kao prije; True ili broj (faktor oduzimanja) = bez_buke."""
     db = np.asarray(db, np.float32)
     mel = np.asarray(mel, np.float32) / 2 - 120
+    if cisti is not None and cisti is not False:
+        mel, db = bez_buke(mel, oduzmi=float(cisti))
     n = len(db)
     glas = db > np.percentile(db, 40) if n else db > 0
     if glas.sum() < 10:
@@ -188,10 +238,10 @@ def _redci(osn, od=0, do=None):
     return np.hstack(F).astype(np.float32)
 
 
-def matrica(db, mel, words, pomak=0.0):
+def matrica(db, mel, words, pomak=0.0, cisti=None):
     """Ulaz klasifikatora za svaki okvir (float32, n × D): mel u okolini (normiran na snimku), mirnoća spektra,
-    glasnoća u okolini, riječ (znacajke_rijeci)."""
-    return _redci(_osnova(db, mel, words, pomak))
+    glasnoća u okolini, riječ (znacajke_rijeci). `cisti` (M17.2e): mel i razina bez podloge buke."""
+    return _redci(_osnova(db, mel, words, pomak, cisti))
 
 
 def matrica_drugog(p1, osn, words, pomak=0.0):
@@ -267,7 +317,7 @@ def vjerojatnosti_okvira(db, mel, words, pomak=0.0, model=None, prvi=False):
     stupnjem (M17.2d) → konačna vjerojatnost; `prvi` = samo prvi stupanj."""
     if len(db) < 2:
         return np.zeros(len(db), np.float32)
-    osn = _osnova(db, mel, words, pomak)
+    osn = _osnova(db, mel, words, pomak, model_cisti(model))
     n = len(db)   # u komadima: 60 min = 180 000 okvira × 365 značajki bi bilo ~260 MB odjednom
     p1 = np.concatenate([vjerojatnosti(_redci(osn, k, min(n, k + KOMAD)), model) for k in range(0, n, KOMAD)])
     if prvi or not ima_drugi(model):
