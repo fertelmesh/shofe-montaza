@@ -10,11 +10,15 @@ iz ami_public_manual_1.6.2.zip. Ništa od toga ne ide u repozitorij (smijeh.yml 
   python tests/mjerenje_smijeha.py tablica --rad rad [--json rad/smijeh.json]
   python tests/mjerenje_smijeha.py izvoz --rad rad --paket paket.npz      # CI: paket u log (base64)
   python tests/mjerenje_smijeha.py uvoz LOG --rad rad                     # lokalno: iz loga natrag u rad/
+  python tests/mjerenje_smijeha.py rep --rad rad                          # M16.3c: smijeh iza poante u montaži
+  python tests/mjerenje_smijeha.py rub --rad rad                          # M16.3d: kraj smijeha iz glasnoće
 
 M16.3b: `mjeri` sprema vjerojatnosti ~40 oznaka AudioSeta (smijeh, govor, disanje, kašalj, pljesak, auto…) po
 prozoru, za svaki model CED (tiny / mini / small / base, Apache-2.0) — kvantizirano u uint8 (√p · 255), da paket
 stane u log posla i da se lokalno mogu isprobati drukčiji načini otkrivanja bez ponovnog puštanja modela.
 `negativ` = snimka bez smijeha (FLEURS hr + buka auta DEMAND): koliko krivih smijeha na sat u autu.
+M16.3d: `mjeri` sprema i razinu zvuka po 50 ms (kao analyze.window_db, uint8 po 0,5 dB) i vremena svih riječi
+iz oznaka AMI-ja → `rub` mjeri koliko smijeha iza poante ostaje i koliko tišine do PRAVE sljedeće riječi.
 
 Što se broji (vrijeme u sekundama sastanka):
   * smijeh u referenci = unija smijeha svih govornika (rupe < 0,3 s spojene); „zajednički" = smijalo se ≥ 2 ljudi,
@@ -108,6 +112,41 @@ def smijeh_iz_xml(txt):
         if b > a:
             out.append((a, b))
     return out
+
+
+def rijeci_iz_xml(txt):
+    """[(od, do)] svih izgovorenih riječi iz *.words.xml (<w starttime=… endtime=…>, bez interpunkcije)."""
+    out = []
+    for m in re.finditer(r"<w\b([^>]*)>", txt):
+        at = dict(re.findall(r'([\w:]+)="([^"]*)"', m.group(1)))
+        if at.get("punc") == "true":
+            continue
+        try:
+            a, b = float(at["starttime"]), float(at["endtime"])
+        except (KeyError, ValueError):
+            continue
+        if b >= a:
+            out.append((a, b))
+    return out
+
+
+def rijeci(zip_put, sastanak):
+    """→ np.int32 (n, 2) u centisekundama: riječi svih govornika, poredane po početku."""
+    sve = []
+    with zipfile.ZipFile(zip_put) as z:
+        for ime in z.namelist():
+            if re.search(rf"(?:^|/){re.escape(sastanak)}\.[A-Z]\.words\.xml$", ime):
+                sve += rijeci_iz_xml(z.read(ime).decode("utf-8", "replace"))
+    a = np.round(np.array(sorted(sve), np.float64).reshape(-1, 2) * 100).astype(np.int32)
+    return a
+
+
+def kvant_db(db):
+    return np.clip(np.round((np.asarray(db, np.float32) + 90.0) * 2), 0, 255).astype(np.uint8)
+
+
+def dekvant_db(q):
+    return q.astype(np.float32) / 2 - 90.0
 
 
 def referenca(zip_put, sastanak):
@@ -262,6 +301,10 @@ def cmd_mjeri(a):
             print(f"{m}: u oznakama nema smijeha — preskačem", flush=True)
             continue
         x = ucitaj_zvuk(wav)
+        # M16.3d: razina zvuka kao u analyze.py i prave riječi (za tišinu iza smijeha do sljedeće riječi)
+        import analyze
+        np.save(rad / f"{m}__db.npy", kvant_db(analyze.window_db(x)))
+        np.save(rad / f"{m}__rijeci.npy", rijeci(zip_put, m))
         out = {"sastanak": m, "trajanje": round(len(x) / smijeh.SR, 1), "referenca": ref,
                "postavke": mjeri_zvuk(x, m, rad, modeli, postavke, a.threads)}
         (rad / f"{m}.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -424,7 +467,7 @@ def rep(rad, kljuc=None, odmaci=(0.0, 0.5, 0.75, 1.0), maxi=(2.0, 3.0, 4.0)):
             continue
         P, prozor, korak = P_grupe(rad, s, kljuc)
         z = [(x["od"], x["do"]) for x in S.nadji(P, s["trajanje"], prozor, korak) if x["vrsta"] == "smijeh"]
-        podaci.append((s["referenca"], z))
+        podaci.append((s["referenca"], z))   # rep_iza dobije (od, do − odmak) — način 0.99.26, bez glasnoće
         for od, do in z:
             m = [r for r in s["referenca"] if r["od"] < do and r["do"] > od]
             if m:
@@ -446,7 +489,7 @@ def rep(rad, kljuc=None, odmaci=(0.0, 0.5, 0.75, 1.0), maxi=(2.0, 3.0, 4.0)):
                         if not vazan(r):
                             continue
                         tot += min(r["do"] - r["od"], mx)
-                        hi = S.rep_iza(r["od"], z, r["do"] + 0.5)
+                        hi = S.rep_iza(r["od"], [(a, b - odmak) for a, b in z], r["do"] + 0.5)
                         if hi <= r["od"]:
                             continue
                         n += 1
@@ -458,6 +501,129 @@ def rep(rad, kljuc=None, odmaci=(0.0, 0.5, 0.75, 1.0), maxi=(2.0, 3.0, 4.0)):
     finally:
         S.REP_ODMAK, S.REP_MAX = stari
     return out
+
+
+RUB_POMACI = (-3.0, 0.0, 3.0)
+RUB_TRAJANJA = ((0.05, 0.0), (0.3, 0.0), (0.3, 0.1), (0.4, 0.1), (0.5, 0.1))   # (najkraći niz, premoštena rupa) s
+RUB_REPOVI = (0.15, 0.3)
+# polovice skupa: prva 4 sastanka (M16.3) i druga 4 (M16.3b) — odluka mora vrijediti na obje
+STARA = ("EN2002a", "ES2002a", "IS1009a", "TS3003a")
+
+
+def _postotak(v, p):
+    return round(float(np.percentile(v, p)), 2) if len(v) else None
+
+
+def snimke_rub(rad, kljuc):
+    """Sastanci s razinom zvuka i riječima (M16.3d) → [{ref, z (nađeni smijeh), db, thr, pocetci}]."""
+    import analyze
+    import smijeh as S
+    out = []
+    for s in ucitaj_rad(rad):
+        if s.get("negativ") or not (Path(rad) / f"{s['sastanak']}__db.npy").exists():
+            continue
+        P, prozor, korak = P_grupe(rad, s, kljuc)
+        db = dekvant_db(np.load(Path(rad) / f"{s['sastanak']}__db.npy"))
+        rij = np.load(Path(rad) / f"{s['sastanak']}__rijeci.npy").astype(np.float64) / 100
+        out.append({"sastanak": s["sastanak"], "ref": s["referenca"], "db": db,
+                    "z": [x for x in S.nadji(P, s["trajanje"], prozor, korak) if x["vrsta"] == "smijeh"],
+                    "thr": analyze.silence_threshold(db)[0], "pocetci": list(rij[:, 0])})
+    return out
+
+
+def _sljedeca(sn, t):
+    import bisect
+    i = bisect.bisect_left(sn["pocetci"], t)
+    return sn["pocetci"][i] if i < len(sn["pocetci"]) else None
+
+
+def ocijeni_rub(snimke, kraj_fn, mx):
+    """kraj_fn(nađeni smijeh, snimka) → kraj_repa. Vidi rub()."""
+    import smijeh as S
+    kept = tot = 0.0
+    visci, rubovi = [], []
+    for sn in snimke:
+        sm = sorted((x["od"], kraj_fn(x, sn)) for x in sn["z"])
+        for od, k in sm:
+            pr = [r for r in sn["ref"] if r["od"] < k + 0.5 and r["do"] > od]
+            if pr:
+                rubovi.append(k - max(r["do"] for r in pr))
+        for r in sn["ref"]:
+            if not vazan(r):
+                continue
+            tot += min(r["do"] - r["od"], mx)
+            slj = _sljedeca(sn, r["do"])
+            slj = r["do"] + 30 if slj is None else slj
+            hi = S.rep_iza(r["od"], sm, slj)
+            if hi <= r["od"]:
+                continue
+            kept += min(hi, r["do"], r["od"] + mx) - r["od"]
+            visci.append(max(0.0, min(hi, slj) - r["do"]))
+    v = np.array(visci)
+    return {"nadeno": len(v), "zadrzano": round(kept / max(tot, 1e-9), 3),
+            "visak": round(float(v.mean()), 2) if len(v) else 0.0, "visak_med": _postotak(v, 50),
+            "visak_preko_05": round(float((v > 0.5).mean()), 3) if len(v) else 0.0,
+            "rub_kraj": [_postotak(rubovi, p) for p in (10, 25, 50, 75, 90)]}
+
+
+def rub(rad, kljuc=None, pomaci=RUB_POMACI, trajanja=RUB_TRAJANJA, repovi=RUB_REPOVI, mx=None):
+    """M16.3d: kraj smijeha iz glasnoće (smijeh.kraj_iz_glasnoce) naspram kraja nađenog − REP_ODMAK (0.99.26),
+    s PRAVIM riječima.
+
+    Za svaki važni smijeh iz reference: poanta završi kad smijeh počne, sljedeća riječ = prva riječ (bilo čija) koja
+    počne iza kraja smijeha. Montaža (smijeh.rep_iza) zadrži do `hi` → zadržano = udio prvih `mx` s smijeha,
+    višak = tišina iza smijeha koja ostane (do sljedeće riječi). Rubovi = kraj_repa − kraj pravog smijeha.
+    Svaki redak i za polovice skupa (`stara`, `nova`)."""
+    import smijeh as S
+    kljuc = kljuc or f"{S.CED} {S.PROZOR:g}:{S.KORAK:g}"
+    mx = mx or S.REP_MAX
+    snimke = snimke_rub(rad, kljuc)
+    if not snimke:
+        sys.exit("nema razine zvuka (mjerenje prije M16.3d?)")
+    dijelovi = {"stara": [x for x in snimke if x["sastanak"] in STARA],
+                "nova": [x for x in snimke if x["sastanak"] not in STARA]}
+
+    def red(kraj_fn, **opis):
+        r = {**opis, **ocijeni_rub(snimke, kraj_fn, mx)}
+        for ime, sn in dijelovi.items():
+            if sn:
+                o = ocijeni_rub(sn, kraj_fn, mx)
+                r[ime] = {k: o[k] for k in ("zadrzano", "visak", "visak_preko_05")}
+        return r
+
+    pauze = [p - r["do"] for sn in snimke for r in sn["ref"] if vazan(r)
+             for p in [_sljedeca(sn, r["do"])] if p is not None]
+    out = {"kljuc": kljuc, "max": mx, "pauza_iza": [_postotak(pauze, p) for p in (25, 50, 75, 90)],
+           "zadano": {"pomak": S.RUB_PRAG, "traje": S.RUB_TRAJE, "most": S.RUB_MOST, "rep": S.RUB_REP},
+           "tablica": [red(lambda x, sn: x["do"] - S.REP_ODMAK, nacin=f"nađeno − {S.REP_ODMAK:g} s (0.99.26)")]}
+    for pomak in pomaci:
+        for traje, most in trajanja:
+            for rp in repovi:
+                def kraj_fn(x, sn, pomak=pomak, traje=traje, most=most, rp=rp):
+                    k = S.kraj_iz_glasnoce(x["od"], x["do"], sn["db"], 0.05, sn["thr"] + pomak, rp, traje, most)
+                    return x["do"] - S.REP_ODMAK if k is None else min(k, x["do"])
+                out["tablica"].append(red(kraj_fn, nacin="glasnoća", pomak=pomak, traje=traje, most=most, rep=rp))
+    return out
+
+
+def cmd_rub(a):
+    r = rub(a.rad, a.kljuc)
+    z = r["zadano"]
+    print(f"## Kraj smijeha iz glasnoće (M16.3d) — {r['kljuc']}, najviše {r['max']:g} s smijeha iza poante\n")
+    print(f"Pauza od kraja važnog smijeha do sljedeće riječi (percentili 25/50/75/90): {r['pauza_iza']} s. "
+          f"Proizvod: {z['pomak']:g} dB iznad praga tišine, niz ≥ {z['traje']:g} s (rupe ≤ {z['most']:g} s premoštene), "
+          f"rep {z['rep']:g} s (**).\n")
+    print("| način | dB | niz s | most s | rep s | važnih s repom | zadržano | višak s (prosjek / medijan) | višak > 0,5 s "
+          "| stara 4 / nova 4 (zadržano, višak, > 0,5 s) | kraj − pravi (p10/25/50/75/90) |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|")
+    p = lambda v: f"{v:.0%}"  # noqa: E731
+    for x in r["tablica"]:
+        zad = "**" if (x.get("pomak"), x.get("traje"), x.get("most"), x.get("rep")) == tuple(z.values()) else ""
+        pol = " · ".join(f"{p(x[k]['zadrzano'])} {x[k]['visak']:.2f} {p(x[k]['visak_preko_05'])}"
+                         for k in ("stara", "nova") if k in x)
+        print(f"| {zad}{x['nacin']}{zad} | {x.get('pomak', '–')} | {x.get('traje', '–')} | {x.get('most', '–')} | {x.get('rep', '–')} "
+              f"| {x['nadeno']} | {p(x['zadrzano'])} | {x['visak']:.2f} / {x['visak_med']} | {p(x['visak_preko_05'])} "
+              f"| {pol} | {x['rub_kraj']} |")
 
 
 def cmd_rep(a):
@@ -501,8 +667,11 @@ def main():
     s = sub.add_parser("rep", help="M16.3c: koliko smijeha iza poante ostaje u montaži")
     s.add_argument("--rad", required=True)
     s.add_argument("--kljuc", help="„model prozor:korak” (zadano: kao proizvod)")
+    s = sub.add_parser("rub", help="M16.3d: kraj smijeha iz glasnoće, s pravim riječima iza smijeha")
+    s.add_argument("--rad", required=True)
+    s.add_argument("--kljuc", help="„model prozor:korak” (zadano: kao proizvod)")
     a = ap.parse_args()
-    {"rep": cmd_rep, "skini": cmd_skini, "mjeri": cmd_mjeri, "negativ": cmd_negativ, "tablica": cmd_tablica,
+    {"rep": cmd_rep, "rub": cmd_rub, "skini": cmd_skini, "mjeri": cmd_mjeri, "negativ": cmd_negativ, "tablica": cmd_tablica,
      "izvoz": lambda a: izvoz(a.rad, a.paket), "uvoz": lambda a: uvoz(a.log, a.rad)}[a.cmd](a)
 
 

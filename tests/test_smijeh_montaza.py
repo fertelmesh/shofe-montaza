@@ -60,16 +60,18 @@ def edit_iz(words, smijesi=None):
 
 # ---------------------------------------------------------------- smijeh.rep_iza
 def test_rep_iza():
-    # nađeni smijeh počne ~2 s prije pravog i završi ~1,6 s iza → kraj − 0,75, najviše 3 s iza riječi
-    assert smijeh.rep_iza(10.0, [(8.5, 13.0)]) == pytest.approx(12.25)
-    assert smijeh.rep_iza(10.0, [(9.0, 20.0)]) == pytest.approx(10.0 + smijeh.REP_MAX)
-    assert smijeh.rep_iza(10.0, [(9.0, 20.0)], sljedeca=11.2) == pytest.approx(11.2)   # nikad preko sljedeće riječi
+    # rep_iza dobije (od, kraj_repa) iz iz_edita; bez ruba iz glasnoće kraj_repa = nađeni kraj − 0,75 s
+    sm = lambda od, do: smijeh.iz_edita({"smijeh": [{"od": od, "do": do}]})  # noqa: E731
+    assert smijeh.rep_iza(10.0, sm(8.5, 13.0)) == pytest.approx(12.25)
+    assert smijeh.rep_iza(10.0, sm(9.0, 20.0)) == pytest.approx(10.0 + smijeh.REP_MAX)
+    assert smijeh.rep_iza(10.0, sm(9.0, 20.0), sljedeca=11.2) == pytest.approx(11.2)   # nikad preko sljedeće riječi
     # sljedeća riječ prije nego što je smijeh mogao početi (nađeni počinje ~2 s rano): pauza prije poante
-    assert smijeh.rep_iza(10.0, [(9.5, 16.0)], sljedeca=10.4) == 10.0
-    assert smijeh.rep_iza(10.0, [(11.6, 14.0)]) == 10.0          # počne predaleko iza riječi: nije njen smijeh
-    assert smijeh.rep_iza(10.0, [(5.0, 10.5)]) == 10.0           # završi (− odmak) prije kraja riječi
+    assert smijeh.rep_iza(10.0, sm(9.5, 16.0), sljedeca=10.4) == 10.0
+    assert smijeh.rep_iza(10.0, sm(11.6, 14.0)) == 10.0          # počne predaleko iza riječi: nije njen smijeh
+    assert smijeh.rep_iza(10.0, sm(5.0, 10.5)) == 10.0           # završi (− odmak) prije kraja riječi
     assert smijeh.rep_iza(10.0, []) == 10.0
-    assert smijeh.iz_edita({"smijeh": [{"od": 3, "do": 5}, {"od": 1, "do": 2, "zadrzi": False}, {"x": 1}]}) == [(3.0, 5.0)]
+    assert smijeh.iz_edita({"smijeh": [{"od": 3, "do": 5}, {"od": 1, "do": 2, "zadrzi": False}, {"x": 1}]}) == \
+        [(3.0, 5.0 - smijeh.REP_ODMAK)]
     assert smijeh.za_edit([{"vrsta": "smijeh", "od": 1, "do": 2, "sigurnost": 0.1, "iza": 3},
                            {"vrsta": "pljesak", "od": 5, "do": 7}]) == [{"od": 1, "do": 2}]
 
@@ -187,7 +189,7 @@ def test_skrati_misao_sa_smijehom():
     e_k = words[k]["e"]
     misli, lanci = sk.build_thoughts(words, list(range(len(words))), 0.17)
     t0 = [m.trajanje for m in misli]
-    sk.uz_smijeh(misli, words, [(e_k - 1.8, e_k + 3.0)])
+    sk.uz_smijeh(misli, words, [(e_k - 1.8, e_k + 3.0 - smijeh.REP_ODMAK)])   # (od, kraj_repa)
     m = next(m for m in misli if m.idx[-1] == k)
     assert m.smijeh == pytest.approx(2.25, abs=0.01)
     assert m.trajanje - t0[misli.index(m)] == pytest.approx(2.25 - 0.12, abs=0.01)
@@ -289,3 +291,25 @@ def test_uredi_skrati_cuva_smijeh(projekt):
     assert "smijeh iza" in poanta and not poanta.startswith(" X ")
     # video: pitanje + poanta (5,3 s) + smijeh (2,7 s) → 8 s; „skrati" mjeri sa smijehom, ne reže ga
     assert "→ 00:08.0" in r.stdout, r.stdout
+
+
+def test_render_kraj_smijeha_iz_glasnoce(projekt):
+    """M16.3d: analyze.py iz glasnoće zna da je smijeh („ha-ha" u naletima 5 Hz) stao 2 s iza poante, iako ga je
+    model čuo do 3,6 s → u videu ostaje smijeh, ali ne i tišina iza njega."""
+    import analyze
+    proj, words = projekt
+    kraj = words[10]["e"]
+    x = analyze.decode_audio(proj / "source.mp4")
+    db = analyze.window_db(x)
+    zv = [{"vrsta": "smijeh", "od": round(kraj - 1.9, 2), "do": round(kraj + 3.6, 2)}]
+    smijeh.rub_iz_glasnoce(zv, db, analyze.WIN, analyze.silence_threshold(db)[0])
+    assert zv[0]["kraj_zvuka"] == pytest.approx(kraj + 2.1 + smijeh.RUB_REP, abs=0.1)
+    edit = json.loads((proj / "edit.json").read_text(encoding="utf-8"))
+    staro = render.render(proj, edit, izlaz="staro.mp4", ispis=False, prevedi=False, verzija=False)
+    novo = render.render(proj, dict(edit, smijeh=smijeh.za_edit(zv)), izlaz="novo.mp4", ispis=False, prevedi=False,
+                         verzija=False)
+    # 0.99.26: kraj nađenog − 0,75 s = 2,85 s iza poante; sad 2,4 s → 0,45 s tišine manje
+    assert staro["trajanje"] - novo["trajanje"] == pytest.approx(0.45, abs=0.1)
+    a = _zvuk(proj / "novo.mp4")
+    o = kraj - words[0]["s"] + 0.05 + 0.12          # početak smijeha u gotovom videu
+    assert np.sqrt(np.mean(a[int((o + 0.2) * SR): int((o + 1.9) * SR)] ** 2)) > 0.05   # smijeh je cijeli tu
