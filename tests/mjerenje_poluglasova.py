@@ -57,6 +57,7 @@ SCRIPTS = ROOT / "shofe-montaza" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import poluglas  # noqa: E402
 from common import je_poluglas, norm_word  # noqa: E402
 
 SR = 16000
@@ -68,6 +69,7 @@ CUJE_OD = 0.15              # neprekinut komad poluglasa u videu od barem 0,15 s
 CILJ = 0.10                 # M17.2b: čuje se ≤ 1 od 10
 PAUZA = 0.30                # plan.py: stanka od 0,3 s počinje novi odsječak
 RUB_REELA = 0.3             # `reel`: govor izrezan s 0,3 s prije i poslije
+RUB_REF = 0.1               # M17.2b: rez iz zvuka unutar ± toliko od referentnog poluglasa nije lažan
 # zapisano „kao poluglas" (šire od common.HESITATION; „a", „o", „u" sami su prave riječi, „ovaj"/„ono" isto)
 SLICNO = re.compile(r"^(e+[hm]*|a{2,}[hm]*|a+h+m*|a+m+|h?m+|mhm|hm+|u{2,}[hm]*|u+[hm]+|o{2,}|eh+m*)$")
 RAZLOZI_CUJE = ("zapisan", "upijen", "kao_rijec", "rupa", "rub")
@@ -109,32 +111,11 @@ def pisi_wav(put, x):
         w.writeframes((np.clip(x, -1, 1) * 32767).astype(np.int16).tobytes())
 
 
-def _mel_filtri(n_fft=512, n=32, fmin=50.0, fmax=8000.0):
-    mel = lambda f: 2595 * np.log10(1 + f / 700)          # noqa: E731
-    hz = lambda m: 700 * (10 ** (m / 2595) - 1)            # noqa: E731
-    tocke = hz(np.linspace(mel(fmin), mel(fmax), n + 2))
-    binovi = np.fft.rfftfreq(n_fft, 1 / SR)
-    F = np.zeros((n, len(binovi)), np.float32)
-    for i in range(n):
-        a, c, b = tocke[i], tocke[i + 1], tocke[i + 2]
-        F[i] = np.clip(np.minimum((binovi - a) / (c - a), (b - binovi) / (b - c)), 0, None)
-    return F
-
-
 def znacajke(x, n_mel=32):
     """Po okviru od 20 ms (prozor 25 ms): razina (dBFS, int8) i log-mel u 32 pojasa (uint8 = (dB + 120) · 2) —
-    za M17.2b, da se poluglas iz zvuka bez modela može isprobati lokalno."""
-    hop, win, n_fft = int(OKVIR * SR), 400, 512
-    n = max(1, int(math.ceil(len(x) / hop)))
-    xp = np.pad(x, (0, n * hop + win))
-    idx = np.arange(win)[None, :] + hop * np.arange(n)[:, None]
-    fr = xp[idx]
-    rms = np.sqrt(np.mean(fr ** 2, axis=1) + 1e-12)
-    db = np.clip(np.round(20 * np.log10(rms)), -127, 0).astype(np.int8)
-    spek = np.abs(np.fft.rfft(fr * np.hanning(win)[None, :], n_fft)) ** 2 / (win / 2) ** 2
-    mel_db = 10 * np.log10(spek @ _mel_filtri(n_fft, n_mel).T + 1e-12)
-    mel = np.clip(np.round((mel_db + 120) * 2), 0, 255).astype(np.uint8)
-    return db, mel
+    isto kao proizvod (poluglas.znacajke, M17.2b), da se poluglas iz zvuka može mjeriti lokalno iz paketa."""
+    assert n_mel == poluglas.N_MEL
+    return poluglas.znacajke(x)
 
 
 # --- referenca (model) ----------------------------------------------------------------------------------------
@@ -294,6 +275,11 @@ def _unija(L, spoji=0.01):
     return out
 
 
+def _presjek_razlika(A, B):
+    """Sekunde od A izvan B."""
+    return sum(b - a for a, b in A) - sum(y - x for x, y in _presjek(A, B))
+
+
 def _brojac(it):
     out = {}
     for x in it:
@@ -325,12 +311,14 @@ def _rijeci_projekta(words, edit, trajanje, pomak):
 
 def ocijeni(poluglasovi, projekti, pauza=PAUZA, cuje_od=CUJE_OD):
     """poluglasovi: [{s, e}]; projekti: [{ime, pomak, trajanje, words, edit}] → sažetak + svaki poluglas."""
-    W, R, podrucja = [], [], []
+    W, R, podrucja, iz_zvuka = [], [], [], []
     for p in projekti:
         w, r = _rijeci_projekta(p["words"], p["edit"], p["trajanje"], p["pomak"])
         W += w
         R += r
         podrucja.append((p["pomak"], p["pomak"] + p["trajanje"]))
+        iz_zvuka += [(float(z["od"]) + p["pomak"], float(z["do"]) + p["pomak"])
+                     for z in p["edit"].get("poluglasovi") or [] if z.get("zadrzi") is not True]
     W.sort(key=lambda w: w["s"])
     R = _unija(R)
     spans = _unija([(w["s"], w["e"]) for w in W if w["e"] > w["s"]], spoji=0.0)
@@ -389,6 +377,18 @@ def ocijeni(poluglasovi, projekti, pauza=PAUZA, cuje_od=CUJE_OD):
     maknute = [w for w in W if w["plan_poluglas"] and not w["zadrzana"]]
     krivo = [w for w in maknute if not _presjek([(w["s"], w["e"])], pol_sp)]
     zapisane = [w for w in W if w["slicno"] or w["plan_poluglas"]]
+    # M17.2b: poluglas iz zvuka (edit "poluglasovi") — koliko je izrezano izvan reference (± RUB_REF s)
+    ref_sp = _unija([(p["s"] - RUB_REF, p["e"] + RUB_REF) for p in poluglasovi])
+    iz_zvuka = _unija(iz_zvuka)
+    lazni = [(a, b) for a, b in iz_zvuka if not _presjek([(a, b)], ref_sp)]
+    van = _presjek_razlika(iz_zvuka, ref_sp)
+    pokvarene = []
+    for w in W:
+        d = w["e"] - w["s"]
+        if d <= 0 or not w["odsjecak_zadrzan"] or _presjek([(w["s"], w["e"])], ref_sp):
+            continue
+        if sum(y - x for x, y in _presjek([(w["s"], w["e"])], iz_zvuka)) >= 0.5 * d:
+            pokvarene.append(f"{w['w']} {w['s']:.2f}–{w['e']:.2f}")
     minuta = sum(b - a for a, b in podrucja) / 60
     cuju = [o for o in rez if o["cuje"]]
     return {
@@ -411,6 +411,11 @@ def ocijeni(poluglasovi, projekti, pauza=PAUZA, cuje_od=CUJE_OD):
         "maknuto_planom": len(maknute),
         "maknuto_bez_reference": [f"{w['w']} {w['s']:.2f}–{w['e']:.2f}" for w in krivo],
         "po_trajanju": _po_trajanju(rez),
+        "iz_zvuka": len(iz_zvuka),
+        "iz_zvuka_s": round(sum(b - a for a, b in iz_zvuka), 2),
+        "iz_zvuka_lazno": len(lazni),
+        "iz_zvuka_van_s": round(van, 2),
+        "pokvarene_rijeci": pokvarene,
         "poluglasovi": rez,
     }
 
@@ -448,6 +453,10 @@ def ocijeni_rad(rad, ispis=print):
     ispis(f"{rad.name}: {rez['cuje_se']} / {rez['poluglasova']} poluglasova se čuje u videu "
           f"({100 * (rez['udio_cuje'] or 0):.0f} %); razlozi {rez['razlozi']}; izrezani {rez['izrezani']}",
           flush=True)
+    if rez["iz_zvuka"]:
+        ispis(f"  iz zvuka: {rez['iz_zvuka']} rezova ({rez['iz_zvuka_s']:g} s), lažnih {rez['iz_zvuka_lazno']} "
+              f"({rez['iz_zvuka_van_s']:g} s izvan reference), pokvarenih riječi {len(rez['pokvarene_rijeci'])}: "
+              f"{', '.join(rez['pokvarene_rijeci'][:6])}", flush=True)
     return rez
 
 

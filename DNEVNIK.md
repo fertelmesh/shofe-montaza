@@ -1999,3 +1999,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo; #188, #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: M17.2b popravak (rez poluglasa unutar razvučene riječi iz zvuka), mjeren na istim paketima.
 - **CI (c1c4d41):** pipeline Linux + Windows, transkripcija Linux + Windows, poluglasovi (referenca + reel + dugo) ✅.
+
+## 2026-12-11 10:50 — M17.2b Poluglas iz zvuka (rez usred riječi)
+- Živa specifikacija: Claude Docs alati u ovom krugu nisu korišteni — vrijedi SPEC.md. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188 bez Markova odgovora.
+- Novo (proizvod, 0.99.29): `poluglas.py` — mali MLP (numpy, `models/poluglas.npz` 47 kB) po okvirima od 20 ms na log-melu + koliko je riječ dulja nego što bi po slovima trebala biti → plan.py upiše `edit.json "poluglasovi"`, render.py ih izreže **i usred riječi** (riječ ostaje u titlu: `pp` / `pk` na rezu, `rijec_out`). Zaštita: ne reže pola ili više normalne (nerazvučene) riječi. `--bez-poluglasova` / `SHOFE_POLUGLASOVI=0`, `"zadrzi": true`. SKILL.md, README.
+- Učenje / mjerenje: `tests/uci_poluglas.py` (`uci`, `provjeri`, `primijeni`) na paketima M17.2a2; `mjerenje_poluglasova.py` sad broji i rezove iz zvuka izvan reference i pokvarene riječi; značajke paketa = `poluglas.znacajke`.
+- **Rezultat (unakrsno, uči na jednoj datoteci Sabora, mjeri na drugoj):** čuje se u reelu **89 % → 50 %**, u dugoj snimci **58 % → 34 %**; ~0,56 lažnih rezova u minuti (prosjek 0,25 s), 2 pokvarene riječi u 128 min. Cilj ≤ 1 od 10 još nije → **M17.2c** (više podataka, buka auta).
+- Testovi: novi `tests/test_poluglas.py` (14: značajke, komadi, model, histereza, rez usred riječi i titl kad je „eee” na početku / kraju riječi, zaštita, mjerenje lažnih, `primijeni` iz paketa). Lokalno: test_poluglas, test_mjerenje_poluglasova, test_montaza, test_pipeline, test_pokusaji, test_smijeh_montaza, test_titlovi, test_kraj_recenice — 89 zelenih; cijeli skup u CI-ju (lokalno 2 jezgre, presporo).
+- Za Marka: na tvojim snimkama još neisprobano — ako ti u reelu nešto zvuči odrezano, javi vrijeme (#188). #173, #166, #162, #157 i #38 i dalje vrijede.
+- Sljedeće: M17.2c.
+- **CI (d1a09ca):** pipeline Linux + Windows, transkripcija Linux + Windows, pokušaji (50 / 50, 0 krivo izbačenih — bez pogoršanja), poluglasovi kroz pravi lanac proizvoda (plan.py sam računa iz source.mp4) na datoteci 160: reel 56 → **3 / 62**, dugo 32 → **6 / 62**, 1 lažni rez — ali to je datoteka na kojoj je model učen; poštene brojke su unakrsne (50 % / 34 %) ✅ → **PR #193 spojen.** Verzija 0.99.29.

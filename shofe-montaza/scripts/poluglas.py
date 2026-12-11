@@ -1,0 +1,298 @@
+"""Poluglasovi („eee", „mmm") iz ZVUKA (M17.2b) — za montažu.
+
+  python poluglas.py shofe_projekt        → ispiše nađene poluglasove (plan.py ih upiše u edit.json "poluglasovi")
+
+Whisper poluglas gotovo nikad ne zapiše: riječ uz njega razvuče preko „eee" (u Saboru 9 od 10 poluglasova ostane
+u videu tako, M17.2a2), pa ga rez po riječima ne može maknuti. Ovdje ga traži mali klasifikator po okvirima od
+20 ms: log-mel (32 pojasa) u okolini ±0,24 s normiran na cijelu snimku, mirnoća spektra, glasnoća i — najjači
+znak — koliko je riječ u kojoj okvir stoji dulja nego što bi po broju slova trebala biti (razvučena riječ).
+Učen na referenci `classla/wav2vecbert2-filledPause` (Apache-2.0) na govorima iz Hrvatskog sabora (ParlaSpeech-HR 2.0,
+CLARIN.SI, CC BY-SA 4.0 — samo značajke za učenje, snimke se ne isporučuju)
+(tests/uci_poluglas.py; ODLUKE.md 2026-12-11 M17.2b). Težine: models/poluglas.npz (47 kB, numpy).
+
+edit.json "poluglasovi": [{"od", "do", "p"}] — render.py izreže te dijelove i usred riječi (riječ ostaje u titlu);
+"zadrzi": true = ipak ostavi (ne reži). SHOFE_POLUGLASOVI=0 isključi.
+"""
+import math
+import os
+import re
+import sys
+from pathlib import Path
+
+import numpy as np
+
+SR = 16000
+OKVIR = 0.02                 # s po okviru (kao referentni model)
+WIN = 400                    # prozor 25 ms
+N_FFT = 512
+N_MEL = 32
+KONTEKST = (-12, -8, -5, -3, -1, 0, 1, 3, 5, 8, 12)   # okviri oko trenutnog (±0,24 s)
+GLASNOCA = (-10, -5, 0, 5, 10)
+MIRNOCA = (3, 7, 15)         # okviri za usrednjenu promjenu spektra
+PRAG = 0.5                   # poluglas počinje kad je vjerojatnost ≥ PRAG…
+NASTAVAK = 0.3               # …i traje dok je ≥ NASTAVAK
+NAJKRACI = 0.12              # s: kraći komad se ne reže (rub reza ionako ostavi ~0,1 s)
+SPOJI = 0.06                 # s: kraće rupe između dva komada se spajaju
+ZASTITA_VISAK = 0.15         # s: riječ razvučena manje od toga je „normalna"…
+ZASTITA_UDIO = 0.5           # …i poluglas koji bi izrezao barem toliko od nje se ne reže (M17.2b: lažnih riječi 9 → 2)
+KOMAD = 20000                # okvira odjednom (memorija)
+MODEL = Path(__file__).resolve().parent.parent / "models" / "poluglas.npz"
+
+
+def ukljuceno():
+    return (os.environ.get("SHOFE_POLUGLASOVI") or "").strip().lower() not in ("0", "ne", "false", "off")
+
+
+# ---------------------------------------------------------------- značajke
+
+def _mel_filtri(n_fft=N_FFT, n=N_MEL, fmin=50.0, fmax=8000.0):
+    mel = lambda f: 2595 * np.log10(1 + f / 700)          # noqa: E731
+    hz = lambda m: 700 * (10 ** (m / 2595) - 1)            # noqa: E731
+    tocke = hz(np.linspace(mel(fmin), mel(fmax), n + 2))
+    binovi = np.fft.rfftfreq(n_fft, 1 / SR)
+    F = np.zeros((n, len(binovi)), np.float32)
+    for i in range(n):
+        a, c, b = tocke[i], tocke[i + 1], tocke[i + 2]
+        F[i] = np.clip(np.minimum((binovi - a) / (c - a), (b - binovi) / (b - c)), 0, None)
+    return F
+
+
+def znacajke(x):
+    """Zvuk (float32, 16 kHz, mono) → po okviru od 20 ms: razina (dBFS, int8) i log-mel u 32 pojasa
+    (uint8 = (dB + 120) · 2). Isto kao paket mjerenja (tests/mjerenje_poluglasova.py)."""
+    x = np.asarray(x, np.float32)
+    hop = int(OKVIR * SR)
+    n = max(1, int(math.ceil(len(x) / hop)))
+    xp = np.pad(x, (0, n * hop + WIN))
+    filtri, prozor = _mel_filtri(), np.hanning(WIN).astype(np.float32)
+    db = np.empty(n, np.int8)
+    mel = np.empty((n, N_MEL), np.uint8)
+    for k in range(0, n, KOMAD):                       # u komadima: 60 min = 180 000 okvira, bez 300 MB odjednom
+        m = min(n, k + KOMAD)
+        idx = np.arange(WIN)[None, :] + hop * np.arange(k, m)[:, None]
+        fr = xp[idx]
+        rms = np.sqrt(np.mean(fr ** 2, axis=1) + 1e-12)
+        db[k:m] = np.clip(np.round(20 * np.log10(rms)), -127, 0).astype(np.int8)
+        spek = np.abs(np.fft.rfft(fr * prozor[None, :], N_FFT)) ** 2 / (WIN / 2) ** 2
+        mel_db = 10 * np.log10(spek @ filtri.T + 1e-12)
+        mel[k:m] = np.clip(np.round((mel_db + 120) * 2), 0, 255).astype(np.uint8)
+    return db, mel
+
+
+def _pomak(a, k, od=0, do=None):
+    """a[t + k] za t u [od, do) (rubovi ponovljeni)."""
+    n = len(a)
+    return a[np.clip(np.arange(od, n if do is None else do) + k, 0, n - 1)]
+
+
+def slova(w):
+    return len(re.sub(r"\W", "", str(w), flags=re.UNICODE))
+
+
+def znacajke_rijeci(words, n, pomak=0.0):
+    """Po okviru: u riječi, višak trajanja riječi (s) prema broju slova, položaj u riječi, udaljenost od ruba,
+    trajanje riječi. `pomak` = vrijeme prvog okvira u vremenu riječi."""
+    F = np.zeros((n, 5), np.float32)
+    for w in words or []:
+        try:
+            s, e = float(w["s"]) - pomak, float(w["e"]) - pomak
+        except (KeyError, TypeError, ValueError):
+            continue
+        a, b = max(0, int(round(s / OKVIR))), min(n, int(round(e / OKVIR)))
+        if b <= a:
+            continue
+        d = e - s
+        rel = (np.arange(a, b) - int(round(s / OKVIR)) + 0.5) / max(1.0, (e - s) / OKVIR)
+        F[a:b, 0] = 1.0
+        F[a:b, 1] = d - (0.16 + 0.05 * slova(w.get("w", "")))   # = visak(w)
+        F[a:b, 2] = rel
+        F[a:b, 3] = np.minimum(rel, 1 - rel)
+        F[a:b, 4] = d
+    return F
+
+
+def _osnova(db, mel, words, pomak=0.0):
+    db = np.asarray(db, np.float32)
+    mel = np.asarray(mel, np.float32) / 2 - 120
+    n = len(db)
+    glas = db > np.percentile(db, 40) if n else db > 0
+    if glas.sum() < 10:
+        glas = np.ones(n, bool)
+    m = (mel - mel[glas].mean(0)) / (mel[glas].std(0) + 1e-3)
+    d = np.abs(np.diff(m, axis=0, prepend=m[:1])).mean(1)
+    mir = np.stack([np.convolve(d, np.ones(w) / w, "same") for w in MIRNOCA], 1)
+    e = (db - np.median(db[glas])) / 10
+    return m, mir, e, znacajke_rijeci(words, n, pomak)
+
+
+def _redci(osn, od=0, do=None):
+    m, mir, e, wf = osn
+    do = len(m) if do is None else do
+    F = [_pomak(m, k, od, do) for k in KONTEKST] + [mir[od:do]]
+    F += [_pomak(e, k, od, do)[:, None] for k in GLASNOCA] + [wf[od:do]]
+    return np.hstack(F).astype(np.float32)
+
+
+def matrica(db, mel, words, pomak=0.0):
+    """Ulaz klasifikatora za svaki okvir (float32, n × D): mel u okolini (normiran na snimku), mirnoća spektra,
+    glasnoća u okolini, riječ (znacajke_rijeci)."""
+    return _redci(_osnova(db, mel, words, pomak))
+
+
+# ---------------------------------------------------------------- model
+
+_model = None
+
+
+def ucitaj(put=MODEL):
+    global _model
+    if _model is None or put != MODEL:
+        z = np.load(put)
+        m = {k: z[k] for k in z.files}
+        if put != MODEL:
+            return m
+        _model = m
+    return _model
+
+
+def vjerojatnosti(X, model=None):
+    """MLP (ReLU, sigmoid) po retcima X → vjerojatnost poluglasa."""
+    m = model or ucitaj()
+    h = (X - m["mu"]) / m["sd"]
+    k = 0
+    while f"W{k}" in m:
+        h = h @ m[f"W{k}"] + m[f"b{k}"]
+        if f"W{k + 1}" in m:
+            h = np.maximum(h, 0)
+        k += 1
+    return (1 / (1 + np.exp(-np.clip(h[:, 0], -30, 30)))).astype(np.float32)
+
+
+def intervali(p, prag=PRAG, nastavak=NASTAVAK, najkraci=NAJKRACI, spoji=SPOJI, okvir=OKVIR):
+    """Vjerojatnosti po okviru → [(od, do, najveća p)] (histereza: počne na `prag`, traje dok je ≥ `nastavak`)."""
+    p = np.asarray(p)
+    on = p >= nastavak
+    out, i, n = [], 0, len(p)
+    while i < n:
+        if not on[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and on[j]:
+            j += 1
+        if p[i:j].max() >= prag:
+            if out and i * okvir - out[-1][1] <= spoji + 1e-9:
+                out[-1] = (out[-1][0], j * okvir, max(out[-1][2], float(p[i:j].max())))
+            else:
+                out.append((i * okvir, j * okvir, float(p[i:j].max())))
+        i = j
+    return [(round(a, 3), round(b, 3), round(q, 3)) for a, b, q in out if b - a >= najkraci - 1e-9]
+
+
+def nadji_iz_znacajki(db, mel, words, pomak=0.0, model=None):
+    """[(od, do, p)] u vremenu riječi (okvir 0 = `pomak`)."""
+    if len(db) < 2:
+        return []
+    osn = _osnova(db, mel, words, pomak)
+    n = len(db)   # u komadima: 60 min = 180 000 okvira × 365 značajki bi bilo ~260 MB odjednom
+    p = np.concatenate([vjerojatnosti(_redci(osn, k, min(n, k + KOMAD)), model) for k in range(0, n, KOMAD)])
+    nadjeni = [(round(a + pomak, 3), round(b + pomak, 3), q) for a, b, q in intervali(p)]
+    return zastiti(nadjeni, words)
+
+
+def visak(w):
+    """Koliko je riječ (s) dulja nego što bi po broju slova trebala biti."""
+    return (float(w["e"]) - float(w["s"])) - (0.16 + 0.05 * slova(w.get("w", "")))
+
+
+def zastiti(nadjeni, words):
+    """Makni nađeni poluglas koji bi izrezao pola ili više „normalne" riječi (nije razvučena): tada je to
+    vjerojatnije kratka prava riječ („da", „je", „u") nego „eee"."""
+    out = []
+    for a, b, q in nadjeni:
+        los = False
+        for w in words or []:
+            try:
+                s, e = float(w["s"]), float(w["e"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if e <= a or s >= b or e <= s:
+                continue
+            if visak(w) < ZASTITA_VISAK and min(b, e) - max(a, s) >= ZASTITA_UDIO * (e - s):
+                los = True
+                break
+        if not los:
+            out.append((a, b, q))
+    return out
+
+
+def nadji(samples, words, sr=SR, model=None):
+    """Zvuk (int16 ili float, mono) → [(od, do, p)]."""
+    x = np.asarray(samples)
+    if x.dtype == np.int16:
+        x = x.astype(np.float32) / 32768.0
+    if sr != SR:
+        raise ValueError(f"treba {SR} Hz")
+    db, mel = znacajke(x)
+    return nadji_iz_znacajki(db, mel, words, model=model)
+
+
+def za_edit(nadjeni):
+    return [{"od": a, "do": b, "p": q} for a, b, q in nadjeni]
+
+
+def iz_edita(edit):
+    """edit.json "poluglasovi" → [(od, do)] za rez ("zadrzi": false se preskače)."""
+    out = []
+    for z in (edit or {}).get("poluglasovi") or []:
+        try:
+            if z.get("zadrzi", False) is not True:
+                a, b = float(z["od"]), float(z["do"])
+                if b > a:
+                    out.append((a, b))
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
+    return sorted(out)
+
+
+def izvor(proj):
+    proj = Path(proj)
+    for ime in ("source.mp4", "source.mov", "source.mkv", "source.wav"):
+        if (proj / ime).exists():
+            return proj / ime
+    return None
+
+
+def dopuni_edit(proj, edit, words):
+    """plan.py: upiše edit["poluglasovi"] iz zvuka projekta. → broj nađenih ili None (isključeno / nema zvuka)."""
+    if not ukljuceno() or not isinstance(edit, dict) or not MODEL.exists():
+        return None
+    src = izvor(proj)
+    if src is None:
+        return None
+    from analyze import decode_audio
+    x = decode_audio(src)
+    if x is None or not len(x):
+        return None
+    edit["poluglasovi"] = za_edit(nadji(x, words))
+    return len(edit["poluglasovi"])
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    proj = Path(sys.argv[1])
+    from govornici import load_words
+    from common import fmt_time
+    words = load_words(proj)
+    e = {}
+    n = dopuni_edit(proj, e, words)
+    if n is None:
+        sys.exit("nema zvuka (source.mp4) ili je isključeno (SHOFE_POLUGLASOVI=0)")
+    for z in e["poluglasovi"]:
+        print(f"{fmt_time(z['od'])}–{fmt_time(z['do'])}  ({z['do'] - z['od']:.2f} s, p {z['p']:.2f})")
+    print(f"{n} poluglasova")
+
+
+if __name__ == "__main__":
+    main()

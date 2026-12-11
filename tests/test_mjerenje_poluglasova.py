@@ -121,7 +121,7 @@ def test_znacajke():
     db, mel = mpg.znacajke(x)
     assert len(db) == 50 and mel.shape == (50, 32) and mel.dtype == np.uint8
     assert db[5] <= -100 and -12 <= db[40] <= -6
-    assert mel[40].argmax() == int(np.argmax(mpg._mel_filtri()[:, int(440 / (mpg.SR / 512))]))
+    assert mel[40].argmax() == int(np.argmax(mpg.poluglas._mel_filtri()[:, int(440 / (mpg.SR / 512))]))
 
 
 @pytest.mark.parametrize("nacin", ["reel", "dugo"])

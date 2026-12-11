@@ -16,6 +16,7 @@ from pathlib import Path
 import efekti
 import zvukovi
 import grafika
+import poluglas
 import prijelazi
 import smijeh
 import spica
@@ -428,6 +429,9 @@ def build_cuts(words, edit, st, fps, total):
                     run_start = keep_idx[j + 1]
     if spans:
         ranges = subtract_spans(ranges, spans)
+    pol = poluglas.iz_edita(edit)   # M17.2b: poluglas iz zvuka se reže i usred (razvučene) riječi
+    if pol:
+        ranges = subtract_spans(ranges, pol)
     if all_songs:
         ranges = subtract_spans(ranges, all_songs)
         song_r = [[max(a, 0.0), min(b, total)] for a, b, _ in songs]
@@ -445,7 +449,13 @@ def build_cuts(words, edit, st, fps, total):
         a, b = round(a * fps) / fps, round(b * fps) / fps
         if b - a < 2.0 / fps:
             continue
-        out.append({"a": a, "b": b, "o": off})
+        c = {"a": a, "b": b, "o": off}
+        if pol:   # rub reza na poluglasu: riječ koja tu počinje / završava ostaje u titlu (rijec_out)
+            if any(abs(a - y) <= 1.0 / fps for _, y in pol):
+                c["pp"] = True
+            if any(abs(b - x) <= 1.0 / fps for x, _ in pol):
+                c["pk"] = True
+        out.append(c)
         off += b - a
     return out, kept, off
 
@@ -477,6 +487,16 @@ def rijec_out(s, e, cuts, starts=None, tol=RUB_RIJECI):
     if eo is None:
         k = bisect.bisect_right(starts, e + 1e-6) - 1
         if k >= 0 and max(s, e - tol - 1e-6) <= cuts[k]["b"] < e:
+            eo = cuts[k]["o"] + (cuts[k]["b"] - cuts[k]["a"])
+    if so is None:   # M17.2b: početak riječi izrezan kao poluglas („eee" + riječ) — riječ počinje na rezu
+        k = bisect.bisect_right(starts, s + 1e-6)   # prvi rez koji počinje iza početka riječi
+        if k < len(cuts) and cuts[k].get("pp") and cuts[k]["a"] < e:
+            so = cuts[k]["o"]
+    if eo is None:   # kraj riječi izrezan kao poluglas — riječ završava na rezu
+        k = bisect.bisect_right(starts, e - 1e-6) - 1
+        while k >= 0 and cuts[k]["b"] > s and not (cuts[k].get("pk") and s < cuts[k]["b"] < e):
+            k -= 1
+        if k >= 0 and cuts[k]["b"] > s and cuts[k].get("pk"):
             eo = cuts[k]["o"] + (cuts[k]["b"] - cuts[k]["a"])
     if so is None or eo is None:
         return None, None
