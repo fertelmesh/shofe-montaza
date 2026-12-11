@@ -4,7 +4,7 @@ name: poluglas w2v-BERT u ONNX-u
 # parametara) — koliko bi koštao u proizvodu samo za reel. tests/poluglas_onnx.py: izvoz torch → ONNX fp32 + int8
 # (dinamička kvantizacija MatMul, po tenzoru i po kanalu), ulaz modela računa numpy (bez transformersa), pa na
 # govoru iz Sabora (ParlaSpeech-HR, ista snimka kao poluglasovi.yml): veličina, sekunde po minuti govora na
-# 4 i 2 niti, RAM (i s kraćim komadima / bez arene onnxruntimea), i slaganje s torchom (Δp po okviru, poluglasovi: odziv / preciznost / F1). torch +
+# 4 niti, RAM s kraćim komadima i komadima s preklopom (M17.2d2c), i slaganje s torchom (Δp po okviru, poluglasovi: odziv / preciznost / F1). torch +
 # transformers + onnxscript samo ovdje. Ručno i PR koji mijenja ovo mjerenje.
 
 on:
@@ -15,7 +15,7 @@ on:
         default: "60"
       minuta:
         description: "minuta govora"
-        default: "10"
+        default: "20"
       sjeme:
         description: "sjeme"
         default: "5"
@@ -32,7 +32,7 @@ env:
   PYTHONUTF8: "1"
   HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
   DATOTEKA: ${{ inputs.datoteka || '60' }}
-  MINUTA: ${{ inputs.minuta || '10' }}
+  MINUTA: ${{ inputs.minuta || '20' }}
   SJEME: ${{ inputs.sjeme || '5' }}
 
 jobs:
@@ -69,20 +69,27 @@ jobs:
           python tests/poluglas_onnx.py izvoz --izlaz onnx
           ls -la onnx
           df -h .
-      - name: ONNX na govoru
+      # M17.2d2c: samo int8 po kanalu (odluka M17.2d2b); komadi s preklopom (--komad = jezgra, --rub = kontekst
+      # sa svake strane) prema komadima od 30 s (vrh RAM-a 5,3 GB) i 10 s bez preklopa (F1 0,97)
+      - name: ONNX int8 po kanalu, komadi
         run: |
-          python tests/poluglas_onnx.py pokreni govor --onnx onnx/fp32.onnx --izlaz p/fp32.npz --niti 4
-          python tests/poluglas_onnx.py pokreni govor --onnx onnx/int8.onnx --izlaz p/int8.npz --niti 4
-          python tests/poluglas_onnx.py pokreni govor --onnx onnx/int8pc.onnx --izlaz p/int8pc.npz --niti 4
-          python tests/poluglas_onnx.py pokreni govor --onnx onnx/int8pc.onnx --izlaz p/int8pc_2.npz --niti 2 --oznaka "onnx int8pc, 2 niti"
-          python tests/poluglas_onnx.py pokreni govor --onnx onnx/int8pc.onnx --izlaz p/int8pc_ba.npz --bez-arene --oznaka "onnx int8pc, bez arene"
-          python tests/poluglas_onnx.py pokreni govor --onnx onnx/int8pc.onnx --izlaz p/int8pc_15.npz --komad 15 --oznaka "onnx int8pc, komadi 15 s"
-          python tests/poluglas_onnx.py pokreni govor --onnx onnx/int8pc.onnx --izlaz p/int8pc_10.npz --komad 10 --oznaka "onnx int8pc, komadi 10 s"
+          O=onnx/int8pc.onnx
+          python tests/poluglas_onnx.py pokreni govor --onnx $O --izlaz p/k30.npz --oznaka "int8pc, 30 s"
+          python tests/poluglas_onnx.py pokreni govor --onnx $O --izlaz p/k10.npz --komad 10 --oznaka "int8pc, 10 s bez preklopa"
+          python tests/poluglas_onnx.py pokreni govor --onnx $O --izlaz p/k10r1.npz --komad 10 --rub 1 --oznaka "int8pc, 10 + 2×1 s"
+          python tests/poluglas_onnx.py pokreni govor --onnx $O --izlaz p/k8r2.npz --komad 8 --rub 2 --oznaka "int8pc, 8 + 2×2 s"
+          python tests/poluglas_onnx.py pokreni govor --onnx $O --izlaz p/k10r2.npz --komad 10 --rub 2 --oznaka "int8pc, 10 + 2×2 s"
+          python tests/poluglas_onnx.py pokreni govor --onnx $O --izlaz p/k12r2.npz --komad 12 --rub 2 --oznaka "int8pc, 12 + 2×2 s"
       - name: Tablica
         if: always()
         run: |
           nproc
-          python tests/poluglas_onnx.py usporedi p/torch.npz p/fp32.npz p/int8.npz p/int8pc.npz p/int8pc_2.npz p/int8pc_ba.npz p/int8pc_15.npz p/int8pc_10.npz --izvoz onnx/izvoz.json --json p/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
+          K="p/k10.npz p/k10r1.npz p/k8r2.npz p/k10r2.npz p/k12r2.npz"
+          echo "### Prema torchu (30 s)" | tee -a "$GITHUB_STEP_SUMMARY"
+          python tests/poluglas_onnx.py usporedi p/torch.npz p/k30.npz $K --izvoz onnx/izvoz.json --json p/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "### Prema int8pc s komadima od 30 s (cilj F1 ≥ 0,99, RSS ≤ 2000 MB)" | tee -a "$GITHUB_STEP_SUMMARY"
+          python tests/poluglas_onnx.py usporedi p/k30.npz $K --json p/tablica_k30.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

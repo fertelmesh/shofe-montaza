@@ -108,6 +108,88 @@ def test_pokreni_i_usporedi(tmp_path):
     assert "| pomak |" in t and "fp32 2400 MB" in t and "600 M" in t
 
 
+@pytest.mark.parametrize("n_s,sredina,rub", [(45.3, 10, 1), (100.0, 10, 2), (31.0, 8, 2), (11.9, 10, 1),
+                                             (12.5, 10, 1), (60.01, 12, 0)])
+def test_komadi_s_preklopom(n_s, sredina, rub):
+    n = int(round(n_s * SR))
+    k = po.komadi_s_preklopom(n, sredina, rub)
+    assert k[0][0] == 0 and k[0][2] == 0 and k[-1][1] == n and k[-1][3] == n
+    if n <= (sredina + 2 * rub) * SR:
+        assert k == [(0, n, 0, n)]
+        return
+    for (a, b, ja, jb), sljedeci in zip(k, k[1:] + [None]):
+        assert a % 320 == 0 and ja % 320 == 0                     # na mreži okvira od 20 ms
+        assert a <= ja < jb <= b
+        assert jb - ja <= sredina * SR + 320                       # jezgra ≤ sredina (± okvir zaokruživanja)
+        assert ja - a == min(ja, rub * SR) and b - jb == min(n - jb, rub * SR)   # rub sa svake strane
+        if sljedeci:
+            assert sljedeci[2] == jb                               # jezgre bez rupa i preklopa
+    assert po.komadi_s_preklopom(0) == []
+
+
+def _sadrzajni(rub_bez=0.0):
+    """Lažni model koji gleda sadržaj: okvir je „poluglas" kad je glasan. S `rub_bez` ne vidi ništa u prvih / zadnjih
+    `rub_bez` s prozora (kao pravi model bez konteksta na rubu)."""
+    def f(x):
+        n = po.broj_okvira(len(x))
+        y = np.abs(np.asarray(x[:n * 320], np.float32))
+        y = np.pad(y, (0, n * 320 - len(y)))
+        p = (y.reshape(n, 320).mean(axis=1) > 0.3).astype(np.float32) * 0.9
+        if rub_bez:
+            r = int(round(rub_bez / 0.02))
+            p[:r] = 0
+            p[max(0, n - r):] = 0
+        return p
+    return f
+
+
+def _glasni(n_s, sjeme=1):
+    """Tiho s glasnim komadima od 0,3–0,6 s na nasumičnim mjestima (poluglasovi lažnog modela)."""
+    rng = np.random.default_rng(sjeme)
+    x = np.full(int(n_s * SR), 0.01, np.float32)
+    for t in rng.uniform(0.2, n_s - 1, size=int(n_s / 3)):
+        x[int(t * SR):int((t + rng.uniform(0.3, 0.6)) * SR)] = 0.8
+    return x
+
+
+def test_preklop_jednak_cijeloj_snimci():
+    x = _glasni(47.3)
+    cijela = po.dopuni(_sadrzajni()(x), int(np.ceil(len(x) / 320)))
+    # model bez rubnih grešaka: prozori s preklopom = cijela snimka u jednom komadu
+    assert np.array_equal(po.vjerojatnosti_snimke(x, _sadrzajni(), 10, 1), cijela)
+    # model koji na rubu prozora (0,5 s) ne vidi ništa: bez preklopa gubi poluglase na granicama, s rubom 1 s ne
+    slijep = _sadrzajni(rub_bez=0.5)
+    bez = po.vjerojatnosti_snimke(x, slijep, 10, 0)
+    s = po.vjerojatnosti_snimke(x, slijep, 10, 1)
+    granice = [jb for _, _, _, jb in po.komadi_s_preklopom(len(x), 10, 1)][:-1]
+    assert len(granice) == 4
+    assert (bez != cijela).sum() > 0
+    zadnjih = int(0.5 / 0.02)
+    assert np.array_equal(s[:-zadnjih], cijela[:-zadnjih])       # kraj snimke nema konteksta ni ovako
+    mjereno = []
+    po.vjerojatnosti_snimke(x, slijep, 10, 1, mjeri=lambda uz, sek: mjereno.append(uz))
+    assert len(mjereno) == 5 and sum(mjereno) == len(x) + 2 * 4 * SR   # svaki unutarnji rub 2 × 1 s
+
+
+def test_pokreni_s_rubom(tmp_path):
+    g = _govor(tmp_path / "govor")
+    x = _glasni(70, sjeme=4)
+    for s0, e0 in [(0.5, 45.3), (46.0, 69.9)]:    # „poluglas" baš na svakoj granici komada od 10 s
+        a0 = int(round(s0 * SR))
+        for _, b in mp.komadi(int(round(e0 * SR)) - a0, 10.0)[:-1]:
+            x[a0 + b - int(0.2 * SR):a0 + b + int(0.2 * SR)] = 0.8
+    mp.pisi_wav(g / "govor.wav", x)
+    ispis = lambda *a, **k: None  # noqa: E731
+    ref = po.pokreni(g, _sadrzajni(), tmp_path / "ref.npz", ispis=ispis)
+    bez = po.pokreni(g, _sadrzajni(0.5), tmp_path / "bez.npz", najdulje=10, ispis=ispis)
+    s = po.pokreni(g, _sadrzajni(0.5), tmp_path / "s.npz", najdulje=10, rub=1.0, ispis=ispis)
+    assert s["rub_s"] == 1.0 and s["minuta"] == ref["minuta"] and s["obradjeno_min"] > s["minuta"]
+    assert bez["rub_s"] is None and bez["obradjeno_min"] == pytest.approx(bez["minuta"], abs=0.02)
+    r = {d["oznaka"]: d for d in po.usporedi(tmp_path / "ref.npz", [tmp_path / "bez.npz", tmp_path / "s.npz"])}
+    assert r["bez"]["odziv"] < 0.9                 # bez preklopa promaši poluglase na granicama
+    assert r["s"]["odziv"] == 1.0 and r["s"]["f1"] > r["bez"]["f1"]
+
+
 def test_izvoz_malog_modela_isto_kao_torch(tmp_path):
     pytest.importorskip("torch")
     pytest.importorskip("transformers")

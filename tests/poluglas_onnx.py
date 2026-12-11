@@ -14,7 +14,7 @@ ponovi.
 
 Naredbe:
   izvoz   [--model ime|mapa] [--mali mapa] --izlaz mapa   → fp32.onnx (+ vanjski podaci), int8.onnx, int8pc.onnx
-  pokreni govor --onnx X.onnx | --torch [--numpy] --izlaz p.npz [--niti 4]
+  pokreni govor --onnx X.onnx | --torch [--numpy] --izlaz p.npz [--niti 4] [--komad 30] [--rub s]
   usporedi ref.npz a.npz b.npz … [--json t.json]           → tablica (Markdown)
 """
 from __future__ import annotations
@@ -255,30 +255,90 @@ def _rss_mb():
         return None
 
 
-def pokreni(govor, vjerojatnosti, izlaz, oznaka="", najdulje=mp.NAJDULJE_S, ispis=print):
+UZ_OKVIR = int(round(OKVIR * SR))     # 320 uzoraka = jedan izlazni okvir modela
+
+
+def komadi_s_preklopom(n_uzoraka, sredina=10.0, rub=1.0):
+    """M17.2d2c: snimka → prozori [(a, b, ja, jb)] u uzorcima. Iz prozora [a, b) zadrži se samo jezgra [ja, jb):
+    jezgre se nižu bez rupa i preklopa i duge su ≤ `sredina` s; prozor ima još do `rub` s sa svake strane (na
+    početku i kraju snimke ruba nema). Sve granice su višekratnici okvira od 20 ms, pa izlaz prozora pada točno na
+    zajedničku mrežu okvira. Model na rubu prozora ne vidi kontekst (i normiranje ulaza je po prozoru) → poluglas
+    koji jezgru dodiruje i dalje ima ≥ `rub` s konteksta. Kratka snimka (≤ sredina + 2·rub) = jedan prozor."""
+    n = int(n_uzoraka)
+    if n <= 0:
+        return []
+    r = int(round(rub / OKVIR)) * UZ_OKVIR
+    s = max(1, int(round(sredina / OKVIR))) * UZ_OKVIR
+    if n <= s + 2 * r:
+        return [(0, n, 0, n)]
+    n_okv = int(math.ceil(n / UZ_OKVIR))
+    k = int(math.ceil(n / s))
+    gr = [min(n, int(round(i * n_okv / k)) * UZ_OKVIR) for i in range(k + 1)]
+    gr[-1] = n
+    return [(max(0, gr[i] - r), min(n, gr[i + 1] + r), gr[i], gr[i + 1]) for i in range(k) if gr[i + 1] > gr[i]]
+
+
+def vjerojatnosti_snimke(x, vjerojatnosti, sredina=10.0, rub=1.0, mjeri=None):
+    """Cijela snimka kroz prozore s preklopom → p po 20 ms za cijelu snimku (iz svakog prozora samo njegova jezgra).
+    `mjeri(uzoraka, sekundi)` se pozove po prozoru (brzina)."""
+    x = np.asarray(x)
+    n_okv = int(math.ceil(len(x) / UZ_OKVIR))
+    P = np.zeros(n_okv, np.float32)
+    for a, b, ja, jb in komadi_s_preklopom(len(x), sredina, rub):
+        t0 = time.perf_counter()
+        p = np.asarray(vjerojatnosti(x[a:b]), np.float32).reshape(-1)
+        if mjeri:
+            mjeri(b - a, time.perf_counter() - t0)
+        o0, o1 = (ja - a) // UZ_OKVIR, (ja - a) // UZ_OKVIR + int(math.ceil((jb - ja) / UZ_OKVIR))
+        g0 = ja // UZ_OKVIR
+        dio = p[o0:min(o1, len(p))]
+        if len(dio) < o1 - o0:      # prozor kraći od 400 uzoraka ili zadnji okvir — ponovi zadnju vrijednost
+            dio = dopuni(dio, o1 - o0)
+        m = min(len(dio), n_okv - g0)
+        P[g0:g0 + m] = dio[:m]
+    return P
+
+
+def pokreni(govor, vjerojatnosti, izlaz, oznaka="", najdulje=mp.NAJDULJE_S, rub=None, ispis=print):
     """Kao mjerenje_poluglasova.referenca (snimke iz referenca.json, komadi ≤ `najdulje` s; model učen na ≤ 30 s),
     ali sprema float p po 20 ms, intervale i vrijeme → izlaz.npz + izlaz.json. Pažnja w2v-BERT-a (relative_key)
-    raste s kvadratom duljine komada → kraći komadi = manji vrh RAM-a."""
+    raste s kvadratom duljine komada → kraći komadi = manji vrh RAM-a. S `rub` (M17.2d2c): prozori s preklopom
+    (`komadi_s_preklopom`, jezgra `najdulje` s + `rub` s sa svake strane), poluglasovi iz spojenog p cijele snimke
+    (pa ni poluglas preko granice jezgri ne pukne na dva)."""
     govor = Path(govor)
     ref = json.loads((govor / "referenca.json").read_text(encoding="utf-8"))
     x = mp.citaj_wav(govor / "govor.wav")
     n_okv = int(math.ceil(len(x) / (OKVIR * SR)))
     P = np.zeros(n_okv, np.float32)
-    pol, sek, uzoraka = [], 0.0, 0
+    pol, mj = [], {"sek": 0.0, "uz": 0, "prozora": 0}
+
+    def mjeri(uz, s):
+        mj["sek"] += s
+        mj["uz"] += uz
+        mj["prozora"] += 1
     for sn in ref["snimke"]:
         a0, b0 = int(round(sn["s"] * SR)), min(len(x), int(round(sn["e"] * SR)))
+        if rub is not None:
+            p = vjerojatnosti_snimke(x[a0:b0], vjerojatnosti, sredina=najdulje, rub=rub, mjeri=mjeri)
+            o = int(round(a0 / SR / OKVIR))
+            m = min(len(p), n_okv - o)
+            P[o:o + m] = p[:m]
+            pol += [(round(a0 / SR + s, 3), round(a0 / SR + e, 3)) for s, e in mp.intervali(p)]
+            continue
         for a, b in mp.komadi(b0 - a0, najdulje):
             a, b = a0 + a, a0 + b
             t0 = time.perf_counter()
             p = np.asarray(vjerojatnosti(x[a:b]), np.float32)
-            sek += time.perf_counter() - t0
-            uzoraka += b - a
+            mjeri(b - a, time.perf_counter() - t0)
             o = int(round(a / SR / OKVIR))
             m = min(len(p), n_okv - o)
             P[o:o + m] = p[:m]
             pol += [(round(a / SR + s, 3), round(a / SR + e, 3)) for s, e in mp.intervali(p)]
-    minuta = uzoraka / SR / 60
-    info = {"oznaka": oznaka, "komad_s": najdulje, "minuta": round(minuta, 2), "sekundi": round(sek, 1),
+    sek = mj["sek"]
+    uk = sum(min(len(x), int(round(sn["e"] * SR))) - int(round(sn["s"] * SR)) for sn in ref["snimke"])
+    minuta = uk / SR / 60   # minuta govora (s preklopom model obradi više: `obradjeno`)
+    info = {"oznaka": oznaka, "komad_s": najdulje, "rub_s": rub, "minuta": round(minuta, 2),
+            "obradjeno_min": round(mj["uz"] / SR / 60, 2), "prozora": mj["prozora"], "sekundi": round(sek, 1),
             "s_po_minuti": round(sek / max(minuta, 1e-9), 2), "rss_mb": _rss_mb(), "poluglasova": len(pol)}
     izlaz = Path(izlaz)
     izlaz.parent.mkdir(parents=True, exist_ok=True)
@@ -361,6 +421,8 @@ def main(argv=None):
     a.add_argument("--oznaka", default="")
     a.add_argument("--komad", type=float, default=mp.NAJDULJE_S, help="najdulji komad u sekundama (zadano 30)")
     a.add_argument("--bez-arene", action="store_true", help="onnxruntime bez memorijske arene")
+    a.add_argument("--rub", type=float, help="M17.2d2c: prozori s preklopom — jezgra --komad s + ovoliko s "
+                   "konteksta sa svake strane")
     a = sub.add_parser("usporedi")
     a.add_argument("ref")
     a.add_argument("drugi", nargs="+")
@@ -380,7 +442,7 @@ def main(argv=None):
             oznaka = args.oznaka or ("torch + numpy ulaz" if args.numpy else "torch (transformers)")
         else:
             ap.error("--onnx ili --torch")
-        pokreni(args.govor, f, args.izlaz, oznaka=oznaka, najdulje=args.komad)
+        pokreni(args.govor, f, args.izlaz, oznaka=oznaka, najdulje=args.komad, rub=args.rub)
     elif args.cmd == "usporedi":
         redovi = usporedi(args.ref, args.drugi)
         izv = json.loads(Path(args.izvoz).read_text(encoding="utf-8")) if args.izvoz else None
