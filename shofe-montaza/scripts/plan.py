@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 
 import nastupi as NA
+import poluglas
 import rjecnik
 import smijeh
 from common import (HESITATION, NASTAVAK_STANKA, die, fmt_time, je_nastavak, je_poluglas, list_styles, load_json,
@@ -183,6 +184,8 @@ def main():
     ap.add_argument("--pauza", type=float, default=0.30, help="pauza (s) nakon koje počinje novi odsječak")
     ap.add_argument("--prepisi", action="store_true", help="prepiši postojeći edit.json")
     ap.add_argument("--bez-rjecnika", action="store_true", help="ne primjenjuj naučene ispravke iz rječnika")
+    ap.add_argument("--bez-poluglasova", action="store_true",
+                    help="ne traži poluglasove („eee”) iz zvuka (M17.2b; isto SHOFE_POLUGLASOVI=0)")
     a = ap.parse_args()
 
     proj = Path(a.projekt)
@@ -257,6 +260,7 @@ def main():
         "odsjecci": segs,
     }
     smijeh.dopuni_edit(proj, edit)   # M16.3c: smijeh iz analiza.json ostaje iza poante (render ga ne reže kao pauzu)
+    n_pol = None if a.bez_poluglasova else poluglas.dopuni_edit(proj, edit, words)   # M17.2b: „eee" iz zvuka
     fixed = [] if a.bez_rjecnika else rjecnik.apply_edit(edit)
     songs = NA.active(NA.load(proj))
     if songs:
@@ -300,6 +304,10 @@ def main():
     if edit.get("smijeh"):
         print(f"Smijeh iz zvuka ({len(edit['smijeh'])}): ostaje iza rečenice koju prati (do {smijeh.REP_MAX:g} s), "
               f"ne reže se kao pauza — edit.json \"smijeh\" (\"zadrzi\": false = ipak izreži)")
+    if n_pol:
+        print(f"Poluglasovi iz zvuka ({n_pol}, ~{sum(z['do'] - z['od'] for z in edit['poluglasovi']):.1f}s): "
+              f"izrežu se i usred riječi koju je transkripcija razvukla preko „eee” — edit.json \"poluglasovi\" "
+              f"(\"zadrzi\": true = ostavi)")
     if songs:
         print(f"Pjesme ({len(songs)}) idu cijele, bez titlova: {', '.join(n['id'] for n in songs)} (nastupi.py popis)")
     elif (proj / "rezija.json").exists() and not (proj / "nastupi.json").exists():
