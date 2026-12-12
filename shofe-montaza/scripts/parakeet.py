@@ -71,6 +71,12 @@ def ime_modela(kvant):
     return IME if kvant == "fp32" else f"{IME}-int8"
 
 
+def model_na_disku(d=None, kvant="int8"):
+    """Je li model već skinut (bez skidanja) — M17.3b: drugi slušatelj u reelu radi samo tada."""
+    m = mapa_modela(d, kvant)
+    return all((m / f).exists() for f in (DATOTEKE_FP32 if kvant == "fp32" else DATOTEKE))
+
+
 def ensure_model(d=None, ispis=print, kvant="int8"):
     """Mapa s modelom; skine i raspakira (samo potrebne datoteke + README s licencom) kad nedostaje."""
     if kvant == "fp32":

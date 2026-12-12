@@ -14,6 +14,7 @@ from pathlib import Path
 import nastupi as NA
 import poluglas
 import rjecnik
+import slusatelj
 import smijeh
 from common import (HESITATION, NASTAVAK_STANKA, die, fmt_time, je_nastavak, je_poluglas, list_styles, load_json,
                     norm_word, save_json, spoji_tekst)
@@ -267,9 +268,13 @@ def main():
         NA.apply_to_edit(edit, NA.load(proj))
     save_json(proj / "edit.json", edit)
 
+    # M17.3b: drugi slušatelj (Parakeet na istom zvuku, transcript.json "drugi") → gdje ne čuju isto
+    drugi = slusatelj.iz_transkripta(load_json(tr))
+    po_drugom = slusatelj.po_odsjeccima(slusatelj.neslaganja(words, drugi), groups) if drugi else {}
+
     lines = []
     pending = list(songs)
-    for s, g in zip(segs, groups):
+    for n_seg, (s, g) in enumerate(zip(segs, groups)):
         while pending and pending[0]["od"] <= s["od"] + 0.01:
             n = pending.pop(0)
             lines.append(f" ♪  {n['id']}  {fmt_time(n['od'])}-{fmt_time(n['do'])}  PJESMA"
@@ -282,6 +287,7 @@ def main():
             line += f"   <- {s['napomena']}"
         if unsure:
             line += f"   [nesigurno: {', '.join(unsure)}]"
+        line += slusatelj.oznaka(po_drugom.get(n_seg))
         if s.get("rjecnik"):
             line += f"   [rječnik: {', '.join(x['u'] for x in s['rjecnik'])}]"
         song = next((n for n in songs if n["od"] <= (s["od"] + s["do"]) / 2 < n["do"]), None)
@@ -314,6 +320,10 @@ def main():
         ost = len(edit["poluglasovi"]) - len(rez)
         if ost:
             print(f"  {ost} ostaje (izrezao bi pola kratke riječi: \"zastita\": \"rijec\"; \"zadrzi\": false = ipak reži)")
+    if drugi:
+        n_dr = sum(len(v) for v in po_drugom.values())
+        print(f"Drugi slušatelj (Parakeet): {n_dr} {'mjesto' if n_dr % 10 == 1 and n_dr % 100 != 11 else 'mjesta'} "
+              f"gdje je čuo drukčije od whispera — [Parakeet: …] u transcript.txt (SKILL.md korak 7)")
     if songs:
         print(f"Pjesme ({len(songs)}) idu cijele, bez titlova: {', '.join(n['id'] for n in songs)} (nastupi.py popis)")
     elif (proj / "rezija.json").exists() and not (proj / "nastupi.json").exists():
