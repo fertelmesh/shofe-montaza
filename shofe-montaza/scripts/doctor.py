@@ -5,6 +5,8 @@
   python doctor.py --verzija  samo ispiši verziju Shofea
   python doctor.py --brzina [snimka ili projekt] [--model small] [--uzorak 120]
                               izmjeri koliko brzo ovo računalo radi kartu videa i procijeni epizodu od 60 min
+  python doctor.py --preuzmi poluglas
+                              skini veliki model poluglasa (w2v-BERT, ~815 MB, jednom) — „eee” u reelu točnije
 """
 import argparse
 import os
@@ -14,6 +16,23 @@ import sys
 from common import FONTS_DIR, REQUIREMENTS, STYLES_DIR, find_tool, ffmpeg_major, version
 
 OK, BAD = "[OK]", "[!!]"
+PREUZIMANJA = ("poluglas",)
+
+
+def preuzmi(sto, ispis=print):
+    """Modeli koji se ne skidaju sami (veliki, po želji). → 0 / 1 (izlazni kod)."""
+    if sto == "poluglas":
+        import poluglas_bert
+        try:
+            put = poluglas_bert.ensure_model(ispis=ispis)
+        except poluglas_bert.Greska as ex:
+            ispis(f"{BAD} poluglas: {ex}")
+            return 1
+        ispis(f"{OK} poluglas: {poluglas_bert.stanje()[1]}")
+        ispis(f"   {put}")
+        return 0
+    ispis(f"{BAD} ne znam preuzeti „{sto}” (mogu: {', '.join(PREUZIMANJA)})")
+    return 1
 
 
 def check_ffmpeg():
@@ -81,11 +100,14 @@ def main():
                     help="izmjeri brzinu karte videa na uzorku govora (snimka/projekt; zadano: zapamćeni projekt)")
     ap.add_argument("--model", default="large-v3-turbo", help="model za --brzina (zadano large-v3-turbo)")
     ap.add_argument("--uzorak", type=float, default=None, help="duljina uzorka za --brzina u sekundama (zadano 120)")
+    ap.add_argument("--preuzmi", choices=PREUZIMANJA, help="skini model koji se ne skida sam (poluglas: ~815 MB)")
     a = ap.parse_args()
 
     print(f"Shofe {version()}")
     if a.verzija:
         return
+    if a.preuzmi:
+        sys.exit(preuzmi(a.preuzmi))
     if a.brzina is not None:
         import brzina
         try:
@@ -117,6 +139,10 @@ def main():
     import osoba
     o_ok, o_msg = osoba.stanje()
     print(f"{OK if o_ok else '[--]'} osoba: {o_msg}")
+    # veliki model poluglasa (M17.2d2d): samo po želji, mali model radi i bez njega
+    import poluglas_bert
+    pb_ok, pb_msg = poluglas_bert.stanje()
+    print(f"{OK if pb_ok else '[--]'} poluglas: {pb_msg}")
 
     if a.popravi:
         if not (checks["whisper"][0] and checks["govornici"][0] and checks["lica"][0] and checks["slike"][0]

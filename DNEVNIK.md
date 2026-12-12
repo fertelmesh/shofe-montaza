@@ -2073,3 +2073,15 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo. #81 (`doctor.py --brzina`) i dalje bi pomogao procijeniti koliko bi reel trajao dulje. #188, #173, #166, #162, #157 i #38 i dalje vrijede.
 - Sljedeće: M17.2d2d (CI izveze int8 i objavi kao datoteku izdanja; `poluglas_bert.py` + `doctor.py --preuzmi`).
 - **CI (22c70e0):** pipeline Linux + Windows, transkripcija, `poluglas_onnx` na PR-u (60, 20 min) i ručno na 160 (31 min) ✅ — brojke gore.
+
+- **PR #199 spojen** (upisano u sljedećem krugu): CI (af6ba7c) pipeline Linux + Windows, transkripcija ✅; `poluglas_onnx` na tom commitu otkazan (commit mijenja samo DNEVNIK / ODLUKE / ROADMAP, isti kod je na 22c70e0 prošao).
+
+## 2026-12-12 00:10 — M17.2d2d1 Veliki model poluglasa: izdanje na GitHubu + `poluglas_bert.py` + `doctor.py --preuzmi poluglas`
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #199 (M17.2d2c) zatečen s CI-jem u tijeku → dovršen prije spajanja ovoga (dolje). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188 bez Markova odgovora (#36 je Markov PR).
+- M17.2d2d podijeljen: d2d1 (ovaj krug) izdanje + kod proizvoda, d2d2 upis kontrolne sume nakon prve objave + CI koji stvarno skine izdanje na Linuxu i Windowsu.
+- Novo (proizvod, 0.99.33): `poluglas_bert.py` — numpy ulaz w2v-BERT-a, prozori 10 + 2 × 2 s i naknadna obrada premješteni iz `tests/poluglas_onnx.py` (mjerenje sad koristi proizvodni kod), `ucitaj` (onnxruntime), `poluglasovi`, `stanje`, `ensure_model` (izdanje `poluglas-w2vbert-v1`, nastavak prekinutog skidanja, sha256 iz izdanja dok nije upisan, kriva suma = obrisano + greška, README / LICENSE / LICENCA.txt uz model). `doctor.py --preuzmi poluglas`, red `[--] poluglas: … nije preuzet` (nije greška). `plan.py` ga još ne koristi (M17.2d2e). SKILL.md, README.
+- Novo (CI): `.github/workflows/poluglas_izdanje.yml` — izvoz (revizija s HuggingFacea zakucana), provjera izvezene datoteke kroz `poluglas_bert` prema torchu na 8 min Sabora (F1 ≥ 0,95), datoteke izdanja; objava samo s `main` i samo ako je izdanje još nema. Na PR-u sve osim objave.
+- Odluka u ODLUKE.md (izdanje na GitHubu umjesto LFS-a / HuggingFacea / izvoza na laptopu; skidanje samo na zahtjev).
+- Testovi: novi `tests/test_poluglas_bert.py` (11: sićušan ONNX graf istog ulaza / izlaza = numpy račun, „eee” preko granice prozora nađe se jednom, intervali kao kartica modela, stanje, lažno skidanje + licenca, kriva suma, upisana suma ima prednost, bez interneta, pravo HTTP skidanje preko lokalnog poslužitelja, `doctor.preuzmi`, CLI). Lokalno test_poluglas_bert, test_poluglas_onnx, test_poluglas, test_verzija, test_brzina, test_procesor, test_motor_auto: 102 zelena (4 preskočena: torch / transformers).
+- Za Marka: ništa novo — veliki model se skida samo ako to sam zatražiš, a montaža ga još ne koristi. #188, #173, #166, #162, #157 i #38 i dalje vrijede.
+- Sljedeće: M17.2d2d2 (kontrolna suma + stvarno skidanje u CI-ju), pa M17.2d2e (reel s velikim modelom).

@@ -1,0 +1,177 @@
+name: poluglas w2v-BERT — izdanje modela
+
+# M17.2d2d: veliki model poluglasa za proizvod (poluglas_bert.py, samo reel, samo kad ga korisnik preuzme s
+# `doctor.py --preuzmi poluglas`). classla/wav2vecbert2-filledPause (Apache-2.0) → ONNX fp32 → int8 po kanalu
+# (odluka M17.2d2b), provjera kroz proizvodni kod (numpy ulaz, prozori 10 + 2×2 s) prema torchu na govoru iz Sabora,
+# pa datoteka izdanja `poluglas-w2vbert-v1` (+ .sha256, LICENSE, README s izvorom i revizijom).
+#
+# Objavljuje se samo s main (ručno ili kad se ova datoteka promijeni na main) i samo ako izdanje datoteku još nema
+# (ili je `zamijeni` uključen) — proizvod nosi njezinu kontrolnu sumu. Na PR-u: sve osim objave (provjera).
+
+on:
+  workflow_dispatch:
+    inputs:
+      zamijeni:
+        description: "zamijeni postojeću datoteku izdanja (promijeni joj kontrolnu sumu!)"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/poluglas_izdanje.yml
+  pull_request:
+    paths:
+      - .github/workflows/poluglas_izdanje.yml
+      - shofe-montaza/scripts/poluglas_bert.py
+
+concurrency:
+  group: poluglas-izdanje-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: write
+
+env:
+  PYTHONUTF8: "1"
+  HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+  TAG: poluglas-w2vbert-v1
+  DATOTEKA: poluglas-w2vbert-int8pc.onnx
+  MODEL: classla/wav2vecbert2-filledPause
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  izdanje:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Ima li izdanje već datoteku?
+        id: postoji
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null \
+               | grep -qx "$DATOTEKA"; then
+            echo "ima=1" >> "$GITHUB_OUTPUT"; echo "izdanje $TAG već ima $DATOTEKA"
+          else
+            echo "ima=0" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Treba li raditi?
+        id: radi
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ] || [ "${{ steps.postoji.outputs.ima }}" = "0" ] \
+             || [ "${{ inputs.zamijeni }}" = "true" ]; then
+            echo "da=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "da=0" >> "$GITHUB_OUTPUT"
+            echo "Izdanje već ima $DATOTEKA; ništa ne mijenjam (ručno pokreni sa zamijeni=true)." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.radi.outputs.da == '1'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - if: steps.radi.outputs.da == '1'
+        run: python -m pip install -r requirements-dev.txt pyarrow
+      # torch (BSD-3) + transformers (Apache-2.0) + onnxscript (MIT) samo za izvoz i referencu; proizvod ih ne treba
+      - if: steps.radi.outputs.da == '1'
+        run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "transformers>=4.45" onnxscript
+      - if: steps.radi.outputs.da == '1'
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/huggingface/hub/models--classla--wav2vecbert2-filledPause
+          key: hf-classla-filledpause-v1
+      - if: steps.radi.outputs.da == '1'
+        uses: actions/cache@v5
+        with:
+          path: sabor_izvor
+          key: parlaspeech-hr-60-v1
+      - name: Revizija modela na HuggingFaceu
+        if: steps.radi.outputs.da == '1'
+        run: |
+          python - <<'EOF'
+          import os
+          from huggingface_hub import model_info
+          i = model_info(os.environ["MODEL"])
+          print(i.sha)
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"REVIZIJA={i.sha}\n")
+          EOF
+      - name: Izvoz (fp32 → int8 po kanalu)
+        if: steps.radi.outputs.da == '1'
+        run: |
+          python tests/poluglas_onnx.py izvoz --model "$MODEL" --revizija "$REVIZIJA" --izlaz onnx
+          ls -la onnx
+      # provjera kroz proizvodni kod: 8 min govora (Sabor 60), torch (transformers) prema poluglas_bert na
+      # izvezenoj datoteci, prozori 10 + 2×2 s; mora se slagati (F1 ≥ 0,95), inače se ništa ne objavi
+      - name: Provjera prema torchu
+        if: steps.radi.outputs.da == '1'
+        run: |
+          python tests/make_sabor.py popis --izvor sabor_izvor --datoteka 60
+          python tests/make_sabor.py govor --minuta 8 --sjeme 5 --izvor sabor_izvor --datoteka 60
+          python tests/poluglas_onnx.py pokreni govor --torch --izlaz p/torch.npz --niti 4
+          python tests/poluglas_onnx.py pokreni govor --onnx onnx/int8pc.onnx --komad 10 --rub 2 --izlaz p/int8pc.npz \
+            --oznaka "int8pc, 10 + 2×2 s (proizvod)"
+          python tests/poluglas_onnx.py usporedi p/torch.npz p/int8pc.npz --izvoz onnx/izvoz.json --json p/tablica.json \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          python - <<'EOF'
+          import json
+          r = json.load(open("p/tablica.json"))["redovi"][-1]
+          print("F1", r["f1"])
+          assert r["f1"] >= 0.95, f"int8pc se ne slaže s torchom: F1 {r['f1']}"
+          EOF
+      - name: Datoteke izdanja
+        if: steps.radi.outputs.da == '1'
+        run: |
+          mkdir -p izdanje
+          cp onnx/int8pc.onnx "izdanje/$DATOTEKA"
+          test ! -e onnx/int8pc.onnx.data   # jedna datoteka (< 2 GB), proizvod skida samo nju
+          (cd izdanje && sha256sum "$DATOTEKA" > "$DATOTEKA.sha256" && cat "$DATOTEKA.sha256")
+          curl -fsSL https://www.apache.org/licenses/LICENSE-2.0.txt -o izdanje/LICENSE
+          python - <<'EOF'
+          import json, os
+          izv = json.load(open("onnx/izvoz.json"))
+          t = json.load(open("p/tablica.json"))["redovi"][-1]
+          sha = open(f"izdanje/{os.environ['DATOTEKA']}.sha256").read().split()[0]
+          m, rev = os.environ["MODEL"], os.environ.get("REVIZIJA", "?")
+          open("izdanje/README.md", "w", encoding="utf-8").write(f"""# Model poluglasa za Shofe ({os.environ['TAG']})
+
+          `{os.environ['DATOTEKA']}` — [{m}](https://huggingface.co/{m}) (revizija `{rev}`), w2v-BERT 2.0 s
+          klasifikacijom okvira od 20 ms (poluglas / ne), izvezen u ONNX (opset {izv.get('opset')}) i dinamički
+          kvantiziran u int8 po kanalu (MatMul težine, onnxruntime `quantize_dynamic(per_channel=True)`).
+          {izv.get('parametara', 0) / 1e6:.0f} M parametara, {izv['int8pc']['bajtova'] / 1e6:.0f} MB.
+
+          - Ulaz `input_features` (1, T, 160): Kaldi log-mel 80, po dva okvira od 10 ms (kao SeamlessM4TFeatureExtractor);
+            izlaz `p` (1, T): vjerojatnost poluglasa po 20 ms. Ulaz računa `poluglas_bert.znacajke` (numpy).
+          - Provjera prema torchu (transformers) na 8 min govora iz Sabora (ParlaSpeech-HR), prozori 10 + 2×2 s:
+            odziv {t['odziv']:.3f}, preciznost {t['preciznost']:.3f}, F1 {t['f1']:.3f}.
+          - sha256 `{sha}`
+
+          Licenca: Apache-2.0 (LICENSE), kao izvorni model; osnova facebook/w2v-bert-2.0 (MIT). Izvoz: Shofe
+          (https://github.com/{os.environ['GITHUB_REPOSITORY']}, `.github/workflows/poluglas_izdanje.yml`).
+          """)
+          EOF
+          cat izdanje/README.md
+          ls -la izdanje
+      - name: Objava
+        if: steps.radi.outputs.da == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Model poluglasa (w2v-BERT, int8) v1" \
+              --notes "Veliki model poluglasa za Shofe (samo za reel, po želji: \`python doctor.py --preuzmi poluglas\`). Izvor, licenca i kontrolna suma u README.md."
+          fi
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+            "izdanje/$DATOTEKA" "izdanje/$DATOTEKA.sha256" izdanje/LICENSE izdanje/README.md
+          echo "Objavljeno: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" | tee -a "$GITHUB_STEP_SUMMARY"
+          cat "izdanje/$DATOTEKA.sha256" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: poluglas-izdanje
+          path: |
+            p/*.json
+            onnx/izvoz.json
+            izdanje/README.md
+            izdanje/*.sha256
+          retention-days: 30
