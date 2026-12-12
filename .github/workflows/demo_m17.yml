@@ -1,0 +1,45 @@
+name: demo M17 (zvuk pravog govora)
+
+# M17.4: demo pregleda M17 pokazuje poluglasove i titl na PRAVOM spontanom govoru — jedan govor iz istog zvuka kao
+# `poluglasovi.yml` (ParlaSpeech-HR 2.0, Hrvatski sabor, datoteka 60, 30 min, sjeme 5), čije transkripte, plan i
+# oznake već imamo u paketima tog mjerenja (run 48980233257). Ovdje se izreže samo taj govor (± 0,3 s, kao reel u
+# mjerenju), kodira u Opus (~200 kB) i ispiše u log kao base64 — iz agentova okruženja HuggingFace i artefakti nisu
+# dostupni, log jest. Lokalno: `python tests/make_demo_m17.py uvoz LOG` → tests/fixtures/demo_m17/. Isječak je pod
+# CC BY-SA 4.0 (ParlaSpeech-HR, CLARIN.SI), kao i demo video koji ga nosi (ODLUKE 2026-12-12 M17.4). Samo Linux.
+# Ručno i PR koji mijenja ovo.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/demo_m17.yml
+
+concurrency:
+  group: demo-m17-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+  HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+
+jobs:
+  zvuk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt pyarrow
+      - uses: actions/cache@v5
+        with:
+          path: sabor_izvor
+          key: parlaspeech-hr-60-v1
+      - name: Snimka od govora u Saboru (kao poluglasovi.yml)
+        run: |
+          python tests/make_sabor.py popis --izvor sabor_izvor --datoteka 60
+          python tests/make_sabor.py govor --minuta 30 --sjeme 5 --izvor sabor_izvor --datoteka 60
+      - name: Govor demoa → Opus → base64 u log
+        run: python tests/make_demo_m17.py zvuk govor --izlaz demo_zvuk

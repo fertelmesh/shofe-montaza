@@ -84,9 +84,7 @@ def test_smijeh_zvuk_sinteza():
 
 
 def test_demo_datoteke():
-    for ime in ("M16_naredbe.mp4", "M16_naredbe.png"):
-        p = D.DEMO / ime
-        assert p.exists() and p.stat().st_size / 1e6 <= D.M2.MAX_MB, ime
+    # M17.4: demo M16 zamijenjen demom M17; ostaje u povijesti (link u demo/README.md)
     readme = (D.DEMO / "README.md").read_text(encoding="utf-8")
-    assert "M16_naredbe.mp4" in readme and "make_demo_m16.py" in readme
-    assert not list(D.DEMO.glob("M15_*"))
+    assert "make_demo_m16.py" in readme and "#188" in readme
+    assert not list(D.DEMO.glob("M16_*"))
