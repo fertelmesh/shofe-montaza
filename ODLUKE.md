@@ -2,6 +2,23 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-12 — Titl spontanog govora: whisperova sigurnost slabo pokazuje pogreške, neslaganje s Parakeetom dobro (M17.3a)
+- **Pitanje (ROADMAP M17.3):** M11.1 je titl mjerio na čitanom govoru (FLEURS): nakon Opusa 1,6–1,9 pogrešaka u minuti. Koliko je na spontanom govoru i pokazuje li whisperova sigurnost riječi (`p`, oznaka `[nesigurno: …]` u transcript.txt za p < 0,5) gdje su pogreške?
+- **Podaci:** paket `poluglasovi.yml` (Sabor 60, ParlaSpeech-HR, 29 govora, 31 min govora, način `reel` = pravi transcribe.py whisper turbo + plan.py) od sad nosi tekst govora i transcript.txt; `tests/mjerenje_titla_govora.py pripremi` → isti skup kao `mjerenje_ispravka.py` (zadatak / ocjena bez promjene). „Drugi čitač” iz M11.1d = **Parakeet na istom zvuku** (paket načina `dugo`): pogreška koju Parakeet čuje jednako kao whisper vjerojatno je do zapisnika (Sabor piše „kada”, „RH”, briše „evo”, „ovaj”), ne do titla. `jednakovrijedno` za zapisnik: „kad” = „kada” (i sad, nikad …), „RH” = „Republike Hrvatske” (svaki padež), „EU”, „PDV”, „HNB”, „tzv.”.
+- **Prije Claudea (PR #206, 2e8d9c7):** 492 pogrešne riječi bez jednakovrijednih = **15,8 u minuti** (bez onih koje Parakeet čuje isto: 12,0). Na istom zvuku iz ranijeg pokretanja (main 09:03, drugi runner) **21,0 u minuti** — whisper na drugom procesoru čuje drukčije (kao M16.2c), pa je razlika između pokretanja ~5 u minuti.
+- **Nakon Opusa (korak 7 doslovno, dva zasebna agenta bez reference, samo prvi prolaz):** **9,6 / 9,5 u minuti** (bez „drugi isto”: 6,2 / 6,2); popravljeno 202 / 202 riječi, pokvareno 13 / 14 (većinom „ja bi” → „ja bih”, „mlade osobi” → „mlada osoba” — govornik je rekao negramatično, zapisnik to zadržao). Na čitanom govoru Opus je skinuo ~85 % pogrešaka, ovdje ~40 %. **Cilj ≤ 1,6 u minuti daleko.**
+- **Kalibracija oznake (`sigurnost`):**
+  | oznaka | označeno u minuti | preciznost | odziv pogrešaka |
+  |---|---|---|---|
+  | p < 0,5 (danas) | 1,3 | 83 % | **15 %** |
+  | p < 0,7 | 5,1 | 52 % | 30 % |
+  | p < 0,8 | 9,2 | 48 % | 43 % |
+  | **whisper ≠ Parakeet** | 14,1 | **70 %** | **71 %** |
+  (ranije pokretanje: p < 0,5 16 %, p < 0,8 52 % uz 52 % preciznosti, whisper ≠ Parakeet 80 % uz 77 %). Medijan p pogrešnih riječi 0,88, točnih 1,0 — whisper je siguran i kad griješi (poznato: tokeni whispera su preuvjereni). Povišen prag više nađe, ali svaka druga oznaka je točna riječ; **drugi motor nađe 4–5 × više pogrešaka uz bolju preciznost.**
+- **Odluka:** M17.3b = Parakeet kao „drugi slušatelj” u reelu (oznaka u transcript.txt i `titlovi.py --recenice` gdje se motori ne slažu, s onim što je Parakeet čuo) + agenti prije / poslije na istom skupu. Prag p se ne mijenja dok to nije izmjereno. Tekst Sabora i ispravci agenata ne spremaju se u repozitorij (CC BY-SA, samo mjerenje); paket je u logu posla.
+- Alternative: (a) prag p 0,7–0,8 — odziv 30–43 % uz pola lažnih oznaka (Claude bi „ispravljao” točne riječi); (b) samo bolji korak 7 — M11.1b–i je pokazao da upute daju −5…−10 %; (c) veći / hrvatski whisper — M7 (`hr_model.yml`) već uspoređen, ostaje turbo.
+- Izvori: [Adopting Whisper for Confidence Estimation (arXiv 2502.13446)](https://arxiv.org/abs/2502.13446), [Evaluating ASR Confidence Scores for Automated Error Detection in User-Assisted Correction Interfaces (arXiv 2503.15124)](https://arxiv.org/abs/2503.15124), [Identifying and Calibrating Overconfidence in Noisy Speech Recognition (arXiv 2509.07195)](https://arxiv.org/abs/2509.07195); ROVER (Fiscus 1997) — slaganje više sustava kao mjera pouzdanosti.
+
 ## 2026-12-12 — Kaskada zadana za dugu snimku kad je veliki model preuzet, uz granicu vremena 20 s po minuti (M17.2d2g2, 0.99.38)
 - **Pitanje (ROADMAP M17.2d2g2):** treba li kaskada (mali model → kandidati p ≥ 0,02 ± 1 s, veliki samo oko njih) biti zadana za epizodu kad je veliki model preuzet? Granica iz ROADMAP-a: ≤ 15 s po minuti zvuka na Zen 4 / Xeon 8573C i ≥ 10 bodova manje „čuje se” od malog.
 - **Mjerenje (CI `poluglasovi.yml`, Sabor 60 koji mali model nije vidio, 32 min, 64 poluglasa, Parakeet, isti transkripti po paru poslova):**

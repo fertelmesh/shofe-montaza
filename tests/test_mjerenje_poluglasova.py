@@ -200,6 +200,8 @@ def test_izvoz_uvoz_pa_plan(izmjereno, tmp_path):
     novi = tmp_path / "uvezeno"
     mpg.uvoz(log, novi)
     assert (novi / "p.npy").exists() and (novi / "znacajke.npz").exists()
+    # M17.3a: mjeri sprema tekst govora u RAD, paket ga nosi (titl spontanog govora se mjeri iz paketa)
+    assert json.loads((novi / "referenca.json").read_text(encoding="utf-8"))["govori"]
     r2 = mpg.ocijeni_rad(novi, ispis=lambda *a, **k: None)
     assert (r2["cuje_se"], r2["razlozi"], r2["izrezani"]) == (rez["cuje_se"], rez["razlozi"], rez["izrezani"])
     r3 = mpg.plan(novi, ispis=lambda *a, **k: None)      # pravi plan.py ponovo na spremljenom transkriptu
