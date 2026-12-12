@@ -286,6 +286,8 @@ def test_izmjeri(tmp_path):
                                                                               round(pol[0][1], 3)]]
     assert mj["minuta"] == 0.2 and mj["sekundi"] >= 0 and mj["s_po_minuti"] >= 0 and mj["niti"] == 1
     assert mj["vrh_ram_mb"] is None or mj["vrh_ram_mb"] > 0
+    # M17.2d2f: procesor i VNNI uz mjerenje (brzina ovisi o njima)
+    assert "procesor" in mj and mj["vnni"] in (True, False, None) and mj["avx512"] in (True, False, None)
 
 
 def test_cli_mjeri(tmp_path):
@@ -308,7 +310,7 @@ def test_cli_mjeri(tmp_path):
                         str(tmp_path / "m.json"), "--niti", "1", "--json"], capture_output=True, text=True,
                        encoding="utf-8", env=env)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert len(json.loads(r.stdout)) == 1 and "po minuti" in r.stderr
+    assert len(json.loads(r.stdout)) == 1 and "po minuti" in r.stderr and "1 niti" in r.stderr
     mj = json.loads((tmp_path / "m.json").read_text(encoding="utf-8"))
     assert mj["poluglasova"] == 1 and abs(mj["poluglasovi"][0][0] - 5.0) < 0.1 and mj["minuta"] == 0.2
 
@@ -379,11 +381,14 @@ def test_dopuni_edit_reel_veliki_model(tmp_path, monkeypatch):
     (a, b), (c, d) = [(z["od"], z["do"]) for z in e["poluglasovi"]]
     assert abs(a - 5.0) < 0.1 and abs(b - 5.6) < 0.1 and abs(c - 12.0) < 0.1 and abs(d - 12.4) < 0.1
     assert any("velikim modelom" in m for m in poruke)
-    # isključen → mali model (isti projekt)
+    # M17.2d2f: koliko je trajao veliki model — u edit.json i u ispisu
+    assert e["poluglasovi_s"] >= 0 and any(m.startswith("   veliki model:") and "po minuti zvuka" in m
+                                            for m in poruke), poruke
+    # isključen → mali model (isti projekt); trajanje velikog iz starog edita ne ostaje
     monkeypatch.setenv("SHOFE_POLUGLAS_VELIKI", "0")
-    e2 = {}
+    e2 = dict(e)
     poluglas.dopuni_edit(proj, e2, words, ispis=poruke.append)
-    assert e2["poluglasovi_model"] == "mali"
+    assert e2["poluglasovi_model"] == "mali" and "poluglasovi_s" not in e2
 
 
 def test_dopuni_edit_duga_snimka_mali_model(tmp_path, monkeypatch):
@@ -430,3 +435,23 @@ def test_plan_py_ispise_veliki_model(tmp_path, monkeypatch):
     e = json.loads((proj / "edit.json").read_text(encoding="utf-8"))
     assert e["poluglasovi_model"] == "veliki"
     assert "veliki model" in r.stdout and "1 ostaje" in r.stdout, r.stdout
+
+
+# --- M17.2d2f: brzina velikog modela ------------------------------------------------------------------------
+
+def test_zadane_niti_kao_whisper(monkeypatch):
+    import procesor
+    import transcribe
+    assert pb.zadane_niti() == procesor.broj_niti() == transcribe.broj_niti()
+    monkeypatch.setattr(pb.os, "cpu_count", lambda: 16)
+    monkeypatch.setattr(procesor.os, "cpu_count", lambda: 16)
+    assert pb.zadane_niti() == 8          # laptop s 8 jezgri / 16 niti: prije uvijek 4
+
+
+def test_opis_trajanja():
+    import poluglas
+    t = poluglas.opis_trajanja(34.0, 68.0, cpu={"procesor": "AMD EPYC 7763", "vnni": False})
+    assert t.startswith("   veliki model: 34 s (30 s po minuti zvuka; AMD EPYC 7763, ")
+    assert t.endswith(" niti, bez VNNI-ja)")
+    assert "VNNI ?" in poluglas.opis_trajanja(1.0, 60.0, cpu={})
+    assert ", VNNI)" in poluglas.opis_trajanja(1.0, 60.0, cpu={"procesor": "x", "vnni": True})

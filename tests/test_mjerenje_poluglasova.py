@@ -241,3 +241,11 @@ def test_workflow():
               "doctor.py --preuzmi poluglas", "SHOFE_POLUGLAS_VELIKI", "mjerenje_poluglasova.py bez-zastite"):
         assert s in y, s
     assert mpg.PAKET_OD in y and mpg.PAKET_DO in y
+
+
+def test_brzina_modela_iz_edita():
+    """M17.2d2f: edit.json "poluglasovi_s" (veliki model u plan.py) → s po minuti zvuka za tablicu."""
+    P = [{"trajanje": 60.0, "edit": {"poluglasovi_s": 30.0}}, {"trajanje": 120.0, "edit": {"poluglasovi_s": 30.0}},
+         {"trajanje": 50.0, "edit": {"poluglasovi_model": "mali"}}]
+    assert mpg.brzina_modela(P) == {"model_s": 60.0, "model_s_po_minuti": 20.0}
+    assert mpg.brzina_modela(P[2:]) == {}

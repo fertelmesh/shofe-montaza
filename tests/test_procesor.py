@@ -119,3 +119,33 @@ class BatchedInferencePipeline:
         assert t["obrada"]["biblioteka"] == bib and t["obrada"]["biblioteka_razlog"] == "rucno"
         assert t["obrada"]["procesor"]["naziv"] == P.podaci()["naziv"]
         assert P.NAZIV[bib] in r.stdout
+
+
+# --- M17.2d2f: niti i VNNI ------------------------------------------------------------------------------------
+
+def test_broj_niti():
+    assert [P.broj_niti(n) for n in (1, 2, 4, 6, 8, 12, 16, 32)] == [1, 2, 4, 4, 4, 6, 8, 16]
+    assert P.broj_niti() >= 1
+
+
+def test_int8_ubrzanje_iz_zastavica():
+    zen3 = "fpu sse4_2 avx avx2 fma bmi2".split()
+    assert P.int8_ubrzanje(zastavice=zen3) == {"avx2": True, "avx512": False, "vnni": False}
+    zen4 = zen3 + ["avx512f", "avx512_vnni"]
+    assert P.int8_ubrzanje(zastavice=zen4) == {"avx2": True, "avx512": True, "vnni": True}
+    alder = zen3 + ["avx_vnni"]                       # Alder Lake: VNNI bez AVX-512
+    assert P.int8_ubrzanje(zastavice=alder)["vnni"] is True
+
+
+def test_int8_ubrzanje_iz_numpyja():
+    """Windows / Mac: numpy vidi samo AVX512-VNNI — bez njega se ne zna (AVX-VNNI se ne može provjeriti)."""
+    assert P.int8_ubrzanje(numpy_znacajke={"AVX2": True, "AVX512F": True, "AVX512VNNI": True})["vnni"] is True
+    u = P.int8_ubrzanje(numpy_znacajke={"AVX2": True, "AVX512F": False, "AVX512VNNI": False})
+    assert u == {"avx2": True, "avx512": False, "vnni": None}
+    assert P.int8_ubrzanje(numpy_znacajke={}) == {"avx2": None, "avx512": None, "vnni": None}
+
+
+def test_int8_ubrzanje_na_ovom_racunalu():
+    u = P.int8_ubrzanje()
+    assert set(u) == {"avx2", "avx512", "vnni"} and all(v in (True, False, None) for v in u.values())
+    assert P.opis_int8(u) in ("VNNI", "bez VNNI-ja", "VNNI ?")

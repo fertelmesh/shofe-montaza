@@ -442,6 +442,16 @@ def ucitaj_projekte(rad):
     return meta, out
 
 
+def brzina_modela(projekti):
+    """M17.2d2f: edit.json "poluglasovi_s" (koliko je trajao veliki model u plan.py) → s po minuti zvuka."""
+    s = [(float(p["edit"]["poluglasovi_s"]), float(p.get("trajanje") or 0)) for p in projekti
+         if isinstance(p.get("edit"), dict) and p["edit"].get("poluglasovi_s") is not None]
+    if not s:
+        return {}
+    sek, minuta = sum(a for a, _ in s), sum(b for _, b in s) / 60
+    return {"model_s": round(sek, 1), "model_s_po_minuti": round(sek / minuta, 1) if minuta else None}
+
+
 def ocijeni_rad(rad, ispis=print):
     rad = Path(rad)
     pg = json.loads((rad / "poluglasovi.json").read_text(encoding="utf-8"))
@@ -454,6 +464,7 @@ def ocijeni_rad(rad, ispis=print):
     rez.update({"ime": rad.name, "nacin": nacin, "motor": meta.get("motor"), "poluglas_modeli": modeli,
                 "motori": sorted({str(p.get("motor")) for p in projekti}), "sekundi": meta.get("sekundi"),
                 "model": pg.get("model")})
+    rez.update(brzina_modela(projekti))
     (rad / "ocjena.json").write_text(json.dumps(rez, ensure_ascii=False, indent=1), encoding="utf-8")
     ispis(f"{rad.name}: {rez['cuje_se']} / {rez['poluglasova']} poluglasova se čuje u videu "
           f"({100 * (rez['udio_cuje'] or 0):.0f} %); razlozi {rez['razlozi']}; izrezani {rez['izrezani']}",
@@ -515,6 +526,10 @@ def tablica(zapisi, primjera=15):
                  f"({z['na_minutu']:g}) | {z['sekundi_poluglasa']:g} | {z['zapisanih']} ({_pct(z['zapisanih'], n)}) | "
                  f"**{z['cuje_se']} ({_pct(z['cuje_se'], n)})** {'✅' if z.get('prolazi') else '❌'} | "
                  f"{z['sekundi_u_videu']:g} | {z['maknuto_planom']} ({len(z['maknuto_bez_reference'])}) |")
+    for z in zapisi:
+        if z.get("model_s_po_minuti") is not None:
+            L += ["", f"{z.get('nacin')}: veliki model u plan.py {z['model_s']:g} s = **{z['model_s_po_minuti']:g} s po "
+                  f"minuti zvuka** (M17.2d2f)"]
     L += ["", "| zašto se čuje | " + " | ".join(z.get("nacin") or "?" for z in zapisi) + " |",
           "|---|" + "---|" * len(zapisi)]
     for k in RAZLOZI_CUJE:

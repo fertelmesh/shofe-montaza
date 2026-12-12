@@ -11,7 +11,11 @@ Zato se ista epizoda na dva računala s istim brojem jezgri može transkribirati
 `doctor.py --brzina` na Markovu laptopu izmjeri obje biblioteke; ako je druga barem 10 % brža, zapamti je
 u %LOCALAPPDATA%/Shofe/transkripcija.json i transcribe.py je odonda koristi sam (samo na tom procesoru).
 
-  python procesor.py          ispiše procesor i biblioteku
+M17.2d2f: `int8_ubrzanje` — ima li procesor VNNI (int8 množenje u jednoj instrukciji). Veliki model poluglasa
+(onnxruntime, int8) je na istom broju jezgri ~2× brži s VNNI-jem (CI: isti kod 12 s ↔ 23–30 s po minuti zvuka,
+ovisno o dodijeljenom stroju). `broj_niti` — isto pravilo niti za whisper, Parakeet i veliki model poluglasa.
+
+  python procesor.py          ispiše procesor, biblioteku i VNNI
 """
 import datetime as _dt
 import os
@@ -91,6 +95,60 @@ def podaci():
             "logickih": os.cpu_count()}
 
 
+def broj_niti(logickih=None):
+    """Niti za procesor: fizičke jezgre (logičkih je obično 2× više zbog hyper-threadinga), barem 4 (ali ne više
+    od logičkih). faster-whisper sam uzme 4; laptop sa 6–8 jezgri tako ostaje napola prazan (M7.1)."""
+    n = logickih if logickih is not None else (os.cpu_count() or 4)
+    return max(1, min(n, max(4, n // 2)))
+
+
+def _zastavice_linux():
+    try:
+        for line in Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace").splitlines():
+            k, _, v = line.partition(":")
+            if k.strip() in ("flags", "Features"):
+                return set(v.split())
+    except OSError:
+        pass
+    return None
+
+
+def _numpy_znacajke():
+    try:
+        from numpy._core._multiarray_umath import __cpu_features__ as f
+    except ImportError:
+        try:
+            from numpy.core._multiarray_umath import __cpu_features__ as f
+        except ImportError:
+            return None
+    return dict(f)
+
+
+def int8_ubrzanje(zastavice=None, numpy_znacajke=None):
+    """{"avx2", "avx512", "vnni"}: True / False / None (ne zna se). VNNI = AVX512-VNNI ili AVX-VNNI (Intel od
+    Ice Lakea / Alder Lakea, AMD od Zen 4). Linux: /proc/cpuinfo; drugdje numpy (vidi samo AVX512-VNNI, pa bez
+    njega vnni = None: AVX-VNNI se tamo ne može provjeriti)."""
+    if zastavice is None and numpy_znacajke is None:
+        zastavice = _zastavice_linux() if sys.platform.startswith("linux") else None
+        if zastavice is None:
+            numpy_znacajke = _numpy_znacajke()
+    if zastavice is not None:
+        z = set(zastavice)
+        return {"avx2": "avx2" in z, "avx512": "avx512f" in z,
+                "vnni": bool(z & {"avx512_vnni", "avx_vnni", "avx512vnni"})}
+    if numpy_znacajke:
+        f = numpy_znacajke
+        vnni = bool(f.get("AVX512VNNI"))
+        return {"avx2": bool(f.get("AVX2")), "avx512": bool(f.get("AVX512F")), "vnni": True if vnni else None}
+    return {"avx2": None, "avx512": None, "vnni": None}
+
+
+def opis_int8(u):
+    """„VNNI” / „bez VNNI-ja” / „VNNI ?” za ispis."""
+    v = (u or {}).get("vnni")
+    return "VNNI" if v is True else ("bez VNNI-ja" if v is False else "VNNI ?")
+
+
 def zadana_biblioteka(proizvodjac, okolina=None):
     """Što CTranslate2 sam izabere: MKL samo na Intelu (ili kad CT2_USE_MKL kaže drukčije)."""
     env = (okolina if okolina is not None else os.environ).get("CT2_USE_MKL")
@@ -160,7 +218,8 @@ def opis(cpu, biblioteka=None, razlog=None):
 def main():
     cpu = podaci()
     b, r = postavi("auto", cpu, okolina=dict(os.environ))
-    print(f"Procesor: {opis(cpu, b, r)}; proizvođač {cpu.get('proizvodjac') or '?'}, {cpu.get('logickih')} logičkih jezgri")
+    print(f"Procesor: {opis(cpu, b, r)}; proizvođač {cpu.get('proizvodjac') or '?'}, {cpu.get('logickih')} logičkih jezgri"
+          f", {opis_int8(int8_ubrzanje())}")
 
 
 if __name__ == "__main__":
