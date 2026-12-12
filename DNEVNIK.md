@@ -2201,3 +2201,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: novi `tests/test_demo_m17.py` (9: podaci govora, montaža prije / mali / veliki = 6 / 1 / 0, zbirne brojke, rezanje kao render, odsječci u vremenu videa i zelene riječi, promjene Claudea prema zapisniku, uvoz iz loga, `zvuk` na lažnoj snimci, datoteke i licenca u README-u); `test_demo_m16.py` provjerava link. Lokalno test_demo_m15/16/17: 25 zelenih, 1 preskočen.
 - **Kraj M17.** Issue „Pregled M17” za Marka: `doctor.py --preuzmi poluglas`, reel napamet i epizoda iz auta — ima li još „eee”, je li odrezan dio riječi, koliko dulje traje, koliko riječi u titlu ispravlja.
 - Sljedeće: M18.0 (plan: sljedeća rupa prema „Gotovo kad” nakon M17).
+- **CI (b0a9b4b):** pipeline Linux + Windows, transkripcija Linux + Windows, `demo_m17.yml` ✅ → **PR #211 spojen** (a5a4c5f). Issue **#212** „Pregled M17” otvoren.
