@@ -103,3 +103,44 @@ def test_paket_nosi_tekst_govora_i_transcript_txt(tmp_path):
     assert ref["govori"][1]["tekst"] == "vlada nije ništa napravila"
     assert (novi / "reel00" / "projekt" / "transcript.txt").read_text(encoding="utf-8").startswith("[1]")
     assert mtg.pripremi(novi)["reel01"]["referenca"] == "vlada nije ništa napravila"
+
+
+def _dugo(tmp_path):
+    """Lažni RAD načina dugo: Parakeet na cijeloj snimci (vremena cijele snimke)."""
+    d = tmp_path / "dugo" / "dugo" / "projekt"
+    d.mkdir(parents=True)
+    ws = [_w("Poštovani", 0.5), _w("predsjedniče", 1.0), _w("imamo", 2.0), _w("trinaest", 3.0), _w("zakona", 4.0),
+          _w("Vlada", 11.5), _w("nije", 12.0), _w("ništa", 13.0), _w("napravila", 14.0)]
+    (d / "transcript.json").write_text(json.dumps({"words": ws}), encoding="utf-8")
+    return tmp_path / "dugo"
+
+
+def _rad_s_recenicama(tmp_path):
+    rad = _rad(tmp_path)
+    ref = json.loads((rad / "referenca.json").read_text(encoding="utf-8"))
+    for k, r in enumerate(ref["recenice"]):
+        r["prva_snimka"] = r["zadnja_snimka"] = k
+    (rad / "referenca.json").write_text(json.dumps(ref, ensure_ascii=False), encoding="utf-8")
+    return rad
+
+
+def test_drugi_motor_kao_drugi_citac(tmp_path):
+    skup = mtg.pripremi(_rad_s_recenicama(tmp_path), _dugo(tmp_path))
+    assert skup["reel01"]["druga_citanja"] == [{"recenica": 0, "tekst": "Vlada nije ništa napravila", "udio": 1.0}]
+    o = mi.ocijeni(skup, {})
+    # „niša” Parakeet čuje kao tekst (samo whisper krivo), „eto” Parakeet nema (drugi kao tekst)
+    assert o["reel01"]["prije"]["citac"]["drugi kao tekst"] == 2
+    # whisper ≠ Parakeet: „niša” i „eto” (indeksi 2 i 4)
+    assert mtg.neslaganje_motora(skup["reel01"]) == {2, 4}
+    k = mtg.kalibracija(skup, pragovi=(0.35,))
+    red = {r["prag"]: r for r in k["pragovi"]}
+    # + „13” ≠ „trinaest” u reel00: različit zapis istog (nije pogreška) → preciznost 2 / 3
+    assert red["whisper ≠ Parakeet"]["odziv"] == 1.0 and red["whisper ≠ Parakeet"]["preciznost"] == 0.667
+    assert "whisper ≠ Parakeet" in mtg.tablica(k)
+
+
+def test_jednakovrijedno_zapisnik_sabora():
+    assert mi.jednakovrijedno("Vlada RH, EU i PDV, kada tzv.") == \
+        mi.jednakovrijedno("vlada Republike Hrvatske, Europske unije i poreza na dodanu vrijednost, kad takozvani")
+    assert mi.jednakovrijedno("sada")[0] == "sad"
+    assert mi.jednakovrijedno("kadar") == ["kadar"]

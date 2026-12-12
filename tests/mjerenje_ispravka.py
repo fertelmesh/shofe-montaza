@@ -313,6 +313,17 @@ _VARIJANTE = (  # pravopisne inačice istog (Hrvatski jezični portal / Hrvatski
     (re.compile(r"^tsunam"), "cunam"),
     (re.compile(r"^schengen"), "šengen"),
     (re.compile(r"^bishkek"), "biškek"),
+    # M17.3a: dvostruki oblici priloga (Hrvatski pravopis: „kad” i „kada”, „sad” i „sada” …) — zapisnik Sabora
+    # piše duži, govornik često kaže kraći
+    (re.compile(r"^(kad|sad|nikad|ikad|uvijek|katkad|ponekad|svagd)a$"), r"\1"),
+)
+# M17.3a: zapisnik Sabora piše kraticu, a govornik izgovori cijeli naziv (u bilo kojem padežu) → ista kratica
+_KRATICE_FRAZE = (
+    (re.compile(r"\brepublik\w* hrvatsk\w*"), "rh"),
+    (re.compile(r"\beuropsk\w* unij\w*"), "eu"),
+    (re.compile(r"\bporez\w* na dodan\w* vrijednost\w*"), "pdv"),
+    (re.compile(r"\bhrvatsk\w* narodn\w* bank\w*"), "hnb"),
+    (re.compile(r"\btakozvan\w*"), "tzv"),
 )
 
 
@@ -369,10 +380,13 @@ def jednakovrijedno(tekst):
     """Riječi za usporedbu kao `mt.normaliziraj`, ali jednakovrijedni zapisi svedeni na isti: brojevi riječima
     → znamenke (i redni), „10.000" = „10000", „24,5" = „24½" = „24 i pol", „29¾" = „29 i tri četvrtine",
     „22:00" = „22", „23 sata" = „23 h", „10 – 60" = „10 do 60", „km/h" = „kilometara na sat", „%" = „posto", „itd." = „i tako dalje",
-    „sv." = „svetog", „Hong Kong" = „Hongkong", „tsunami" = „cunami", „Schengen" = „Šengen"."""
+    „sv." = „svetog", „Hong Kong" = „Hongkong", „tsunami" = „cunami", „Schengen" = „Šengen"; M17.3a (Sabor):
+    „kada" = „kad", „RH" = „Republike Hrvatske", „EU" = „Europska unija", „PDV", „HNB", „tzv." = „takozvani"."""
     import unicodedata
     t = unicodedata.normalize("NFC", tekst.lower())
     for rx, zamjena in _ISPRAVCI_TEKSTA:
+        t = rx.sub(zamjena, t)
+    for rx, zamjena in _KRATICE_FRAZE:
         t = rx.sub(zamjena, t)
     t = re.sub(r"(\d)\s?([¼½¾])", r"\1\2", t)
     t = re.sub(r"(?<!\d)([¼½¾])", r"0\1", t)
