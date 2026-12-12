@@ -172,6 +172,8 @@ def referenca(govor, rad, vjerojatnosti=None, niti=4, ispis=print):
     govor, rad = Path(govor), Path(rad)
     rad.mkdir(parents=True, exist_ok=True)
     ref = json.loads((govor / "referenca.json").read_text(encoding="utf-8"))
+    # M17.3a: tekst govora (referenca) ide u paket — titl spontanog govora mjeri se lokalno iz istog paketa
+    shutil.copy(govor / "referenca.json", rad / "referenca.json")
     x = citaj_wav(govor / "govor.wav")
     vjerojatnosti = vjerojatnosti or ucitaj_model(niti=niti, ispis=ispis)
     n_okv = int(math.ceil(len(x) / (OKVIR * SR)))
@@ -585,6 +587,14 @@ def izvoz(rad, paket):
         d["db"], d["mel"] = z["db"], z["mel"]
     js = {"meta": meta, "poluglasovi": json.loads((rad / "poluglasovi.json").read_text(encoding="utf-8")),
           "projekti": [{k: p[k] for k in ("ime", "pomak", "trajanje", "words", "edit")} for p in projekti]}
+    # M17.3a: tekst govora (bez zvuka) i transcript.txt (što Claude vidi u koraku 7) — za mjerenje titla
+    if (rad / "referenca.json").exists():
+        r = json.loads((rad / "referenca.json").read_text(encoding="utf-8"))
+        js["referenca"] = {k: r[k] for k in ("trajanje", "izvor", "govori", "snimke", "recenice") if k in r}
+    for p, pp in zip(js["projekti"], projekti):
+        t = rad / p["ime"] / "projekt" / "transcript.txt"
+        if t.exists():
+            p["txt"] = t.read_text(encoding="utf-8")
     d["_json"] = np.frombuffer(json.dumps(js, ensure_ascii=False).encode("utf-8"), np.uint8)
     np.savez_compressed(paket, **d)
     return paket
@@ -607,6 +617,10 @@ def raspakiraj(paket, rad):
         (d / "transcript.json").write_text(json.dumps({"language": "hr", "words": p["words"]}, ensure_ascii=False),
                                            encoding="utf-8")
         (d / "edit.json").write_text(json.dumps(p["edit"], ensure_ascii=False), encoding="utf-8")
+        if p.get("txt"):
+            (d / "transcript.txt").write_text(p["txt"], encoding="utf-8")
+    if js.get("referenca"):
+        (rad / "referenca.json").write_text(json.dumps(js["referenca"], ensure_ascii=False), encoding="utf-8")
     return rad
 
 
