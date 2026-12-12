@@ -172,8 +172,6 @@ def referenca(govor, rad, vjerojatnosti=None, niti=4, ispis=print):
     govor, rad = Path(govor), Path(rad)
     rad.mkdir(parents=True, exist_ok=True)
     ref = json.loads((govor / "referenca.json").read_text(encoding="utf-8"))
-    # M17.3a: tekst govora (referenca) ide u paket — titl spontanog govora mjeri se lokalno iz istog paketa
-    shutil.copy(govor / "referenca.json", rad / "referenca.json")
     x = citaj_wav(govor / "govor.wav")
     vjerojatnosti = vjerojatnosti or ucitaj_model(niti=niti, ispis=ispis)
     n_okv = int(math.ceil(len(x) / (OKVIR * SR)))
@@ -229,6 +227,8 @@ def mjeri(govor, ref_dir, rad, nacin="reel", motor="auto", transkribiraj=None, p
     if (ref_dir / "p.npy").exists():
         shutil.copy(ref_dir / "p.npy", rad / "p.npy")
     ref = json.loads((govor / "referenca.json").read_text(encoding="utf-8"))
+    # M17.3a: tekst govora (referenca) ide u paket — titl spontanog govora mjeri se lokalno iz istog paketa
+    shutil.copy(govor / "referenca.json", rad / "referenca.json")
     x = citaj_wav(govor / "govor.wav")
     db, mel = znacajke(x)
     np.savez_compressed(rad / "znacajke.npz", db=db, mel=mel)

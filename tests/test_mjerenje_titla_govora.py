@@ -1,0 +1,105 @@
+"""M17.3a: titl spontanog govora iz paketa poluglasova (tekst govora + whisperova sigurnost riječi)."""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mjerenje_ispravka as mi  # noqa: E402
+import mjerenje_poluglasova as mp  # noqa: E402
+import mjerenje_titla_govora as mtg  # noqa: E402
+
+
+def _w(t, s, p=0.95):
+    return {"w": t, "s": s, "e": s + 0.4, "p": p}
+
+
+def _rad(tmp_path):
+    """Lažni RAD kakav napravi `mjeri` za način reel: dva govora, svaki svoj projekt."""
+    rad = tmp_path / "rad"
+    ref = {"trajanje": 30.0, "izvor": "test",
+           "govori": [{"id": "g0", "govornik": "A", "s": 0.0, "e": 10.0,
+                       "tekst": "poštovani predsjedniče imamo trinaest zakona"},
+                      {"id": "g1", "govornik": "B", "s": 11.0, "e": 20.0, "tekst": "vlada nije ništa napravila"}],
+           "snimke": [{"id": "s0", "govor": 0, "s": 0.0, "e": 9.0, "t": "x"},
+                      {"id": "s1", "govor": 1, "s": 11.0, "e": 17.0, "t": "y"}],
+           "recenice": [{"t": "poštovani predsjedniče imamo trinaest zakona", "govor": 0},
+                        {"t": "vlada nije ništa napravila", "govor": 1}]}
+    words = [
+        [_w("Poštovani", 0.0), _w("predsjedniče,", 0.5), _w("imamo", 1.0), _w("13", 1.5, 0.4),
+         _w("zakona.", 2.0)],
+        [_w("Vlada", 0.0), _w("nije", 0.5), _w("niša", 1.0, 0.3), _w("napravila", 1.5, 0.45), _w("eto.", 2.0, 0.9)],
+    ]
+    projekti = []
+    for k, ws in enumerate(words):
+        d = rad / f"reel{k:02d}" / "projekt"
+        d.mkdir(parents=True)
+        (d / "transcript.json").write_text(json.dumps({"words": ws}), encoding="utf-8")
+        edit = {"odsjecci": [{"id": 1, "od": 0.0, "do": 2.5, "tekst": " ".join(w["w"] for w in ws),
+                              "zadrzi": True}]}
+        (d / "edit.json").write_text(json.dumps(edit), encoding="utf-8")
+        (d / "transcript.txt").write_text(f"[1] 00:00 {edit['odsjecci'][0]['tekst']}\n", encoding="utf-8")
+        projekti.append({"ime": f"reel{k:02d}", "pomak": 0.0, "trajanje": 3.0})
+    (rad / "projekti.json").write_text(json.dumps({"nacin": "reel", "projekti": projekti}), encoding="utf-8")
+    (rad / "poluglasovi.json").write_text("[]", encoding="utf-8")
+    (rad / "referenca.json").write_text(json.dumps(ref, ensure_ascii=False), encoding="utf-8")
+    return rad
+
+
+def test_pripremi_isti_oblik_kao_ispravak(tmp_path):
+    skup = mtg.pripremi(_rad(tmp_path))
+    assert list(skup) == ["reel00", "reel01"]
+    r = skup["reel01"]
+    assert r["referenca"] == "vlada nije ništa napravila"
+    assert r["minuta"] == 0.1                      # 6 s snimki govora
+    assert [w["p"] for w in r["rijeci"]] == [0.95, 0.95, 0.3, 0.45, 0.9]
+    assert r["transcript_txt"].startswith("[1]")
+    # mjerenje_ispravka radi na istom skupu bez promjene
+    o = mi.ocijeni(skup, {"claude": {"reel01": {"1": "Vlada nije ništa napravila."}}})
+    assert o["reel01"]["prije"]["jednakovrijedno"] == 2      # niša → ništa, višak „eto”
+    assert o["reel01"]["claude"]["jednakovrijedno"] == 0
+    assert o["reel00"]["prije"]["jednakovrijedno"] == 0      # 13 = trinaest
+    assert "Vlada" in mi.zadatak(skup)
+
+
+def test_pogreske_i_jednakovrijedno():
+    rw = [_w("imamo", 0), _w("13", 1, 0.2), _w("zakona", 2), _w("i", 3, 0.3)]
+    bl = mtg.pogreske("imamo trinaest zakona", rw)
+    assert len(bl) == 1 and bl[0]["vrsta"] == "visak" and bl[0]["rijeci"] == [3]
+    # ispušteno: susjedne riječi titla nose pogrešku
+    bl = mtg.pogreske("vlada nije ništa napravila", [_w("vlada", 0), _w("nije", 1), _w("napravila", 2)])
+    assert bl[0]["vrsta"] == "ispusteno" and bl[0]["rijeci"] == [1, 2] and bl[0]["pogresaka"] == 1
+
+
+def test_kalibracija_preciznost_odziv(tmp_path):
+    k = mtg.kalibracija(mtg.pripremi(_rad(tmp_path)), pragovi=(0.35, 0.5))
+    assert k["pogresaka"] == 2 and k["rijeci"] == 10
+    p35, p50 = k["pragovi"]
+    # < 0,35: samo „niša” (pogrešna) → preciznost 1, odziv ½ (višak „eto” p 0,9 nije označen)
+    assert (p35["oznaceno"], p35["preciznost"], p35["odziv"]) == (1, 1.0, 0.5)
+    # < 0,5: + „13” (jednakovrijedno, nije pogreška) i „napravila” (točna)
+    assert (p50["oznaceno"], p50["preciznost"], p50["odziv"]) == (3, round(1 / 3, 3), 0.5)
+    md = mtg.tablica(k)
+    assert "u minuti" in md and "| 0,35 |" in md
+
+
+def test_cli(tmp_path, capsys):
+    rad = _rad(tmp_path)
+    mtg.main(["pripremi", str(rad), "--izlaz", str(tmp_path / "skup.json")])
+    mtg.main(["sigurnost", str(tmp_path / "skup.json"), "--md", str(tmp_path / "k.md"),
+              "--json", str(tmp_path / "k.json"), "--primjeri", "5"])
+    out = capsys.readouterr().out
+    assert "niša" in out and (tmp_path / "k.md").exists()
+    assert json.loads((tmp_path / "k.json").read_text(encoding="utf-8"))["pogresaka"] == 2
+
+
+def test_paket_nosi_tekst_govora_i_transcript_txt(tmp_path):
+    rad = _rad(tmp_path)
+    np.save(rad / "p.npy", np.zeros(10, np.uint8))
+    paket = mp.izvoz(rad, tmp_path / "paket.npz")
+    novi = mp.raspakiraj(paket, tmp_path / "novi")
+    ref = json.loads((novi / "referenca.json").read_text(encoding="utf-8"))
+    assert ref["govori"][1]["tekst"] == "vlada nije ništa napravila"
+    assert (novi / "reel00" / "projekt" / "transcript.txt").read_text(encoding="utf-8").startswith("[1]")
+    assert mtg.pripremi(novi)["reel01"]["referenca"] == "vlada nije ništa napravila"
