@@ -271,3 +271,45 @@ def test_pripremi_nosi_parakeetove_rijeci_reela(tmp_path):
     skup = mtg.pripremi(rad, dugo, slusatelj=True)
     assert all("drugi_rijeci" in r for r in skup.values())
     assert "drugi_rijeci" not in mtg.pripremi(rad, dugo)["reel00"]
+
+
+def test_treci_slusatelj_oznaka_canary(tmp_path):
+    """M17.3d2: --treci = uz Parakeetovu i oznaka `[Canary: …]` (tekst bez vremena riječi, poravnanje po tokenima),
+    `rijeci[].treci` za kalibraciju; --bez-oznake-drugog = samo Canary u tekstu, Parakeet ostaje u podacima."""
+    rad = _rad_s_recenicama(tmp_path)
+    pj = json.loads((rad / "projekti.json").read_text(encoding="utf-8"))
+    pj["projekti"][1].update(pomak=11.0, trajanje=9.0)
+    (rad / "projekti.json").write_text(json.dumps(pj), encoding="utf-8")
+    for k in range(2):
+        (rad / f"reel{k:02d}" / "projekt" / "transcript.txt").write_text("   #1   00:00.00-00:02.50  tekst\n",
+                                                                         encoding="utf-8")
+    dugo = _dugo(tmp_path)
+    treci = {"model": "canary", "reelovi": {"reel01": {"tekst": "Vlada nije ništa napravila, eto."}}}
+    skup = mtg.pripremi(rad, dugo, slusatelj=True, treci=treci)
+    r1 = skup["reel01"]
+    assert r1["transcript_txt"] == ("   #1   00:00.00-00:02.50  tekst   [Parakeet: „niša” → „ništa”, „napravila eto” → "
+                                    "„napravila”]   [Canary: „niša” → „ništa”]\n")
+    assert [w["treci"] for w in r1["rijeci"]] == [False, False, True, False, False]
+    assert r1["treci_tekst"].startswith("Vlada") and r1["treci_ime"] == "Canary"
+    # reel bez Canaryjeva teksta: bez oznake i bez polja
+    assert "Canary" not in skup["reel00"]["transcript_txt"] and "treci_tekst" not in skup["reel00"]
+    k = mtg.kalibracija(skup, pragovi=(0.35,))
+    red = {r["prag"]: r for r in k["pragovi"]}
+    assert red["[Canary: …] (proizvod)"]["oznaceno"] == 1 and red["[Canary: …] (proizvod)"]["preciznost"] == 1.0
+    assert red["[Parakeet: …] ili [Canary: …]"]["oznaceno"] == 3
+    samo = mtg.pripremi(rad, dugo, slusatelj=True, treci=treci, oznaka_drugog=False)["reel01"]
+    assert "Parakeet" not in samo["transcript_txt"] and "[Canary: „niša” → „ništa”]" in samo["transcript_txt"]
+    assert samo["drugi_rijeci"] and [w["drugi"] for w in samo["rijeci"]] == [False, False, True, True, True]
+
+
+def test_treci_cli(tmp_path, capsys):
+    rad = _rad_s_recenicama(tmp_path)
+    (rad / "reel01" / "projekt" / "transcript.txt").write_text("   #1   00:00.00-00:02.50  tekst\n", encoding="utf-8")
+    t = tmp_path / "canary.json"
+    t.write_text(json.dumps({"model": "canary", "reelovi": {"reel01": {"tekst": "Vlada nije ništa napravila"}}}),
+                 encoding="utf-8")
+    izl = tmp_path / "skup.json"
+    mtg.main(["pripremi", str(rad), "--drugi", str(_dugo(tmp_path)), "--slusatelj", "--treci", str(t),
+              "--bez-oznake-drugog", "--izlaz", str(izl)])
+    skup = json.loads(izl.read_text(encoding="utf-8"))
+    assert "[Canary:" in skup["reel01"]["transcript_txt"] and "[Parakeet:" not in skup["reel01"]["transcript_txt"]

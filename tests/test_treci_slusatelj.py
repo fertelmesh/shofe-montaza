@@ -102,3 +102,29 @@ def test_mjeri_s_laznim_modelom(tmp_path, monkeypatch):
     assert r["reelovi"]["reel00"]["komada"] == 2 and r["reelovi"]["reel00"]["tekst"] == "komad1 komad2"
     assert max(duljine) <= 30.0 + 1e-6
     assert r["model"] == "omni-300m" and r["minuta_zvuka"] > 0
+
+
+def test_korak7_za_oznake():
+    """M17.3d2: korak 7 iz SKILL.md s rečenicom o oznaci zamijenjenom za mjerenu inačicu; ostatak doslovno."""
+    import mjerenje_ispravka as mi
+    upute = mi.korak7()
+    assert ts.korak7_za("parakeet") == upute
+    for oz in ("canary", "oba"):
+        u = ts.korak7_za(oz)
+        assert "[Canary:" in u and u != upute
+        assert ("[Parakeet:" in u) == (oz == "oba")
+        # ostatak koraka isti: početak i podtočke
+        assert u.startswith(upute[:upute.find(ts._PARAKEET_OD)])
+        assert u.endswith(upute[upute.find(ts._PARAKEET_DO) + len(ts._PARAKEET_DO):])
+        assert "Read it again as the viewer will" in u
+
+
+def test_zadatak_cli(tmp_path, capsys):
+    skup = {"reel00": {"transcript_txt": "   #1   00:00.00-00:02.00  tekst   [Canary: „a” → „b”]\n"}}
+    p = tmp_path / "skup.json"
+    p.write_text(json.dumps(skup), encoding="utf-8")
+    izl = tmp_path / "z.md"
+    ts.main(["zadatak", str(p), "--oznake", "canary", "--izlaz", str(izl)])
+    z = izl.read_text(encoding="utf-8")
+    assert "## reel00" in z and "NVIDIA Canary" in z and "[Canary: „a” → „b”]" in z
+    assert "Parakeet heard" not in z
