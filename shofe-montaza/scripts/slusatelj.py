@@ -37,11 +37,45 @@ def _prikaz(ws):
     return " ".join(str(w.get("w", "")).strip().strip(_KRAJ) for w in ws).strip()
 
 
+# M17.3c: Parakeet kratice piše kako se izgovaraju („HDZ” → „hadeze”, „Republike Hrvatske” → „erha”). Na 31 min
+# Sabora takve oznake nikad nisu bile whisperova pogreška (Claude ih je s pravom ostavio) — samo šum u koraku 7.
+_SLOVA = {"a": "a", "b": "be", "c": "ce", "č": "če", "ć": "će", "d": "de", "đ": "đe", "e": "e", "f": "ef", "g": "ge",
+          "h": "ha", "i": "i", "j": "je", "k": "ka", "l": "el", "m": "em", "n": "en", "o": "o", "p": "pe", "r": "er",
+          "s": "es", "š": "eš", "t": "te", "u": "u", "v": "ve", "z": "ze", "ž": "že", "q": "ku", "w": "ve",
+          "x": "iks", "y": "ipsilon"}
+_PUNI_NAZIVI = (
+    (re.compile(r"\brepubli(?:k[aeiu]|kom|ci) hrvatsk\w*", re.I), "RH"),
+    (re.compile(r"\beuropsk\w* unij\w*", re.I), "EU"),
+    (re.compile(r"\bporez\w* na dodan\w* vrijednost\w*", re.I), "PDV"),
+    (re.compile(r"\bhrvatsk\w* narodn\w* bank\w*", re.I), "HNB"),
+)
+_KRATICA = re.compile(r"([A-ZČĆŠŽĐ]{2,6})(?:-([^\W\d_]+))?")
+
+
+def kratica_zvukom(w, d):
+    """True kad drugi motor (`d`) piše kraticu iz whisperovog teksta (`w`) slovo po slovo kako se izgovara:
+    „HDZ” → „hadeze”, „SDP-a” → „esdepea”, „Republike Hrvatske” → „erha”, „PDV” → „pedeve”. Takvo mjesto nije
+    neslaganje u onome što je rečeno."""
+    t = str(w)
+    for rx, kr in _PUNI_NAZIVI:
+        t = rx.sub(kr, t)
+    zvuk, ima = [], False
+    for raw in re.findall(r"[^\W_]+(?:-[^\W_]+)?", t):
+        m = _KRATICA.fullmatch(raw)
+        if m:
+            ima = True
+            zvuk.append("".join(_SLOVA.get(c, c) for c in m.group(1).lower()) + (m.group(2) or "").lower())
+        else:
+            zvuk.extend(tokeni(raw))
+    return ima and "".join(zvuk) == "".join(tokeni(d))
+
+
 def neslaganja(words, drugi, najvise=NAJVISE_RIJECI):
     """Poravnanje whisperovih riječi (`words`) i riječi drugog motora (`drugi`, isti zvuk, isto vrijeme) po
     tokenima → [{"i": [indeksi riječi u words], "w": whisperov tekst, "d": tekst drugog motora}] za svaki blok
     koji se razlikuje. Ne bilježi se: razlika samo u poluglasima („eee”), broj znamenkama naspram broja riječima
-    (13 / trinaest — isto izgovoreno), blok dulji od `najvise` riječi na bilo kojoj strani. Kad jedan motor
+    (13 / trinaest — isto izgovoreno), kratica koju drugi motor piše kako zvuči („HDZ” / „hadeze”, M17.3c), blok
+    dulji od `najvise` riječi na bilo kojoj strani. Kad jedan motor
     riječ ima, a drugi nema, blok uzme i susjednu zajedničku riječ („da” → „da je”), da se vidi gdje je."""
     wt = [(t, i) for i, w in enumerate(words) for t in tokeni(w.get("w", ""))]
     dt = [(t, j) for j, w in enumerate(drugi or []) for t in tokeni(w.get("w", ""))]
@@ -68,7 +102,10 @@ def neslaganja(words, drugi, najvise=NAJVISE_RIJECI):
                 continue
         wi = sorted({wt[k][1] for k in range(a1, a2)})
         di = sorted({dt[k][1] for k in range(b1, b2)})
-        out.append({"i": wi, "w": _prikaz([words[i] for i in wi]), "d": _prikaz([drugi[j] for j in di])})
+        x = {"i": wi, "w": _prikaz([words[i] for i in wi]), "d": _prikaz([drugi[j] for j in di])}
+        if kratica_zvukom(x["w"], x["d"]):
+            continue
+        out.append(x)
     return out
 
 

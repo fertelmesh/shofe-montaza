@@ -44,6 +44,21 @@ def test_bez_poluglasa_brojeva_i_dugih_blokova():
     assert slusatelj.neslaganja(_w("to"), []) == [] and slusatelj.neslaganja([], _w("to")) == []
 
 
+def test_kratica_kako_zvuci_nije_oznaka():
+    """M17.3c: Parakeet kraticu piše slovo po slovo kako se izgovara — to nije neslaganje (na Saboru nijedna takva
+    oznaka nije bila whisperova pogreška)."""
+    for w, d in (("HDZ", "hadeze"), ("SDP-a", "esdepea"), ("SDP-a HNS-a", "esdepea haenesa"), ("PDV", "pedeve"),
+                 ("Republike Hrvatske", "erha"), ("Republici Hrvatskoj", "erha"), ("HNB", "haenbe")):
+        assert slusatelj.kratica_zvukom(w, d), (w, d)
+    for w, d in (("HDZ", "hadeza"), ("rešenje", "rješenje"), ("Hrvatska naroda", "haenbe"), ("vlada", "erha")):
+        assert not slusatelj.kratica_zvukom(w, d), (w, d)
+    assert slusatelj.neslaganja(_w("glasovi HDZ-a i SDP-a"), _w("glasovi hadezea i esdepea")) == []
+    assert slusatelj.neslaganja(_w("u Republici Hrvatskoj danas"), _w("u erha danas")) == []
+    # prava razlika uz kraticu ostaje
+    n = slusatelj.neslaganja(_w("glasovi HDZ-a i SDP-a"), _w("glasovi hadeza i esdepea"))
+    assert [(x["w"], x["d"]) for x in n] == [("HDZ-a", "hadeza")]
+
+
 def test_po_odsjeccima_i_oznaka():
     w = _w("bolje rešenje. Ja smo vidjeli")
     # dvije susjedne razlike („rešenje. Ja”) su jedan blok — ide odsječku svoje prve riječi

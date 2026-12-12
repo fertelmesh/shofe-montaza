@@ -319,11 +319,21 @@ _VARIJANTE = (  # pravopisne inačice istog (Hrvatski jezični portal / Hrvatski
 )
 # M17.3a: zapisnik Sabora piše kraticu, a govornik izgovori cijeli naziv (u bilo kojem padežu) → ista kratica
 _KRATICE_FRAZE = (
-    (re.compile(r"\brepublik\w* hrvatsk\w*"), "rh"),
+    (re.compile(r"\brepubli(?:k[aeiu]|kom|ci) hrvatsk\w*"), "rh"),  # M17.3c: i „Republici Hrvatskoj”
     (re.compile(r"\beuropsk\w* unij\w*"), "eu"),
     (re.compile(r"\bporez\w* na dodan\w* vrijednost\w*"), "pdv"),
     (re.compile(r"\bhrvatsk\w* narodn\w* bank\w*"), "hnb"),
     (re.compile(r"\btakozvan\w*"), "tzv"),
+    # M17.3c: padežni nastavak kratice („EU-a”, „PDV-om”, „RH-u”) = puni naziv u tom padežu
+    (re.compile(r"\b(rh|eu|pdv|hnb)-(a|u|om|e|i)\b"), r"\1"),
+    # M17.3c: približan broj „desetak” = „10-ak”, „osamdesetak” = „80-ak”, „stotinjak” = „100-injak”
+    (re.compile(r"\b(\d+)-?(?:ak|injak)\b"), r"\1 ak"),
+    (re.compile(r"\b(deset|petnaest|dvadeset|trideset|četrdeset|pedeset|šezdeset|sedamdeset|osamdeset|devedeset"
+                r"|stotinj)ak(?:a|u|om)?\b"),
+     lambda m: {"stotinj": "100"}.get(m.group(1), str({"deset": 10, "petnaest": 15, "dvadeset": 20, "trideset": 30,
+                                                        "četrdeset": 40, "pedeset": 50, "šezdeset": 60,
+                                                        "sedamdeset": 70, "osamdeset": 80, "devedeset": 90}
+                                                       .get(m.group(1), m.group(1)))) + " ak"),
 )
 
 
