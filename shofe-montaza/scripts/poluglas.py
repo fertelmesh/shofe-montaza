@@ -80,8 +80,13 @@ GOVOR_POJASI = slice(5, 26)  # mel pojasi ~300–4500 Hz: razina okvira bez bruj
 VELIKI_DO = 300.0            # s: veliki model (w2v-BERT) za snimke kraće od toga (= transcribe.PARAKEET_OD, reel)
 KASKADA_PRAG = 0.02          # M17.2d2g: kandidat za veliki model = okvir s p malog modela ≥ ovo…
 KASKADA_RUB = 1.0            # …± toliko s (jezgra prozora; prozor ima još poluglas_bert.RUB konteksta)
+# M17.2d2g2: zadano (auto) duga snimka ide kaskadom kad je veliki model preuzet — ali samo dok procjena vremena
+# (iz prvih prozora) ne prelazi PRORACUN s po minuti zvuka; inače mali model. Eksplicitno "kaskada" nema granicu.
+PRORACUN = 20.0              # s po minuti zvuka (CI: kaskada 5–8 s / min na brzom, ~9–13 na najsporijem runneru)
+PRORACUN_NAKON = 60.0        # s zvuka u prozorima izmjerenog (bez prvog, zagrijavanje) prije odluke
 _NE = ("0", "ne", "false", "off", "no")
 _KASKADA = ("kaskada", "dugo")
+_REEL = ("reel", "samo-reel", "kratko")
 _DA = ("1", "da", "true", "on", "yes", "uvijek")
 
 
@@ -91,9 +96,59 @@ def ukljuceno():
 
 def nacin_velikog():
     """SHOFE_POLUGLAS_VELIKI: "ne" (nikad), "da" (cijela snimka i za dugu), "kaskada" (reel cijeli, duga samo
-    oko kandidata malog modela, M17.2d2g) ili "auto" (zadano: samo reel, ako je preuzet)."""
+    oko kandidata malog modela, M17.2d2g, bez granice vremena), "reel" (samo reel, duga malim — zadano do
+    0.99.37) ili "auto" (zadano: reel cijeli, duga kaskadom dok je procjena ≤ PRORACUN s / min, M17.2d2g2)."""
     v = (os.environ.get("SHOFE_POLUGLAS_VELIKI") or "").strip().lower()
-    return "ne" if v in _NE else "da" if v in _DA else "kaskada" if v in _KASKADA else "auto"
+    return ("ne" if v in _NE else "da" if v in _DA else "kaskada" if v in _KASKADA else "reel" if v in _REEL
+            else "auto")
+
+
+def proracun():
+    """Granica kaskade u auto načinu, s po minuti zvuka (SHOFE_POLUGLAS_PRORACUN; 0 / "bez" = bez granice)."""
+    v = (os.environ.get("SHOFE_POLUGLAS_PRORACUN") or "").strip().lower().replace(",", ".")
+    if v in ("0", "bez", "ne", "none", "inf"):
+        return None
+    try:
+        return float(v) if v else PRORACUN
+    except ValueError:
+        return PRORACUN
+
+
+class PrekoProracuna(Exception):
+    """Kaskada bi trajala dulje od granice → mali model (auto način)."""
+
+    def __init__(self, procjena_s, granica_s):
+        super().__init__(f"procjena {procjena_s:.0f} s > {granica_s:.0f} s")
+        self.procjena_s, self.granica_s = procjena_s, granica_s
+
+
+class Proracun:
+    """`mjeri(uzoraka, sekundi)` za poluglas_bert.vjerojatnosti_snimke: nakon `nakon` s izmjerenog zvuka (prvi
+    prozor se ne broji — učitavanje / zagrijavanje) procijeni ukupno vrijeme za `ukupno_uzoraka` zvuka u
+    prozorima; preko `granica_s` → PrekoProracuna. Odluka jednom (ne prekida pri kraju); uz to tvrda granica
+    1,5 × `granica_s` stvarnog vremena."""
+
+    def __init__(self, ukupno_uzoraka, granica_s, nakon=PRORACUN_NAKON, sr=SR):
+        self.ukupno, self.granica, self.nakon_uz = int(ukupno_uzoraka), float(granica_s), nakon * sr
+        self.n = self.uzoraka = 0
+        self.sekundi = self.sve_s = 0.0
+        self.odluceno = False
+        self.procjena_s = None
+
+    def __call__(self, uzoraka, sekundi):
+        self.n += 1
+        self.sve_s += sekundi
+        if self.sve_s > 1.5 * self.granica:
+            raise PrekoProracuna(self.sve_s, self.granica)
+        if self.n == 1 or self.odluceno:
+            return
+        self.uzoraka += uzoraka
+        self.sekundi += sekundi
+        if self.uzoraka >= self.nakon_uz:
+            self.odluceno = True
+            self.procjena_s = self.sekundi / self.uzoraka * self.ukupno
+            if self.procjena_s > self.granica:
+                raise PrekoProracuna(self.procjena_s, self.granica)
 
 
 def nacin_za(trajanje, ima_model=None):
@@ -102,7 +157,7 @@ def nacin_za(trajanje, ima_model=None):
     if n == "ne":
         return None
     dugo = trajanje >= VELIKI_DO
-    if dugo and n == "auto":
+    if dugo and n == "reel":
         return None
     if ima_model is None:
         try:
@@ -112,7 +167,7 @@ def nacin_za(trajanje, ima_model=None):
             return None
     if not ima_model:
         return None
-    return "kaskada" if dugo and n == "kaskada" else "cijeli"
+    return "kaskada" if dugo and n in ("kaskada", "auto") else "cijeli"
 
 
 def koristi_veliki(trajanje, ima_model=None):
@@ -502,7 +557,7 @@ def iz_velikog(intervali_bert, p, words, okvir=OKVIR):
     return out
 
 
-def nadji_veliki(samples, words, sr=SR, vjerojatnosti=None, tijek=None, jezgre=None):
+def nadji_veliki(samples, words, sr=SR, vjerojatnosti=None, tijek=None, jezgre=None, mjeri=None):
     """Zvuk → edit "poluglasovi" velikim modelom (poluglas_bert, w2v-BERT). `jezgre` [(od, do)] s: samo ti
     dijelovi (kaskada). Greška → poluglas_bert.Greska / ImportError."""
     import poluglas_bert
@@ -512,7 +567,7 @@ def nadji_veliki(samples, words, sr=SR, vjerojatnosti=None, tijek=None, jezgre=N
     if sr != SR:
         raise ValueError(f"treba {SR} Hz")
     pol, p = poluglas_bert.poluglasovi(x.astype(np.float32, copy=False), vjerojatnosti=vjerojatnosti, tijek=tijek,
-                                       jezgre=jezgre)
+                                       jezgre=jezgre, mjeri=mjeri)
     return iz_velikog(pol, p, words)
 
 
@@ -594,13 +649,13 @@ def dopuni_edit(proj, edit, words, ispis=_ispis, vjerojatnosti=None):
     if x is None or not len(x):
         return None
     trajanje = len(x) / SR
-    nacin = nacin_za(trajanje) if vjerojatnosti is None else ("kaskada" if trajanje >= VELIKI_DO and
-                                                               nacin_velikog() == "kaskada" else "cijeli")
+    nacin = nacin_za(trajanje, ima_model=True if vjerojatnosti is not None else None)
+    edit.pop("poluglasovi_proracun", None)
     if nacin:
         try:
             import time
             t0 = time.perf_counter()
-            jezgre = None
+            jezgre = mjeri = None
             edit.pop("poluglasovi_udio", None)
             if nacin == "kaskada":
                 if not MODEL.exists():
@@ -608,16 +663,27 @@ def dopuni_edit(proj, edit, words, ispis=_ispis, vjerojatnosti=None):
                 import poluglas_bert
                 jezgre = kandidati_zvuka(x, words)
                 udio = poluglas_bert.udio_obrade(jezgre, len(x))
+                granica = proracun() if nacin_velikog() == "auto" else None
+                if granica:   # M17.2d2g2: zadano — samo dok procjena ne prelazi granicu
+                    u = sum(b - a for a, b, _, _ in poluglas_bert.prozori_oko(jezgre, len(x)))
+                    mjeri = Proracun(u, granica * trajanje / 60.0)
                 ispis(f"Poluglasovi kaskadom (mali model → {len(jezgre)} mjesta, veliki w2v-BERT na "
                       f"{100 * udio:.0f} % od {trajanje / 60:.1f} min zvuka)…")
                 edit["poluglasovi_udio"] = round(udio, 3)
             else:
                 ispis(f"Poluglasovi velikim modelom (w2v-BERT, {trajanje / 60:.1f} min zvuka; ~10–30 s po minuti)…")
-            edit["poluglasovi"] = nadji_veliki(x, words, vjerojatnosti=vjerojatnosti, jezgre=jezgre)
+            edit["poluglasovi"] = nadji_veliki(x, words, vjerojatnosti=vjerojatnosti, jezgre=jezgre, mjeri=mjeri)
             edit["poluglasovi_model"] = "veliki" if nacin == "cijeli" else "kaskada"
             edit["poluglasovi_s"] = round(time.perf_counter() - t0, 1)
             ispis(opis_trajanja(edit["poluglasovi_s"], trajanje))
             return sum(z.get("zadrzi") is not True for z in edit["poluglasovi"])
+        except PrekoProracuna as e:
+            po_min = e.procjena_s / max(trajanje / 60.0, 1e-9)
+            edit["poluglasovi_proracun"] = {"procjena_s": round(e.procjena_s), "granica_s": round(e.granica_s)}
+            koliko = f"{e.procjena_s / 60:.0f} min" if e.procjena_s >= 120 else f"{e.procjena_s:.0f} s"
+            ispis(f"[--] kaskada bi trajala ~{koliko} ({po_min:.0f} s po minuti zvuka, granica "
+                  f"{proracun():.0f}) — ovo računalo je za to presporo, ide mali model "
+                  f"(SHOFE_POLUGLAS_VELIKI=kaskada ga uvijek koristi)")
         except Exception as e:  # noqa: BLE001 — veliki je dodatak: bilo kakva greška → mali model kao prije
             ispis(f"[!!] veliki model poluglasa nije uspio ({str(e)[:200]}) — ide mali model")
     if not MODEL.exists():

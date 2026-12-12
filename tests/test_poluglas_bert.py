@@ -345,7 +345,11 @@ def test_koristi_veliki_po_trajanju_i_postavci(monkeypatch):
     assert poluglas.nacin_velikog() == "auto"
     assert poluglas.koristi_veliki(60.0, ima_model=True)
     assert not poluglas.koristi_veliki(60.0, ima_model=False)          # nije preuzet → mali
-    assert not poluglas.koristi_veliki(poluglas.VELIKI_DO, ima_model=True)   # duga snimka → mali
+    assert poluglas.koristi_veliki(poluglas.VELIKI_DO, ima_model=True)       # duga snimka → kaskada (M17.2d2g2)
+    monkeypatch.setenv("SHOFE_POLUGLAS_VELIKI", "reel")
+    assert poluglas.nacin_velikog() == "reel"
+    assert poluglas.koristi_veliki(60.0, ima_model=True)
+    assert not poluglas.koristi_veliki(poluglas.VELIKI_DO, ima_model=True)   # „reel”: duga snimka → mali
     monkeypatch.setenv("SHOFE_POLUGLAS_VELIKI", "1")
     assert poluglas.koristi_veliki(3600.0, ima_model=True)
     assert not poluglas.koristi_veliki(3600.0, ima_model=False)
@@ -393,7 +397,7 @@ def test_dopuni_edit_reel_veliki_model(tmp_path, monkeypatch):
 
 def test_dopuni_edit_duga_snimka_mali_model(tmp_path, monkeypatch):
     import poluglas
-    monkeypatch.delenv("SHOFE_POLUGLAS_VELIKI", raising=False)
+    monkeypatch.setenv("SHOFE_POLUGLAS_VELIKI", "reel")     # do 0.99.37 zadano: duga snimka malim modelom
     _model_u_mapi(tmp_path, monkeypatch)
     monkeypatch.setattr(poluglas, "VELIKI_DO", 10.0)       # „duga” = od 10 s (umjesto 5 min)
     proj = _projekt_wav(tmp_path / "p", _sum_s_tonom(12.0, [(5.0, 5.6)]))
