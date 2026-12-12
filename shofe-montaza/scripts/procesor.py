@@ -11,9 +11,11 @@ Zato se ista epizoda na dva računala s istim brojem jezgri može transkribirati
 `doctor.py --brzina` na Markovu laptopu izmjeri obje biblioteke; ako je druga barem 10 % brža, zapamti je
 u %LOCALAPPDATA%/Shofe/transkripcija.json i transcribe.py je odonda koristi sam (samo na tom procesoru).
 
-M17.2d2f: `int8_ubrzanje` — ima li procesor VNNI (int8 množenje u jednoj instrukciji). Veliki model poluglasa
-(onnxruntime, int8) je na istom broju jezgri ~2× brži s VNNI-jem (CI: isti kod 12 s ↔ 23–30 s po minuti zvuka,
-ovisno o dodijeljenom stroju). `broj_niti` — isto pravilo niti za whisper, Parakeet i veliki model poluglasa.
+M17.2d2f: `int8_ubrzanje` — ima li procesor VNNI (int8 množenje u jednoj instrukciji), za ispis uz mjerenje
+velikog modela poluglasa (onnxruntime, int8). Brzina tog modela ovisi o generaciji procesora (CI, isti kod, 4 vCPU:
+AMD Zen 5 11,5 s, Intel Xeon 6975P 17 s, AMD Zen 4 / Xeon 8573C 22–23 s, AMD Zen 3 bez VNNI-ja ~30 s po minuti
+zvuka), više nego o samom VNNI-ju. `broj_niti` — isto pravilo niti za whisper, Parakeet i veliki model poluglasa
+(2 niti = 4 niti na 4 vCPU = 2 fizičke jezgre: broje se fizičke).
 
   python procesor.py          ispiše procesor, biblioteku i VNNI
 """

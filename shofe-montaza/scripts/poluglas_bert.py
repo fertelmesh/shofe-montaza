@@ -1,8 +1,8 @@
 """Referentni model poluglasa: w2v-BERT 2.0 (classla/wav2vecbert2-filledPause) u ONNX-u, samo za reel (M17.2d2).
 
 Mali model u `poluglas.py` (numpy MLP, 47 kB) radi uvijek i za sve. Ovaj je velik (~815 MB, int8 po kanalu) i
-točniji (mjerenje M17.2d2b: 62 / 62 poluglasa kao torch na 31 min Sabora), ali spor (~12 s po minuti govora na
-4 jezgre s VNNI-jem, ~25–30 s bez njega — M17.2d2f) — zato samo za reel i samo kad ga je korisnik sam preuzeo: `python doctor.py --preuzmi poluglas`.
+točniji (mjerenje M17.2d2b: 62 / 62 poluglasa kao torch na 31 min Sabora), ali spor (11–30 s po minuti govora na
+4 vCPU, ovisno o generaciji procesora — M17.2d2f) — zato samo za reel i samo kad ga je korisnik sam preuzeo: `python doctor.py --preuzmi poluglas`.
 Bez preuzetog modela sve radi kao prije.
 
 Ulaz modela računa numpy (`znacajke`: Kaldi log-mel 80 pojasa, Poveyev prozor, normiranje po pojasu, dva okvira
