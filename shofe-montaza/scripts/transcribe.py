@@ -282,10 +282,8 @@ def vocabulary_prompt(model=None):
 
 
 def broj_niti(logickih=None):
-    """Niti za procesor. faster-whisper sam uzme 4; laptop sa 6–8 jezgri tako ostaje napola prazan.
-    Logičkih jezgri je obično 2× više od fizičkih (hyper-threading), a whisper najbrže radi s fizičkima."""
-    n = logickih if logickih is not None else (os.cpu_count() or 4)
-    return max(1, min(n, max(4, n // 2)))
+    """Niti za procesor (pravilo je u procesor.broj_niti: fizičke jezgre, barem 4)."""
+    return procesor.broj_niti(logickih)
 
 
 def odaberi_nacin(nacin, trajanje, uredaj, ram_gb):

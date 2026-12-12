@@ -1,8 +1,9 @@
 """M17.2d2d2: sažetak CI posla `poluglas_preuzimanje.yml` — pravo skidanje velikog modela poluglasa
 (`doctor.py --preuzmi poluglas`) i `poluglas_bert.py --mjeri` na kratkoj snimci iz Sabora, na Linuxu i Windowsu.
 
-Ulaz: po jedna mapa po sustavu s `mjerenje.json` (iz `poluglas_bert.py --mjeri`) i `skidanje.json`
-({"sekundi": …, "mb": …}). Izlaz: tablica (Markdown) + provjere:
+Ulaz: po jedna mapa po poslu s `mjerenje.json` (iz `poluglas_bert.py --mjeri`), `skidanje.json`
+({"sekundi": …, "mb": …}) i (M17.2d2f) `mjerenje_niti2.json` (isto s 2 niti). Izlaz: tablica po poslu, tablica po
+procesoru (brzina ovisi o stroju koji runner dobije, ponajviše o VNNI-ju) + provjere:
   - na svakom sustavu nađen barem `najmanje` poluglas (Sabor ima ~2 u minuti; 0 = model ili ulaz pokvaren),
   - Linux i Windows se slažu (F1 po preklapanju intervala ≥ `f1_min`; int8 ovisi malo o procesoru).
 
@@ -41,7 +42,9 @@ def ucitaj(mapa):
     m = json.loads((mapa / "mjerenje.json").read_text(encoding="utf-8"))
     sk = mapa / "skidanje.json"
     m["skidanje"] = json.loads(sk.read_text(encoding="utf-8")) if sk.is_file() else {}
-    m["ime"] = mapa.name
+    n2 = mapa / "mjerenje_niti2.json"
+    m["niti2"] = json.loads(n2.read_text(encoding="utf-8")) if n2.is_file() else {}
+    m["ime"] = mapa.name.removeprefix("mjerenje-")
     return m
 
 
@@ -49,10 +52,30 @@ def _br(x, f="{:.1f}"):
     return "?" if x is None else f.format(x).replace(".", ",")
 
 
+def _vnni(v):
+    return "da" if v is True else ("ne" if v is False else "?")
+
+
+def po_procesoru(mjerenja):
+    """M17.2d2f: [(procesor, vnni, sustavi, broj poslova, prosjek s / min, prosjek s / min s 2 niti)]."""
+    grupe = {}
+    for m in mjerenja:
+        k = (m.get("procesor") or "?", m.get("vnni"))
+        grupe.setdefault(k, []).append(m)
+    out = []
+    for (cpu, vnni), L in grupe.items():
+        s = [m["s_po_minuti"] for m in L if m.get("s_po_minuti") is not None]
+        s2 = [m["niti2"]["s_po_minuti"] for m in L if (m.get("niti2") or {}).get("s_po_minuti") is not None]
+        out.append((cpu, vnni, sorted({str(m.get("sustav")) for m in L}), len(L),
+                    sum(s) / len(s) if s else None, sum(s2) / len(s2) if s2 else None))
+    return sorted(out, key=lambda r: (r[4] is None, r[4] or 0))
+
+
 def sazetak(mjerenja, najmanje=1, f1_min=0.9):
     """→ (markdown, [greške])."""
-    red = ["| sustav | jezgri / niti | skidanje | učitavanje | s po minuti zvuka | vrh RAM-a | poluglasova |",
-           "|---|---|---|---|---|---|---|"]
+    red = ["| posao | procesor | VNNI | jezgri / niti | skidanje | učitavanje | s po minuti zvuka | s 2 niti | "
+           "vrh RAM-a | poluglasova |",
+           "|---|---|---|---|---|---|---|---|---|---|"]
     greske = []
     for m in mjerenja:
         sk = m.get("skidanje") or {}
@@ -60,18 +83,26 @@ def sazetak(mjerenja, najmanje=1, f1_min=0.9):
         skid = (f"{_br(sk.get('sekundi'), '{:.0f}')} s ({_br(mb_s, '{:.0f}')} MB/s)" if sk.get("sekundi") is not None
                 else "?")
         ram = None if m.get("vrh_ram_mb") is None else m["vrh_ram_mb"] / 1024
-        red.append(f"| {m['ime']} ({m.get('sustav')}) | {m.get('jezgri')} / {m.get('niti')} | {skid} | "
-                   f"{_br(m.get('ucitavanje_s'))} s | {_br(m.get('s_po_minuti'))} s | {_br(ram)} GB | "
+        red.append(f"| {m['ime']} ({m.get('sustav')}) | {m.get('procesor') or '?'} | {_vnni(m.get('vnni'))} | "
+                   f"{m.get('jezgri')} / {m.get('niti')} | {skid} | "
+                   f"{_br(m.get('ucitavanje_s'))} s | {_br(m.get('s_po_minuti'))} s | "
+                   f"{_br((m.get('niti2') or {}).get('s_po_minuti'))} s | {_br(ram)} GB | "
                    f"{m['poluglasova']} u {_br(m.get('minuta'))} min |")
         if m["poluglasova"] < najmanje:
             greske.append(f"{m['ime']}: {m['poluglasova']} poluglasova (očekivano ≥ {najmanje})")
+    red += ["", "| procesor | VNNI | sustav | poslova | s po minuti (prosjek) | s 2 niti |", "|---|---|---|---|---|---|"]
+    for cpu, vnni, sustavi, n, s, s2 in po_procesoru(mjerenja):
+        red.append(f"| {cpu} | {_vnni(vnni)} | {', '.join(sustavi)} | {n} | {_br(s)} s | {_br(s2)} s |")
     out = red[:]
+    parovi = []
     for a, b in itertools.combinations(mjerenja, 2):
         f1 = slaganje([tuple(x) for x in a["poluglasovi"]], [tuple(x) for x in b["poluglasovi"]])
-        out.append("")
-        out.append(f"Slaganje {a['ime']} ↔ {b['ime']}: F1 {_br(f1, '{:.3f}')}")
+        parovi.append((f1, a["ime"], b["ime"]))
         if f1 < f1_min:
             greske.append(f"{a['ime']} ↔ {b['ime']}: F1 {f1:.3f} < {f1_min}")
+    if parovi:
+        f1, a, b = min(parovi)
+        out += ["", f"Slaganje poslova ({len(parovi)} parova): najmanji F1 {_br(f1, '{:.3f}')} ({a} ↔ {b})"]
     if greske:
         out += ["", "**Greške:**"] + [f"- {g}" for g in greske]
     return "\n".join(out) + "\n", greske

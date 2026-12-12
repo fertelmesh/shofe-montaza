@@ -1,8 +1,8 @@
 """Referentni model poluglasa: w2v-BERT 2.0 (classla/wav2vecbert2-filledPause) u ONNX-u, samo za reel (M17.2d2).
 
 Mali model u `poluglas.py` (numpy MLP, 47 kB) radi uvijek i za sve. Ovaj je velik (~815 MB, int8 po kanalu) i
-točniji (mjerenje M17.2d2b: 62 / 62 poluglasa kao torch na 31 min Sabora), ali spor (~14 s po minuti govora na
-4 jezgre) — zato samo za reel i samo kad ga je korisnik sam preuzeo: `python doctor.py --preuzmi poluglas`.
+točniji (mjerenje M17.2d2b: 62 / 62 poluglasa kao torch na 31 min Sabora), ali spor (11–30 s po minuti govora na
+4 vCPU, ovisno o generaciji procesora — M17.2d2f) — zato samo za reel i samo kad ga je korisnik sam preuzeo: `python doctor.py --preuzmi poluglas`.
 Bez preuzetog modela sve radi kao prije.
 
 Ulaz modela računa numpy (`znacajke`: Kaldi log-mel 80 pojasa, Poveyev prozor, normiranje po pojasu, dva okvira
@@ -325,6 +325,25 @@ def ensure_model(d=None, ispis=print, url=URL, skini=_skini, otvori=_otvori):
     return p
 
 
+def zadane_niti():
+    """Isto pravilo kao whisper / Parakeet (procesor.broj_niti: fizičke jezgre, barem 4)."""
+    try:
+        import procesor
+        return procesor.broj_niti()
+    except Exception:  # noqa: BLE001
+        return min(4, os.cpu_count() or 1)
+
+
+def opis_procesora():
+    """{"procesor": naziv, "vnni": True/False/None, "avx512": …} za mjerenje i ispis (bez greške ako ne ide)."""
+    try:
+        import procesor
+        u = procesor.int8_ubrzanje()
+        return {"procesor": procesor.podaci().get("naziv"), "vnni": u.get("vnni"), "avx512": u.get("avx512")}
+    except Exception:  # noqa: BLE001
+        return {"procesor": None, "vnni": None, "avx512": None}
+
+
 def ucitaj(put=None, niti=None):
     """→ f(zvuk 16 kHz float) = vjerojatnost poluglasa po 20 ms (broj okvira kao transformers)."""
     import onnxruntime as ort
@@ -332,7 +351,7 @@ def ucitaj(put=None, niti=None):
     if not put.is_file():
         raise Greska(f"nema modela {put} (`python doctor.py --preuzmi poluglas`)")
     so = ort.SessionOptions()
-    so.intra_op_num_threads = int(niti or min(4, os.cpu_count() or 1))
+    so.intra_op_num_threads = int(niti or zadane_niti())
     so.inter_op_num_threads = 1
     s = ort.InferenceSession(str(put), so, providers=["CPUExecutionProvider"])
     ulaz = s.get_inputs()[0].name
@@ -410,9 +429,13 @@ def izmjeri(x, put=None, niti=None, vjerojatnosti=None):
     return pol, {"minuta": round(minuta, 3), "ucitavanje_s": round(t1 - t0, 2), "sekundi": round(t2 - t1, 2),
                  "s_po_minuti": round((t2 - t1) / max(minuta, 1e-9), 2),
                  "vrh_ram_mb": None if ram is None else round(ram),
-                 "niti": int(niti or min(4, os.cpu_count() or 1)), "jezgri": os.cpu_count(),
-                 "sustav": sys.platform, "poluglasova": len(pol),
+                 "niti": int(niti or zadane_niti()), "jezgri": os.cpu_count(),
+                 "sustav": sys.platform, **opis_procesora(), "poluglasova": len(pol),
                  "poluglasovi": [[round(s, 3), round(e, 3)] for s, e in pol]}
+
+
+def _vnni(v):
+    return "VNNI" if v is True else ("bez VNNI-ja" if v is False else "VNNI ?")
 
 
 def main(argv=None):
@@ -436,7 +459,8 @@ def main(argv=None):
         Path(a.mjeri).write_text(json.dumps(mj, ensure_ascii=False, indent=1), encoding="utf-8")
         ram = "?" if mj["vrh_ram_mb"] is None else f"{mj['vrh_ram_mb'] / 1024:.1f} GB"
         print(f"Mjerenje: {mj['minuta']:.1f} min zvuka, učitavanje {mj['ucitavanje_s']:.1f} s, "
-              f"{mj['sekundi']:.0f} s = {mj['s_po_minuti']:.1f} s po minuti, vrh RAM-a {ram}",
+              f"{mj['sekundi']:.0f} s = {mj['s_po_minuti']:.1f} s po minuti, vrh RAM-a {ram}; "
+              f"{mj.get('procesor') or '?'}, {mj['niti']} niti, {_vnni(mj.get('vnni'))}",
               file=sys.stderr if a.json else sys.stdout)
     if a.json:
         print(json.dumps([{"od": s, "do": e} for s, e in pol]))

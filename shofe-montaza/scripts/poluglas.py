@@ -28,7 +28,8 @@ izrezao pola „normalne” (nerazvučene) riječi velikim modelom se ne baca ne
 `"zastita": "rijec"` (vidi se u edit.json, može se uključiti).
 
 edit.json "poluglasovi": [{"od", "do", "p"}] — render.py izreže te dijelove i usred riječi (riječ ostaje u titlu);
-"zadrzi": true = ipak ostavi (ne reži). edit.json "poluglasovi_model": "mali" | "veliki". SHOFE_POLUGLASOVI=0
+"zadrzi": true = ipak ostavi (ne reži). edit.json "poluglasovi_model": "mali" | "veliki", "poluglasovi_s" (koliko
+je trajao veliki model, M17.2d2f). SHOFE_POLUGLASOVI=0
 isključi.
 """
 import math
@@ -523,6 +524,15 @@ def _ispis(*a):
     print(*a, flush=True)
 
 
+def opis_trajanja(sek, trajanje, cpu=None):
+    """M17.2d2f: „   veliki model: 34 s (30 s po minuti zvuka; procesor, 4 niti, bez VNNI-ja)”."""
+    import poluglas_bert
+    cpu = cpu if cpu is not None else poluglas_bert.opis_procesora()
+    po_min = sek / max(trajanje / 60, 1e-9)
+    return (f"   veliki model: {sek:.0f} s ({po_min:.0f} s po minuti zvuka; {cpu.get('procesor') or 'procesor ?'}, "
+            f"{poluglas_bert.zadane_niti()} niti, {poluglas_bert._vnni(cpu.get('vnni'))})")
+
+
 def dopuni_edit(proj, edit, words, ispis=_ispis, vjerojatnosti=None):
     """plan.py: upiše edit["poluglasovi"] (i "poluglasovi_model") iz zvuka projekta. → broj poluglasova za rez
     ili None (isključeno / nema zvuka). Reel s preuzetim velikim modelom → veliki (M17.2d2e), inače mali."""
@@ -538,9 +548,13 @@ def dopuni_edit(proj, edit, words, ispis=_ispis, vjerojatnosti=None):
     trajanje = len(x) / SR
     if vjerojatnosti is not None or koristi_veliki(trajanje):
         try:
+            import time
             ispis(f"Poluglasovi velikim modelom (w2v-BERT, {trajanje / 60:.1f} min zvuka; ~10–30 s po minuti)…")
+            t0 = time.perf_counter()
             edit["poluglasovi"] = nadji_veliki(x, words, vjerojatnosti=vjerojatnosti)
             edit["poluglasovi_model"] = "veliki"
+            edit["poluglasovi_s"] = round(time.perf_counter() - t0, 1)
+            ispis(opis_trajanja(edit["poluglasovi_s"], trajanje))
             return sum(z.get("zadrzi") is not True for z in edit["poluglasovi"])
         except Exception as e:  # noqa: BLE001 — veliki je dodatak: bilo kakva greška → mali model kao prije
             ispis(f"[!!] veliki model poluglasa nije uspio ({str(e)[:200]}) — ide mali model")
@@ -548,6 +562,7 @@ def dopuni_edit(proj, edit, words, ispis=_ispis, vjerojatnosti=None):
         return None
     edit["poluglasovi"] = za_edit(nadji(x, words))
     edit["poluglasovi_model"] = "mali"
+    edit.pop("poluglasovi_s", None)
     return len(edit["poluglasovi"])
 
 

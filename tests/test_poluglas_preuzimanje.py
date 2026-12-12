@@ -20,12 +20,17 @@ def test_slaganje():
     assert pp.slaganje([(1, 2)], [(2, 3)]) == 0.0     # samo dodir nije preklapanje
 
 
-def _mapa(tmp_path, ime, pol, sustav="linux", skidanje=True):
+def _mapa(tmp_path, ime, pol, sustav="linux", skidanje=True, s_po_minuti=15.0, procesor=None, vnni=None,
+          niti2=None):
     m = tmp_path / ime
     m.mkdir()
+    dod = {} if procesor is None else {"procesor": procesor, "vnni": vnni}
     (m / "mjerenje.json").write_text(json.dumps({
-        "minuta": 3.0, "ucitavanje_s": 2.1, "sekundi": 45.0, "s_po_minuti": 15.0, "vrh_ram_mb": 1900,
-        "niti": 4, "jezgri": 4, "sustav": sustav, "poluglasova": len(pol), "poluglasovi": pol}), encoding="utf-8")
+        "minuta": 3.0, "ucitavanje_s": 2.1, "sekundi": 45.0, "s_po_minuti": s_po_minuti, "vrh_ram_mb": 1900,
+        "niti": 4, "jezgri": 4, "sustav": sustav, **dod, "poluglasova": len(pol), "poluglasovi": pol}),
+        encoding="utf-8")
+    if niti2 is not None:
+        (m / "mjerenje_niti2.json").write_text(json.dumps({"s_po_minuti": niti2, "niti": 2}), encoding="utf-8")
     if skidanje:
         (m / "skidanje.json").write_text(json.dumps({"sekundi": 40.0, "mb": 815}), encoding="utf-8")
     return m
@@ -36,8 +41,8 @@ def test_sazetak_slazu_se(tmp_path, capsys):
     b = _mapa(tmp_path, "Windows", [[1.02, 1.38], [70.3, 70.8]], sustav="win32", skidanje=False)
     md, greske = pp.sazetak([pp.ucitaj(a), pp.ucitaj(b)])
     assert greske == []
-    assert "| Linux (linux) | 4 / 4 | 40 s (20 MB/s) | 2,1 s | 15,0 s | 1,9 GB | 2 u 3,0 min |" in md
-    assert "| Windows (win32) | 4 / 4 | ? |" in md
+    assert "| Linux (linux) | ? | ? | 4 / 4 | 40 s (20 MB/s) | 2,1 s | 15,0 s | ? s | 1,9 GB | 2 u 3,0 min |" in md
+    assert "| Windows (win32) | ? | ? | 4 / 4 | ? |" in md
     assert "F1 1,000" in md
     assert pp.main(["sazetak", str(a), str(b), "--md", str(tmp_path / "s.md")]) == 0
     assert (tmp_path / "s.md").read_text(encoding="utf-8") == md
@@ -73,3 +78,25 @@ def test_skini_bez_interneta(tmp_path, monkeypatch):
     monkeypatch.setattr(pp, "_doctor", lambda *a: type("R", (), {"returncode": 1, "stdout": "[!!] poluglas: x"})())
     assert pp.skini(tmp_path / "izlaz") == 1
     assert not (tmp_path / "izlaz" / "skidanje.json").exists()
+
+
+def test_sazetak_po_procesoru(tmp_path):
+    """M17.2d2f: više poslova istog sustava (mape mjerenje-Linux-1 …), tablica po procesoru, 2 niti, najmanji F1."""
+    pol = [[1.0, 1.4], [70.2, 70.9]]
+    a = _mapa(tmp_path, "mjerenje-Linux-1", pol, s_po_minuti=30.0, procesor="AMD EPYC 7763", vnni=False, niti2=40.0)
+    b = _mapa(tmp_path, "mjerenje-Linux-2", pol, s_po_minuti=12.0, procesor="AMD EPYC 9V74", vnni=True, niti2=16.0)
+    c = _mapa(tmp_path, "mjerenje-Windows-1", pol, sustav="win32", s_po_minuti=28.0, procesor="AMD EPYC 7763",
+              vnni=None, niti2=None)
+    d = _mapa(tmp_path, "mjerenje-Linux-3", pol, s_po_minuti=32.0, procesor="AMD EPYC 7763", vnni=False, niti2=44.0)
+    M = [pp.ucitaj(x) for x in (a, b, c, d)]
+    assert M[0]["ime"] == "Linux-1" and M[0]["niti2"]["s_po_minuti"] == 40.0 and M[2]["niti2"] == {}
+    md, greske = pp.sazetak(M)
+    assert greske == []
+    assert "| Linux-1 (linux) | AMD EPYC 7763 | ne | 4 / 4 |" in md and "| 30,0 s | 40,0 s |" in md
+    assert "| Windows-1 (win32) | AMD EPYC 7763 | ? |" in md
+    g = pp.po_procesoru(M)
+    assert g[0][:4] == ("AMD EPYC 9V74", True, ["linux"], 1) and g[0][4] == 12.0
+    lin = [r for r in g if r[1] is False][0]
+    assert lin[3] == 2 and lin[4] == pytest.approx(31.0) and lin[5] == pytest.approx(42.0)
+    assert "| AMD EPYC 7763 | ne | linux | 2 | 31,0 s | 42,0 s |" in md
+    assert "Slaganje poslova (6 parova): najmanji F1 1,000" in md

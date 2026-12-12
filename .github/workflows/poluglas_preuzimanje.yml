@@ -5,6 +5,8 @@ name: poluglas w2v-BERT — skidanje i rad na Linuxu i Windowsu
 # skida ponovo, pa `poluglas_bert.py --mjeri` na 3 min govora iz Sabora (ParlaSpeech-HR): vrijeme učitavanja,
 # s po minuti zvuka, vrh RAM-a, poluglasovi. Na kraju tablica i provjere: svaki sustav nađe poluglas, Linux i
 # Windows se slažu (F1 ≥ 0,9). Torch se ovdje ne koristi (slaganje s torchom provjerava poluglas_izdanje.yml).
+# M17.2d2f: brzina ovisi o dodijeljenom stroju (isti kod 12 ↔ 23–30 s po minuti) → svaki sustav 3 puta (drugi
+# runneri), uz procesor i VNNI; još jedno mjerenje s 2 niti (koliko pomažu jezgre). Tablica po procesoru.
 
 on:
   workflow_dispatch:
@@ -17,6 +19,7 @@ on:
       - .github/workflows/poluglas_preuzimanje.yml
       - shofe-montaza/scripts/poluglas_bert.py
       - shofe-montaza/scripts/doctor.py
+      - shofe-montaza/scripts/procesor.py
       - tests/poluglas_preuzimanje.py
 
 concurrency:
@@ -62,6 +65,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        ponavljanje: [1, 2, 3]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -99,18 +103,20 @@ jobs:
       - name: Stanje prije (nije preuzet)
         run: python shofe-montaza/scripts/poluglas_bert.py
       - name: Skidanje (doctor.py --preuzmi poluglas, dvaput)
-        run: python tests/poluglas_preuzimanje.py skini "mjerenje/${{ runner.os }}"
+        run: python tests/poluglas_preuzimanje.py skini "mjerenje/${{ runner.os }}-${{ matrix.ponavljanje }}"
       - uses: actions/download-artifact@v4
         with:
           name: govor
           path: govor
       - name: Poluglasovi na govoru (--mjeri)
-        run: python shofe-montaza/scripts/poluglas_bert.py govor/govor.wav --mjeri "mjerenje/${{ runner.os }}/mjerenje.json"
+        run: python shofe-montaza/scripts/poluglas_bert.py govor/govor.wav --mjeri "mjerenje/${{ runner.os }}-${{ matrix.ponavljanje }}/mjerenje.json"
+      - name: Isto s 2 niti
+        run: python shofe-montaza/scripts/poluglas_bert.py govor/govor.wav --niti 2 --mjeri "mjerenje/${{ runner.os }}-${{ matrix.ponavljanje }}/mjerenje_niti2.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mjerenje-${{ runner.os }}
-          path: mjerenje/${{ runner.os }}
+          name: mjerenje-${{ runner.os }}-${{ matrix.ponavljanje }}
+          path: mjerenje/${{ runner.os }}-${{ matrix.ponavljanje }}
           retention-days: 30
 
   sazetak:
@@ -130,7 +136,6 @@ jobs:
         run: |
           ls -R mjerenje
           rc=0
-          python tests/poluglas_preuzimanje.py sazetak mjerenje/mjerenje-Linux mjerenje/mjerenje-Windows \
-            --md sazetak.md || rc=$?
+          python tests/poluglas_preuzimanje.py sazetak mjerenje/mjerenje-* --md sazetak.md || rc=$?
           cat sazetak.md >> "$GITHUB_STEP_SUMMARY"
           exit $rc
