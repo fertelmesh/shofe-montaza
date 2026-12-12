@@ -21,6 +21,9 @@ os.environ.setdefault("SHOFE_MOTOR", "whisper")
 # M16.3: analyze.py traži smijeh i pljesak modelom oznaka zvuka (prvi put ga skida). U testovima samo ako je model
 # već skinut (CI: predmemorija modela) — usporedni radnici ne skidaju isti model istodobno.
 os.environ.setdefault("SHOFE_ZVUKOVI", "ako_postoji")
+# M17.3b: drugi slušatelj (Parakeet uz whisper u reelu) radi kad je model Parakeeta na disku — u testovima samo
+# kad ga test uključi (test_slusatelj.py), da lažni whisper testovi ostanu isti i na stroju s modelom.
+os.environ.setdefault("SHOFE_DRUGI_SLUSATELJ", "0")
 
 
 # Najsporije datoteke (CI, Windows, M7.3b3 — vidi sažetak posla „Trajanje testova po datoteci").

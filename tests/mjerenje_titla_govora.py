@@ -13,6 +13,9 @@ govora (`referenca`) i transcript.txt — zvuk ne treba, sve radi lokalno.
       zadržanih odsječaka sa sigurnošću p) → `mjerenje_ispravka.py zadatak / drugo / ocijeni` rade bez promjene.
       --drugi DUGO = RAD paketa „montaza (dugo, mali)” iste snimke: Parakeet kao „drugi čitač” (M11.1d) — pogreška
       koju Parakeet čuje jednako kao whisper vjerojatno je do zapisnika (nije doslovan), ne do titla.
+      --slusatelj (uz --drugi, M17.3b): transcript.txt kakav bi bio s drugim slušateljem u proizvodu —
+      Parakeetove riječi u vremenu reela (`pomak` iz projekti.json) → `slusatelj.neslaganja` → oznaka
+      `[Parakeet: „…” → „…”]` na retku odsječka; `rijeci` dobiju `"drugi": true` (kalibracija te oznake).
   python tests/mjerenje_titla_govora.py sigurnost skup.json [--md DAT] [--json DAT]
       kalibracija: za svaki prag p koliko riječi bi bilo označeno (u minuti), koliko označenih je stvarno
       pogrešno (preciznost) i koliko pogrešaka ima označenu riječ (odziv). Pogreška = blok poravnanja titl ↔
@@ -27,6 +30,7 @@ govoru — gornja granica, kao FLEURS čitač u M11.1.
 import argparse
 import difflib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -50,9 +54,9 @@ def rijeci_odsjecaka(words, kept):
     """[{w, p, seg}] riječi zadržanih odsječaka, redom (riječ ide odsječku u kojem joj je sredina)."""
     out = []
     for s in kept:
-        for w in words:
+        for i, w in enumerate(words):
             if _u_odsjecku(w, s):
-                out.append({"w": w["w"], "p": w.get("p", 1.0), "seg": s["id"]})
+                out.append({"w": w["w"], "p": w.get("p", 1.0), "seg": s["id"], "i": i})
     return out
 
 
@@ -74,7 +78,36 @@ def drugi_motor(ref, k, drugi_words):
     return out
 
 
-def pripremi_reel(proj, ref, k, drugi_words=None):
+def drugi_u_reelu(drugi_words, pomak, trajanje):
+    """Parakeetove riječi cijele snimke (paket `dugo`) → riječi reela (sredina u reelu, vrijeme od početka reela)
+    — kao da je drugi slušatelj u transcribe.py prepoznao samo zvuk reela."""
+    out = []
+    for w in drugi_words:
+        m = (w["s"] + w["e"]) / 2
+        if pomak <= m < pomak + trajanje:
+            out.append(dict(w, s=round(w["s"] - pomak, 3), e=round(w["e"] - pomak, 3)))
+    return out
+
+
+def s_oznakama(txt, edit, words, drugi):
+    """transcript.txt + oznake drugog slušatelja (slusatelj.oznaka na kraju retka svakog odsječka, kao plan.py)
+    → (novi tekst, skup indeksa označenih whisperovih riječi)."""
+    import slusatelj
+    segs = sorted(edit["odsjecci"], key=lambda s: s["od"])
+    groups = [[i for i, w in enumerate(words) if _u_odsjecku(w, s)] for s in segs]
+    nes = slusatelj.neslaganja(words, drugi)
+    po = slusatelj.po_odsjeccima(nes, groups)
+    po_id = {segs[n]["id"]: v for n, v in po.items()}
+    out = []
+    for line in txt.splitlines():
+        m = re.match(r"^.{3}#(\d+)\s", line)
+        if m and int(m.group(1)) in po_id:
+            line += slusatelj.oznaka(po_id[int(m.group(1))])
+        out.append(line)
+    return "\n".join(out) + ("\n" if txt.endswith("\n") else ""), {i for x in nes for i in x["i"]}
+
+
+def pripremi_reel(proj, ref, k, drugi_words=None, slusatelj=None):
     """Jedan reel = govor k iz referenca.json (`mjerenje_poluglasova.dijelovi`, način `reel`)."""
     proj = Path(proj)
     edit = json.loads((proj / "edit.json").read_text(encoding="utf-8"))
@@ -86,6 +119,12 @@ def pripremi_reel(proj, ref, k, drugi_words=None):
     kept = mi._kept(edit)
     txt = proj / "transcript.txt"
     titl = mi._titl(proj, edit)
+    tekst = txt.read_text(encoding="utf-8") if txt.exists() else ""
+    rijeci = rijeci_odsjecaka(words, kept)
+    if slusatelj is not None:       # (pomak, trajanje) reela
+        tekst, oznaceno = s_oznakama(tekst, edit, words, drugi_u_reelu(drugi_words, *slusatelj))
+        for r in rijeci:
+            r["drugi"] = r["i"] in oznaceno
     return {
         **({"titl": titl} if titl is not None else {}),
         "minuta": round(sek / 60, 2),
@@ -93,14 +132,14 @@ def pripremi_reel(proj, ref, k, drugi_words=None):
         "recenice": rec,
         "govornik": g.get("govornik"),
         "odsjecci": [{"id": s["id"], "od": s["od"], "do": s["do"], "tekst": s["tekst"]} for s in kept],
-        "rijeci": rijeci_odsjecaka(words, kept),
-        "transcript_txt": txt.read_text(encoding="utf-8") if txt.exists() else "",
+        "rijeci": rijeci,
+        "transcript_txt": tekst,
         "izvor": ref.get("izvor"),
         **({"druga_citanja": drugi_motor(ref, k, drugi_words)} if drugi_words else {}),
     }
 
 
-def pripremi(rad, drugi=None):
+def pripremi(rad, drugi=None, slusatelj=False):
     """RAD paketa načina `reel`; `drugi` = RAD paketa načina `dugo` (Parakeet na cijeloj snimci) ili None."""
     rad = Path(rad)
     ref = json.loads((rad / "referenca.json").read_text(encoding="utf-8"))
@@ -113,7 +152,8 @@ def pripremi(rad, drugi=None):
         ime = p["ime"]
         if not ime.startswith("reel"):
             raise SystemExit(f"{ime}: titl se mjeri na paketu načina `reel` (svaki govor svoj projekt)")
-        out[ime] = pripremi_reel(rad / ime / "projekt", ref, int(ime[4:]), dw)
+        sl = (p["pomak"], p["trajanje"]) if slusatelj and dw else None
+        out[ime] = pripremi_reel(rad / ime / "projekt", ref, int(ime[4:]), dw, sl)
     return out
 
 
@@ -200,6 +240,19 @@ def kalibracija(skup, pragovi=PRAGOVI):
                         "udio_rijeci": round(len(oz) / max(rijeci, 1), 3),
                         "preciznost": round(tocno / max(len(oz), 1), 3),
                         "odziv": round(uhvaceno / max(ukupno, 1), 3)})
+    # M17.3b: oznaka drugog slušatelja kakvu proizvod upiše (slusatelj.neslaganja), sama i uz p < 0,5
+    if all(any("drugi" in w for w in r["rijeci"]) or not r["rijeci"] for r in skup.values()) and \
+            any("drugi" in w for r in skup.values() for w in r["rijeci"]):
+        for naziv, prag in (("[Parakeet: …] (proizvod)", None), ("[Parakeet: …] ili p < 0,5", 0.5)):
+            oz = {(ime, i) for ime, r in skup.items() for i, w in enumerate(r["rijeci"]) if w.get("drugi")}
+            if prag is not None:
+                oz |= {(ime, i) for ime, i, p in sve_p if p < prag}
+            tocno = len(oz & pogresne)
+            uhvaceno = sum(b["pogresaka"] for ime, b in blokovi if any((ime, i) in oz for i in b["rijeci"]))
+            red.append({"prag": naziv, "oznaceno": len(oz), "u_minuti": round(len(oz) / max(minuta, 1e-6), 1),
+                        "udio_rijeci": round(len(oz) / max(rijeci, 1), 3),
+                        "preciznost": round(tocno / max(len(oz), 1), 3),
+                        "odziv": round(uhvaceno / max(ukupno, 1), 3)})
     vrste = {}
     for _, b in blokovi:
         vrste[b["vrsta"]] = vrste.get(b["vrsta"], 0) + b["pogresaka"]
@@ -239,6 +292,8 @@ def main(argv=None):
     p.add_argument("rad")
     p.add_argument("--izlaz", required=True)
     p.add_argument("--drugi", help="RAD paketa načina dugo (Parakeet) — drugi motor kao „drugi čitač”")
+    p.add_argument("--slusatelj", action="store_true",
+                   help="uz --drugi: transcript.txt s oznakama drugog slušatelja (M17.3b, slusatelj.py)")
     s = sub.add_parser("sigurnost")
     s.add_argument("skup")
     s.add_argument("--md")
@@ -246,7 +301,7 @@ def main(argv=None):
     s.add_argument("--primjeri", type=int, default=0)
     a = ap.parse_args(argv)
     if a.cmd == "pripremi":
-        skup = pripremi(a.rad, a.drugi)
+        skup = pripremi(a.rad, a.drugi, a.slusatelj)
         Path(a.izlaz).write_text(json.dumps(skup, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"{len(skup)} reelova, {sum(r['minuta'] for r in skup.values()):.1f} min → {a.izlaz}")
         return

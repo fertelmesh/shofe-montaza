@@ -1703,6 +1703,38 @@ def sigurnosna_mreza(a, audio, words, dijelovi, govor, niti, trajanje, ispis=pri
     return novo, info
 
 
+def drugi_slusatelj(a, audio, trajanje, niti, ispis=print, okolina=None, ucitaj=None, prepoznaj=None):
+    """M17.3b: Parakeet na istom (pripremljenom) zvuku reela nakon whispera → {"motor", "kvant", "sekundi",
+    "words"} za transcript.json "drugi" ili None. plan.py iz toga označi mjesta gdje motori ne čuju isto
+    (slusatelj.py). Samo whisper, snimka < 5 min, hrvatski; zadano samo kad je model Parakeeta već na disku
+    (SHOFE_DRUGI_SLUSATELJ=0 isključi, =1 skine model ako treba). Greška → None (transkript ostaje whisperov)."""
+    import parakeet
+    import slusatelj
+    da, razlog = slusatelj.treba(a.motor, trajanje, a.jezik, parakeet.model_na_disku(kvant=a.pk_kvant),
+                                 onnx_asr=ima_onnx_asr(a.pk_kvant), okolina=okolina, kratko_do=PARAKEET_OD)
+    if not da:
+        return None
+    t0 = time.perf_counter()
+    try:
+        govor = govor_vad(audio, najdulje_s=a.pk_dio)   # dijelovi za Parakeet (≤ --pk-dio), kao main_parakeet
+        if not govor:
+            return None
+        mapa = parakeet.ensure_model(kvant=a.pk_kvant, ispis=ispis)
+        rec = (ucitaj or parakeet.ucitaj)(mapa, niti, a.pk_kvant)
+        words, _ = (prepoznaj or parakeet.transkribiraj)(audio, govor, niti, rec=rec, najvise=a.pk_dio,
+                                                        kvant=a.pk_kvant, rub=a.pk_rub, rez=a.pk_rez)
+    except (Exception, SystemExit) as e:  # noqa: BLE001  (die() kod skidanja)
+        ispis(f"Drugi slušatelj (Parakeet) nije uspio ({str(e)[:120] or type(e).__name__}) — transkript je "
+              f"whisperov, bez oznaka [Parakeet: …].", flush=True)
+        return None
+    sek = round(time.perf_counter() - t0, 1)
+    ispis(f"Drugi slušatelj: Parakeet ({a.pk_kvant}) na istom zvuku, {len(words)} riječi za {fmt_trajanje(sek)} — "
+          f"plan.py označi gdje je čuo drukčije (SHOFE_DRUGI_SLUSATELJ=0 isključi).", flush=True)
+    return {"motor": "parakeet", "kvant": a.pk_kvant, "sekundi": sek,
+            "words": [{"w": w["w"], "s": w["s"], "e": w["e"], **({"p": w["p"]} if "p" in w else {})}
+                      for w in words]}
+
+
 def main_parakeet(a, proj, src):
     """Transkripcija Parakeetom (parakeet.py): VAD → dijelovi ≤ 30 s → riječi; isti transcript.json kao whisper.
     Duga snimka (> 7,5 min) ide u ~5-min dijelovima koji se spremaju usput, pa prekinuta transkripcija
@@ -2259,8 +2291,14 @@ def main():
                   ukljuceno=popravak and kratke_ukljucene())
     zapisi_izmisljotine(obrada, [z for d in redom for z in d.get("izmisljotine") or []])
     zapisi_odjek(obrada, [z for d in redom for z in d.get("odjek") or []])
+    model = None                   # whisper se pusti prije Parakeeta (oba odjednom bi prešla ~4 GB)
+    import gc
+    gc.collect()
+    drugi = drugi_slusatelj(a, audio, trajanje, niti)
+    if drugi:
+        obrada["drugi_slusatelj"] = {"motor": drugi["motor"], "kvant": drugi["kvant"], "sekundi": drugi["sekundi"]}
     save_json(proj / "transcript.json", {"language": redom[0]["jezik"], "model": a.model, "words": words,
-                                         "obrada": obrada})
+                                         "obrada": obrada, **({"drugi": drugi} if drugi else {})})
     if mapa.exists():
         shutil.rmtree(mapa, ignore_errors=True)
     brz = f", {brzina:.1f}× brže od stvarnog vremena" if brzina else ""

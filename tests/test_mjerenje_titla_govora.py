@@ -144,3 +144,26 @@ def test_jednakovrijedno_zapisnik_sabora():
         mi.jednakovrijedno("vlada Republike Hrvatske, Europske unije i poreza na dodanu vrijednost, kad takozvani")
     assert mi.jednakovrijedno("sada")[0] == "sad"
     assert mi.jednakovrijedno("kadar") == ["kadar"]
+
+
+def test_slusatelj_oznake_u_transcript_txt(tmp_path):
+    """M17.3b: --slusatelj = transcript.txt kakav bi plan.py napisao s drugim slušateljem (Parakeetove riječi
+    paketa `dugo` u vremenu reela) + oznaka `drugi` na riječima za kalibraciju."""
+    rad = _rad_s_recenicama(tmp_path)
+    pj = json.loads((rad / "projekti.json").read_text(encoding="utf-8"))
+    pj["projekti"][1].update(pomak=11.0, trajanje=9.0)
+    (rad / "projekti.json").write_text(json.dumps(pj), encoding="utf-8")
+    for k in range(2):
+        p = rad / f"reel{k:02d}" / "projekt" / "transcript.txt"
+        p.write_text("   #1   00:00.00-00:02.50  tekst\n", encoding="utf-8")
+    dugo = _dugo(tmp_path)
+    skup = mtg.pripremi(rad, dugo, slusatelj=True)
+    r1 = skup["reel01"]
+    assert r1["transcript_txt"] == "   #1   00:00.00-00:02.50  tekst   [Parakeet: „niša” → „ništa”, „napravila eto” → „napravila”]\n"
+    assert [w["drugi"] for w in r1["rijeci"]] == [False, False, True, True, True]
+    # reel00: pomak 0, trajanje 3 → u reelu je samo „Poštovani predsjedniče” iz Parakeeta; ostatak nije čuo
+    assert all("drugi" in w for w in skup["reel00"]["rijeci"])
+    k = mtg.kalibracija(skup, pragovi=(0.35,))
+    assert "[Parakeet: …] (proizvod)" in {r["prag"] for r in k["pragovi"]}
+    # bez --slusatelj kao prije
+    assert "Parakeet" not in mtg.pripremi(rad, dugo)["reel01"]["transcript_txt"]
