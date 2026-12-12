@@ -249,3 +249,8 @@ def test_brzina_modela_iz_edita():
          {"trajanje": 50.0, "edit": {"poluglasovi_model": "mali"}}]
     assert mpg.brzina_modela(P) == {"model_s": 60.0, "model_s_po_minuti": 20.0}
     assert mpg.brzina_modela(P[2:]) == {}
+    # M17.2d2g2: kaskada odustala (procjena preko granice) → broji se, i kad nijedan projekt nema veliki model
+    Q = [{"trajanje": 600.0, "edit": {"poluglasovi_model": "mali",
+                                      "poluglasovi_proracun": {"procjena_s": 300, "granica_s": 200}}}]
+    assert mpg.brzina_modela(Q) == {"proracun_odustao": 1}
+    assert mpg.brzina_modela(P + Q)["proracun_odustao"] == 1

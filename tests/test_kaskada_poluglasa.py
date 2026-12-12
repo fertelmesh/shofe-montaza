@@ -111,7 +111,12 @@ def test_nacin_za(monkeypatch):
     monkeypatch.delenv("SHOFE_POLUGLAS_VELIKI", raising=False)
     dugo = poluglas.VELIKI_DO + 1
     assert poluglas.nacin_za(60.0, ima_model=True) == "cijeli"
-    assert poluglas.nacin_za(dugo, ima_model=True) is None               # zadano: duga snimka malim modelom
+    assert poluglas.nacin_velikog() == "auto"
+    assert poluglas.nacin_za(dugo, ima_model=True) == "kaskada"          # M17.2d2g2: zadano duga kaskadom
+    assert poluglas.nacin_za(dugo, ima_model=False) is None              # …samo kad je veliki preuzet
+    monkeypatch.setenv("SHOFE_POLUGLAS_VELIKI", "reel")                  # staro zadano
+    assert poluglas.nacin_za(60.0, ima_model=True) == "cijeli"
+    assert poluglas.nacin_za(dugo, ima_model=True) is None
     monkeypatch.setenv("SHOFE_POLUGLAS_VELIKI", "kaskada")
     assert poluglas.nacin_velikog() == "kaskada"
     assert poluglas.nacin_za(60.0, ima_model=True) == "cijeli"           # reel i dalje cijeli
@@ -219,3 +224,101 @@ def test_simulacija_paketa(tmp_path, monkeypatch):
     out = tmp_path / "k.md"
     assert kp.main(["simuliraj", str(rad), "--pragovi", "0.02", "--rubovi", "1", "--md", str(out)]) == 0
     assert out.read_text(encoding="utf-8").startswith("| prag malog")
+
+
+# --- M17.2d2g2: kaskada zadana za dugu snimku, uz granicu vremena -------------------------------------------------
+
+def test_proracun_postavka(monkeypatch):
+    monkeypatch.delenv("SHOFE_POLUGLAS_PRORACUN", raising=False)
+    assert poluglas.proracun() == poluglas.PRORACUN
+    monkeypatch.setenv("SHOFE_POLUGLAS_PRORACUN", "12,5")
+    assert poluglas.proracun() == 12.5
+    for v in ("0", "bez"):
+        monkeypatch.setenv("SHOFE_POLUGLAS_PRORACUN", v)
+        assert poluglas.proracun() is None
+    monkeypatch.setenv("SHOFE_POLUGLAS_PRORACUN", "brzo")
+    assert poluglas.proracun() == poluglas.PRORACUN
+
+
+def test_proracun_odluka():
+    P = poluglas.Proracun
+    # 600 s zvuka u prozorima, granica 100 s; prvi prozor (zagrijavanje, 50 s) se ne broji
+    m = P(600 * SR, 100.0, nakon=60.0)
+    m(14 * SR, 50.0)
+    for _ in range(5):
+        m(14 * SR, 2.0)                   # 2 s na 14 s (odluka nakon 70 s) → procjena ~86 s ≤ 100
+    assert m.odluceno and 80 < m.procjena_s < 90
+    m(14 * SR, 30.0)                      # nakon odluke spori prozor ne prekida (osim tvrde granice)
+    # presporo: 4 s na 14 s → ~171 s > 100
+    m = P(600 * SR, 100.0, nakon=60.0)
+    m(14 * SR, 0.5)
+    with pytest.raises(poluglas.PrekoProracuna) as e:
+        for _ in range(5):
+            m(14 * SR, 4.0)
+    assert e.value.procjena_s > 150 and e.value.granica_s == 100.0
+    # tvrda granica: 1,5 × granica stvarnog vremena, i prije odluke
+    m = P(600 * SR, 10.0, nakon=600.0)
+    with pytest.raises(poluglas.PrekoProracuna):
+        for _ in range(10):
+            m(SR, 4.0)
+    # kratak posao: nikad se ne odluči, ne prekida
+    m = P(20 * SR, 1.0, nakon=60.0)
+    m(10 * SR, 0.1)
+    m(10 * SR, 0.9)
+    assert not m.odluceno
+
+
+def _duga_snimka(tmp_path, monkeypatch):
+    monkeypatch.delenv("SHOFE_POLUGLASOVI", raising=False)
+    monkeypatch.setattr(poluglas, "VELIKI_DO", 10.0)
+    rng = np.random.default_rng(5)
+    x = 0.03 * rng.normal(size=120 * SR).astype(np.float32)
+    x[int(30 * SR):int(30.5 * SR)] += 0.6
+    proj = _projekt_wav(tmp_path / "p", x)
+    # kandidati po cijeloj snimci → mnogo prozora (dovoljno za odluku)
+    monkeypatch.setattr(poluglas, "kandidati_zvuka", lambda x, words, **k: [(5.0, 115.0)])
+    words = [{"w": "dobar", "s": 0.5, "e": 29.9}, {"w": "dan", "s": 30.6, "e": 119.0}]
+    return proj, words
+
+
+def _model(spor=0.0):
+    import time
+
+    def f(y):
+        if spor:
+            time.sleep(spor)
+        n = pb.broj_okvira(len(y))
+        e = np.array([np.abs(y[i * UZ:(i + 1) * UZ]).mean() for i in range(n)], np.float32)
+        return (e > 0.3).astype(np.float32)
+    return f
+
+
+def test_zadano_duga_kaskadom(tmp_path, monkeypatch):
+    """Bez postavke, duga snimka, brzo računalo → kaskada (veliki model) — zadano od 0.99.38."""
+    monkeypatch.delenv("SHOFE_POLUGLAS_VELIKI", raising=False)
+    monkeypatch.delenv("SHOFE_POLUGLAS_PRORACUN", raising=False)
+    proj, words = _duga_snimka(tmp_path, monkeypatch)
+    e, poruke = {"poluglasovi_proracun": {"stari": 1}}, []
+    n = poluglas.dopuni_edit(proj, e, words, ispis=poruke.append, vjerojatnosti=_model())
+    assert e["poluglasovi_model"] == "kaskada" and n == 1, (e, poruke)
+    assert "poluglasovi_proracun" not in e
+
+
+def test_zadano_presporo_ide_mali(tmp_path, monkeypatch):
+    """Zadano + procjena preko granice → mali model, poruka i edit "poluglasovi_proracun"; eksplicitno
+    "kaskada" nema granicu."""
+    monkeypatch.delenv("SHOFE_POLUGLAS_VELIKI", raising=False)
+    monkeypatch.setenv("SHOFE_POLUGLAS_PRORACUN", "0.5")          # 0,5 s po minuti: 2 min → 1 s ukupno
+    monkeypatch.setattr(poluglas, "PRORACUN_NAKON", 20.0)
+    proj, words = _duga_snimka(tmp_path, monkeypatch)
+    e, poruke = {"poluglasovi_udio": 0.3}, []
+    n = poluglas.dopuni_edit(proj, e, words, ispis=poruke.append, vjerojatnosti=_model(spor=0.2))
+    assert e["poluglasovi_model"] == "mali" and n == len(e["poluglasovi"]), (e, poruke)
+    assert e["poluglasovi_proracun"]["granica_s"] == 1 and e["poluglasovi_proracun"]["procjena_s"] >= 1
+    assert "poluglasovi_udio" not in e and "poluglasovi_s" not in e
+    assert any(m.startswith("[--] kaskada bi trajala") and "presporo" in m for m in poruke), poruke
+    assert not any(m.startswith("[!!]") for m in poruke)
+    monkeypatch.setenv("SHOFE_POLUGLAS_VELIKI", "kaskada")
+    e2 = {}
+    poluglas.dopuni_edit(proj, e2, words, ispis=lambda *a: None, vjerojatnosti=_model(spor=0.05))
+    assert e2["poluglasovi_model"] == "kaskada" and "poluglasovi_proracun" not in e2

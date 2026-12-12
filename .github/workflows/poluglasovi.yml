@@ -26,6 +26,8 @@ name: poluglasovi na pravom govoru
 # mali model nađe mjesta (p ≥ 0,02 ± 1 s), veliki pogleda samo prozore oko njih. Usporedba s (dugo, mali) na istoj
 # snimci: „čuje se”, lažni rezovi, s po minuti i udio posla cijele snimke. Prije toga simulacija na paketima
 # (tests/kaskada_poluglasa.py) u sažetak.
+# M17.2d2g2: kaskada je zadana za dugu snimku (uz granicu vremena) → posao `(dugo, kaskada)` vrti zadano (auto),
+# kao Marko; ako granica odustane, sažetak kaže „kaskada odustala”.
 
 on:
   workflow_dispatch:
@@ -143,7 +145,7 @@ jobs:
           - nacin: dugo
             poluglas: kaskada
     env:
-      SHOFE_POLUGLAS_VELIKI: ${{ matrix.poluglas == 'veliki' && 'auto' || (matrix.poluglas == 'kaskada' && 'kaskada' || '0') }}
+      SHOFE_POLUGLAS_VELIKI: ${{ matrix.poluglas != 'mali' && 'auto' || '0' }}
       RAD: rad/${{ matrix.nacin }}-${{ matrix.poluglas }}
     steps:
       - uses: actions/checkout@v5
