@@ -1,0 +1,79 @@
+name: treći slušatelj (titl spontanog govora)
+
+# M17.3d1: čuje li slobodan model na hrvatskom točno ondje gdje whisper i Parakeet oba griješe (M17.3c: „oba krivo”
+# ~1,8 riječi u minuti nakon Claudea)? Isti zvuk kao `poluglasovi.yml` (make_sabor.py, ista datoteka / minuta /
+# sjeme), reel = govor ± 0,3 s; tests/treci_slusatelj.py sluša svaki reel u komadima ≤ 30 s. Kandidati:
+# Omnilingual ASR CTC 300M / 1B int8 (Meta, Apache-2.0, sherpa-onnx — već u Shofeu) i Canary-1B-v2 (NVIDIA,
+# CC-BY-4.0, onnx-asr — već u Shofeu). Tekst po reelu u log kao base64 → lokalno `treci_slusatelj.py uvoz`, pa
+# `ocijeni` uz paket whispera i Parakeeta istog govora (poluglasovi.yml, posao reel i dugo). Tekst Sabora
+# (CC BY-SA 4.0) se ne sprema u repozitorij. Točnost ne ovisi o sustavu → samo Linux. Ručno i PR koji mijenja ovo.
+
+on:
+  workflow_dispatch:
+    inputs:
+      datoteka:
+        description: "sabor: redni broj parquet datoteke (0–325, redom po datumu sjednice)"
+        default: "60"
+      minuta:
+        description: "minuta govora"
+        default: "30"
+      sjeme:
+        description: "sjeme (kao poluglasovi.yml)"
+        default: "5"
+  pull_request:
+    paths:
+      - tests/treci_slusatelj.py
+      - .github/workflows/slusatelji.yml
+
+concurrency:
+  group: slusatelji-${{ github.ref }}-${{ inputs.datoteka || '60' }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+  HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+  DATOTEKA: ${{ inputs.datoteka || '60' }}
+  MINUTA: ${{ inputs.minuta || '30' }}
+  SJEME: ${{ inputs.sjeme || '5' }}
+
+jobs:
+  slusatelj:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [omni-300m, omni-1b, canary]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt -r requirements.txt pyarrow
+      - uses: actions/cache@v5
+        with:
+          path: sabor_izvor
+          key: parlaspeech-hr-${{ env.DATOTEKA }}-v1
+      - uses: actions/cache@v5
+        if: matrix.model != 'canary'
+        with:
+          path: slusatelji_modeli
+          key: slusatelj-${{ matrix.model }}-v1
+      - uses: actions/cache@v5
+        if: matrix.model == 'canary'
+        with:
+          path: ~/.cache/huggingface/hub/models--istupakov--canary-1b-v2-onnx
+          key: hf-canary-1b-v2-onnx-v1
+      - name: Snimka od govora u Saboru (ParlaSpeech-HR, kao poluglasovi.yml)
+        run: |
+          python tests/make_sabor.py popis --izvor sabor_izvor --datoteka "$DATOTEKA"
+          python tests/make_sabor.py govor --minuta "$MINUTA" --sjeme "$SJEME" --izvor sabor_izvor --datoteka "$DATOTEKA"
+      - name: Treći slušatelj (${{ matrix.model }})
+        run: python tests/treci_slusatelj.py mjeri govor --model ${{ matrix.model }} --niti 4 --izlaz treci.json
+      # artefakti se iz agentova okruženja ne mogu skinuti, log može
+      - name: Paket za lokalnu ocjenu (base64 u logu)
+        if: always()
+        run: |
+          python -c "import json; r=json.load(open('treci.json', encoding='utf-8')); print('### ' + r['opis'] + ': ' + str(r['minuta_zvuka']) + ' min, ' + str(r['s_po_minuti']) + ' s po minuti zvuka, učitavanje ' + str(r['ucitavanje_s']) + ' s')" | tee -a "$GITHUB_STEP_SUMMARY"
+          python tests/treci_slusatelj.py izvoz treci.json
