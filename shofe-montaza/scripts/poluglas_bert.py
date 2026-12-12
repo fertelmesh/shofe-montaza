@@ -16,6 +16,7 @@ izdanja `poluglas-w2vbert-v1` na GitHubu, uz LICENSE (Apache-2.0) i README s izv
 
   python poluglas_bert.py                 stanje modela
   python poluglas_bert.py snimka.wav|mp4  poluglasovi u snimci (vremena u sekundama)
+      [--mjeri mjerenje.json]             + koliko je trajalo (učitavanje, s po minuti govora) i vrh RAM-a
 """
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ import math
 import os
 import shutil
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -54,9 +56,9 @@ IZDANJE = "poluglas-w2vbert-v1"
 DATOTEKA = "poluglas-w2vbert-int8pc.onnx"
 REPO = "fertelmesh/shofe-montaza"
 URL = f"https://github.com/{REPO}/releases/download/{IZDANJE}/{DATOTEKA}"
-# kontrolna suma objavljene datoteke; dok nije upisana (prvo izdanje, M17.2d2d2), provjera ide prema
-# `<DATOTEKA>.sha256` iz istog izdanja
-SHA256 = None
+# kontrolna suma objavljene datoteke (izdanje objavljeno 2026-12-12, M17.2d2d2); upisana u kod, pa datoteka koju
+# netko zamijeni u izdanju ne prođe. Bez nje (None) provjera ide prema `<DATOTEKA>.sha256` iz istog izdanja.
+SHA256 = "a2bdfb79d906e45f4f85ba91c2bafb6b736386087a138731cdf9cfebe173e064"
 VELICINA_MB = 815
 LICENCA = (f"Apache-2.0 (težine: CLASSLA, {MODEL_HF}, na osnovi facebook/w2v-bert-2.0, MIT); "
            "izvoz u ONNX i int8: Shofe")
@@ -366,11 +368,59 @@ def _citaj_zvuk(put):
     return np.frombuffer(r.stdout, np.float32)
 
 
+def vrh_ram_mb():
+    """Najveći RAM ovog procesa dosad, MB (Linux / Mac: ru_maxrss; Windows: PeakWorkingSetSize); None ako ne ide."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+
+            class PMC(ctypes.Structure):
+                _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                            ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                            ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                            ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                            ("QuotaNonPagedPoolUsage", ctypes.c_size_t), ("PagefileUsage", ctypes.c_size_t),
+                            ("PeakPagefileUsage", ctypes.c_size_t)]
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.GetCurrentProcess.restype = wintypes.HANDLE
+            k32.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(PMC), wintypes.DWORD]
+            k32.K32GetProcessMemoryInfo.restype = wintypes.BOOL
+            pmc = PMC()
+            pmc.cb = ctypes.sizeof(PMC)
+            if not k32.K32GetProcessMemoryInfo(k32.GetCurrentProcess(), ctypes.byref(pmc), pmc.cb):
+                return None
+            return pmc.PeakWorkingSetSize / 2 ** 20
+        import resource
+        kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return kb / 2 ** 20 if sys.platform == "darwin" else kb / 1024.0
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def izmjeri(x, put=None, niti=None, vjerojatnosti=None):
+    """Poluglasovi + mjerenje (M17.2d2d2): → (intervali, rječnik s vremenima i vrhom RAM-a)."""
+    t0 = time.perf_counter()
+    f = vjerojatnosti or ucitaj(put, niti)
+    t1 = time.perf_counter()
+    pol, _ = poluglasovi(x, vjerojatnosti=f)
+    t2 = time.perf_counter()
+    minuta = len(x) / SR / 60
+    ram = vrh_ram_mb()
+    return pol, {"minuta": round(minuta, 3), "ucitavanje_s": round(t1 - t0, 2), "sekundi": round(t2 - t1, 2),
+                 "s_po_minuti": round((t2 - t1) / max(minuta, 1e-9), 2),
+                 "vrh_ram_mb": None if ram is None else round(ram),
+                 "niti": int(niti or min(4, os.cpu_count() or 1)), "jezgri": os.cpu_count(),
+                 "sustav": sys.platform, "poluglasova": len(pol),
+                 "poluglasovi": [[round(s, 3), round(e, 3)] for s, e in pol]}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("snimka", nargs="?")
     ap.add_argument("--niti", type=int)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--mjeri", metavar="JSON", help="zapiši trajanje, s po minuti govora i vrh RAM-a")
     a = ap.parse_args(argv)
     ok, poruka = stanje()
     if not a.snimka:
@@ -378,10 +428,16 @@ def main(argv=None):
         return 0
     try:
         x = _citaj_zvuk(a.snimka)
-        pol, _ = poluglasovi(x, niti=a.niti)
+        pol, mj = izmjeri(x, niti=a.niti)
     except Greska as e:
         print(f"[!!] {e}")
         return 1
+    if a.mjeri:
+        Path(a.mjeri).write_text(json.dumps(mj, ensure_ascii=False, indent=1), encoding="utf-8")
+        ram = "?" if mj["vrh_ram_mb"] is None else f"{mj['vrh_ram_mb'] / 1024:.1f} GB"
+        print(f"Mjerenje: {mj['minuta']:.1f} min zvuka, učitavanje {mj['ucitavanje_s']:.1f} s, "
+              f"{mj['sekundi']:.0f} s = {mj['s_po_minuti']:.1f} s po minuti, vrh RAM-a {ram}",
+              file=sys.stderr if a.json else sys.stdout)
     if a.json:
         print(json.dumps([{"od": s, "do": e} for s, e in pol]))
     else:

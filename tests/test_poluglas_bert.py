@@ -147,7 +147,31 @@ def _lazni(sadrzaj, sha=None):
     return otvori, skini, trazeno
 
 
-def test_ensure_model_skine_provjeri_licenca(tmp_path):
+@pytest.fixture
+def bez_upisane_sume(monkeypatch):
+    """Put prije upisa sume u kod (i ako se ikad ponovo objavi): suma iz `<DATOTEKA>.sha256` u izdanju."""
+    monkeypatch.setattr(pb, "SHA256", None)
+
+
+def test_upisana_suma_objavljenog_izdanja():
+    """M17.2d2d2: suma objavljene datoteke je u kodu (64 hex znaka) i ima prednost pred .sha256 iz izdanja."""
+    assert isinstance(pb.SHA256, str) and len(pb.SHA256) == 64
+    assert pb.SHA256 == pb.SHA256.lower() and all(c in "0123456789abcdef" for c in pb.SHA256)
+
+    def otvori(url):
+        raise AssertionError("ne treba mreža za sumu")
+    assert pb.ocekivani_sha(otvori=otvori) == pb.SHA256
+
+
+def test_upisana_suma_kriva_datoteka(tmp_path):
+    """Datoteka koja ne odgovara upisanoj sumi (npr. zamijenjena u izdanju) se ne zadrži."""
+    otvori, skini, _ = _lazni(b"druga datoteka")
+    with pytest.raises(pb.Greska, match="kontrolna suma"):
+        pb.ensure_model(tmp_path, ispis=lambda *a, **k: None, skini=skini, otvori=otvori)
+    assert not pb.ima_model(tmp_path)
+
+
+def test_ensure_model_skine_provjeri_licenca(tmp_path, bez_upisane_sume):
     otvori, skini, trazeno = _lazni(b"model" * 100)
     poruke = []
     p = pb.ensure_model(tmp_path, ispis=lambda *a, **k: poruke.append(a[0]), skini=skini, otvori=otvori)
@@ -163,7 +187,7 @@ def test_ensure_model_skine_provjeri_licenca(tmp_path):
     assert pb.ensure_model(tmp_path, skini=skini, otvori=otvori) == p and trazeno == []
 
 
-def test_ensure_model_kriva_suma(tmp_path):
+def test_ensure_model_kriva_suma(tmp_path, bez_upisane_sume):
     otvori, skini, _ = _lazni(b"pokvareno", sha="0" * 64)
     with pytest.raises(pb.Greska, match="kontrolna suma"):
         pb.ensure_model(tmp_path, ispis=lambda *a, **k: None, skini=skini, otvori=otvori)
@@ -180,11 +204,20 @@ def test_ensure_model_upisana_suma_ima_prednost(tmp_path, monkeypatch):
     assert not any(u.endswith(".sha256") for u in trazeno)
 
 
-def test_ensure_model_bez_interneta(tmp_path):
+def test_ensure_model_bez_interneta(tmp_path, bez_upisane_sume):
     def otvori(url):
         raise OSError("nema mreže")
     with pytest.raises(pb.Greska, match="Provjeri internet"):
         pb.ensure_model(tmp_path, ispis=lambda *a, **k: None, otvori=otvori, skini=lambda *a, **k: None)
+
+
+def test_ensure_model_bez_interneta_upisana_suma(tmp_path):
+    """S upisanom sumom do mreže dođe tek skidanje — i ono mora javiti „Provjeri internet”."""
+    def skini(url, dest, ispis=print):
+        raise OSError("nema mreže")
+    with pytest.raises(pb.Greska, match="Provjeri internet"):
+        pb.ensure_model(tmp_path, ispis=lambda *a, **k: None, skini=skini, otvori=lambda u: None)
+    assert not pb.ima_model(tmp_path)
 
 
 def test_skini_preko_http(tmp_path):
@@ -236,3 +269,45 @@ def test_cli_stanje(tmp_path):
     r = subprocess.run([sys.executable, str(SCRIPTS / "poluglas_bert.py")], capture_output=True, text=True,
                        encoding="utf-8", env=env)
     assert r.returncode == 0 and "--preuzmi poluglas" in r.stdout
+
+
+def test_vrh_ram():
+    """Linux / Mac: ru_maxrss; Windows: PeakWorkingSetSize (ctypes) — u CI-ju se provjeri na oba."""
+    ram = pb.vrh_ram_mb()
+    assert ram is not None and 10 < ram < 1e6
+    _ = np.ones(40 << 20, np.uint8)      # 40 MB
+    assert pb.vrh_ram_mb() >= ram
+
+
+def test_izmjeri(tmp_path):
+    x = _sum_s_tonom(12.0, [(5.0, 5.5)])
+    pol, mj = pb.izmjeri(x, put=_ton_model(tmp_path), niti=1)
+    assert len(pol) == 1 and mj["poluglasova"] == 1 and mj["poluglasovi"] == [[round(pol[0][0], 3),
+                                                                              round(pol[0][1], 3)]]
+    assert mj["minuta"] == 0.2 and mj["sekundi"] >= 0 and mj["s_po_minuti"] >= 0 and mj["niti"] == 1
+    assert mj["vrh_ram_mb"] is None or mj["vrh_ram_mb"] > 0
+
+
+def test_cli_mjeri(tmp_path):
+    """`poluglas_bert.py snimka.wav --mjeri m.json` s modelom u SHOFE_MODELI (sićušan graf)."""
+    import json
+    import os
+    import wave
+    put = pb.put_modela(tmp_path / "modeli")
+    put.parent.mkdir(parents=True)
+    _ton_model(tmp_path).replace(put)
+    x = _sum_s_tonom(12.0, [(5.0, 5.5)])
+    wav = tmp_path / "snimka s razmakom.wav"
+    with wave.open(str(wav), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
+    env = dict(os.environ, SHOFE_MODELI=str(tmp_path / "modeli"), PYTHONUTF8="1")
+    r = subprocess.run([sys.executable, str(SCRIPTS / "poluglas_bert.py"), str(wav), "--mjeri",
+                        str(tmp_path / "m.json"), "--niti", "1", "--json"], capture_output=True, text=True,
+                       encoding="utf-8", env=env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert len(json.loads(r.stdout)) == 1 and "po minuti" in r.stderr
+    mj = json.loads((tmp_path / "m.json").read_text(encoding="utf-8"))
+    assert mj["poluglasova"] == 1 and abs(mj["poluglasovi"][0][0] - 5.0) < 0.1 and mj["minuta"] == 0.2
