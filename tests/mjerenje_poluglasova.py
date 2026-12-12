@@ -449,7 +449,12 @@ def brzina_modela(projekti):
     if not s:
         return {}
     sek, minuta = sum(a for a, _ in s), sum(b for _, b in s) / 60
-    return {"model_s": round(sek, 1), "model_s_po_minuti": round(sek / minuta, 1) if minuta else None}
+    out = {"model_s": round(sek, 1), "model_s_po_minuti": round(sek / minuta, 1) if minuta else None}
+    u = [(float(p["edit"]["poluglasovi_udio"]), float(p.get("trajanje") or 0)) for p in projekti
+         if p["edit"].get("poluglasovi_udio") is not None]
+    if u and sum(b for _, b in u):     # M17.2d2g: kaskada — koliki dio posla cijele snimke je veliki model obavio
+        out["model_udio"] = round(sum(a * b for a, b in u) / sum(b for _, b in u), 3)
+    return out
 
 
 def ocijeni_rad(rad, ispis=print):
@@ -459,7 +464,7 @@ def ocijeni_rad(rad, ispis=print):
     rez = ocijeni(pg["poluglasovi"], projekti)
     modeli = sorted({str(p["edit"].get("poluglasovi_model")) for p in projekti if p["edit"].get("poluglasovi_model")})
     nacin = meta.get("nacin")
-    if "veliki" in modeli or meta.get("oznaka"):   # M17.2d2e: reel s velikim modelom poluglasa
+    if {"veliki", "kaskada"} & set(modeli) or meta.get("oznaka"):   # M17.2d2e / g: veliki model poluglasa
         nacin = f"{nacin} ({', '.join([m for m in modeli if m != 'mali'] + ([meta['oznaka']] if meta.get('oznaka') else []))})"
     rez.update({"ime": rad.name, "nacin": nacin, "motor": meta.get("motor"), "poluglas_modeli": modeli,
                 "motori": sorted({str(p.get("motor")) for p in projekti}), "sekundi": meta.get("sekundi"),
@@ -528,8 +533,10 @@ def tablica(zapisi, primjera=15):
                  f"{z['sekundi_u_videu']:g} | {z['maknuto_planom']} ({len(z['maknuto_bez_reference'])}) |")
     for z in zapisi:
         if z.get("model_s_po_minuti") is not None:
+            udio = (f"; kaskada: {100 * z['model_udio']:.0f} % posla cijele snimke (M17.2d2g)"
+                    if z.get("model_udio") is not None else "")
             L += ["", f"{z.get('nacin')}: veliki model u plan.py {z['model_s']:g} s = **{z['model_s_po_minuti']:g} s po "
-                  f"minuti zvuka** (M17.2d2f)"]
+                  f"minuti zvuka** (M17.2d2f){udio}"]
     L += ["", "| zašto se čuje | " + " | ".join(z.get("nacin") or "?" for z in zapisi) + " |",
           "|---|" + "---|" * len(zapisi)]
     for k in RAZLOZI_CUJE:

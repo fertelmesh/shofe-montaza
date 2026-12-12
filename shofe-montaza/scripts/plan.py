@@ -306,9 +306,9 @@ def main():
               f"ne reže se kao pauza — edit.json \"smijeh\" (\"zadrzi\": false = ipak izreži)")
     if n_pol:
         rez = [z for z in edit["poluglasovi"] if z.get("zadrzi") is not True]
-        veliki = edit.get("poluglasovi_model") == "veliki"
-        print(f"Poluglasovi iz zvuka ({n_pol}, ~{sum(z['do'] - z['od'] for z in rez):.1f}s"
-              f"{', veliki model' if veliki else ''}): "
+        oznaka = {"veliki": ", veliki model", "kaskada": ", kaskada malog i velikog modela"}.get(
+            edit.get("poluglasovi_model"), "")
+        print(f"Poluglasovi iz zvuka ({n_pol}, ~{sum(z['do'] - z['od'] for z in rez):.1f}s{oznaka}): "
               f"izrežu se i usred riječi koju je transkripcija razvukla preko „eee” — edit.json \"poluglasovi\" "
               f"(\"zadrzi\": true = ostavi)")
         ost = len(edit["poluglasovi"]) - len(rez)

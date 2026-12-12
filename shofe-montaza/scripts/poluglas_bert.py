@@ -1,8 +1,11 @@
-"""Referentni model poluglasa: w2v-BERT 2.0 (classla/wav2vecbert2-filledPause) u ONNX-u, samo za reel (M17.2d2).
+"""Referentni model poluglasa: w2v-BERT 2.0 (classla/wav2vecbert2-filledPause) u ONNX-u (M17.2d2): reel cijeli,
+duga snimka samo oko kandidata malog modela (kaskada, M17.2d2g).
 
 Mali model u `poluglas.py` (numpy MLP, 47 kB) radi uvijek i za sve. Ovaj je velik (~815 MB, int8 po kanalu) i
 točniji (mjerenje M17.2d2b: 62 / 62 poluglasa kao torch na 31 min Sabora), ali spor (11–30 s po minuti govora na
-4 vCPU, ovisno o generaciji procesora — M17.2d2f) — zato samo za reel i samo kad ga je korisnik sam preuzeo: `python doctor.py --preuzmi poluglas`.
+4 vCPU, ovisno o generaciji procesora — M17.2d2f) — zato cijelu snimku samo za reel, za dugu samo prozore oko
+mjesta gdje mali model vidi ikakav trag poluglasa (`prozori_oko`, ~⅓–½ posla), i samo kad ga je korisnik sam
+preuzeo: `python doctor.py --preuzmi poluglas`.
 Bez preuzetog modela sve radi kao prije.
 
 Ulaz modela računa numpy (`znacajke`: Kaldi log-mel 80 pojasa, Poveyev prozor, normiranje po pojasu, dva okvira
@@ -158,14 +161,47 @@ def komadi_s_preklopom(n_uzoraka, sredina=SREDINA, rub=RUB):
     return [(max(0, gr[i] - r), min(n, gr[i + 1] + r), gr[i], gr[i + 1]) for i in range(k) if gr[i + 1] > gr[i]]
 
 
-def vjerojatnosti_snimke(x, vjerojatnosti, sredina=SREDINA, rub=RUB, mjeri=None, tijek=None):
+def prozori_oko(jezgre, n_uzoraka, sredina=SREDINA, rub=RUB):
+    """M17.2d2g (kaskada): samo dijelovi snimke [(od, do)] u sekundama (kandidati malog modela, već s rubom) →
+    prozori [(a, b, ja, jb)] u uzorcima kao `komadi_s_preklopom`: jezgre poravnate na mrežu okvira od 20 ms,
+    preklopljene spojene, svaka dulja od `sredina` podijeljena, prozor = jezgra + do `rub` s konteksta sa svake
+    strane. Ostatak snimke se ne računa (p = 0)."""
+    n = int(n_uzoraka)
+    if n <= 0:
+        return []
+    n_okv = int(math.ceil(n / UZ_OKVIR))
+    r = int(round(rub / OKVIR)) * UZ_OKVIR
+    s_okv = max(1, int(round(sredina / OKVIR)))
+    spojene = []
+    for od, do in sorted((float(a), float(b)) for a, b in jezgre or []):
+        o0, o1 = max(0, int(math.floor(od / OKVIR))), min(n_okv, int(math.ceil(do / OKVIR)))
+        if o1 <= o0:
+            continue
+        if spojene and o0 <= spojene[-1][1]:
+            spojene[-1][1] = max(spojene[-1][1], o1)
+        else:
+            spojene.append([o0, o1])
+    out = []
+    for o0, o1 in spojene:
+        k = int(math.ceil((o1 - o0) / s_okv))
+        gr = [o0 + int(round(i * (o1 - o0) / k)) for i in range(k + 1)]
+        for g0, g1 in zip(gr, gr[1:]):
+            ja, jb = g0 * UZ_OKVIR, min(n, g1 * UZ_OKVIR)
+            if jb > ja:
+                out.append((max(0, ja - r), min(n, jb + r), ja, jb))
+    return out
+
+
+def vjerojatnosti_snimke(x, vjerojatnosti, sredina=SREDINA, rub=RUB, mjeri=None, tijek=None, jezgre=None):
     """Cijela snimka kroz prozore s preklopom → p po 20 ms za cijelu snimku (iz svakog prozora samo njegova
-    jezgra). `mjeri(uzoraka, sekundi)` se pozove po prozoru (brzina), `tijek(i, n)` za napredak."""
+    jezgra). `mjeri(uzoraka, sekundi)` se pozove po prozoru (brzina), `tijek(i, n)` za napredak.
+    `jezgre` [(od, do)] s (M17.2d2g, kaskada): samo prozori oko tih dijelova (`prozori_oko`), ostalo p = 0."""
     import time
     x = np.asarray(x)
     n_okv = int(math.ceil(len(x) / UZ_OKVIR))
     P = np.zeros(n_okv, np.float32)
-    prozori = komadi_s_preklopom(len(x), sredina, rub)
+    prozori = (komadi_s_preklopom(len(x), sredina, rub) if jezgre is None
+               else prozori_oko(jezgre, len(x), sredina, rub))
     for i, (a, b, ja, jb) in enumerate(prozori):
         t0 = time.perf_counter()
         p = np.asarray(vjerojatnosti(x[a:b]), np.float32).reshape(-1)
@@ -366,11 +402,18 @@ def ucitaj(put=None, niti=None):
     return f
 
 
-def poluglasovi(x, vjerojatnosti=None, put=None, niti=None, tijek=None):
-    """Zvuk 16 kHz → ([(od, do)] u sekundama, p po 20 ms)."""
+def poluglasovi(x, vjerojatnosti=None, put=None, niti=None, tijek=None, jezgre=None):
+    """Zvuk 16 kHz → ([(od, do)] u sekundama, p po 20 ms). `jezgre` [(od, do)]: samo ti dijelovi (kaskada)."""
     f = vjerojatnosti or ucitaj(put, niti)
-    p = vjerojatnosti_snimke(x, f, tijek=tijek)
+    p = vjerojatnosti_snimke(x, f, tijek=tijek, jezgre=jezgre)
     return intervali(p), p
+
+
+def udio_obrade(jezgre, n_uzoraka, sredina=SREDINA, rub=RUB):
+    """Koliko zvuka model obradi s `jezgre` (kaskada) prema cijeloj snimci (oba s kontekstom prozora): 0–1+."""
+    cijela = sum(b - a for a, b, _, _ in komadi_s_preklopom(n_uzoraka, sredina, rub))
+    dio = sum(b - a for a, b, _, _ in prozori_oko(jezgre, n_uzoraka, sredina, rub))
+    return dio / cijela if cijela else 0.0
 
 
 def _citaj_zvuk(put):

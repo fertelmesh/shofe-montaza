@@ -26,10 +26,14 @@ minuti bi bilo 15 min za sat) ostaje na malom. `SHOFE_POLUGLAS_VELIKI=0` = nikad
 Ako veliki ne radi (nema onnxruntimea, pokvarena datoteka), ide mali i ispiše zašto. Nađeni poluglas koji bi
 izrezao pola „normalne” (nerazvučene) riječi velikim modelom se ne baca nego upiše sa `"zadrzi": true` i
 `"zastita": "rijec"` (vidi se u edit.json, može se uključiti).
+M17.2d2g: **kaskada** za dugu snimku (`SHOFE_POLUGLAS_VELIKI=kaskada`): mali model nađe svako mjesto s ikakvim
+tragom poluglasa (p ≥ 0,02, ±1 s), veliki pogleda samo prozore oko njih (`poluglas_bert.prozori_oko`) i odluči.
+Simulacija na Saboru 60 (Parakeet, 32 min): ~88 % poluglasova koje bi veliki našao na cijeloj snimci, uz ⅓–½
+njegova posla (ODLUKE.md M17.2d2g). Zasad samo na zahtjev, dok CI ne izmjeri stvarno trajanje i „čuje se”.
 
 edit.json "poluglasovi": [{"od", "do", "p"}] — render.py izreže te dijelove i usred riječi (riječ ostaje u titlu);
-"zadrzi": true = ipak ostavi (ne reži). edit.json "poluglasovi_model": "mali" | "veliki", "poluglasovi_s" (koliko
-je trajao veliki model, M17.2d2f). SHOFE_POLUGLASOVI=0
+"zadrzi": true = ipak ostavi (ne reži). edit.json "poluglasovi_model": "mali" | "veliki" | "kaskada",
+"poluglasovi_s" (koliko je trajao veliki model, M17.2d2f), "poluglasovi_udio" (kaskada: dio posla cijele snimke). SHOFE_POLUGLASOVI=0
 isključi.
 """
 import math
@@ -74,7 +78,10 @@ GOVOR_POJASI = slice(5, 26)  # mel pojasi ~300–4500 Hz: razina okvira bez bruj
 
 
 VELIKI_DO = 300.0            # s: veliki model (w2v-BERT) za snimke kraće od toga (= transcribe.PARAKEET_OD, reel)
+KASKADA_PRAG = 0.02          # M17.2d2g: kandidat za veliki model = okvir s p malog modela ≥ ovo…
+KASKADA_RUB = 1.0            # …± toliko s (jezgra prozora; prozor ima još poluglas_bert.RUB konteksta)
 _NE = ("0", "ne", "false", "off", "no")
+_KASKADA = ("kaskada", "dugo")
 _DA = ("1", "da", "true", "on", "yes", "uvijek")
 
 
@@ -83,25 +90,34 @@ def ukljuceno():
 
 
 def nacin_velikog():
-    """SHOFE_POLUGLAS_VELIKI: "ne" (nikad), "da" (i za dugu snimku) ili "auto" (zadano: reel, ako je preuzet)."""
+    """SHOFE_POLUGLAS_VELIKI: "ne" (nikad), "da" (cijela snimka i za dugu), "kaskada" (reel cijeli, duga samo
+    oko kandidata malog modela, M17.2d2g) ili "auto" (zadano: samo reel, ako je preuzet)."""
     v = (os.environ.get("SHOFE_POLUGLAS_VELIKI") or "").strip().lower()
-    return "ne" if v in _NE else "da" if v in _DA else "auto"
+    return "ne" if v in _NE else "da" if v in _DA else "kaskada" if v in _KASKADA else "auto"
 
 
-def koristi_veliki(trajanje, ima_model=None):
-    """Treba li za snimku od `trajanje` s uzeti veliki model? (False i kad nije preuzet.)"""
+def nacin_za(trajanje, ima_model=None):
+    """Kako veliki model ide na snimku od `trajanje` s: None (mali model), "cijeli" ili "kaskada"."""
     n = nacin_velikog()
     if n == "ne":
-        return False
-    if n == "auto" and trajanje >= VELIKI_DO:
-        return False
+        return None
+    dugo = trajanje >= VELIKI_DO
+    if dugo and n == "auto":
+        return None
     if ima_model is None:
         try:
             import poluglas_bert
             ima_model = poluglas_bert.ima_model()
         except Exception:  # noqa: BLE001
-            return False
-    return bool(ima_model)
+            return None
+    if not ima_model:
+        return None
+    return "kaskada" if dugo and n == "kaskada" else "cijeli"
+
+
+def koristi_veliki(trajanje, ima_model=None):
+    """Treba li za snimku od `trajanje` s uzeti veliki model (cijelu ili kaskadom)? (False i kad nije preuzet.)"""
+    return nacin_za(trajanje, ima_model) is not None
 
 
 # ---------------------------------------------------------------- značajke
@@ -486,16 +502,48 @@ def iz_velikog(intervali_bert, p, words, okvir=OKVIR):
     return out
 
 
-def nadji_veliki(samples, words, sr=SR, vjerojatnosti=None, tijek=None):
-    """Zvuk → edit "poluglasovi" velikim modelom (poluglas_bert, w2v-BERT). Greška → poluglas_bert.Greska / ImportError."""
+def nadji_veliki(samples, words, sr=SR, vjerojatnosti=None, tijek=None, jezgre=None):
+    """Zvuk → edit "poluglasovi" velikim modelom (poluglas_bert, w2v-BERT). `jezgre` [(od, do)] s: samo ti
+    dijelovi (kaskada). Greška → poluglas_bert.Greska / ImportError."""
     import poluglas_bert
     x = np.asarray(samples)
     if x.dtype == np.int16:
         x = x.astype(np.float32) / 32768.0
     if sr != SR:
         raise ValueError(f"treba {SR} Hz")
-    pol, p = poluglas_bert.poluglasovi(x.astype(np.float32, copy=False), vjerojatnosti=vjerojatnosti, tijek=tijek)
+    pol, p = poluglas_bert.poluglasovi(x.astype(np.float32, copy=False), vjerojatnosti=vjerojatnosti, tijek=tijek,
+                                       jezgre=jezgre)
     return iz_velikog(pol, p, words)
+
+
+def kandidati(p, trajanje, prag=KASKADA_PRAG, rub=KASKADA_RUB, okvir=OKVIR):
+    """M17.2d2g: vjerojatnosti malog modela po okviru → [(od, do)] s gdje je p ≥ `prag`, ± `rub` s, spojeno.
+    Nizak prag: mali model ne smije odlučiti nego samo ne propustiti mjesto (odlučuje veliki)."""
+    p = np.asarray(p, np.float32).reshape(-1)
+    out = []
+    for i in np.flatnonzero((p >= prag) & np.r_[True, p[:-1] < prag]):
+        j = i
+        while j < len(p) and p[j] >= prag:
+            j += 1
+        a, b = max(0.0, i * okvir - rub), min(float(trajanje), j * okvir + rub)
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        elif b > a:
+            out.append((a, b))
+    return [(round(float(a), 3), round(float(b), 3)) for a, b in out]
+
+
+def kandidati_zvuka(samples, words, sr=SR, model=None, prag=KASKADA_PRAG, rub=KASKADA_RUB):
+    """Zvuk → kandidati za veliki model iz malog modela (konačna vjerojatnost, s drugim stupnjem)."""
+    x = np.asarray(samples)
+    if x.dtype == np.int16:
+        x = x.astype(np.float32) / 32768.0
+    if sr != SR:
+        raise ValueError(f"treba {SR} Hz")
+    db, mel = znacajke(x)
+    if len(db) < 2:
+        return []
+    return kandidati(vjerojatnosti_okvira(db, mel, words, model=model), len(x) / SR, prag, rub)
 
 
 def iz_edita(edit):
@@ -546,13 +594,27 @@ def dopuni_edit(proj, edit, words, ispis=_ispis, vjerojatnosti=None):
     if x is None or not len(x):
         return None
     trajanje = len(x) / SR
-    if vjerojatnosti is not None or koristi_veliki(trajanje):
+    nacin = nacin_za(trajanje) if vjerojatnosti is None else ("kaskada" if trajanje >= VELIKI_DO and
+                                                               nacin_velikog() == "kaskada" else "cijeli")
+    if nacin:
         try:
             import time
-            ispis(f"Poluglasovi velikim modelom (w2v-BERT, {trajanje / 60:.1f} min zvuka; ~10–30 s po minuti)…")
             t0 = time.perf_counter()
-            edit["poluglasovi"] = nadji_veliki(x, words, vjerojatnosti=vjerojatnosti)
-            edit["poluglasovi_model"] = "veliki"
+            jezgre = None
+            edit.pop("poluglasovi_udio", None)
+            if nacin == "kaskada":
+                if not MODEL.exists():
+                    raise FileNotFoundError(f"nema malog modela {MODEL}")
+                import poluglas_bert
+                jezgre = kandidati_zvuka(x, words)
+                udio = poluglas_bert.udio_obrade(jezgre, len(x))
+                ispis(f"Poluglasovi kaskadom (mali model → {len(jezgre)} mjesta, veliki w2v-BERT na "
+                      f"{100 * udio:.0f} % od {trajanje / 60:.1f} min zvuka)…")
+                edit["poluglasovi_udio"] = round(udio, 3)
+            else:
+                ispis(f"Poluglasovi velikim modelom (w2v-BERT, {trajanje / 60:.1f} min zvuka; ~10–30 s po minuti)…")
+            edit["poluglasovi"] = nadji_veliki(x, words, vjerojatnosti=vjerojatnosti, jezgre=jezgre)
+            edit["poluglasovi_model"] = "veliki" if nacin == "cijeli" else "kaskada"
             edit["poluglasovi_s"] = round(time.perf_counter() - t0, 1)
             ispis(opis_trajanja(edit["poluglasovi_s"], trajanje))
             return sum(z.get("zadrzi") is not True for z in edit["poluglasovi"])
@@ -563,6 +625,7 @@ def dopuni_edit(proj, edit, words, ispis=_ispis, vjerojatnosti=None):
     edit["poluglasovi"] = za_edit(nadji(x, words))
     edit["poluglasovi_model"] = "mali"
     edit.pop("poluglasovi_s", None)
+    edit.pop("poluglasovi_udio", None)
     return len(edit["poluglasovi"])
 
 

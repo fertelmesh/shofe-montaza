@@ -2,6 +2,21 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-12 — Kaskada malog i velikog modela poluglasa: ne za reel, na zahtjev za dugu snimku (M17.2d2g, 0.99.37)
+- **Pitanje (ROADMAP M17.2d2g):** može li veliki model (w2v-BERT, 11–30 s po minuti zvuka) gledati samo prozore oko mjesta koja mali model označi na niskom pragu, uz ≥ 98 % poluglasova kao na cijeloj snimci i ≤ ½ posla?
+- **Simulacija** (`tests/kaskada_poluglasa.py`, paketi iz `poluglasovi.yml` — mel, razina, transkripti, referenca = isti model u torchu; kandidati `poluglas.kandidati`, posao `poluglas_bert.udio_obrade` prema cijeloj snimci kroz prozore 10 + 2 × 2 s). Datoteka Sabora 60 (32 min, 64 poluglasa) — mali model je nije vidio; uhvaćeno / posao:
+  | prag malog, ± s | reel (whisper) | reel, buka auta 10 dB | dugo (Parakeet) | dugo, buka 10 dB |
+  |---|---|---|---|---|
+  | 0,005, ± 1 | 62 (97 %) · 72 % | 63 (98 %) · 104 % | 62 (97 %) · 64 % | 62 (97 %) · 92 % |
+  | 0,01, ± 1 | 59 (92 %) · 49 % | 61 (95 %) · 87 % | 59 (92 %) · 45 % | 58 (91 %) · 66 % |
+  | **0,02, ± 1** | 58 (91 %) · 34 % | 58 (91 %) · 64 % | **56 (88 %) · 34 %** | **56 (88 %) · 46 %** |
+  | 0,05, ± 1 | 58 (91 %) · 25 % | 57 (89 %) · 41 % | 54 (84 %) · 24 % | 49 (77 %) · 27 % |
+  Datoteke koje je mali model vidio (40 / 100 / 200 / 300 u buci, 0,02 ± 1): 97–100 % uz 51–65 % posla — optimistično. Pravila bez malog modela su skupa: razvučena riječ (višak ≥ 0,3 s) ili stanka ≥ 0,2 s kao kandidat → 97–98 % uz 110–120 % posla (Sabor ima mnogo razvučenih riječi i stanki). Promašeni su poluglasovi u kojima je mali model posve siguran da nisu (p 0,002–0,013) — usred razvučene riječi ili u stanci od 0,2–0,6 s.
+- **Odluka:** (a) **reel ostaje na cijeloj snimci** — cilj (≥ 98 % uz ≤ ½ posla) se ne doseže (97 % traži ~70 % posla, u buci više od cijele), a reel je kratak (1 min = 10–30 s); (b) **kaskada u proizvodu za dugu snimku**, gdje danas radi samo mali model (u Saboru se čuje 36 %): prag 0,02, ± 1 s (`KASKADA_PRAG`, `KASKADA_RUB`), veliki model u prozorima `poluglas_bert.prozori_oko` (jezgre na mreži 20 ms, ≤ 10 s, + 2 s konteksta). Simulacija: ~88 % onoga što bi veliki našao na cijeloj snimci, uz ⅓ (čisto) do ½ (buka) posla — sat epizode ~4–14 min umjesto 12–30. Mali model sam bi uhvatio manje (svi promašaji kaskade promašaj su i malog). Zasad samo na zahtjev (`SHOFE_POLUGLAS_VELIKI=kaskada`); zadano za dugu snimku odlučuje CI mjerenje (`poluglasovi.yml` posao `montaza (dugo, kaskada)`: čuje se, lažni rezovi, s po minuti) i Markov odgovor o vremenu (#81).
+- Alternative: (a) kandidati iz razvučenih riječi / stanki — skuplje od cijele snimke; (b) manji kontekst prozora (1 s) — M17.2d2c: F1 0,976 umjesto 1,0; (c) preskakanje cijelih jezgri od 10 s po najvećem p — poluglasova ima ~2 u minuti, ostaje > 60 % posla; (d) brži veliki model (manje slojeva) — treba ponovno učenje, zaseban zadatak.
+- Nova ovisnost: nema.
+- Izvori: `poluglasovi.yml` poslovi 150537302082 (reel, veliki), 150537302123 (dugo, mali), 150180121271 / 150180121263 (Sabor 60, buka 10 dB), 150125366643 / 150128426534 / 150123664313 / 150123104655 (40 / 100 / 200 / 300 u buci); paketi iz loga (`mjerenje_poluglasova.py uvoz`).
+
 ## 2026-12-12 — Brzina velikog modela poluglasa ovisi o procesoru, ne o plan.py; niti kao whisper (M17.2d2f, 0.99.36)
 - **Nalaz:** „30 s po minuti reela u plan.py naspram 12 s `--mjeri`” (M17.2d2e) nije gubitak u plan.py nego razlika runnera. (1) Lokalno, isti stroj, isti 55 s zvuka: plan.py 25 s (27 s / min) = `poluglas_bert.py --mjeri` 23 s + 2 s učitavanja; uvoz plan.py modula ne mijenja brzinu onnxruntimea (24,0 ↔ 24,7 s / min). (2) Ponovljeno mjerenje `poluglas_preuzimanje.yml` na istom kodu pet minuta nakon prvog (PR #201) dalo je Linux 23,0 / Windows 30,1 s / min umjesto 12,0 / 11,6. (3) Novi `poluglas_preuzimanje.yml` s 3 posla po sustavu, procesorom i VNNI-jem, dva pokretanja = 12 poslova (4,6 min Sabora 60, 4 vCPU):
   | procesor | poslova | s po minuti, 4 niti | 2 niti |
