@@ -1,0 +1,396 @@
+"""Referentni model poluglasa: w2v-BERT 2.0 (classla/wav2vecbert2-filledPause) u ONNX-u, samo za reel (M17.2d2).
+
+Mali model u `poluglas.py` (numpy MLP, 47 kB) radi uvijek i za sve. Ovaj je velik (~815 MB, int8 po kanalu) i
+točniji (mjerenje M17.2d2b: 62 / 62 poluglasa kao torch na 31 min Sabora), ali spor (~14 s po minuti govora na
+4 jezgre) — zato samo za reel i samo kad ga je korisnik sam preuzeo: `python doctor.py --preuzmi poluglas`.
+Bez preuzetog modela sve radi kao prije.
+
+Ulaz modela računa numpy (`znacajke`: Kaldi log-mel 80 pojasa, Poveyev prozor, normiranje po pojasu, dva okvira
+od 10 ms u jedan od 160 — isto kao transformersov SeamlessM4TFeatureExtractor do 0,0002); treba samo
+onnxruntime (dolazi s faster-whisperom). Izlaz: vjerojatnost poluglasa po 20 ms. Snimka ide kroz prozore s
+preklopom (M17.2d2c: jezgra 10 s + 2 s konteksta sa svake strane → vrh RAM-a ~1,9 GB umjesto 5,3 GB s komadima
+od 30 s, odziv isti).
+
+Model je izvezen u CI-ju (`.github/workflows/poluglas_izdanje.yml`: torch → ONNX → int8) i objavljen kao datoteka
+izdanja `poluglas-w2vbert-v1` na GitHubu, uz LICENSE (Apache-2.0) i README s izvorom.
+
+  python poluglas_bert.py                 stanje modela
+  python poluglas_bert.py snimka.wav|mp4  poluglasovi u snimci (vremena u sekundama)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import shutil
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+
+SR = 16000
+OKVIR = 0.02                       # s: jedan izlazni okvir modela
+UZ_OKVIR = int(round(OKVIR * SR))  # 320 uzoraka
+N_MEL = 80
+N_FFT = 512
+DULJINA = 400                      # 25 ms
+KORAK = 160                        # 10 ms
+PREEMFAZA = 0.97
+POD_MEL = 1.192092955078125e-07
+
+# M17.2d2c: prozori s preklopom (jezgra 10 s + 2 s konteksta sa svake strane): prema komadima od 30 s odziv
+# 103 / 103, preciznost 0,98, vrh RAM-a 1,8–1,9 GB, brzina ista
+SREDINA = 10.0
+RUB = 2.0
+# naknadna obrada kao u kartici modela (frames_to_intervals): prag 0,5, kraći od 0,08 s van
+PRAG = 0.5
+NAJKRACI = 0.08
+
+MODEL_HF = "classla/wav2vecbert2-filledPause"
+IZDANJE = "poluglas-w2vbert-v1"
+DATOTEKA = "poluglas-w2vbert-int8pc.onnx"
+REPO = "fertelmesh/shofe-montaza"
+URL = f"https://github.com/{REPO}/releases/download/{IZDANJE}/{DATOTEKA}"
+# kontrolna suma objavljene datoteke; dok nije upisana (prvo izdanje, M17.2d2d2), provjera ide prema
+# `<DATOTEKA>.sha256` iz istog izdanja
+SHA256 = None
+VELICINA_MB = 815
+LICENCA = (f"Apache-2.0 (težine: CLASSLA, {MODEL_HF}, na osnovi facebook/w2v-bert-2.0, MIT); "
+           "izvoz u ONNX i int8: Shofe")
+
+
+class Greska(Exception):
+    pass
+
+
+# --- ulaz modela (numpy) --------------------------------------------------------------------------------------
+
+def _kaldi_mel(f):
+    return 1127.0 * np.log(1.0 + np.asarray(f, np.float64) / 700.0)
+
+
+def mel_filtri(n_mel=N_MEL, n_fft=N_FFT, fmin=20.0, fmax=SR / 2):
+    """(n_fft/2+1, n_mel) trokuti u Kaldijevoj mel ljestvici (kao mel_filter_bank(mel_scale="kaldi",
+    triangularize_in_mel_space=True, norm=None))."""
+    n_bin = n_fft // 2 + 1
+    mel = np.linspace(_kaldi_mel(fmin), _kaldi_mel(fmax), n_mel + 2)
+    fft = _kaldi_mel(SR / n_fft * np.arange(n_bin))
+    dolje = (fft[:, None] - mel[None, :-2]) / (mel[1:-1] - mel[:-2])[None, :]
+    gore = (mel[None, 2:] - fft[:, None]) / (mel[2:] - mel[1:-1])[None, :]
+    return np.maximum(0.0, np.minimum(dolje, gore))
+
+
+_FILTRI = None
+
+
+def log_mel(x):
+    """Zvuk 16 kHz (float, −1…1) → (T, 80) Kaldi log-mel po 10 ms (bez centriranja: T = 1 + (n − 400) // 160)."""
+    global _FILTRI
+    if _FILTRI is None:
+        _FILTRI = mel_filtri().astype(np.float32)
+    x = np.asarray(x, np.float64).reshape(-1) * 32768.0
+    if len(x) < DULJINA:
+        return np.zeros((0, N_MEL), np.float32)
+    T = 1 + (len(x) - DULJINA) // KORAK
+    idx = np.arange(DULJINA)[None, :] + KORAK * np.arange(T)[:, None]
+    y = x[idx]
+    y = y - y.mean(axis=1, keepdims=True)
+    y[:, 1:] = y[:, 1:] - PREEMFAZA * y[:, :-1]
+    y[:, 0] *= 1.0 - PREEMFAZA
+    y *= np.power(np.hanning(DULJINA), 0.85)
+    snaga = np.abs(np.fft.rfft(y, n=N_FFT, axis=1)) ** 2
+    return np.log(np.maximum(POD_MEL, snaga.astype(np.float32) @ _FILTRI)).astype(np.float32)
+
+
+def znacajke(x):
+    """→ (T // 2, 160) float32: normirano po pojasu (std s ddof=1, kao transformers), pa po dva okvira od 10 ms.
+    Neparan zadnji okvir se izostavi (transformers ga dopuni nulama i maskira)."""
+    m = log_mel(x)
+    if len(m) == 0:
+        return np.zeros((0, 2 * N_MEL), np.float32)
+    var = m.var(axis=0, ddof=1) if len(m) > 1 else np.zeros(N_MEL, np.float32)
+    m = (m - m.mean(axis=0, keepdims=True)) / np.sqrt(var[None, :] + 1e-7)
+    T = len(m) // 2
+    return np.ascontiguousarray(m[:2 * T].reshape(T, 2 * N_MEL), np.float32)
+
+
+def broj_okvira(n_uzoraka):
+    """Koliko okvira od 20 ms vrati transformers (s dopunom)."""
+    if n_uzoraka < DULJINA:
+        return 0
+    return int(math.ceil((1 + (n_uzoraka - DULJINA) // KORAK) / 2))
+
+
+def dopuni(p, n):
+    """Izlaz bez zadnjeg (maskiranog) okvira → n okvira (zadnja vrijednost ponovljena)."""
+    p = np.asarray(p, np.float32).reshape(-1)
+    if len(p) >= n:
+        return p[:n]
+    if len(p) == 0:
+        return np.zeros(n, np.float32)
+    return np.concatenate([p, np.full(n - len(p), p[-1], np.float32)])
+
+
+# --- prozori s preklopom (M17.2d2c) ------------------------------------------------------------------------------
+
+def komadi_s_preklopom(n_uzoraka, sredina=SREDINA, rub=RUB):
+    """Snimka → prozori [(a, b, ja, jb)] u uzorcima. Iz prozora [a, b) zadrži se samo jezgra [ja, jb): jezgre se
+    nižu bez rupa i preklopa i duge su ≤ `sredina` s; prozor ima još do `rub` s sa svake strane (na početku i kraju
+    snimke ruba nema). Sve granice su višekratnici okvira od 20 ms, pa izlaz prozora pada točno na zajedničku mrežu
+    okvira. Model na rubu prozora ne vidi kontekst (i normiranje ulaza je po prozoru) → poluglas koji jezgru
+    dodiruje i dalje ima ≥ `rub` s konteksta. Kratka snimka (≤ sredina + 2·rub) = jedan prozor."""
+    n = int(n_uzoraka)
+    if n <= 0:
+        return []
+    r = int(round(rub / OKVIR)) * UZ_OKVIR
+    s = max(1, int(round(sredina / OKVIR))) * UZ_OKVIR
+    if n <= s + 2 * r:
+        return [(0, n, 0, n)]
+    n_okv = int(math.ceil(n / UZ_OKVIR))
+    k = int(math.ceil(n / s))
+    gr = [min(n, int(round(i * n_okv / k)) * UZ_OKVIR) for i in range(k + 1)]
+    gr[-1] = n
+    return [(max(0, gr[i] - r), min(n, gr[i + 1] + r), gr[i], gr[i + 1]) for i in range(k) if gr[i + 1] > gr[i]]
+
+
+def vjerojatnosti_snimke(x, vjerojatnosti, sredina=SREDINA, rub=RUB, mjeri=None, tijek=None):
+    """Cijela snimka kroz prozore s preklopom → p po 20 ms za cijelu snimku (iz svakog prozora samo njegova
+    jezgra). `mjeri(uzoraka, sekundi)` se pozove po prozoru (brzina), `tijek(i, n)` za napredak."""
+    import time
+    x = np.asarray(x)
+    n_okv = int(math.ceil(len(x) / UZ_OKVIR))
+    P = np.zeros(n_okv, np.float32)
+    prozori = komadi_s_preklopom(len(x), sredina, rub)
+    for i, (a, b, ja, jb) in enumerate(prozori):
+        t0 = time.perf_counter()
+        p = np.asarray(vjerojatnosti(x[a:b]), np.float32).reshape(-1)
+        if mjeri:
+            mjeri(b - a, time.perf_counter() - t0)
+        if tijek:
+            tijek(i + 1, len(prozori))
+        o0, o1 = (ja - a) // UZ_OKVIR, (ja - a) // UZ_OKVIR + int(math.ceil((jb - ja) / UZ_OKVIR))
+        g0 = ja // UZ_OKVIR
+        dio = p[o0:min(o1, len(p))]
+        if len(dio) < o1 - o0:      # prozor kraći od 400 uzoraka ili zadnji okvir — ponovi zadnju vrijednost
+            dio = dopuni(dio, o1 - o0)
+        m = min(len(dio), n_okv - g0)
+        P[g0:g0 + m] = dio[:m]
+    return P
+
+
+def intervali(p, prag=PRAG, najkraci=NAJKRACI, bez_ruba=True):
+    """Vjerojatnosti po okviru → [(od, do)] u sekundama (kao frames_to_intervals iz kartice modela: kraći od
+    `najkraci` van; s `bez_ruba` i onaj koji počinje u prvom ili završava u zadnjem okviru snimke)."""
+    on = np.asarray(p) >= prag
+    out, i, n = [], 0, len(on)
+    while i < n:
+        if not on[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and on[j]:
+            j += 1
+        s, e = i * OKVIR, j * OKVIR
+        if not (e - s < najkraci - 1e-9 or (bez_ruba and (i == 0 or j == n))):
+            out.append((round(s, 3), round(e, 3)))
+        i = j
+    return out
+
+
+# --- model: gdje je, preuzimanje, učitavanje ----------------------------------------------------------------------
+
+def mapa_modela(d=None):
+    if d is None:
+        import govornici   # ista mapa modela kao govornici / Parakeet (SHOFE_MODELI, %LOCALAPPDATA%\Shofe\modeli)
+        d = govornici.models_dir()
+    return Path(d) / IZDANJE
+
+
+def put_modela(d=None):
+    return mapa_modela(d) / DATOTEKA
+
+
+def ima_model(d=None):
+    return put_modela(d).is_file()
+
+
+def stanje(d=None):
+    """(ok, poruka) za doctor.py. Bez modela nije greška: mali model radi."""
+    p = put_modela(d)
+    if p.is_file():
+        return True, f"w2v-BERT {p.stat().st_size / 1e6:.0f} MB ({p.parent}) — poluglasovi u reelu točnije"
+    return False, (f"veliki model poluglasa nije preuzet (~{VELICINA_MB} MB; `python doctor.py --preuzmi poluglas`)"
+                   " — mali radi i bez toga")
+
+
+def _sha256(put):
+    import hashlib
+    h = hashlib.sha256()
+    with open(put, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def _ua():
+    try:
+        from common import version
+        return f"shofe/{version()}"
+    except Exception:  # noqa: BLE001
+        return "shofe"
+
+
+def _otvori(url, timeout=60):
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": _ua()}), timeout=timeout)
+
+
+def _skini(url, dest, ispis=print):
+    """Skini u `dest` preko `dest.dio`; prekinuto skidanje nastavi (HTTP Range) ako poslužitelj to dopušta."""
+    tmp = dest.with_name(dest.name + ".dio")
+    vec = tmp.stat().st_size if tmp.exists() else 0
+    zahtjev = urllib.request.Request(url, headers={"User-Agent": _ua()})
+    if vec:
+        zahtjev.add_header("Range", f"bytes={vec}-")
+    try:
+        r = urllib.request.urlopen(zahtjev, timeout=60)
+    except urllib.error.HTTPError as e:
+        if vec and e.code == 416:      # već sve skinuto (prekid prije preimenovanja)
+            tmp.replace(dest)
+            return
+        raise
+    with r:
+        nastavak = vec and getattr(r, "status", 200) == 206
+        ukupno = int(r.headers.get("Content-Length") or 0) + (vec if nastavak else 0)
+        imam = vec if nastavak else 0
+        zadnje = -1
+        with open(tmp, "ab" if nastavak else "wb") as f:
+            while True:
+                b = r.read(1 << 20)
+                if not b:
+                    break
+                f.write(b)
+                imam += len(b)
+                if ukupno:
+                    pos = int(100 * imam / ukupno) // 10 * 10
+                    if pos != zadnje:
+                        zadnje = pos
+                        ispis(f"  {pos} % ({imam / 1e6:.0f} / {ukupno / 1e6:.0f} MB)", flush=True)
+    tmp.replace(dest)
+
+
+def ocekivani_sha(url=URL, otvori=_otvori):
+    if SHA256:
+        return SHA256
+    with otvori(url + ".sha256") as r:
+        return r.read().decode("utf-8", "replace").split()[0].strip().lower()
+
+
+def ensure_model(d=None, ispis=print, url=URL, skini=_skini, otvori=_otvori):
+    """Putanja modela; skine ga (s kontrolnom sumom, README i licencom) kad nedostaje. Kriva suma = greška
+    (datoteka se ne zadrži): model je velik, a pokvaren bi tiho davao krive rezove."""
+    m = mapa_modela(d)
+    p = m / DATOTEKA
+    if p.is_file():
+        return p
+    m.mkdir(parents=True, exist_ok=True)
+    ispis(f"Skidam veliki model poluglasa (~{VELICINA_MB} MB) u {m} — samo jednom.", flush=True)
+    try:
+        sha = ocekivani_sha(url, otvori)
+        dl = m / (DATOTEKA + ".skinuto")
+        skini(url, dl, ispis=ispis)
+    except Greska:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise Greska(f"ne mogu skinuti {url}: {e}. Provjeri internet (treba samo prvi put); ako se skidanje "
+                     "prekinulo, ista naredba nastavlja.") from e
+    dobiveno = _sha256(dl)
+    if dobiveno != sha:
+        dl.unlink(missing_ok=True)
+        raise Greska(f"{DATOTEKA}: kontrolna suma ne odgovara ({dobiveno[:12]}… umjesto {sha[:12]}…) — datoteka "
+                     "obrisana; pokušaj ponovo, a ako se ponovi, javi agentu (issue).")
+    for ime in ("README.md", "LICENSE"):
+        try:
+            with otvori(url.rsplit("/", 1)[0] + "/" + ime) as r:
+                (m / ime).write_bytes(r.read())
+        except Exception:  # noqa: BLE001
+            pass
+    (m / "LICENCA.txt").write_text(LICENCA + f"\nhttps://huggingface.co/{MODEL_HF}\n"
+                                   f"https://github.com/{REPO}/releases/tag/{IZDANJE}\n", encoding="utf-8")
+    dl.replace(p)
+    return p
+
+
+def ucitaj(put=None, niti=None):
+    """→ f(zvuk 16 kHz float) = vjerojatnost poluglasa po 20 ms (broj okvira kao transformers)."""
+    import onnxruntime as ort
+    put = Path(put) if put else put_modela()
+    if not put.is_file():
+        raise Greska(f"nema modela {put} (`python doctor.py --preuzmi poluglas`)")
+    so = ort.SessionOptions()
+    so.intra_op_num_threads = int(niti or min(4, os.cpu_count() or 1))
+    so.inter_op_num_threads = 1
+    s = ort.InferenceSession(str(put), so, providers=["CPUExecutionProvider"])
+    ulaz = s.get_inputs()[0].name
+    izlaz = s.get_outputs()[0].name
+
+    def f(x):
+        z = znacajke(x)
+        n = broj_okvira(len(x))
+        if len(z) == 0:
+            return np.zeros(n, np.float32)
+        return dopuni(s.run([izlaz], {ulaz: z[None]})[0][0], n)
+    return f
+
+
+def poluglasovi(x, vjerojatnosti=None, put=None, niti=None, tijek=None):
+    """Zvuk 16 kHz → ([(od, do)] u sekundama, p po 20 ms)."""
+    f = vjerojatnosti or ucitaj(put, niti)
+    p = vjerojatnosti_snimke(x, f, tijek=tijek)
+    return intervali(p), p
+
+
+def _citaj_zvuk(put):
+    import subprocess
+    try:
+        from common import find_tool
+        ff = find_tool("ffmpeg") or "ffmpeg"
+    except Exception:  # noqa: BLE001
+        ff = "ffmpeg"
+    r = subprocess.run([ff, "-v", "error", "-i", str(put), "-vn", "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
+                       capture_output=True)
+    if r.returncode:
+        raise Greska(f"ffmpeg ne može pročitati {put}: {r.stderr.decode('utf-8', 'replace')[-300:]}")
+    return np.frombuffer(r.stdout, np.float32)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("snimka", nargs="?")
+    ap.add_argument("--niti", type=int)
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    ok, poruka = stanje()
+    if not a.snimka:
+        print(("[OK] " if ok else "[--] ") + poruka)
+        return 0
+    try:
+        x = _citaj_zvuk(a.snimka)
+        pol, _ = poluglasovi(x, niti=a.niti)
+    except Greska as e:
+        print(f"[!!] {e}")
+        return 1
+    if a.json:
+        print(json.dumps([{"od": s, "do": e} for s, e in pol]))
+    else:
+        print(f"Poluglasovi (w2v-BERT, {len(pol)}, ~{sum(e - s for s, e in pol):.1f} s):")
+        for s, e in pol:
+            print(f"  {int(s // 60):02d}:{s % 60:05.2f} – {int(e // 60):02d}:{e % 60:05.2f}")
+    return 0
+
+
+if __name__ == "__main__":
+    os.environ.setdefault("PYTHONUTF8", "1")
+    sys.exit(main())

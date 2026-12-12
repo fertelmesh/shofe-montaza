@@ -1,0 +1,238 @@
+"""M17.2d2d: poluglas_bert.py (veliki model poluglasa u proizvodu) — bez pravog modela: sićušan ONNX graf istog
+ulaza / izlaza, lažno skidanje, kontrolna suma, doctor.py --preuzmi."""
+import hashlib
+import http.server
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "shofe-montaza" / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+import poluglas_bert as pb  # noqa: E402
+
+SR = pb.SR
+onnx = pytest.importorskip("onnx")
+pytest.importorskip("onnxruntime")
+
+
+def _mali_onnx(put, w, b=0.0):
+    """input_features (1, T, 160) → p (1, T) = sigmoid(x · w + b)."""
+    from onnx import TensorProto, helper, numpy_helper
+    W = numpy_helper.from_array(np.asarray(w, np.float32).reshape(160, 1), "W")
+    B = numpy_helper.from_array(np.asarray([b], np.float32), "B")
+    os_ = numpy_helper.from_array(np.asarray([2], np.int64), "os")
+    g = helper.make_graph(
+        [helper.make_node("MatMul", ["input_features", "W"], ["m"]),
+         helper.make_node("Add", ["m", "B"], ["a"]),
+         helper.make_node("Squeeze", ["a", "os"], ["s"]),
+         helper.make_node("Sigmoid", ["s"], ["p"])],
+        "mali", [helper.make_tensor_value_info("input_features", TensorProto.FLOAT, [1, "T", 160])],
+        [helper.make_tensor_value_info("p", TensorProto.FLOAT, [1, "T"])], initializer=[W, B, os_])
+    m = helper.make_model(g, opset_imports=[helper.make_opsetid("", 17)])
+    m.ir_version = 8
+    onnx.save(m, str(put))
+    return put
+
+
+def _pojas(hz):
+    """Mel pojas s vrhom najbliže `hz`."""
+    f = pb.mel_filtri()
+    return int(np.argmax(f[int(round(hz / (SR / pb.N_FFT)))]))
+
+
+def _ton_model(tmp_path, hz=300.0, nagib=2.5, b=-6.0):
+    """„Detektor” jednog tona: oba okvira od 10 ms u pojasu tona."""
+    k = _pojas(hz)
+    w = np.zeros(160, np.float32)
+    w[k] = w[80 + k] = nagib
+    return _mali_onnx(tmp_path / "m.onnx", w, b)
+
+
+def _sum_s_tonom(trajanje, tonovi, hz=300.0, sjeme=3):
+    rng = np.random.default_rng(sjeme)
+    x = 0.05 * rng.normal(size=int(trajanje * SR)).astype(np.float32)
+    t = np.arange(len(x)) / SR
+    for od, do in tonovi:
+        m = (t >= od) & (t < do)
+        x[m] += 0.5 * np.sin(2 * np.pi * hz * t[m]).astype(np.float32)
+    return x
+
+
+def test_ucitaj_isto_kao_numpy(tmp_path):
+    rng = np.random.default_rng(0)
+    w = rng.normal(0, 0.1, 160).astype(np.float32)
+    f = pb.ucitaj(_mali_onnx(tmp_path / "m.onnx", w, 0.3), niti=1)
+    for n in (SR * 2, SR * 3 + 123, 399):
+        x = rng.normal(0, 0.1, n).astype(np.float32)
+        p = f(x)
+        assert len(p) == pb.broj_okvira(n)
+        z = pb.znacajke(x)
+        if len(z):
+            ocek = pb.dopuni(1 / (1 + np.exp(-(z @ w + 0.3))), pb.broj_okvira(n))
+            assert np.allclose(p, ocek, atol=1e-5)
+
+
+def test_poluglas_preko_granice_prozora_jedan(tmp_path):
+    """Snimka od 35 s → 4 prozora 10 + 2×2 s (granice jezgri 8,76 / 17,5 / 26,24 s); „eee” baš preko granice
+    nađe se kao jedan, kao i onaj usred prozora; u šumu ništa."""
+    x = _sum_s_tonom(35.0, [(17.0, 18.0), (22.0, 22.6)])
+    prozori = pb.komadi_s_preklopom(len(x))
+    assert len(prozori) == 4
+    granice = [ja / SR for _, _, ja, _ in prozori[1:]]
+    assert any(17.0 < g < 18.0 for g in granice)
+    pol, p = pb.poluglasovi(x, put=_ton_model(tmp_path), niti=1)
+    assert len(p) == int(np.ceil(len(x) / pb.UZ_OKVIR))
+    assert len(pol) == 2, pol
+    (a, b), (c, d) = pol
+    assert abs(a - 17.0) < 0.1 and abs(b - 18.0) < 0.1
+    assert abs(c - 22.0) < 0.1 and abs(d - 22.6) < 0.1
+
+
+def test_intervali_kao_kartica_modela():
+    p = np.zeros(100, np.float32)
+    p[10:13] = 0.9      # 0,06 s < 0,08 → van
+    p[20:30] = 0.9      # 0,2 s
+    p[0:5] = 0.9        # na početku snimke → van
+    p[95:] = 0.9        # na kraju → van
+    assert pb.intervali(p) == [(0.4, 0.6)]
+    assert pb.intervali(p, bez_ruba=False) == [(0.0, 0.1), (0.4, 0.6), (1.9, 2.0)]
+
+
+def test_stanje_bez_i_s_modelom(tmp_path):
+    ok, poruka = pb.stanje(tmp_path)
+    assert not ok and "--preuzmi poluglas" in poruka
+    pb.put_modela(tmp_path).parent.mkdir(parents=True)
+    pb.put_modela(tmp_path).write_bytes(b"x" * 10)
+    ok, poruka = pb.stanje(tmp_path)
+    assert ok and "w2v-BERT" in poruka
+    with pytest.raises(pb.Greska):
+        pb.ucitaj(tmp_path / "nema.onnx")
+
+
+class _Odgovor:
+    def __init__(self, b):
+        self.b = b
+
+    def read(self):
+        return self.b
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def _lazni(sadrzaj, sha=None):
+    sha = sha or hashlib.sha256(sadrzaj).hexdigest()
+    trazeno = []
+
+    def otvori(url):
+        trazeno.append(url)
+        if url.endswith(".sha256"):
+            return _Odgovor(f"{sha}  {pb.DATOTEKA}\n".encode())
+        if url.endswith("/LICENSE"):
+            return _Odgovor(b"Apache License 2.0")
+        if url.endswith("/README.md"):
+            return _Odgovor("izvor: classla".encode())
+        raise OSError("404")
+
+    def skini(url, dest, ispis=print):
+        trazeno.append(url)
+        dest.write_bytes(sadrzaj)
+    return otvori, skini, trazeno
+
+
+def test_ensure_model_skine_provjeri_licenca(tmp_path):
+    otvori, skini, trazeno = _lazni(b"model" * 100)
+    poruke = []
+    p = pb.ensure_model(tmp_path, ispis=lambda *a, **k: poruke.append(a[0]), skini=skini, otvori=otvori)
+    assert p == pb.put_modela(tmp_path) and p.read_bytes() == b"model" * 100
+    m = p.parent
+    assert (m / "LICENSE").read_text() == "Apache License 2.0"
+    assert "classla" in (m / "README.md").read_text(encoding="utf-8")
+    assert "Apache-2.0" in (m / "LICENCA.txt").read_text(encoding="utf-8")
+    assert pb.URL + ".sha256" in trazeno and pb.URL in trazeno
+    assert not list(m.glob("*.skinuto"))
+    # drugi put ništa ne skida
+    trazeno.clear()
+    assert pb.ensure_model(tmp_path, skini=skini, otvori=otvori) == p and trazeno == []
+
+
+def test_ensure_model_kriva_suma(tmp_path):
+    otvori, skini, _ = _lazni(b"pokvareno", sha="0" * 64)
+    with pytest.raises(pb.Greska, match="kontrolna suma"):
+        pb.ensure_model(tmp_path, ispis=lambda *a, **k: None, skini=skini, otvori=otvori)
+    assert not pb.ima_model(tmp_path)
+    assert not list(pb.mapa_modela(tmp_path).glob(pb.DATOTEKA + "*"))
+
+
+def test_ensure_model_upisana_suma_ima_prednost(tmp_path, monkeypatch):
+    sadrzaj = b"abc" * 10
+    otvori, skini, trazeno = _lazni(sadrzaj, sha="1" * 64)      # .sha256 u izdanju bi bio kriv
+    monkeypatch.setattr(pb, "SHA256", hashlib.sha256(sadrzaj).hexdigest())
+    pb.ensure_model(tmp_path, ispis=lambda *a, **k: None, skini=skini, otvori=otvori)
+    assert pb.ima_model(tmp_path)
+    assert not any(u.endswith(".sha256") for u in trazeno)
+
+
+def test_ensure_model_bez_interneta(tmp_path):
+    def otvori(url):
+        raise OSError("nema mreže")
+    with pytest.raises(pb.Greska, match="Provjeri internet"):
+        pb.ensure_model(tmp_path, ispis=lambda *a, **k: None, otvori=otvori, skini=lambda *a, **k: None)
+
+
+def test_skini_preko_http(tmp_path):
+    """Pravo skidanje (lokalni HTTP poslužitelj bez Range): nedovršeni `.dio` se prepiše cijelim."""
+    izvor = tmp_path / "izvor"
+    izvor.mkdir()
+    sadrzaj = np.random.default_rng(0).bytes(3 << 20)
+    (izvor / "m.onnx").write_bytes(sadrzaj)
+
+    class H(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a, **k):
+            super().__init__(*a, directory=str(izvor), **k)
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        dest = tmp_path / "m.onnx"
+        (tmp_path / "m.onnx.dio").write_bytes(b"star")
+        poruke = []
+        pb._skini(f"http://127.0.0.1:{srv.server_address[1]}/m.onnx", dest,
+                  ispis=lambda *a, **k: poruke.append(a[0]))
+        assert dest.read_bytes() == sadrzaj
+        assert any("100 %" in m for m in poruke)
+    finally:
+        srv.shutdown()
+
+
+def test_doctor_preuzmi(monkeypatch, tmp_path):
+    import doctor
+    poruke = []
+    monkeypatch.setattr(pb, "ensure_model", lambda ispis=print: tmp_path / "x.onnx")
+    monkeypatch.setattr(pb, "stanje", lambda: (True, "w2v-BERT 815 MB"))
+    assert doctor.preuzmi("poluglas", ispis=poruke.append) == 0
+    assert any("w2v-BERT" in m for m in poruke)
+
+    def pukne(ispis=print):
+        raise pb.Greska("nema mreže")
+    monkeypatch.setattr(pb, "ensure_model", pukne)
+    assert doctor.preuzmi("poluglas", ispis=poruke.append) == 1
+    assert doctor.preuzmi("nesto", ispis=poruke.append) == 1
+
+
+def test_cli_stanje(tmp_path):
+    import os
+    env = dict(os.environ, SHOFE_MODELI=str(tmp_path), PYTHONUTF8="1")
+    r = subprocess.run([sys.executable, str(SCRIPTS / "poluglas_bert.py")], capture_output=True, text=True,
+                       encoding="utf-8", env=env)
+    assert r.returncode == 0 and "--preuzmi poluglas" in r.stdout

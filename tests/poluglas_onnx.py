@@ -32,82 +32,14 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mjerenje_poluglasova as mp  # noqa: E402
 
-SR = 16000
-OKVIR = 0.02
-N_MEL = 80
-N_FFT = 512
-DULJINA = 400          # 25 ms
-KORAK = 160            # 10 ms
-PREEMFAZA = 0.97
-POD_MEL = 1.192092955078125e-07
+# ulaz modela, prozori s preklopom i naknadna obrada su od M17.2d2d u proizvodu (poluglas_bert.py) — ovdje se
+# mjeri točno ono što radi proizvod
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shofe-montaza" / "scripts"))
+import poluglas_bert as pb  # noqa: E402
+from poluglas_bert import (DULJINA, KORAK, N_FFT, N_MEL, OKVIR, POD_MEL, PREEMFAZA, SR, UZ_OKVIR,  # noqa: E402,F401
+                           broj_okvira, dopuni, komadi_s_preklopom, log_mel, mel_filtri)
 
-
-# --- ulaz modela (numpy) --------------------------------------------------------------------------------------
-
-def _kaldi_mel(f):
-    return 1127.0 * np.log(1.0 + np.asarray(f, np.float64) / 700.0)
-
-
-def mel_filtri(n_mel=N_MEL, n_fft=N_FFT, fmin=20.0, fmax=SR / 2):
-    """(n_fft/2+1, n_mel) trokuti u Kaldijevoj mel ljestvici (kao mel_filter_bank(mel_scale="kaldi",
-    triangularize_in_mel_space=True, norm=None))."""
-    n_bin = n_fft // 2 + 1
-    mel = np.linspace(_kaldi_mel(fmin), _kaldi_mel(fmax), n_mel + 2)
-    fft = _kaldi_mel(SR / n_fft * np.arange(n_bin))
-    dolje = (fft[:, None] - mel[None, :-2]) / (mel[1:-1] - mel[:-2])[None, :]
-    gore = (mel[None, 2:] - fft[:, None]) / (mel[2:] - mel[1:-1])[None, :]
-    return np.maximum(0.0, np.minimum(dolje, gore))
-
-
-_FILTRI = None
-
-
-def log_mel(x):
-    """Zvuk 16 kHz (float, −1…1) → (T, 80) Kaldi log-mel po 10 ms (bez centriranja: T = 1 + (n − 400) // 160)."""
-    global _FILTRI
-    if _FILTRI is None:
-        _FILTRI = mel_filtri()
-    x = np.asarray(x, np.float64).reshape(-1) * 32768.0
-    if len(x) < DULJINA:
-        return np.zeros((0, N_MEL), np.float32)
-    T = 1 + (len(x) - DULJINA) // KORAK
-    idx = np.arange(DULJINA)[None, :] + KORAK * np.arange(T)[:, None]
-    y = x[idx]
-    y = y - y.mean(axis=1, keepdims=True)
-    y[:, 1:] = y[:, 1:] - PREEMFAZA * y[:, :-1]
-    y[:, 0] *= 1.0 - PREEMFAZA
-    y *= np.power(np.hanning(DULJINA), 0.85)
-    snaga = np.abs(np.fft.rfft(y, n=N_FFT, axis=1)) ** 2
-    return np.log(np.maximum(POD_MEL, snaga.astype(np.float32) @ _FILTRI.astype(np.float32))).astype(np.float32)
-
-
-def znacajke_w2vbert(x):
-    """→ (T // 2, 160) float32: normirano po pojasu (std s ddof=1, kao transformers), pa po dva okvira od 10 ms.
-    Neparan zadnji okvir se izostavi (transformers ga dopuni nulama i maskira)."""
-    m = log_mel(x)
-    if len(m) == 0:
-        return np.zeros((0, 2 * N_MEL), np.float32)
-    var = m.var(axis=0, ddof=1) if len(m) > 1 else np.zeros(N_MEL, np.float32)
-    m = (m - m.mean(axis=0, keepdims=True)) / np.sqrt(var[None, :] + 1e-7)
-    T = len(m) // 2
-    return np.ascontiguousarray(m[:2 * T].reshape(T, 2 * N_MEL), np.float32)
-
-
-def broj_okvira(n_uzoraka):
-    """Koliko okvira od 20 ms vrati transformers (s dopunom)."""
-    if n_uzoraka < DULJINA:
-        return 0
-    return int(math.ceil((1 + (n_uzoraka - DULJINA) // KORAK) / 2))
-
-
-def dopuni(p, n):
-    """Izlaz bez zadnjeg (maskiranog) okvira → n okvira (zadnja vrijednost ponovljena)."""
-    p = np.asarray(p, np.float32).reshape(-1)
-    if len(p) >= n:
-        return p[:n]
-    if len(p) == 0:
-        return np.zeros(n, np.float32)
-    return np.concatenate([p, np.full(n - len(p), p[-1], np.float32)])
+znacajke_w2vbert = pb.znacajke
 
 
 # --- model --------------------------------------------------------------------------------------------------------
@@ -134,10 +66,10 @@ def mali_model(mapa, sjeme=0):
     return str(mapa)
 
 
-def _omot(ime):
+def _omot(ime, revizija=None):
     import torch
     from transformers import Wav2Vec2BertForAudioFrameClassification
-    m = Wav2Vec2BertForAudioFrameClassification.from_pretrained(ime).eval()
+    m = Wav2Vec2BertForAudioFrameClassification.from_pretrained(ime, revision=revizija).eval()
     k = _oznaka_poluglasa(m)
 
     class Omot(torch.nn.Module):
@@ -159,18 +91,18 @@ def _velicina(put):
     return n
 
 
-def izvezi(ime, izlaz, opset=17, int8=True, ispis=print):
+def izvezi(ime, izlaz, opset=17, int8=True, ispis=print, revizija=None):
     """torch → ONNX fp32 (vanjski podaci ako > 2 GB), pa dinamička kvantizacija MatMul težina u int8
     (po tenzoru i po kanalu)."""
     import torch
     izlaz = Path(izlaz)
     izlaz.mkdir(parents=True, exist_ok=True)
-    omot, m = _omot(ime)
+    omot, m = _omot(ime, revizija)
     n_par = sum(p.numel() for p in m.parameters())
     ispis(f"model {ime}: {n_par / 1e6:.1f} M parametara", flush=True)
     x = torch.from_numpy(znacajke_w2vbert(np.random.default_rng(0).normal(0, 0.1, SR * 3).astype(np.float32)))[None]
     fp32 = izlaz / "fp32.onnx"
-    info = {"model": str(ime), "parametara": n_par, "opset": opset}
+    info = {"model": str(ime), "revizija": revizija, "parametara": n_par, "opset": opset}
     t0 = time.perf_counter()
     # TorchScript izvoznik (dynamo=False): stabilan za dinamičnu duljinu; > 2 GB sam piše svaki tenzor u svoju
     # datoteku → privremena mapa, pa onnx ponovno spremi u jednu datoteku vanjskih podataka (fp32.onnx.data).
@@ -255,48 +187,9 @@ def _rss_mb():
         return None
 
 
-UZ_OKVIR = int(round(OKVIR * SR))     # 320 uzoraka = jedan izlazni okvir modela
-
-
-def komadi_s_preklopom(n_uzoraka, sredina=10.0, rub=1.0):
-    """M17.2d2c: snimka → prozori [(a, b, ja, jb)] u uzorcima. Iz prozora [a, b) zadrži se samo jezgra [ja, jb):
-    jezgre se nižu bez rupa i preklopa i duge su ≤ `sredina` s; prozor ima još do `rub` s sa svake strane (na
-    početku i kraju snimke ruba nema). Sve granice su višekratnici okvira od 20 ms, pa izlaz prozora pada točno na
-    zajedničku mrežu okvira. Model na rubu prozora ne vidi kontekst (i normiranje ulaza je po prozoru) → poluglas
-    koji jezgru dodiruje i dalje ima ≥ `rub` s konteksta. Kratka snimka (≤ sredina + 2·rub) = jedan prozor."""
-    n = int(n_uzoraka)
-    if n <= 0:
-        return []
-    r = int(round(rub / OKVIR)) * UZ_OKVIR
-    s = max(1, int(round(sredina / OKVIR))) * UZ_OKVIR
-    if n <= s + 2 * r:
-        return [(0, n, 0, n)]
-    n_okv = int(math.ceil(n / UZ_OKVIR))
-    k = int(math.ceil(n / s))
-    gr = [min(n, int(round(i * n_okv / k)) * UZ_OKVIR) for i in range(k + 1)]
-    gr[-1] = n
-    return [(max(0, gr[i] - r), min(n, gr[i + 1] + r), gr[i], gr[i + 1]) for i in range(k) if gr[i + 1] > gr[i]]
-
-
 def vjerojatnosti_snimke(x, vjerojatnosti, sredina=10.0, rub=1.0, mjeri=None):
-    """Cijela snimka kroz prozore s preklopom → p po 20 ms za cijelu snimku (iz svakog prozora samo njegova jezgra).
-    `mjeri(uzoraka, sekundi)` se pozove po prozoru (brzina)."""
-    x = np.asarray(x)
-    n_okv = int(math.ceil(len(x) / UZ_OKVIR))
-    P = np.zeros(n_okv, np.float32)
-    for a, b, ja, jb in komadi_s_preklopom(len(x), sredina, rub):
-        t0 = time.perf_counter()
-        p = np.asarray(vjerojatnosti(x[a:b]), np.float32).reshape(-1)
-        if mjeri:
-            mjeri(b - a, time.perf_counter() - t0)
-        o0, o1 = (ja - a) // UZ_OKVIR, (ja - a) // UZ_OKVIR + int(math.ceil((jb - ja) / UZ_OKVIR))
-        g0 = ja // UZ_OKVIR
-        dio = p[o0:min(o1, len(p))]
-        if len(dio) < o1 - o0:      # prozor kraći od 400 uzoraka ili zadnji okvir — ponovi zadnju vrijednost
-            dio = dopuni(dio, o1 - o0)
-        m = min(len(dio), n_okv - g0)
-        P[g0:g0 + m] = dio[:m]
-    return P
+    """M17.2d2c (sad u proizvodu: poluglas_bert.vjerojatnosti_snimke)."""
+    return pb.vjerojatnosti_snimke(x, vjerojatnosti, sredina=sredina, rub=rub, mjeri=mjeri)
 
 
 def pokreni(govor, vjerojatnosti, izlaz, oznaka="", najdulje=mp.NAJDULJE_S, rub=None, ispis=print):
@@ -407,6 +300,7 @@ def main(argv=None):
     a = sub.add_parser("izvoz")
     a.add_argument("--model", default=mp.MODEL)
     a.add_argument("--mali", help="nasumičan mali model u ovu mapu (test)")
+    a.add_argument("--revizija", help="revizija modela na HuggingFaceu (izdanje: zakucano)")
     a.add_argument("--izlaz", required=True)
     a.add_argument("--opset", type=int, default=17)
     a.add_argument("--bez-int8", action="store_true")
@@ -432,7 +326,7 @@ def main(argv=None):
 
     if args.cmd == "izvoz":
         ime = mali_model(Path(args.mali)) if args.mali else args.model
-        izvezi(ime, args.izlaz, opset=args.opset, int8=not args.bez_int8)
+        izvezi(ime, args.izlaz, opset=args.opset, int8=not args.bez_int8, revizija=args.revizija)
     elif args.cmd == "pokreni":
         if args.onnx:
             f = onnx_vjerojatnosti(args.onnx, niti=args.niti, arena=not args.bez_arene)
