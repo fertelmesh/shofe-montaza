@@ -1,0 +1,136 @@
+name: poluglas w2v-BERT — skidanje i rad na Linuxu i Windowsu
+
+# M17.2d2d2: ono što Marko radi na laptopu, na čistom stroju: `doctor.py --preuzmi poluglas` stvarno skine
+# objavljeno izdanje `poluglas-w2vbert-v1` (815 MB, kontrolna suma upisana u poluglas_bert.py), drugi poziv ne
+# skida ponovo, pa `poluglas_bert.py --mjeri` na 3 min govora iz Sabora (ParlaSpeech-HR): vrijeme učitavanja,
+# s po minuti zvuka, vrh RAM-a, poluglasovi. Na kraju tablica i provjere: svaki sustav nađe poluglas, Linux i
+# Windows se slažu (F1 ≥ 0,9). Torch se ovdje ne koristi (slaganje s torchom provjerava poluglas_izdanje.yml).
+
+on:
+  workflow_dispatch:
+    inputs:
+      minuta:
+        description: "minuta govora iz Sabora (datoteka 60)"
+        default: "3"
+  pull_request:
+    paths:
+      - .github/workflows/poluglas_preuzimanje.yml
+      - shofe-montaza/scripts/poluglas_bert.py
+      - shofe-montaza/scripts/doctor.py
+      - tests/poluglas_preuzimanje.py
+
+concurrency:
+  group: poluglas-preuzimanje-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  govor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt pyarrow
+      # ista predmemorija kao poluglas_izdanje.yml / poluglas_onnx.yml (datoteka 60 ParlaSpeech-HR)
+      - uses: actions/cache@v5
+        with:
+          path: sabor_izvor
+          key: parlaspeech-hr-60-v1
+      - name: Govor iz Sabora
+        run: |
+          python tests/make_sabor.py popis --izvor sabor_izvor --datoteka 60
+          python tests/make_sabor.py govor --minuta "${{ inputs.minuta || '3' }}" --sjeme 7 --izvor sabor_izvor --datoteka 60
+          ls -la govor
+      - uses: actions/upload-artifact@v4
+        with:
+          name: govor
+          path: govor/govor.wav
+          retention-days: 3
+
+  preuzmi:
+    needs: govor
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      # čista mapa modela (bez predmemorije): skidanje mora stvarno proći
+      - name: Mapa modela
+        shell: bash
+        run: echo "SHOFE_MODELI=$RUNNER_TEMP/poluglas-modeli" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: ffmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      # Gyan build, isti kao kod Marka (winget Gyan.FFmpeg); choco samo kao rezerva
+      - name: ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "ffmpeg"
+          gh release download --repo GyanD/codexffmpeg --pattern "*-essentials_build.zip" --dir $dir
+          $zip = Get-ChildItem $dir -Filter "*-essentials_build.zip" | Select-Object -First 1
+          if ($zip) {
+            Expand-Archive $zip.FullName -DestinationPath $dir
+            $bin = Get-ChildItem $dir -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1
+            Add-Content $env:GITHUB_PATH $bin.DirectoryName
+          } else {
+            choco install ffmpeg -y --no-progress
+          }
+      # paketi proizvoda kao kod Marka (onnxruntime dolazi s faster-whisperom)
+      - name: Python paketi
+        run: python -m pip install -r shofe-montaza/requirements.txt
+      - name: Stanje prije (nije preuzet)
+        run: python shofe-montaza/scripts/poluglas_bert.py
+      - name: Skidanje (doctor.py --preuzmi poluglas, dvaput)
+        run: python tests/poluglas_preuzimanje.py skini "mjerenje/${{ runner.os }}"
+      - uses: actions/download-artifact@v4
+        with:
+          name: govor
+          path: govor
+      - name: Poluglasovi na govoru (--mjeri)
+        run: python shofe-montaza/scripts/poluglas_bert.py govor/govor.wav --mjeri "mjerenje/${{ runner.os }}/mjerenje.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mjerenje-${{ runner.os }}
+          path: mjerenje/${{ runner.os }}
+          retention-days: 30
+
+  sazetak:
+    needs: preuzmi
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mjerenje-*
+          path: mjerenje
+      - name: Tablica i provjere
+        run: |
+          ls -R mjerenje
+          rc=0
+          python tests/poluglas_preuzimanje.py sazetak mjerenje/mjerenje-Linux mjerenje/mjerenje-Windows \
+            --md sazetak.md || rc=$?
+          cat sazetak.md >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
