@@ -206,11 +206,38 @@ def test_izvoz_uvoz_pa_plan(izmjereno, tmp_path):
     assert r3["cuje_se"] == rez["cuje_se"]
 
 
+def test_bez_zastite_rezne_zasticene(izmjereno, tmp_path):
+    """M17.2d2e: zaštićen poluglas velikog modela („zadrzi": true, "zastita") se ne broji kao rez; `bez-zastite`
+    ga reže → čuje se manje, oznaka u tablici."""
+    import shutil
+    rad, rez = izmjereno["reel"]
+    cuje = [o for o in rez["poluglasovi"] if o["cuje"]]
+    assert cuje
+    kopija = tmp_path / "reel"
+    shutil.copytree(rad, kopija)
+    meta = json.loads((kopija / "projekti.json").read_text(encoding="utf-8"))
+    o = cuje[0]
+    p = next(p for p in meta["projekti"] if p["pomak"] <= o["s"] and o["e"] <= p["pomak"] + p["trajanje"])
+    put = kopija / p["ime"] / "projekt" / "edit.json"
+    edit = json.loads(put.read_text(encoding="utf-8"))
+    edit["poluglasovi_model"] = "veliki"
+    edit.setdefault("poluglasovi", []).append({"od": round(o["s"] - p["pomak"] - 0.02, 3),
+                                               "do": round(o["e"] - p["pomak"] + 0.02, 3), "p": 0.9,
+                                               "zadrzi": True, "zastita": "rijec"})
+    put.write_text(json.dumps(edit), encoding="utf-8")
+    r1 = mpg.ocijeni_rad(kopija, ispis=lambda *a, **k: None)
+    assert r1["cuje_se"] == rez["cuje_se"] and r1["nacin"] == "reel (veliki)" and "veliki" in r1["poluglas_modeli"]
+    r2 = mpg.bez_zastite(kopija, tmp_path / "bez", ispis=lambda *a, **k: None)
+    assert r2["cuje_se"] == rez["cuje_se"] - 1 and r2["nacin"] == "reel (veliki, bez zaštite)"
+    assert mpg.main(["tablica", str(kopija), str(tmp_path / "bez")]) is None
+
+
 def test_workflow():
     y = (TESTS.parent / ".github" / "workflows" / "poluglasovi.yml").read_text(encoding="utf-8")
     for s in ("make_govori.py", "mjerenje_poluglasova.py referenca", "mjerenje_poluglasova.py mjeri",
               "mjerenje_poluglasova.py tablica", "mjerenje_poluglasova.py izvoz", "PAKET POLUGLASOVI POCETAK",
               "PAKET POLUGLASOVI KRAJ", "voxpopuli-hr-test-v1", "download.pytorch.org/whl/cpu", "transformers",
-              "GITHUB_STEP_SUMMARY", "workflow_dispatch", "reel", "dugo"):
+              "GITHUB_STEP_SUMMARY", "workflow_dispatch", "reel", "dugo",
+              "doctor.py --preuzmi poluglas", "SHOFE_POLUGLAS_VELIKI", "mjerenje_poluglasova.py bez-zastite"):
         assert s in y, s
     assert mpg.PAKET_OD in y and mpg.PAKET_DO in y

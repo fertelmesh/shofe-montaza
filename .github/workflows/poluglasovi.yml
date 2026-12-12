@@ -18,6 +18,10 @@ name: poluglasovi na pravom govoru
 # bučne snimke (Sunčani4M se snima u autu). Grupa uključuje datoteku i buku → više pokretanja paralelno.
 # Zadana datoteka je 60: model poluglasa (M17.2c) učen je na 40 / 100 / 160 / 200 / 250 / 300, pa PR
 # mjeri na snimci koju model nije vidio.
+# M17.2d2e: reel s velikim modelom (w2v-BERT, `doctor.py --preuzmi poluglas` s izdanja, kao Marko) kao treći
+# posao uz isti reel s malim (SHOFE_POLUGLAS_VELIKI=0) — usporedba na istoj snimci; + `bez-zastite` (režu se i
+# poluglasovi koje bi `zastiti` ostavio). Referenca je isti model (torch, komadi ≤ 30 s), pa „čuje se” ovdje
+# mjeri rez i transkripciju oko poluglasa, ne točnost modela prema čovjeku (kartica modela: F1 0,91).
 
 on:
   workflow_dispatch:
@@ -43,6 +47,7 @@ on:
       - tests/make_sabor.py
       - shofe-montaza/scripts/poluglas.py
       - shofe-montaza/models/poluglas.npz
+      - shofe-montaza/scripts/poluglas_bert.py
       - .github/workflows/poluglasovi.yml
 
 concurrency:
@@ -126,6 +131,13 @@ jobs:
       fail-fast: false
       matrix:
         nacin: [reel, dugo]
+        poluglas: [mali]
+        include:
+          - nacin: reel
+            poluglas: veliki
+    env:
+      SHOFE_POLUGLAS_VELIKI: ${{ matrix.poluglas == 'veliki' && 'auto' || '0' }}
+      RAD: rad/${{ matrix.nacin }}-${{ matrix.poluglas }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -148,16 +160,22 @@ jobs:
         with:
           name: poluglasovi-referenca
           path: .
-      - name: transcribe.py + plan.py + ocjena (${{ matrix.nacin }})
-        run: python tests/mjerenje_poluglasova.py mjeri govor ref rad/${{ matrix.nacin }} --nacin ${{ matrix.nacin }}
+      - name: Veliki model poluglasa s izdanja (kao Marko)
+        if: matrix.poluglas == 'veliki'
+        run: python shofe-montaza/scripts/doctor.py --preuzmi poluglas
+      - name: transcribe.py + plan.py + ocjena (${{ matrix.nacin }}, ${{ matrix.poluglas }})
+        run: python tests/mjerenje_poluglasova.py mjeri govor ref "$RAD" --nacin ${{ matrix.nacin }}
+      - name: Veliki model bez zaštite kratkih riječi
+        if: matrix.poluglas == 'veliki'
+        run: python tests/mjerenje_poluglasova.py bez-zastite "$RAD" "$RAD-bez-zastite"
       - name: Tablica
         if: always()
-        run: python tests/mjerenje_poluglasova.py tablica rad/${{ matrix.nacin }} --json rad/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python tests/mjerenje_poluglasova.py tablica "$RAD" "$RAD"-bez-zastite --json rad/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
       # artefakti se iz agentova okruženja ne mogu skinuti, log može
       - name: Paket za lokalnu analizu (base64 u logu)
         if: always()
         run: |
-          python tests/mjerenje_poluglasova.py izvoz rad/${{ matrix.nacin }} --paket paket.npz
+          python tests/mjerenje_poluglasova.py izvoz "$RAD" --paket paket.npz
           ls -la paket.npz
           echo "=== PAKET POLUGLASOVI POCETAK ==="
           base64 -w 76 paket.npz
@@ -165,7 +183,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: poluglasovi-${{ matrix.nacin }}
+          name: poluglasovi-${{ matrix.nacin }}-${{ matrix.poluglas }}
           path: |
             rad/tablica.json
             rad/*/ocjena.json

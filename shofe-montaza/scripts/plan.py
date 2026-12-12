@@ -305,9 +305,15 @@ def main():
         print(f"Smijeh iz zvuka ({len(edit['smijeh'])}): ostaje iza rečenice koju prati (do {smijeh.REP_MAX:g} s), "
               f"ne reže se kao pauza — edit.json \"smijeh\" (\"zadrzi\": false = ipak izreži)")
     if n_pol:
-        print(f"Poluglasovi iz zvuka ({n_pol}, ~{sum(z['do'] - z['od'] for z in edit['poluglasovi']):.1f}s): "
+        rez = [z for z in edit["poluglasovi"] if z.get("zadrzi") is not True]
+        veliki = edit.get("poluglasovi_model") == "veliki"
+        print(f"Poluglasovi iz zvuka ({n_pol}, ~{sum(z['do'] - z['od'] for z in rez):.1f}s"
+              f"{', veliki model' if veliki else ''}): "
               f"izrežu se i usred riječi koju je transkripcija razvukla preko „eee” — edit.json \"poluglasovi\" "
               f"(\"zadrzi\": true = ostavi)")
+        ost = len(edit["poluglasovi"]) - len(rez)
+        if ost:
+            print(f"  {ost} ostaje (izrezao bi pola kratke riječi: \"zastita\": \"rijec\"; \"zadrzi\": false = ipak reži)")
     if songs:
         print(f"Pjesme ({len(songs)}) idu cijele, bez titlova: {', '.join(n['id'] for n in songs)} (nastupi.py popis)")
     elif (proj / "rezija.json").exists() and not (proj / "nastupi.json").exists():

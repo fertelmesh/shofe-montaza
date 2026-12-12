@@ -35,6 +35,7 @@ Cilj za M17.2b: čuje se ≤ 1 od 10 poluglasova.
   python tests/mjerenje_poluglasova.py mjeri GOVOR REF RAD --nacin reel|dugo [--motor auto]
   python tests/mjerenje_poluglasova.py ocjena RAD                 ponovno ocijeni (npr. nakon uvoza)
   python tests/mjerenje_poluglasova.py plan RAD                   plan.py ponovo na spremljenim transkriptima + ocjena
+  python tests/mjerenje_poluglasova.py bez-zastite RAD NOVI       veliki model: reži i zaštićene (M17.2d2e) + ocjena
   python tests/mjerenje_poluglasova.py tablica RAD [RAD ...] [--json DAT]
   python tests/mjerenje_poluglasova.py izvoz RAD --paket paket.npz   transkripti, edit, referenca, vjerojatnosti
                                                                      modela, razina i mel po 20 ms (za M17.2b lokalno)
@@ -446,7 +447,11 @@ def ocijeni_rad(rad, ispis=print):
     pg = json.loads((rad / "poluglasovi.json").read_text(encoding="utf-8"))
     meta, projekti = ucitaj_projekte(rad)
     rez = ocijeni(pg["poluglasovi"], projekti)
-    rez.update({"ime": rad.name, "nacin": meta.get("nacin"), "motor": meta.get("motor"),
+    modeli = sorted({str(p["edit"].get("poluglasovi_model")) for p in projekti if p["edit"].get("poluglasovi_model")})
+    nacin = meta.get("nacin")
+    if "veliki" in modeli or meta.get("oznaka"):   # M17.2d2e: reel s velikim modelom poluglasa
+        nacin = f"{nacin} ({', '.join([m for m in modeli if m != 'mali'] + ([meta['oznaka']] if meta.get('oznaka') else []))})"
+    rez.update({"ime": rad.name, "nacin": nacin, "motor": meta.get("motor"), "poluglas_modeli": modeli,
                 "motori": sorted({str(p.get("motor")) for p in projekti}), "sekundi": meta.get("sekundi"),
                 "model": pg.get("model")})
     (rad / "ocjena.json").write_text(json.dumps(rez, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -458,6 +463,29 @@ def ocijeni_rad(rad, ispis=print):
               f"({rez['iz_zvuka_van_s']:g} s izvan reference), pokvarenih riječi {len(rez['pokvarene_rijeci'])}: "
               f"{', '.join(rez['pokvarene_rijeci'][:6])}", flush=True)
     return rez
+
+
+def bez_zastite(rad, novi, ispis=print):
+    """M17.2d2e: kopija RAD-a u kojoj se režu i poluglasovi velikog modela koje je `zastiti` ostavio
+    ("zastita": "rijec" → "zadrzi": false) → ocjena. Usporedba bez ponovnog računanja modela."""
+    rad, novi = Path(rad), Path(novi)
+    if novi.exists():
+        shutil.rmtree(novi)
+    shutil.copytree(rad, novi)
+    meta = json.loads((novi / "projekti.json").read_text(encoding="utf-8"))
+    meta["oznaka"] = "bez zaštite"
+    (novi / "projekti.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    n = 0
+    for p in meta["projekti"]:
+        put = novi / p["ime"] / "projekt" / "edit.json"
+        edit = json.loads(put.read_text(encoding="utf-8"))
+        for z in edit.get("poluglasovi") or []:
+            if z.get("zastita"):
+                z["zadrzi"] = False
+                n += 1
+        put.write_text(json.dumps(edit, ensure_ascii=False, indent=1), encoding="utf-8")
+    ispis(f"{novi.name}: {n} zaštićenih poluglasova se sad reže", flush=True)
+    return ocijeni_rad(novi, ispis=ispis)
 
 
 def plan(rad, ispis=print):
@@ -587,6 +615,9 @@ def main(argv=None):
     s.add_argument("rad")
     s = sub.add_parser("plan")
     s.add_argument("rad")
+    s = sub.add_parser("bez-zastite")
+    s.add_argument("rad")
+    s.add_argument("novi")
     s = sub.add_parser("tablica")
     s.add_argument("rad", nargs="+")
     s.add_argument("--json")
@@ -605,6 +636,8 @@ def main(argv=None):
         ocijeni_rad(a.rad)
     elif a.cmd == "plan":
         plan(a.rad)
+    elif a.cmd == "bez-zastite":
+        bez_zastite(a.rad, a.novi)
     elif a.cmd == "tablica":
         zapisi = []
         for r in a.rad:
