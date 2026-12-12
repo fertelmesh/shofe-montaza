@@ -221,16 +221,20 @@ def ocijeni_reel(r, treci):
     ref_bk = bez_kvacica(ref)
     z = {f"{k}{s}": 0 for k in RAZREDI_T for s in ("", "|treći točno", "|treći bez kvačica")}
     z.update({"glasanje popravi": 0, "glasanje pokvari": 0, "treći krivo gdje whisper točno": 0,
-              "pogrešaka whisper": 0, "pogrešaka Parakeet": 0, "pogrešaka treći": 0, "riječi": len(ref)})
+              "pogrešaka whisper": 0, "pogrešaka Parakeet": 0, "pogrešaka treći": 0, "riječi": len(ref),
+              "oznaka treći: pogreške": 0, "oznaka Parakeet: pogreške": 0, "Parakeet krivo gdje whisper točno": 0})
     primjeri = []
     for op, a1, a2, b1, b2 in ops_p:
         if op == "equal":
             # šum trećeg i glasanje koje bi pokvarilo točnu whisperovu riječ
             for i in range(a1, a2):
                 kt = _kaze(ops_t, i, i + 1, tr)
+                kd = _kaze(ops_d, i, i + 1, drugi)
+                if kd != ref[i:i + 1]:
+                    z["Parakeet krivo gdje whisper točno"] += 1
                 if kt != ref[i:i + 1]:
                     z["treći krivo gdje whisper točno"] += 1
-                    if kt and kt == _kaze(ops_d, i, i + 1, drugi):
+                    if kt and kt == kd:
                         z["glasanje pokvari"] += 1
             continue
         n = max(a2 - a1, b2 - b1)
@@ -239,6 +243,9 @@ def ocijeni_reel(r, treci):
         kd = _kaze(ops_d, a1, a2, drugi)
         kt = _kaze(ops_t, a1, a2, tr)
         tocno = ref[a1:a2]
+        # oznaka „motor čuje drukčije od whispera” (kao slusatelj.neslaganja, bez filtara): pogreška pod oznakom
+        z["oznaka treći: pogreške"] += n if kt != nasi else 0
+        z["oznaka Parakeet: pogreške"] += n if kd != nasi else 0
         if mtg.je_inacica(tocno, nasi):
             raz = "inačica"
         elif kd == nasi:
@@ -307,6 +314,12 @@ def tablica(rezultati, primjera=12):
     red("šum: treći krivo gdje je whisper točan, u minuti", lambda r: str(r["u_minuti"]["treći krivo gdje whisper točno"]))
     red("glasanje bez Claudea: popravi / pokvari u minuti",
         lambda r: f"{r['u_minuti']['glasanje popravi']} / {r['u_minuti']['glasanje pokvari']}")
+    for tko, kr in (("Parakeet", "Parakeet krivo gdje whisper točno"), ("treći", "treći krivo gdje whisper točno")):
+        red(f"oznaka whisper ≠ {tko}: u minuti, odziv / preciznost",
+            lambda r, tko=tko, kr=kr: (
+                f"{round((r['zbroj'][f'oznaka {tko}: pogreške'] + r['zbroj'][kr]) / max(r['minuta'], 1e-6), 1)}, "
+                f"{_pct(r['zbroj'][f'oznaka {tko}: pogreške'], r['zbroj']['pogrešaka whisper'])} / "
+                f"{_pct(r['zbroj'][f'oznaka {tko}: pogreške'], r['zbroj'][f'oznaka {tko}: pogreške'] + r['zbroj'][kr])}"))
     red("s po minuti zvuka (učitavanje)", lambda r: f"{r.get('s_po_minuti')} ({r.get('ucitavanje_s')} s)")
     for r in rezultati:
         if r["primjeri"]:

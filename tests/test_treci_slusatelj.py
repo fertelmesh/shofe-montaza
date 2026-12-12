@@ -44,6 +44,7 @@ def test_ocijeni_reel_razredi_i_treci():
     assert z["Parakeet točno"] == 1 and z["Parakeet točno|treći točno"] == 1          # zakonom: treći uz Parakeeta
     assert z["glasanje popravi"] == 1 and z["glasanje pokvari"] == 0
     assert z["treći krivo gdje whisper točno"] == 0
+    assert z["oznaka treći: pogreške"] == 3 and z["oznaka Parakeet: pogreške"] == 2    # „evo”: Parakeet = whisper
     assert len(pr) == 1 and "bačić" in pr[0].lower()
 
 
@@ -52,6 +53,7 @@ def test_ocijeni_reel_sum_i_glasanje_pokvari():
     z, _ = ts.ocijeni_reel(r, "idemo dalje dana")
     assert z["pogrešaka whisper"] == 0
     assert z["treći krivo gdje whisper točno"] == 1 and z["glasanje pokvari"] == 1
+    assert z["Parakeet krivo gdje whisper točno"] == 1
 
 
 def test_ocijeni_i_tablica(tmp_path):
@@ -62,7 +64,7 @@ def test_ocijeni_i_tablica(tmp_path):
     assert r["nema"] == ["reel01"] and r["minuta"] == 1.0
     assert r["u_minuti"]["oba krivo|treći bez kvačica"] == 1.0
     md = ts.tablica([r])
-    assert "lažni" in md and "oba krivo → treći čuo" in md
+    assert "lažni" in md and "oba krivo → treći čuo" in md and "oznaka whisper ≠ treći" in md
 
 
 def test_izvoz_uvoz(tmp_path, capsys):
