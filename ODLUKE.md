@@ -3,19 +3,21 @@
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
 ## 2026-12-12 — Brzina velikog modela poluglasa ovisi o procesoru, ne o plan.py; niti kao whisper (M17.2d2f, 0.99.36)
-- **Nalaz:** „30 s po minuti reela u plan.py naspram 12 s `--mjeri`” (M17.2d2e) nije gubitak u plan.py nego razlika runnera. (1) Lokalno, isti stroj, isti 55 s zvuka: plan.py 25 s (27 s / min) = `poluglas_bert.py --mjeri` 23 s + 2 s učitavanja; uvoz plan.py modula ne mijenja brzinu onnxruntimea (24,0 ↔ 24,7 s / min). (2) Ponovljeno mjerenje `poluglas_preuzimanje.yml` na istom kodu pet minuta nakon prvog (PR #201) dalo je Linux 23,0 / Windows 30,1 s / min umjesto 12,0 / 11,6. (3) Novi `poluglas_preuzimanje.yml` s 3 posla po sustavu, procesorom i VNNI-jem (4,6 min Sabora 60, 4 vCPU):
-  | procesor | VNNI | poslova | s po minuti, 4 niti | 2 niti |
-  |---|---|---|---|---|
-  | AMD EPYC 9V45 (Zen 5) | da | 1 (Windows) | 11,5 | 11,3 |
-  | Intel Xeon 6975P-C | da | 1 (Linux) | 16,8 | 16,2 |
-  | AMD EPYC 9V74 (Zen 4) | da | 3 (Linux, Windows) | 22,3 | 20,4 |
-  | Intel Xeon Platinum 8573C | da | 1 (Windows) | 22,8 | 21,9 |
-  plan.py u PR-u #202 vrtio se na AMD EPYC 7763 (Zen 3, bez VNNI-ja): 29–35 s / min na svih 29 projekata. Isti procesor na Linuxu i Windowsu daje isto (9V74: 22,2–22,5). Svih 6 poslova nađe istih 9 poluglasova (F1 1,000).
+- **Nalaz:** „30 s po minuti reela u plan.py naspram 12 s `--mjeri`” (M17.2d2e) nije gubitak u plan.py nego razlika runnera. (1) Lokalno, isti stroj, isti 55 s zvuka: plan.py 25 s (27 s / min) = `poluglas_bert.py --mjeri` 23 s + 2 s učitavanja; uvoz plan.py modula ne mijenja brzinu onnxruntimea (24,0 ↔ 24,7 s / min). (2) Ponovljeno mjerenje `poluglas_preuzimanje.yml` na istom kodu pet minuta nakon prvog (PR #201) dalo je Linux 23,0 / Windows 30,1 s / min umjesto 12,0 / 11,6. (3) Novi `poluglas_preuzimanje.yml` s 3 posla po sustavu, procesorom i VNNI-jem, dva pokretanja = 12 poslova (4,6 min Sabora 60, 4 vCPU):
+  | procesor | poslova | s po minuti, 4 niti | 2 niti |
+  |---|---|---|---|
+  | AMD EPYC 9V45 (Zen 5) | 2 (Windows) | 11,5 / 12,4 | 11,3 / 11,8 |
+  | Intel Xeon 6975P-C | 2 (Linux) | 16,8 / 16,9 | 16,2 / 16,1 |
+  | Intel Xeon 6973P-C | 1 (Linux) | 20,4 | 20,0 |
+  | Intel Xeon Platinum 8573C | 3 (Linux, Windows) | 20,1–22,8 | 20,2–22,8 |
+  | AMD EPYC 9V74 (Zen 4) | 3 (Linux, Windows) | 22,2–22,5 | 20,2–20,4 |
+  | AMD EPYC 7763 (Zen 3, bez VNNI-ja) | 1 (Windows) | 27,8 | 28,9 |
+  Isti procesor daje isto na Linuxu i Windowsu i iz pokretanja u pokretanje (±1 s). plan.py u PR-u #202 vrtio se na EPYC 7763: 29–35 s / min na svih 29 projekata — isto kao samo `--mjeri` na tom procesoru (27,8). Svih 12 poslova nađe istih 9 poluglasova (F1 1,000).
 - **Odluka:** (a) plan.py se ne mijenja u načinu rada; ispiše `veliki model: N s (X s po minuti zvuka; procesor, niti, VNNI)` i upiše `edit.json "poluglasovi_s"` (Markov ispis odmah kaže koliko je trajalo i na čemu); `--mjeri` i tablica mjerenja nose procesor i VNNI. (b) Niti velikog modela = `procesor.broj_niti` (fizičke jezgre, barem 4) kao whisper i Parakeet, umjesto uvijek najviše 4: na 4 vCPU (2 fizičke jezgre) 2 niti su jednako brze kao 4 (gore), dakle broje se fizičke jezgre — laptop s 8 fizičkih jezgri dobije 8 umjesto 4. Na 4 vCPU ništa se ne mijenja. (c) Cilj ≤ 15 s / min postiže se samo na najnovijim procesorima → sljedeći korak je manje posla (M17.2d2g: prozori samo oko kandidata), ne podešavanje onnxruntimea.
-- **Zašto:** dvije pretpostavke iz ROADMAP-a (učitavanje po projektu, niti uz whisper) mjerenje odbacuje: učitavanje je 1–2 s po projektu, whisper ne radi istodobno. Ni VNNI sam nije razlika (svi brzi i spori runneri u tablici ga imaju) — odlučuje generacija (Zen 5 ima puni 512-bitni put, Zen 4 dvostruki 256).
+- **Zašto:** dvije pretpostavke iz ROADMAP-a (učitavanje po projektu, niti uz whisper) mjerenje odbacuje: učitavanje je 1–2 s po projektu, whisper ne radi istodobno. Ni VNNI sam nije razlika (i najsporiji s VNNI-jem, 8573C / 9V74, dvostruko su sporiji od 9V45) — odlučuje generacija (Zen 5 ima puni 512-bitni put, Zen 4 dvostruki 256).
 - Alternative: (a) fp32 model — 2,3 GB i na mjerenom runneru sporiji (22 ↔ 14,5 s / min, M17.2d2b); (b) duži prozori (manje preklopa, 1,37× → 1,2×) — RAM raste brzo (12 + 2 × 2 s > 2 GB, M17.2d2c); (c) zadržati najviše 4 niti — na laptopu s više jezgri polovica stoji; whisper je to izmjerio u M7.1.
 - Nova ovisnost: nema (VNNI na Linuxu iz /proc/cpuinfo, drugdje iz numpyjevih `__cpu_features__`, koji vidi samo AVX512-VNNI → AVX-VNNI na Windowsu ostaje „?”).
-- Izvori: posao 150493223588 (PR #202, EPYC 7763); `poluglas_preuzimanje.yml` poslovi 150450949092 / 150450949080 (12,0 / 11,6) i 150452489333 / 150452489341 (23,0 / 30,1); ručno pokretanje 48941069323 (tablica gore); https://onnxruntime.ai/docs/performance/tune-performance/threading.html
+- Izvori: posao 150493223588 (PR #202, EPYC 7763); `poluglas_preuzimanje.yml` poslovi 150450949092 / 150450949080 (12,0 / 11,6) i 150452489333 / 150452489341 (23,0 / 30,1); ručno pokretanje 48941069323 i PR #203 (tablica gore); https://onnxruntime.ai/docs/performance/tune-performance/threading.html
 
 ## 2026-12-12 — Reel koristi veliki model poluglasa kad je preuzet; duga snimka ostaje na malom (M17.2d2e, 0.99.35)
 - **Odluka:** `poluglas.dopuni_edit` (plan.py) za snimku **kraću od 5 min** (`VELIKI_DO` = `transcribe.PARAKEET_OD`, granica reel / epizoda koju Shofe već koristi) uzima **w2v-BERT** (`poluglas_bert`) kad je preuzet; inače, za dulju snimku ili kad veliki baci grešku (nema onnxruntimea, pokvarena datoteka) — mali model kao prije, uz poruku. `SHOFE_POLUGLAS_VELIKI=0` nikad, `=1` i za dugu snimku. Intervali velikog modela kakvi jesu (prag 0,5, ≥ 0,08 s, bez ruba snimke), `p` = najveća vjerojatnost u intervalu. Poluglas koji bi izrezao pola nerazvučene riječi (`zastiti`, isto pravilo kao za mali) se **ne baca** nego upiše sa `"zadrzi": true, "zastita": "rijec"` — vidi se u edit.json i može se uključiti. `edit.json "poluglasovi_model"`. Skidanje i dalje samo na zahtjev.
