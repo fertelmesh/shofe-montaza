@@ -150,12 +150,13 @@ def korak7(skill=None):
     raise SystemExit("SKILL.md: nema koraka „Fix misheard words“")
 
 
-def zadatak(skup):
+def zadatak(skup, upute=None):
+    """`upute` = tekst koraka 7 umjesto onog iz SKILL.md (M17.3d2: inačica s oznakom drugog motora)."""
     dijelovi = [
         "Ti si Claude u Shofeu (montaža reelova na hrvatskom). Whisper je transkribirao reel, plan.py je složio",
         "edit.json. Prije rendera radiš korak iz SKILL.md:",
         "",
-        *("> " + l for l in korak7().splitlines()),
+        *("> " + l for l in (upute or korak7()).splitlines()),
         "",
         "Redci s „X“ na početku su izbačeni (ponovljeni pokušaji) i NE idu u titl — njih ne ispravljaj.",
         "Vrati samo JSON: {\"<reel>\": {\"<id odsječka>\": \"<ispravljeni tekst>\"}} — samo odsječke koje mijenjaš.",

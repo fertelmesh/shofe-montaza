@@ -26,6 +26,10 @@ govora (`referenca`) i transcript.txt — zvuk ne treba, sve radi lokalno.
       oba motora isto (dno mjerenja: zapisnik nije doslovan), Parakeet točno označeno / bez oznake, oba krivo
       označeno / bez oznake. Uz `drugi_rijeci` (pripremi --slusatelj) i simulacija „uzmi Parakeetovo” po vrsti
       oznake (whisper ispustio / višak, nastavak, kratica, zamjena) — bez Claudea i nakon njega.
+  pripremi … --treci treci.json [--bez-oznake-drugog]
+      M17.3d2: uz Parakeetovu i oznaka trećeg slušatelja `[Canary: „…” → „…”]` (tekst `treci_slusatelj.py mjeri`,
+      bez vremena riječi — `slusatelj.neslaganja` poravna po tokenima), `rijeci[].treci`; `--bez-oznake-drugog`
+      = samo Canaryjeva oznaka u transcript.txt (Parakeet ostaje u podacima za razvrstaj).
 
 Granica: tekst ParlaSpeecha je službeni zapisnik Sabora, poravnat sa zvukom i filtriran po slaganju s ASR-om
 (ParlaSpeech zadrži samo snimke gdje se zapisnik i govor dobro slažu), ali zapisnik ponekad „ispegla” govor
@@ -94,9 +98,16 @@ def drugi_u_reelu(drugi_words, pomak, trajanje):
     return out
 
 
-def s_oznakama(txt, edit, words, drugi):
+def rijeci_teksta(tekst):
+    """M17.3d2: tekst motora bez vremena riječi (Canary u onnx-asr) → riječi za `slusatelj.neslaganja`, koji
+    poravnava samo po tokenima (vremena ne gleda)."""
+    return [{"w": t} for t in str(tekst or "").split()]
+
+
+def s_oznakama(txt, edit, words, drugi, ime="Parakeet", u_tekst=True):
     """transcript.txt + oznake drugog slušatelja (slusatelj.oznaka na kraju retka svakog odsječka, kao plan.py)
-    → (novi tekst, skup indeksa označenih whisperovih riječi)."""
+    → (novi tekst, skup indeksa označenih whisperovih riječi). `u_tekst=False`: samo indeksi (M17.3d2: Parakeetovi
+    podaci za ocjenu bez njegove oznake u tekstu)."""
     import slusatelj
     segs = sorted(edit["odsjecci"], key=lambda s: s["od"])
     groups = [[i for i, w in enumerate(words) if _u_odsjecku(w, s)] for s in segs]
@@ -106,14 +117,17 @@ def s_oznakama(txt, edit, words, drugi):
     out = []
     for line in txt.splitlines():
         m = re.match(r"^.{3}#(\d+)\s", line)
-        if m and int(m.group(1)) in po_id:
-            line += slusatelj.oznaka(po_id[int(m.group(1))])
+        if u_tekst and m and int(m.group(1)) in po_id:
+            line += slusatelj.oznaka(po_id[int(m.group(1))], ime)
         out.append(line)
     return "\n".join(out) + ("\n" if txt.endswith("\n") else ""), {i for x in nes for i in x["i"]}
 
 
-def pripremi_reel(proj, ref, k, drugi_words=None, slusatelj=None):
-    """Jedan reel = govor k iz referenca.json (`mjerenje_poluglasova.dijelovi`, način `reel`)."""
+def pripremi_reel(proj, ref, k, drugi_words=None, slusatelj=None, treci=None, oznaka_drugog=True,
+                  treci_ime="Canary"):
+    """Jedan reel = govor k iz referenca.json (`mjerenje_poluglasova.dijelovi`, način `reel`).
+    M17.3d2: `treci` = tekst trećeg motora za ovaj reel (`treci_slusatelj.py mjeri`) → oznaka `[Canary: …]` na
+    retku odsječka (iza Parakeetove), `rijeci[].treci`; `oznaka_drugog=False` = Parakeet samo u podacima."""
     proj = Path(proj)
     edit = json.loads((proj / "edit.json").read_text(encoding="utf-8"))
     words = json.loads((proj / "transcript.json").read_text(encoding="utf-8")).get("words") or []
@@ -129,9 +143,13 @@ def pripremi_reel(proj, ref, k, drugi_words=None, slusatelj=None):
     drugi_reel = None
     if slusatelj is not None:       # (pomak, trajanje) reela
         drugi_reel = drugi_u_reelu(drugi_words, *slusatelj)
-        tekst, oznaceno = s_oznakama(tekst, edit, words, drugi_reel)
+        tekst, oznaceno = s_oznakama(tekst, edit, words, drugi_reel, u_tekst=oznaka_drugog)
         for r in rijeci:
             r["drugi"] = r["i"] in oznaceno
+    if treci is not None:
+        tekst, oznaceno = s_oznakama(tekst, edit, words, rijeci_teksta(treci), ime=treci_ime)
+        for r in rijeci:
+            r["treci"] = r["i"] in oznaceno
     return {
         **({"titl": titl} if titl is not None else {}),
         "minuta": round(sek / 60, 2),
@@ -146,11 +164,14 @@ def pripremi_reel(proj, ref, k, drugi_words=None, slusatelj=None):
         # M17.3c: Parakeetove riječi reela (vremena reela) — za simulaciju „uzmi Parakeetovo” (`parakeet`)
         **({"drugi_rijeci": [{"w": w["w"], "s": w["s"], "e": w["e"]} for w in drugi_reel]}
            if drugi_reel is not None else {}),
+        **({"treci_tekst": treci, "treci_ime": treci_ime} if treci is not None else {}),
     }
 
 
-def pripremi(rad, drugi=None, slusatelj=False):
-    """RAD paketa načina `reel`; `drugi` = RAD paketa načina `dugo` (Parakeet na cijeloj snimci) ili None."""
+def pripremi(rad, drugi=None, slusatelj=False, treci=None, oznaka_drugog=True):
+    """RAD paketa načina `reel`; `drugi` = RAD paketa načina `dugo` (Parakeet na cijeloj snimci) ili None;
+    `treci` = rezultat `treci_slusatelj.py mjeri` (dict, M17.3d2) ili None."""
+    treci_ime = {"canary": "Canary"}.get((treci or {}).get("model"), (treci or {}).get("model") or "Canary")
     rad = Path(rad)
     ref = json.loads((rad / "referenca.json").read_text(encoding="utf-8"))
     meta = json.loads((rad / "projekti.json").read_text(encoding="utf-8"))
@@ -163,7 +184,9 @@ def pripremi(rad, drugi=None, slusatelj=False):
         if not ime.startswith("reel"):
             raise SystemExit(f"{ime}: titl se mjeri na paketu načina `reel` (svaki govor svoj projekt)")
         sl = (p["pomak"], p["trajanje"]) if slusatelj and dw else None
-        out[ime] = pripremi_reel(rad / ime / "projekt", ref, int(ime[4:]), dw, sl)
+        t = ((treci or {}).get("reelovi") or {}).get(ime)
+        out[ime] = pripremi_reel(rad / ime / "projekt", ref, int(ime[4:]), dw, sl,
+                                 t["tekst"] if t else None, oznaka_drugog, treci_ime)
     return out
 
 
@@ -257,6 +280,18 @@ def kalibracija(skup, pragovi=PRAGOVI):
             oz = {(ime, i) for ime, r in skup.items() for i, w in enumerate(r["rijeci"]) if w.get("drugi")}
             if prag is not None:
                 oz |= {(ime, i) for ime, i, p in sve_p if p < prag}
+            tocno = len(oz & pogresne)
+            uhvaceno = sum(b["pogresaka"] for ime, b in blokovi if any((ime, i) in oz for i in b["rijeci"]))
+            red.append({"prag": naziv, "oznaceno": len(oz), "u_minuti": round(len(oz) / max(minuta, 1e-6), 1),
+                        "udio_rijeci": round(len(oz) / max(rijeci, 1), 3),
+                        "preciznost": round(tocno / max(len(oz), 1), 3),
+                        "odziv": round(uhvaceno / max(ukupno, 1), 3)})
+    # M17.3d2: oznaka trećeg slušatelja (Canary) kakvu bi proizvod upisao, sama i uz Parakeetovu
+    if any("treci" in w for r in skup.values() for w in r["rijeci"]):
+        tn = next((r.get("treci_ime") for r in skup.values() if r.get("treci_ime")), "treći")
+        for naziv, s_drugim in ((f"[{tn}: …] (proizvod)", False), (f"[Parakeet: …] ili [{tn}: …]", True)):
+            oz = {(ime, i) for ime, r in skup.items() for i, w in enumerate(r["rijeci"])
+                  if w.get("treci") or (s_drugim and w.get("drugi"))}
             tocno = len(oz & pogresne)
             uhvaceno = sum(b["pogresaka"] for ime, b in blokovi if any((ime, i) in oz for i in b["rijeci"]))
             red.append({"prag": naziv, "oznaceno": len(oz), "u_minuti": round(len(oz) / max(minuta, 1e-6), 1),
@@ -574,6 +609,9 @@ def main(argv=None):
     p.add_argument("--drugi", help="RAD paketa načina dugo (Parakeet) — drugi motor kao „drugi čitač”")
     p.add_argument("--slusatelj", action="store_true",
                    help="uz --drugi: transcript.txt s oznakama drugog slušatelja (M17.3b, slusatelj.py)")
+    p.add_argument("--treci", help="M17.3d2: treci.json (`treci_slusatelj.py mjeri` / `uvoz`) → oznaka [Canary: …]")
+    p.add_argument("--bez-oznake-drugog", action="store_true",
+                   help="M17.3d2: Parakeet ostaje u podacima (razvrstaj), ali bez oznake u transcript.txt")
     s = sub.add_parser("sigurnost")
     s.add_argument("skup")
     s.add_argument("--md")
@@ -587,7 +625,8 @@ def main(argv=None):
     r.add_argument("--primjeri", type=int, default=8)
     a = ap.parse_args(argv)
     if a.cmd == "pripremi":
-        skup = pripremi(a.rad, a.drugi, a.slusatelj)
+        treci = json.loads(Path(a.treci).read_text(encoding="utf-8")) if a.treci else None
+        skup = pripremi(a.rad, a.drugi, a.slusatelj, treci, not a.bez_oznake_drugog)
         Path(a.izlaz).write_text(json.dumps(skup, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"{len(skup)} reelova, {sum(r['minuta'] for r in skup.values()):.1f} min → {a.izlaz}")
         return

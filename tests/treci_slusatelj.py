@@ -22,6 +22,10 @@ ovdje cijeli reel, da se vidi i koliko griješi tamo gdje whisper ne griješi (�
       dobitka (Claude bi uzeo dio). Curenje: koliko često treći piše kao ZAPISNIK ondje gdje whisper i Parakeet
       čuju isto (zapisnik nije doslovan) — model koji je učio na zapisniku Sabora to radi češće od nezavisnog.
       Glasanje bez Claudea: whisperova riječ zamijenjena kad se Parakeet i treći slažu.
+  python tests/treci_slusatelj.py zadatak skup.json --oznake canary|oba|parakeet --izlaz zadatak.md
+      M17.3d2: zadatak za Claudea (`mjerenje_ispravka.zadatak`) s korakom 7 iz SKILL.md, u kojem je rečenica o
+      oznaci `[Parakeet: …]` zamijenjena rečenicom za mjerenu oznaku (`OZNAKE_KORAKA`). skup.json =
+      `mjerenje_titla_govora.py pripremi … --slusatelj --treci treci.json [--bez-oznake-drugog]`.
 """
 import argparse
 import base64
@@ -52,6 +56,47 @@ MODELI = {
 }
 NAJDULJE_KOMAD = 30.0
 PAKET_OD, PAKET_DO = "=== PAKET SLUSATELJ POCETAK ===", "=== PAKET SLUSATELJ KRAJ ==="
+
+
+# --- M17.3d2: korak 7 s oznakom trećeg slušatelja ------------------------------------------------------------
+
+# Rečenica o Parakeetovoj oznaci u SKILL.md koraku 7 (0.99.40) — zamjenjuje se tekstom za mjerenu inačicu.
+_PARAKEET_OD = "A segment marked `[Parakeet:"
+_PARAKEET_DO = "keep whisper's when it already fits."
+OZNAKE_KORAKA = {
+    "parakeet": None,       # SKILL.md doslovno (M17.3b / c)
+    "canary": (
+        "A segment marked `[Canary: „a” → „b”, …]` shows where a second recognizer (NVIDIA Canary) heard the same "
+        "audio differently: whisper wrote „a”, Canary heard „b”. About 3 in 4 of these spots are whisper errors, "
+        "and they hold about 3 in 4 of all errors — Canary hears spontaneous Croatian better than whisper, but it "
+        "mishears too (it drops or adds short words, writes what was said in tidier written form — „kada” for "
+        "„kad”, „itede” for „itd.” —, gets endings wrong), so it is a hint where to look, not the answer: decide "
+        "each spot by the whole sentence and the sounds — Canary's words, a mix of both, or another "
+        "closest-sounding word when that makes the sentence right; keep whisper's when it already fits."),
+    "oba": (
+        "A segment marked `[Parakeet: „a” → „b”, …]` and / or `[Canary: „a” → „c”, …]` shows where another "
+        "recognizer heard the same audio differently: whisper wrote „a”, Parakeet heard „b”, NVIDIA Canary heard "
+        "„c”. About 2 in 3 of Parakeet's spots and 3 in 4 of Canary's are whisper errors; together they hold about "
+        "3 in 4 of all errors. Canary hears spontaneous Croatian best of the three; where Parakeet and Canary heard "
+        "the same other word, it is right about 4 times in 5. Both mishear too (they write abbreviations as they "
+        "sound, drop or add short words, write tidier forms — „kada” for „kad” —, get endings wrong), so they are "
+        "hints where to look, not the answer: decide each spot by the whole sentence and the sounds — their words, "
+        "a mix, or another closest-sounding word when that makes the sentence right; keep whisper's when it "
+        "already fits."),
+}
+
+
+def korak7_za(oznake, upute=None):
+    """Korak 7 iz SKILL.md s rečenicom o oznaci zamijenjenom za mjerenu inačicu (`OZNAKE_KORAKA`)."""
+    upute = upute if upute is not None else mi.korak7()
+    novo = OZNAKE_KORAKA[oznake]
+    if novo is None:
+        return upute
+    a = upute.find(_PARAKEET_OD)
+    b = upute.find(_PARAKEET_DO, a)
+    if a < 0 or b < 0:
+        raise SystemExit("SKILL.md korak 7: nema rečenice o oznaci [Parakeet: …]")
+    return upute[:a] + novo + upute[b + len(_PARAKEET_DO):]
 
 
 # --- modeli -------------------------------------------------------------------------------------------------
@@ -342,6 +387,10 @@ def main(argv=None):
     u = sub.add_parser("uvoz")
     u.add_argument("log")
     u.add_argument("izlaz")
+    z = sub.add_parser("zadatak", help="M17.3d2: zadatak za Claudea s korakom 7 za oznaku parakeet / canary / oba")
+    z.add_argument("skup")
+    z.add_argument("--oznake", choices=sorted(OZNAKE_KORAKA), required=True)
+    z.add_argument("--izlaz", required=True)
     o = sub.add_parser("ocijeni")
     o.add_argument("skup")
     o.add_argument("treci", nargs="+")
@@ -357,6 +406,10 @@ def main(argv=None):
         izvoz(a.treci)
     elif a.cmd == "uvoz":
         uvoz(a.log, a.izlaz)
+    elif a.cmd == "zadatak":
+        skup = json.loads(Path(a.skup).read_text(encoding="utf-8"))
+        Path(a.izlaz).write_text(mi.zadatak(skup, korak7_za(a.oznake)), encoding="utf-8")
+        print(f"{len(skup)} reelova, oznake {a.oznake} → {a.izlaz}")
     else:
         skup = json.loads(Path(a.skup).read_text(encoding="utf-8"))
         rez = [ocijeni(skup, json.loads(Path(t).read_text(encoding="utf-8"))) for t in a.treci]
