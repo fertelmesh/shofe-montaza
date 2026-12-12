@@ -2,6 +2,22 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-12 — Referentni poluglas: prozori 14 s (jezgra 10 s + 2 s konteksta sa svake strane) (M17.2d2c)
+- **Odluka:** w2v-BERT poluglas se u proizvodu (M17.2d2d / e) računa u **prozorima s preklopom**: snimka se podijeli na jezgre ≤ 10 s (bez rupa, granice na mreži okvira od 20 ms), model dobije jezgru + **2 s sa svake strane** (na početku i kraju snimke manje), iz svakog prozora uzme se samo vjerojatnost jezgre, a poluglasovi se traže na spojenom p cijele snimke (`tests/poluglas_onnx.py`: `komadi_s_preklopom`, `vjerojatnosti_snimke`; prenijeti u `poluglas_bert.py`).
+- **Mjerenje** (`poluglas_onnx.yml`, int8 po kanalu, 4 niti; usporedba s istim modelom u komadima od 30 s):
+  | inačica | Sabor 60 (20,5 min, 41) F1 / vrh RAM-a / s po min | Sabor 160 (31,3 min, 62) F1 / vrh RAM-a / s po min | ukupno odziv / preciznost |
+  |---|---|---|---|
+  | 30 s (referenca) | 1 / 5,3 GB / 14,5 | 1 / 5,3 GB / 23,7 | — |
+  | 10 s bez preklopa | 0,975 / 1,5 GB / 10,1 | 0,959 / 1,5 GB / 18,7 | 0,95 / 0,98 |
+  | 10 + 2 × 1 s | 0,976 / 1,8 GB / 11,8 | 0,976 / 1,8 GB / 21,3 | 0,99 / 0,96 |
+  | 8 + 2 × 2 s | 0,988 / 1,7 GB / 13,2 | **0,992** / 1,8 GB / 25,1 | 0,99 / 0,99 |
+  | **10 + 2 × 2 s** | **1,000** / 1,8 GB / 13,2 | 0,984 / 1,9 GB / 23,7 | **1,00** / 0,98 |
+  | 12 + 2 × 2 s | 1,000 / 2,0 GB / 13,5 | 0,984 / 2,2 GB / 23,2 | 1,00 / 0,98 |
+  Runner na 160 bio je ~2× sporiji (torch 35 s / min, prije 17,6), pa su brzine usporedive samo unutar stupca.
+- **Zašto:** rub od 2 s ukloni sve promašaje na granicama komada (odziv prema 30 s 103 / 103 na obje datoteke; 10 s bez preklopa promaši 5), uz vrh RAM-a < 2 GB (30 s: 5,3 GB) i bez gubitka brzine (manje pažnje T × T nadoknadi ~40 % više obrađenog zvuka). Cilj F1 ≥ 0,99 ispunjen na 60 i ukupno (0,990), na 160 sam 0,984: 2 poluglasa više nego u 30 s — ne zna se jesu li krivi (nema ljudskih oznaka za tu usporedbu), a toliko se razlikuje i sam int8 prema torchu na različitim runnerima (160: na ovom runneru int8 30 s prema torchu F1 0,984, max Δp 0,78; u M17.2d2b 62 / 62, max Δp 0,22 — kvantizirane jezgre onnxruntimea ovise o procesoru). Pravu provjeru (čuje li se „eee”, lažni rezovi) daje `poluglasovi.yml` u M17.2d2e. 8 + 2 × 2 s je jednako dobar ukupno, ali sporiji (više prozora); 12 + 2 × 2 s prelazi 2 GB; rub 1 s je premalo konteksta (lažni poluglasovi na rubu).
+- Alternative: (a) prosjek preklopljenih vjerojatnosti s težinama (crossfade) umjesto rezanja na sredini — složenije, a rezanje već nema promašaja; (b) dulji prozori bez preklopa (15 s, M17.2d2b: 2,1 GB, F1 0,97) — granice i dalje gube poluglas; (c) ograničena pažnja / streaming — model nije za to učen.
+- Izvori: isti postupak (prozori s preklopom, iz svakog samo sredina) koristi NVIDIA NeMo za dugi zvuk — https://github.com/NVIDIA/NeMo/blob/main/tutorials/asr/Streaming_ASR.ipynb ; poslovi: 150352947577 (PR, Sabor 60, 20 min) i 150352966815 (Sabor 160, 31 min).
+
 ## 2026-12-11 — Referentni poluglas (w2v-BERT) u ONNX-u: int8 po kanalu, komadi ~10 s, samo za reel (M17.2d2b)
 - **Odluka:** referentni model `classla/wav2vecbert2-filledPause` (w2v-BERT 2.0, 580,5 M parametara, Apache-2.0) ide u proizvod **samo za reel**, kao ONNX **int8 dinamički kvantiziran po kanalu** (MatMul težine; `onnxruntime.quantization.quantize_dynamic(per_channel=True)`), ulaz modela u **numpyju** (Kaldi log-mel 80, Poveyev prozor, normiranje po pojasu, dva okvira u 160 — isto kao transformersov `SeamlessM4TFeatureExtractor` do 0,0002), izlaz `p` = vjerojatnost poluglasa po 20 ms. Proizvod treba samo onnxruntime (već dolazi s faster-whisperom) — bez torcha i transformersa. Komadi ~10–15 s (ne 30 s) zbog RAM-a; preklapanje rubova → M17.2d2c. Dostava kao datoteka izdanja na GitHubu (M17.2d2d), dugo ostaje MLP (0.99.32).
 - **Mjerenje** (`poluglas_onnx.yml`, GitHub runner 4 vCPU, ParlaSpeech-HR datoteka 160, 31,3 min govora, referenca = isti model u torchu s komadima ≤ 30 s, 62 poluglasa):
