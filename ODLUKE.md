@@ -2,6 +2,22 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-12 — Reel koristi veliki model poluglasa kad je preuzet; duga snimka ostaje na malom (M17.2d2e, 0.99.35)
+- **Odluka:** `poluglas.dopuni_edit` (plan.py) za snimku **kraću od 5 min** (`VELIKI_DO` = `transcribe.PARAKEET_OD`, granica reel / epizoda koju Shofe već koristi) uzima **w2v-BERT** (`poluglas_bert`) kad je preuzet; inače, za dulju snimku ili kad veliki baci grešku (nema onnxruntimea, pokvarena datoteka) — mali model kao prije, uz poruku. `SHOFE_POLUGLAS_VELIKI=0` nikad, `=1` i za dugu snimku. Intervali velikog modela kakvi jesu (prag 0,5, ≥ 0,08 s, bez ruba snimke), `p` = najveća vjerojatnost u intervalu. Poluglas koji bi izrezao pola nerazvučene riječi (`zastiti`, isto pravilo kao za mali) se **ne baca** nego upiše sa `"zadrzi": true, "zastita": "rijec"` — vidi se u edit.json i može se uključiti. `edit.json "poluglasovi_model"`. Skidanje i dalje samo na zahtjev.
+- **Mjerenje** (`poluglasovi.yml`, PR #202, Sabor datoteka 60 — nijedan model je nije vidio, 32,2 min, 64 poluglasa; reel = svaki govor svoj projekt, whisper; isti transkripti u oba posla):
+  | | čuje se | s u videu | rezova iz zvuka | lažnih | pokvarenih riječi |
+  |---|---|---|---|---|---|
+  | reel, mali (0.99.32) | 20 / 64 (31 %) | 8,1 s | 49 | 3 (0,84 s) | 0 |
+  | **reel, veliki** | **2 / 64 (3 %)** | 1,4 s | 62 | **0** | 0 |
+  | reel, veliki bez zaštite | 1 / 64 (2 %) | 1,2 s | 63 | 0 | 0 |
+  | dugo, mali (bez promjene) | 23 / 64 (36 %) | 7,7 s | 40 | 3 | 0 |
+  Cilj iz ROADMAP-a (čuje se ≤ 2 od 10 uz ≤ 0,3 lažna / min) ✅. Brzina: posao s velikim modelom trajao je **~30 s dulje po minuti reela** (svih 29 projekata 29–35 s / min, dosljedno) — 2,5× više od `poluglas_bert.py --mjeri` na čistom runneru (12 s / min). Uzrok nije izmjeren (učitavanje modela po projektu ~1 s ne objašnjava to; runneri se razlikuju do 2×, M17.2d2c) → M17.2d2f.
+- **Zašto:** razlika u kvaliteti je velika (10× manje „eee” koje se čuje), a cijena (~pola minute na reel od minute) plaća se samo ako je Marko sam skinuo model. Za sat epizode to bi bilo 15–30 min više samo za poluglasove — previše, mali ostaje. Zaštita kratkih riječi ostaje uključena: u ovom mjerenju zadržala je samo jedan poluglas (pravi „eee” na kraju „a”, 0,18 s), a mali model je bez nje rezao prave riječi (M17.2b: 9 → 2); jedan slučaj nije dovoljan za promjenu — `bez-zastite` se mjeri uz svaki budući PR.
+- **Ograničenje mjerenja:** referenca je isti model (torch, komadi ≤ 30 s), pa 3 % mjeri koliko dobro rez makne ono što model nađe (transkripcija, rubovi rezova, prozori), ne točnost modela prema čovjeku (kartica modela: F1 0,91 na ParlaSpeech-HR). Prava provjera je Markov reel (#38, #188).
+- Alternative: (a) veliki i za dugu snimku — 15–30 min više za epizodu; (b) samo veliki tamo gdje mali nađe kandidata (kaskada) — brže, ali mali propusti 30 % i oni se onda nikad ne bi našli; (c) skidanje pri prvom reelu — 815 MB bez pitanja; ostaje na zahtjev; (d) zaštitu ukinuti za veliki model — 1 / 64 manje, premalo podataka.
+- Nova ovisnost: nema.
+- Izvori: https://huggingface.co/classla/wav2vecbert2-filledPause (F1 0,91 prema ljudskim oznakama) ; posao 150493223588 (veliki), 150493223592 (mali), 150493223575 (dugo).
+
 ## 2026-12-12 — Veliki model poluglasa: kontrolna suma u kodu, provjera skidanja bez torcha (M17.2d2d2)
 - **Odluka:** sha256 objavljene datoteke (`a2bdfb79…e064`, iz `.sha256` izdanja i README-a, lokalno provjereno skidanjem kroz `doctor.py`) upisan je u `poluglas_bert.SHA256`; `.sha256` iz izdanja čita se samo ako je konstanta prazna. Novi CI `poluglas_preuzimanje.yml` (PR na `poluglas_bert.py` / `doctor.py` + ručno) radi ono što Marko radi: čista mapa modela, `doctor.py --preuzmi poluglas` dvaput, `poluglas_bert.py --mjeri` na govoru iz Sabora, na Linuxu i Windowsu; provjere: svaki nađe poluglas, Linux ↔ Windows F1 ≥ 0,9. Slaganje s torchom i dalje samo u `poluglas_izdanje.yml` (treba torch + transformers + HuggingFace; ~9 min).
 - **Zašto:** suma iz istog izdanja štiti samo od pokvarenog skidanja; suma u kodu štiti i od datoteke koja je u izdanju zamijenjena (ručno ili ponovnim pokretanjem sa `zamijeni`) — proizvod tada odbije datoteku umjesto da tiho daje drugačije rezove. Vrh RAM-a na Windowsu: `GetProcessMemoryInfo` (`PeakWorkingSetSize`) preko ctypesa, bez nove ovisnosti (psutil bi bio BSD-3, ali nepotreban za jedan broj).
