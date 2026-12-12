@@ -20,8 +20,16 @@ Od 0.99.32 (M17.2e, buka auta za Sunčani4M) model je učen i na istim govorima 
 buke po mel pojasu oduzeta u snazi) — isprobano, s dovoljno bučnih podataka isto kao bez, pa ga isporučeni
 model ne traži (ODLUKE.md M17.2e1).
 
+M17.2d2e: kad je **veliki model** preuzet (`doctor.py --preuzmi poluglas`, `poluglas_bert.py`: w2v-BERT, onaj
+kojim se mjeri), snimka kraća od 5 min (reel) ide kroz njega umjesto kroz mali model; dulja (epizoda: ~15 s po
+minuti bi bilo 15 min za sat) ostaje na malom. `SHOFE_POLUGLAS_VELIKI=0` = nikad, `=1` = i za dugu snimku.
+Ako veliki ne radi (nema onnxruntimea, pokvarena datoteka), ide mali i ispiše zašto. Nađeni poluglas koji bi
+izrezao pola „normalne” (nerazvučene) riječi velikim modelom se ne baca nego upiše sa `"zadrzi": true` i
+`"zastita": "rijec"` (vidi se u edit.json, može se uključiti).
+
 edit.json "poluglasovi": [{"od", "do", "p"}] — render.py izreže te dijelove i usred riječi (riječ ostaje u titlu);
-"zadrzi": true = ipak ostavi (ne reži). SHOFE_POLUGLASOVI=0 isključi.
+"zadrzi": true = ipak ostavi (ne reži). edit.json "poluglasovi_model": "mali" | "veliki". SHOFE_POLUGLASOVI=0
+isključi.
 """
 import math
 import os
@@ -64,8 +72,35 @@ BUKA_POD = 0.1
 GOVOR_POJASI = slice(5, 26)  # mel pojasi ~300–4500 Hz: razina okvira bez brujanja motora
 
 
+VELIKI_DO = 300.0            # s: veliki model (w2v-BERT) za snimke kraće od toga (= transcribe.PARAKEET_OD, reel)
+_NE = ("0", "ne", "false", "off", "no")
+_DA = ("1", "da", "true", "on", "yes", "uvijek")
+
+
 def ukljuceno():
-    return (os.environ.get("SHOFE_POLUGLASOVI") or "").strip().lower() not in ("0", "ne", "false", "off")
+    return (os.environ.get("SHOFE_POLUGLASOVI") or "").strip().lower() not in _NE
+
+
+def nacin_velikog():
+    """SHOFE_POLUGLAS_VELIKI: "ne" (nikad), "da" (i za dugu snimku) ili "auto" (zadano: reel, ako je preuzet)."""
+    v = (os.environ.get("SHOFE_POLUGLAS_VELIKI") or "").strip().lower()
+    return "ne" if v in _NE else "da" if v in _DA else "auto"
+
+
+def koristi_veliki(trajanje, ima_model=None):
+    """Treba li za snimku od `trajanje` s uzeti veliki model? (False i kad nije preuzet.)"""
+    n = nacin_velikog()
+    if n == "ne":
+        return False
+    if n == "auto" and trajanje >= VELIKI_DO:
+        return False
+    if ima_model is None:
+        try:
+            import poluglas_bert
+            ima_model = poluglas_bert.ima_model()
+        except Exception:  # noqa: BLE001
+            return False
+    return bool(ima_model)
 
 
 # ---------------------------------------------------------------- značajke
@@ -431,6 +466,37 @@ def za_edit(nadjeni):
     return [{"od": a, "do": b, "p": q} for a, b, q in nadjeni]
 
 
+def iz_velikog(intervali_bert, p, words, okvir=OKVIR):
+    """Intervali velikog modela [(od, do)] + p po 20 ms → edit "poluglasovi". Onaj koji bi izrezao pola
+    nerazvučene riječi (`zastiti`) ostaje upisan, ali sa "zadrzi": true i "zastita": "rijec"."""
+    p = np.asarray(p, np.float32).reshape(-1)
+    nadjeni = []
+    for a, b in intervali_bert:
+        i, j = int(round(a / okvir)), max(int(round(b / okvir)), int(round(a / okvir)) + 1)
+        q = float(p[i:j].max()) if len(p[i:j]) else 0.0
+        nadjeni.append((round(float(a), 3), round(float(b), 3), round(q, 3)))
+    ok = set(zastiti(nadjeni, words))
+    out = []
+    for a, b, q in nadjeni:
+        z = {"od": a, "do": b, "p": q}
+        if (a, b, q) not in ok:
+            z.update({"zadrzi": True, "zastita": "rijec"})
+        out.append(z)
+    return out
+
+
+def nadji_veliki(samples, words, sr=SR, vjerojatnosti=None, tijek=None):
+    """Zvuk → edit "poluglasovi" velikim modelom (poluglas_bert, w2v-BERT). Greška → poluglas_bert.Greska / ImportError."""
+    import poluglas_bert
+    x = np.asarray(samples)
+    if x.dtype == np.int16:
+        x = x.astype(np.float32) / 32768.0
+    if sr != SR:
+        raise ValueError(f"treba {SR} Hz")
+    pol, p = poluglas_bert.poluglasovi(x.astype(np.float32, copy=False), vjerojatnosti=vjerojatnosti, tijek=tijek)
+    return iz_velikog(pol, p, words)
+
+
 def iz_edita(edit):
     """edit.json "poluglasovi" → [(od, do)] za rez ("zadrzi": false se preskače)."""
     out = []
@@ -453,9 +519,14 @@ def izvor(proj):
     return None
 
 
-def dopuni_edit(proj, edit, words):
-    """plan.py: upiše edit["poluglasovi"] iz zvuka projekta. → broj nađenih ili None (isključeno / nema zvuka)."""
-    if not ukljuceno() or not isinstance(edit, dict) or not MODEL.exists():
+def _ispis(*a):
+    print(*a, flush=True)
+
+
+def dopuni_edit(proj, edit, words, ispis=_ispis, vjerojatnosti=None):
+    """plan.py: upiše edit["poluglasovi"] (i "poluglasovi_model") iz zvuka projekta. → broj poluglasova za rez
+    ili None (isključeno / nema zvuka). Reel s preuzetim velikim modelom → veliki (M17.2d2e), inače mali."""
+    if not ukljuceno() or not isinstance(edit, dict):
         return None
     src = izvor(proj)
     if src is None:
@@ -464,7 +535,19 @@ def dopuni_edit(proj, edit, words):
     x = decode_audio(src)
     if x is None or not len(x):
         return None
+    trajanje = len(x) / SR
+    if vjerojatnosti is not None or koristi_veliki(trajanje):
+        try:
+            ispis(f"Poluglasovi velikim modelom (w2v-BERT, {trajanje / 60:.1f} min zvuka; ~10–30 s po minuti)…")
+            edit["poluglasovi"] = nadji_veliki(x, words, vjerojatnosti=vjerojatnosti)
+            edit["poluglasovi_model"] = "veliki"
+            return sum(z.get("zadrzi") is not True for z in edit["poluglasovi"])
+        except Exception as e:  # noqa: BLE001 — veliki je dodatak: bilo kakva greška → mali model kao prije
+            ispis(f"[!!] veliki model poluglasa nije uspio ({str(e)[:200]}) — ide mali model")
+    if not MODEL.exists():
+        return None
     edit["poluglasovi"] = za_edit(nadji(x, words))
+    edit["poluglasovi_model"] = "mali"
     return len(edit["poluglasovi"])
 
 
@@ -480,8 +563,9 @@ def main():
     if n is None:
         sys.exit("nema zvuka (source.mp4) ili je isključeno (SHOFE_POLUGLASOVI=0)")
     for z in e["poluglasovi"]:
-        print(f"{fmt_time(z['od'])}–{fmt_time(z['do'])}  ({z['do'] - z['od']:.2f} s, p {z['p']:.2f})")
-    print(f"{n} poluglasova")
+        print(f"{fmt_time(z['od'])}–{fmt_time(z['do'])}  ({z['do'] - z['od']:.2f} s, p {z['p']:.2f})"
+              + ("  ostaje (pola kratke riječi)" if z.get("zadrzi") is True else ""))
+    print(f"{n} poluglasova ({e.get('poluglasovi_model')} model)")
 
 
 if __name__ == "__main__":

@@ -311,3 +311,122 @@ def test_cli_mjeri(tmp_path):
     assert len(json.loads(r.stdout)) == 1 and "po minuti" in r.stderr
     mj = json.loads((tmp_path / "m.json").read_text(encoding="utf-8"))
     assert mj["poluglasova"] == 1 and abs(mj["poluglasovi"][0][0] - 5.0) < 0.1 and mj["minuta"] == 0.2
+
+
+# --- M17.2d2e: plan.py u reelu koristi veliki model kad je preuzet ----------------------------------------------
+
+def _projekt_wav(proj, x):
+    import wave
+    proj.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(proj / "source.wav"), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes((np.clip(x, -1, 1) * 32767).astype(np.int16).tobytes())
+    return proj
+
+
+def _model_u_mapi(tmp_path, monkeypatch):
+    """Sićušan „detektor tona” na mjestu pravog modela (SHOFE_MODELI)."""
+    mapa = tmp_path / "modeli"
+    monkeypatch.setenv("SHOFE_MODELI", str(mapa))
+    put = pb.put_modela()
+    put.parent.mkdir(parents=True, exist_ok=True)
+    _ton_model(put.parent)
+    (put.parent / "m.onnx").replace(put)
+    return put
+
+
+def test_koristi_veliki_po_trajanju_i_postavci(monkeypatch):
+    import poluglas
+    monkeypatch.delenv("SHOFE_POLUGLAS_VELIKI", raising=False)
+    assert poluglas.nacin_velikog() == "auto"
+    assert poluglas.koristi_veliki(60.0, ima_model=True)
+    assert not poluglas.koristi_veliki(60.0, ima_model=False)          # nije preuzet → mali
+    assert not poluglas.koristi_veliki(poluglas.VELIKI_DO, ima_model=True)   # duga snimka → mali
+    monkeypatch.setenv("SHOFE_POLUGLAS_VELIKI", "1")
+    assert poluglas.koristi_veliki(3600.0, ima_model=True)
+    assert not poluglas.koristi_veliki(3600.0, ima_model=False)
+    monkeypatch.setenv("SHOFE_POLUGLAS_VELIKI", "0")
+    assert not poluglas.koristi_veliki(30.0, ima_model=True)
+
+
+def test_iz_velikog_p_i_zastita_kratke_rijeci():
+    import poluglas
+    p = np.zeros(200, np.float32)
+    p[50:70] = 0.8
+    p[55] = 0.95
+    p[120:130] = 0.7
+    words = [{"w": "dakle", "s": 0.6, "e": 1.5},          # razvučena preko „eee” (1,0–1,4 s) → reže se
+             {"w": "je", "s": 2.38, "e": 2.6}]            # kratka normalna riječ, 2,4–2,6 s pokriva cijelu → ostaje
+    out = poluglas.iz_velikog([(1.0, 1.4), (2.4, 2.6)], p, words)
+    assert out[0] == {"od": 1.0, "do": 1.4, "p": 0.95}
+    assert out[1]["zadrzi"] is True and out[1]["zastita"] == "rijec" and out[1]["p"] == 0.7
+    assert poluglas.iz_edita({"poluglasovi": out}) == [(1.0, 1.4)]
+
+
+def test_dopuni_edit_reel_veliki_model(tmp_path, monkeypatch):
+    """Reel (20 s) s preuzetim modelom → poluglasovi iz velikog modela, edit "poluglasovi_model": "veliki"."""
+    import poluglas
+    monkeypatch.delenv("SHOFE_POLUGLASOVI", raising=False)
+    monkeypatch.delenv("SHOFE_POLUGLAS_VELIKI", raising=False)
+    _model_u_mapi(tmp_path, monkeypatch)
+    proj = _projekt_wav(tmp_path / "p", _sum_s_tonom(20.0, [(5.0, 5.6), (12.0, 12.4)]))
+    words = [{"w": "Dobar", "s": 0.5, "e": 4.9}, {"w": "dan", "s": 5.7, "e": 11.9}]
+    e, poruke = {}, []
+    n = poluglas.dopuni_edit(proj, e, words, ispis=poruke.append)
+    assert e["poluglasovi_model"] == "veliki" and n == 2, (e, poruke)
+    (a, b), (c, d) = [(z["od"], z["do"]) for z in e["poluglasovi"]]
+    assert abs(a - 5.0) < 0.1 and abs(b - 5.6) < 0.1 and abs(c - 12.0) < 0.1 and abs(d - 12.4) < 0.1
+    assert any("velikim modelom" in m for m in poruke)
+    # isključen → mali model (isti projekt)
+    monkeypatch.setenv("SHOFE_POLUGLAS_VELIKI", "0")
+    e2 = {}
+    poluglas.dopuni_edit(proj, e2, words, ispis=poruke.append)
+    assert e2["poluglasovi_model"] == "mali"
+
+
+def test_dopuni_edit_duga_snimka_mali_model(tmp_path, monkeypatch):
+    import poluglas
+    monkeypatch.delenv("SHOFE_POLUGLAS_VELIKI", raising=False)
+    _model_u_mapi(tmp_path, monkeypatch)
+    monkeypatch.setattr(poluglas, "VELIKI_DO", 10.0)       # „duga” = od 10 s (umjesto 5 min)
+    proj = _projekt_wav(tmp_path / "p", _sum_s_tonom(12.0, [(5.0, 5.6)]))
+    e = {}
+    poluglas.dopuni_edit(proj, e, [{"w": "dan", "s": 0.5, "e": 11.0}], ispis=lambda *a: None)
+    assert e["poluglasovi_model"] == "mali"
+
+
+def test_dopuni_edit_pokvaren_veliki_ide_mali(tmp_path, monkeypatch):
+    import poluglas
+    monkeypatch.delenv("SHOFE_POLUGLAS_VELIKI", raising=False)
+    monkeypatch.setenv("SHOFE_MODELI", str(tmp_path / "modeli"))
+    put = pb.put_modela()
+    put.parent.mkdir(parents=True)
+    put.write_bytes(b"nije onnx")
+    proj = _projekt_wav(tmp_path / "p", _sum_s_tonom(8.0, [(3.0, 3.5)]))
+    e, poruke = {}, []
+    n = poluglas.dopuni_edit(proj, e, [{"w": "dan", "s": 0.5, "e": 7.0}], ispis=poruke.append)
+    assert e["poluglasovi_model"] == "mali" and n == len(e["poluglasovi"])
+    assert any(m.startswith("[!!] veliki model") for m in poruke)
+
+
+def test_plan_py_ispise_veliki_model(tmp_path, monkeypatch):
+    """Pravi plan.py na projektu s transkriptom: edit.json s velikim modelom, ispis kaže koliko ostaje."""
+    import json
+    import os
+    _model_u_mapi(tmp_path, monkeypatch)
+    proj = _projekt_wav(tmp_path / "p", _sum_s_tonom(20.0, [(5.0, 5.6), (9.0, 9.3)]))
+    words = [{"w": "Dobar", "s": 0.5, "e": 5.8, "p": 0.9}, {"w": "je", "s": 8.98, "e": 9.3, "p": 0.9},
+             {"w": "dan.", "s": 9.4, "e": 10.0, "p": 0.9}]
+    tr = {"jezik": "hr", "segmenti": [{"od": 0.5, "do": 10.0, "tekst": "Dobar je dan.", "rijeci": words}],
+          "words": words, "segments": [{"start": 0.5, "end": 10.0, "text": "Dobar je dan.", "words": words}]}
+    (proj / "transcript.json").write_text(json.dumps(tr), encoding="utf-8")
+    env = dict(os.environ, SHOFE_MODELI=os.environ["SHOFE_MODELI"], PYTHONUTF8="1")
+    env.pop("SHOFE_POLUGLAS_VELIKI", None)
+    r = subprocess.run([sys.executable, str(SCRIPTS / "plan.py"), str(proj)], capture_output=True, text=True,
+                       encoding="utf-8", env=env)
+    assert r.returncode == 0, r.stderr + r.stdout
+    e = json.loads((proj / "edit.json").read_text(encoding="utf-8"))
+    assert e["poluglasovi_model"] == "veliki"
+    assert "veliki model" in r.stdout and "1 ostaje" in r.stdout, r.stdout
