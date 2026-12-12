@@ -142,6 +142,13 @@ def test_drugi_motor_kao_drugi_citac(tmp_path):
 def test_jednakovrijedno_zapisnik_sabora():
     assert mi.jednakovrijedno("Vlada RH, EU i PDV, kada tzv.") == \
         mi.jednakovrijedno("vlada Republike Hrvatske, Europske unije i poreza na dodanu vrijednost, kad takozvani")
+    # M17.3c: lokativ „Republici”, padež kratice („EU-a”), približni broj („desetak” = „10-ak”)
+    assert mi.jednakovrijedno("u Republici Hrvatskoj i RH-u") == ["u", "rh", "i", "rh"]
+    assert mi.jednakovrijedno("članice EU-a, PDV-om") == mi.jednakovrijedno("članice Europske unije, porezom na dodanu vrijednost")
+    assert mi.jednakovrijedno("desetak godina, 80-ak ljudi, stotinjak") == \
+        mi.jednakovrijedno("10-ak godina, osamdesetak ljudi, 100-injak")
+    assert mi.jednakovrijedno("republikanci hrvatski") == ["republikanci", "hrvatski"]
+    assert mi.jednakovrijedno("akcija deset") == ["akcija", "10"]
     assert mi.jednakovrijedno("sada")[0] == "sad"
     assert mi.jednakovrijedno("kadar") == ["kadar"]
 
@@ -167,3 +174,100 @@ def test_slusatelj_oznake_u_transcript_txt(tmp_path):
     assert "[Parakeet: …] (proizvod)" in {r["prag"] for r in k["pragovi"]}
     # bez --slusatelj kao prije
     assert "Parakeet" not in mtg.pripremi(rad, dugo)["reel01"]["transcript_txt"]
+
+
+def _skup_razreda():
+    """Jedan reel: referenca, whisperov titl, Parakeet (druga_citanja + drugi_rijeci), oznake drugog slušatelja."""
+    ref = "mi smo danas donijeli dobar zakon o radu i to je to"
+    whisper = "mi smo danas donjeli dobar zakon o radu i to je to"   # donjeli: krivo, Parakeet točno
+    tekst = "Mi smo danas donjeli dobar zakon o radu i to je to."
+    rijeci = [{"w": w, "p": 0.9, "seg": 1 if k < 7 else 2, "i": k, "drugi": w == "donjeli"}
+              for k, w in enumerate(whisper.split())]
+    park = "mi smo danas donijeli dobar zakon o radu i to je to"
+    return {"reel00": {
+        "minuta": 1.0, "referenca": ref, "recenice": [ref],
+        "odsjecci": [{"id": 1, "od": 0, "do": 3, "tekst": " ".join(tekst.split()[:7])},
+                     {"id": 2, "od": 3, "do": 6, "tekst": " ".join(tekst.split()[7:])}],
+        "rijeci": rijeci, "druga_citanja": [{"recenica": 0, "tekst": park, "udio": 1.0}],
+        "drugi_rijeci": [{"w": w, "s": k * 0.4, "e": k * 0.4 + 0.3} for k, w in enumerate(park.split())]}}
+
+
+def test_razvrstaj_razredi():
+    skup = _skup_razreda()
+    rz = mtg.razvrstaj(skup, {
+        "nije": {},                                                             # Claude ništa
+        "uzeo": {"reel00": {"1": "Mi smo danas donijeli dobar zakon o"}},       # uzeo Parakeetovo
+        "pokvario": {"reel00": {"1": "Mi smo danas donjeli dobar zakon u",      # „o” → „u”: pokvareno
+                                "2": "radu sa to je to."}},                      # „i” → „sa”: pokvareno
+    })
+    st = rz["stanja"]
+    assert st["prije"]["razredi"]["Parakeet točno, označeno"] == 1 and st["prije"]["ukupno"] == 1
+    assert st["nije"]["razredi"]["Parakeet točno, označeno"] == 1
+    assert st["uzeo"]["ukupno"] == 0
+    assert st["pokvario"]["razredi"]["pokvareno"] == 2
+    assert st["pokvario"]["razredi"]["Parakeet točno, označeno"] == 1
+    md = mtg.tablica_razreda(rz)
+    assert "Parakeet točno, označeno" in md and "| **ukupno** |" in md
+
+
+def test_razvrstaj_oba_motora_isto_inacica_i_bez_oznake():
+    skup = _skup_razreda()
+    r = skup["reel00"]
+    r["referenca"] = r["recenice"][0] = "mi smo danas donijeli dobar zakon o radu sa to je to"
+    # „i” ↔ „sa”: zapisnik drukčije od oba motora; Parakeet čuje „i” kao whisper
+    rz = mtg.razvrstaj(skup, {"A": {"reel00": {"1": "Mi smo danas donijeli dobar zakon o"}}})
+    assert rz["stanja"]["A"]["razredi"]["oba motora isto"] == 1
+    # inačica: zapisnik „sa”, titl „s”
+    r["odsjecci"][1]["tekst"] = "radu s to je to."
+    rz = mtg.razvrstaj(skup, {"A": {"reel00": {"1": "Mi smo danas donijeli dobar zakon o"}}})
+    assert rz["stanja"]["A"]["razredi"]["inačica"] == 1
+    assert mtg.je_inacica(["šta", "sa"], ["što", "s"]) and not mtg.je_inacica(["bi"], ["bih"])
+    # Parakeet točno, ali bez oznake
+    skup = _skup_razreda()
+    for w in skup["reel00"]["rijeci"]:
+        w["drugi"] = False
+    assert mtg.razvrstaj(skup, {})["stanja"]["prije"]["razredi"]["Parakeet točno, bez oznake"] == 1
+
+
+def test_vrsta_neslaganja_i_uzmi_parakeetovo():
+    assert mtg.vrsta_neslaganja("donjeli", "donijeli") == "zamjena"
+    assert mtg.vrsta_neslaganja("dobri", "dobra") == "nastavak"
+    assert mtg.vrsta_neslaganja("da", "da je") == "whisper ispustio"
+    assert mtg.vrsta_neslaganja("da je", "da") == "whisper višak"
+    assert mtg.vrsta_neslaganja("Republike Hrvatske", "u erha") == "kratica"
+    assert mtg.vrsta_neslaganja("SDP", "esdepa") == "kratica"
+    skup = _skup_razreda()
+    pk = mtg.parakeet(skup)
+    z = pk["vrste"]["zamjena"]
+    assert z["oznaka"] == 1 and z["bolje"] == 1 and z["popravljeno"] == 1
+    # nakon Claudea koji je dirao taj odsječak: oznaka se ne broji
+    pk2 = mtg.parakeet(skup, {"reel00": {"1": "Mi smo danas donijeli dobar zakon o"}})
+    assert pk2["nakon"] and sum(v["oznaka"] for v in pk2["vrste"].values()) == 0
+    # nakon Claudea koji je dirao drugi odsječak: oznaka ostaje i Parakeet popravi
+    pk3 = mtg.parakeet(skup, {"reel00": {"2": "radu i to je to."}})
+    assert pk3["vrste"]["zamjena"]["popravljeno"] == 1
+    assert "nakon Claudea (B)" in mtg.tablica_parakeeta(pk3, naziv="B")
+
+
+def test_razvrstaj_cli(tmp_path, capsys):
+    skup = tmp_path / "skup.json"
+    skup.write_text(json.dumps(_skup_razreda(), ensure_ascii=False), encoding="utf-8")
+    isp = tmp_path / "a.json"
+    isp.write_text(json.dumps({"reel00": {"1": "Mi smo danas donijeli dobar zakon o"}}), encoding="utf-8")
+    mtg.main(["razvrstaj", str(skup), "--ispravci", f"A={isp}", "--json", str(tmp_path / "r.json"),
+              "--md", str(tmp_path / "r.md")])
+    out = capsys.readouterr().out
+    assert "Što ostaje u titlu" in out and "Uzmi Parakeetovo" in out
+    r = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
+    assert r["stanja"]["A"]["ukupno"] == 0 and set(r["parakeet"]) == {"prije", "A"}
+
+
+def test_pripremi_nosi_parakeetove_rijeci_reela(tmp_path):
+    rad = _rad_s_recenicama(tmp_path)
+    for k in range(2):
+        (rad / f"reel{k:02d}" / "projekt" / "transcript.txt").write_text("   #1   00:00.00-00:02.50  t\n",
+                                                                         encoding="utf-8")
+    dugo = _dugo(tmp_path)
+    skup = mtg.pripremi(rad, dugo, slusatelj=True)
+    assert all("drugi_rijeci" in r for r in skup.values())
+    assert "drugi_rijeci" not in mtg.pripremi(rad, dugo)["reel00"]
