@@ -693,14 +693,24 @@ def speaker_stats(segs, imena=None):
 
 # ---------------------------------------------------------------- riječi
 
-def _overlap_speaker(w, segs):
+PREKLOP_ZNATNO = 0.5   # M18.4b3b: riječ „u preklopu” odsječaka kad ih oba pokrivaju barem pola riječi
+
+
+def _overlap_speaker(w, segs, kraci=False):
+    """Govornik riječi: odsječak s najvećim preklapanjem. M18.4b3b (`kraci`, samo na zahtjev): kad riječ znatno
+    pokrivaju odsječci dvaju govornika (upadica, potvrda preko tuđe rečenice), govornik kraćeg odsječka."""
     best, bo = None, 0.0
+    znatni = []
     for s in segs:
         if s["od"] >= w["e"]:
             break
         o = min(s["do"], w["e"]) - max(s["od"], w["s"])
         if o > bo:
             best, bo = s["govornik"], o
+        if kraci and o > 0 and o >= PREKLOP_ZNATNO * max(w["e"] - w["s"], 1e-3):
+            znatni.append(s)
+    if kraci and len({s["govornik"] for s in znatni}) > 1:
+        return min(znatni, key=lambda s: (s["do"] - s["od"], s["od"]))["govornik"]
     if best:
         return best
     # riječ u rupi između odsječaka: najbliži odsječak
@@ -709,14 +719,19 @@ def _overlap_speaker(w, segs):
     return near["govornik"]
 
 
-def assign_words(words, segs, min_run=2, min_dur=0.5, odgovor=True):
+def assign_words(words, segs, min_run=2, min_dur=0.5, odgovor=True, preklop=None):
     """Svakoj riječi dodaj 'g'. Kratki otoci (manje od min_run riječi i kraći od min_dur s)
     unutar govora istog govornika pripisuju se tom govorniku: model zna promašiti granicu za riječ.
-    M18.4b3: osim kad govornik prije otoka završi rečenicu — „Je li to istina?” „Je.” je odgovor drugoga."""
+    M18.4b3: osim kad govornik prije otoka završi rečenicu — „Je li to istina?” „Je.” je odgovor drugoga.
+    M18.4b3b: `preklop="kraci"` (ili SHOFE_GOVORNICI_PREKLOP=kraci; mjerni prekidač) — riječ u preklopu
+    odsječaka dvaju govornika dobije govornika kraćeg odsječka."""
     if not segs:
         return [dict(w) for w in words]
+    if preklop is None:
+        preklop = os.environ.get("SHOFE_GOVORNICI_PREKLOP", "")
+    kraci = preklop.strip().lower() == "kraci"
     segs = sorted(segs, key=lambda s: s["od"])
-    labs = [_overlap_speaker(w, segs) for w in words]
+    labs = [_overlap_speaker(w, segs, kraci) for w in words]
     # izgladi otoke
     i = 0
     while i < len(labs):
