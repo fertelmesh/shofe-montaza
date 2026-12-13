@@ -48,7 +48,17 @@ KOMADIC_MAX = 20.0  # … (ali najviše KOMADIC_MAX s) je komadić, ne govornik
 # je često odlomljen komad istog čovjeka (sličnost sa svojim glasom ~0,5, ispod SPOJI). Mali grozd zato ostaje
 # govornik samo ako je glas jasno drugačiji: spaja se s drugim grozdom već od sličnosti SPOJI_MALI.
 SPOJI_MALI = 0.45
-MIN_GOVOR = 0.3     # kraći komadi govora se zanemaruju (s)
+# M18.4b2 (ODLUKE.md): tihi sudionik razgovora (AMI TS3003a, −55 dBFS) u sherpa-onnxu ne dobije svoj grozd nego
+# 5–6 komadića od 2–9 s (zajedno ~30 s), a glavni govornik bude u 4–5 pravih grozdova. S --broj 4 spajanje stane
+# na 4 i ostavi glavnog razbijenog (3 dijela sličnosti 0,93–0,95), a tihi nestanu u komadićima. Zato se komadići
+# istog glasa zbroje u skupinu; skupina dovoljno drugačijeg glasa postane govornik:
+#   s --broj: kad bi među N govornika ostala dva sličnija od SPOJI_SIGURNO (isti čovjek), a skupina ima barem
+#             SKUPINA_MIN_S govora i glas različit od svih (sličnost < SPOJI);
+#   bez --broj: skupina s barem toliko govora koliko treba pravom grozdu i glasom jasno drugačijim (< SPOJI_MALI).
+# SHOFE_GOVORNICI_TIHI=0 isključi (staro ponašanje).
+SPOJI_SIGURNO = 0.75
+SKUPINA_MIN_S = 10.0
+MIN_GOVOR = 0.3    # kraći komadi govora se zanemaruju (s)
 MIN_PAUZA = 0.5     # kraće pauze istog govornika se spajaju (s)
 # Pomak prozora segmentacije (prozor je 10 s; ODLUKE.md, M7.4a). Na kratkoj snimci 1 s kao pyannote,
 # na dugoj (epizoda) 2,5 s: 2,5× manje prozora i glasova za usporediti, ista točnost na satu govora.
@@ -356,7 +366,100 @@ def slicnosti_grozdova(raw, embs):
     return {f"{a}-{b}": round(float(c[a] @ c[b]), 3) for i, a in enumerate(ks) for b in ks[i + 1:]}
 
 
-def grupiraj(raw, embs, n=None, spoji=SPOJI, info=None, spoji_mali=SPOJI_MALI):
+def _tihi_ukljuceno():
+    return os.environ.get("SHOFE_GOVORNICI_TIHI", "1").strip().lower() not in ("0", "ne", "no", "false", "off")
+
+
+def _pohlepno_spoji(cent, tez, prag):
+    """Grupe ključeva: uvijek najsličniji par (prosjek glasova × težina) dok je sličnost ≥ prag.
+    cent {k: vektor (zbroj, ne mora biti jedinični)}. Vrati [(skup ključeva, zbroj vektora, težina)]."""
+    grupe = [({k}, cent[k], tez[k]) for k in sorted(cent)]
+    while len(grupe) > 1:
+        c = [_unit(g[1]) for g in grupe]
+        i, j, sim = max(((i, j, float(c[i] @ c[j])) for i in range(len(grupe)) for j in range(i + 1, len(grupe))),
+                        key=lambda t: t[2])
+        if sim < prag:
+            break
+        a, b = grupe[i], grupe[j]
+        grupe[i] = (a[0] | b[0], a[1] + b[1], a[2] + b[2])
+        del grupe[j]
+    return grupe
+
+
+def _tihe_skupine(raw, embs, out, info, n, spoji, spoji_mali):
+    """M18.4b2: skupine komadića jednog glasa koje treba proglasiti govornicima (vidi SPOJI_SIGURNO).
+    out: rezultat prvog grupiranja, info: njegov opis. Vrati [{"kljuc", "clanovi", "govori_s", "slicnost"}]."""
+    kom = {g["grozd"] for g in info.get("grozdovi", []) if g.get("komadic")}
+    if not kom:
+        return []
+    # govornici iz prvog prolaza: prosječan glas (bez odsječaka komadića — oni su upravo pitanje)
+    zg, tg = {}, {}
+    for (s, e, k), v, (*_, k0) in zip(out, embs, raw):
+        if v is not None and k0 not in kom:
+            zg[k] = zg.get(k, 0) + v * (e - s)
+            tg[k] = tg.get(k, 0.0) + (e - s)
+    if not zg:
+        return []
+    if n:
+        prirodni = _pohlepno_spoji(zg, tg, SPOJI_SIGURNO)
+        mjesta = n - len(prirodni)
+        if mjesta <= 0:
+            return []
+        prag, min_s = spoji, SKUPINA_MIN_S
+    else:
+        prirodni = [({k}, zg[k], tg[k]) for k in zg]
+        mjesta = 1 << 30
+        prag, min_s = min(spoji, spoji_mali), max(info.get("granica_komadica_s") or 0.0, SKUPINA_MIN_S)
+    zk, tk = {}, {}
+    for (s, e, k), v in zip(raw, embs):
+        if k in kom and v is not None:
+            zk[k] = zk.get(k, 0) + v * (e - s)
+            tk[k] = tk.get(k, 0.0) + (e - s)
+    if not zk:
+        return []
+    govor = {}
+    for s, e, k in raw:  # sav govor komadića (i odsječci bez glasa)
+        govor[k] = govor.get(k, 0.0) + (e - s)
+    cp = [_unit(g[1]) for g in prirodni]
+    kandidati = []
+    for clanovi, z, _ in _pohlepno_spoji(zk, tk, spoji):
+        g = sum(govor[k] for k in clanovi)
+        c = _unit(z)
+        sim = max(float(c @ x) for x in cp)
+        if g >= min_s and sim < prag:
+            kandidati.append({"kljuc": int(min(clanovi)), "clanovi": sorted(int(k) for k in clanovi),
+                              "govori_s": round(g, 1), "slicnost": round(sim, 3), "_c": c})
+    izabrani = []
+    for k in sorted(kandidati, key=lambda x: -x["govori_s"]):
+        if len(izabrani) >= mjesta:
+            break
+        if all(float(k["_c"] @ x["_c"]) < prag for x in izabrani):
+            izabrani.append(k)
+    return [{a: b for a, b in k.items() if a != "_c"} for k in izabrani]
+
+
+def grupiraj(raw, embs, n=None, spoji=SPOJI, info=None, spoji_mali=SPOJI_MALI, tihi=None):
+    """Spoji sitne grozdove sherpa-onnxa u govornike (M9.1b), uz tihe sudionike (M18.4b2): ako bi prvo
+    grupiranje ostavilo istog čovjeka u dva govornika (s --broj) ili tihi glas samo u komadićima, komadići tog
+    glasa postanu jedan pravi grozd i grupira se ponovno (`_tihe_skupine`). tihi=None: SHOFE_GOVORNICI_TIHI."""
+    i1 = {}
+    out = _grupiraj(raw, embs, n, spoji, i1, spoji_mali)
+    if tihi is None:
+        tihi = _tihi_ukljuceno()
+    skupine = _tihe_skupine(raw, embs, out, i1, n, spoji, spoji_mali) if tihi else []
+    if skupine:
+        kljuc = {c: s["kljuc"] for s in skupine for c in s["clanovi"]}
+        raw2 = [(s, e, kljuc.get(k, k)) for s, e, k in raw]
+        i2 = {}
+        out = _grupiraj(raw2, embs, n, spoji, i2, spoji_mali, prisilni={s["kljuc"] for s in skupine})
+        i2["tihi"] = skupine
+        i1 = i2
+    if info is not None:
+        info.update(i1)
+    return out
+
+
+def _grupiraj(raw, embs, n=None, spoji=SPOJI, info=None, spoji_mali=SPOJI_MALI, prisilni=()):
     """Spoji sitne grozdove sherpa-onnxa u govornike (M9.1b).
     1) komadić (grozd s < max(3 s, 2 % govora), najviše 20 s, ili bez ijednog odsječka ≥ 1 s) nije govornik:
        svaki njegov odsječak ide pravom grozdu najbližeg glasa (bez glasa: najbližem odsječku po vremenu);
@@ -374,7 +477,7 @@ def grupiraj(raw, embs, n=None, spoji=SPOJI, info=None, spoji_mali=SPOJI_MALI):
             vec[k] = vec.get(k, 0) + v * (e - s)
     ukupno = sum(dur.values())
     granica = min(KOMADIC_MAX, max(KOMADIC_S, KOMADIC_UDIO * ukupno))
-    pravi = [k for k in dur if k in vec and dur[k] >= granica]
+    pravi = [k for k in dur if k in vec and (dur[k] >= granica or k in prisilni)]
     if n:
         for k in sorted((k for k in vec if k not in pravi), key=lambda k: -dur[k]):
             if len(pravi) >= n:
@@ -688,6 +791,9 @@ def main():
     raw = diarize(samples, n_speakers=a.broj, threshold=a.prag, models=models, korak=korak, spoji=a.spoji,
                   info=info, samples_seg=None if zseg is samples else zseg)
     segs = relabel(raw)
+    if info.get("tihi"):
+        print("Tihi sudionik: " + "; ".join(f"{t['govori_s']:.0f} s govora u {len(t['clanovi'])} kratkih komada "
+                                            f"jednog glasa → svoj govornik" for t in info["tihi"]))
     old = {}
     if gp.exists():
         try:

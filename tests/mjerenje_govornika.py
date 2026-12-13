@@ -281,14 +281,17 @@ def razine_po_glasu(govor_dir, ref):
     return {g: round(float(np.median(v)), 1) for g, v in sorted(po.items())}
 
 
-def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None, ciscenje=None):
+def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None, ciscenje=None, tihi=None):
     """priprema (M18.4b1): vrijednost SHOFE_GOVORNICI_PRIPREMA (0 = bez filtra niskih, broj = granica u Hz).
-    ciscenje (M18.4b1b): vrijednost SHOFE_GOVORNICI_CISCENJE (spektar, afftdn, …+glas; prazno = bez)."""
+    ciscenje (M18.4b1b): vrijednost SHOFE_GOVORNICI_CISCENJE (spektar, afftdn, …+glas; prazno = bez).
+    tihi (M18.4b2): vrijednost SHOFE_GOVORNICI_TIHI (0 = bez skupina tihih komadića, kao do 0.99.43)."""
     govor_dir, rad = Path(govor_dir), Path(rad)
     if priprema is not None:
         env = {**(env or {}), "SHOFE_GOVORNICI_PRIPREMA": str(priprema)}
     if ciscenje is not None:
         env = {**(env or {}), "SHOFE_GOVORNICI_CISCENJE": str(ciscenje)}
+    if tihi is not None:
+        env = {**(env or {}), "SHOFE_GOVORNICI_TIHI": str(tihi)}
     ref = _load(govor_dir / "referenca.json")
     n = len({r["govornik"] for r in ref["recenice"]})
     proj = napravi_projekt(govor_dir, rad / "projekt")
@@ -315,13 +318,19 @@ def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None, ciscenje=None):
                           f"{m['govori_s']} s / {m['slicnost']} ({'ISTI' if m['isti'] else 'različit'})"
                           for m in kal["mali_ostali"]) or "—"), flush=True)
         gr = gov.get("grupiranje") or {}
+        if gr.get("tihi"):
+            glas = {k: v["glas"] for k, v in (kal or {}).get("grozdovi", {}).items()}
+            print("   tihi (skupine komadića → govornik): " + "; ".join(
+                f"{t['govori_s']} s, sličnost {t['slicnost']}, komadići "
+                + " ".join(f"{c}:{glas.get(str(c), '?')}" for c in t["clanovi"]) for t in gr["tihi"]), flush=True)
         if "spajanja" in gr:
             print(f"   spajanja: {[s['slicnost'] for s in gr['spajanja']]}; najsličniji preostali: "
                   f"{gr.get('slicnost_preostalih')}", flush=True)
         o.update({"broj": "zadan" if b else "auto", "sekundi": round(sek, 1), "ram_mb": ram,
                   "brzina": round(ref["trajanje"] / max(sek, 0.01), 1), "korak": gov.get("postavke", {}).get("korak"),
                   "priprema": gov.get("postavke", {}).get("priprema"),
-                  "ciscenje": gov.get("postavke", {}).get("ciscenje")})
+                  "ciscenje": gov.get("postavke", {}).get("ciscenje"),
+                  "tihi": [{k: t[k] for k in ("govori_s", "slicnost", "clanovi")} for t in gr.get("tihi", [])]})
         (rad / f"govornici_{o['broj']}.json").write_text(json.dumps(gov, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"{govor_dir.name} [{o['broj']}]: {o['pronadeno']}/{o['govornika']} govornika, točno {o['tocno']:.1%} "
               f"(duge {o['tocno_duge'] if o['tocno_duge'] is None else format(o['tocno_duge'], '.1%')}, kratke "
@@ -348,6 +357,7 @@ def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None, ciscenje=None):
              "izvor": ref.get("izvor"), "minuta": round(ref["trajanje"] / 60, 2), "glasovi": ref.get("glasovi"),
              "buka": (ref.get("buka") or {}).get("snr_govorni_pojas_db") if ref.get("buka") else None,
              "udio_preklopa": ref.get("udio_preklopa"), "priprema": priprema, "ciscenje": ciscenje or None,
+             "tihi": tihi,
              "razine_po_glasu": razine,
              "rezultati": rezultati}
     rad.mkdir(parents=True, exist_ok=True)
@@ -377,6 +387,8 @@ def _ime(z):
     c = z.get("ciscenje")
     if c:
         ime += f" · čišćenje {c}"   # M18.4b1b: buka oduzeta za segmentaciju
+    if z.get("tihi") is not None and str(z["tihi"]).strip() in ("0", "ne"):
+        ime += " · bez tihih"      # M18.4b2: staro grupiranje (bez skupina tihih komadića)
     return ime
 
 
@@ -490,13 +502,15 @@ def main(argv=None):
                    help="SHOFE_GOVORNICI_PRIPREMA za govornici.py: 0 = bez filtra niskih, broj = granica u Hz")
     m.add_argument("--ciscenje", default=None,
                    help="SHOFE_GOVORNICI_CISCENJE za govornici.py: spektar | afftdn (+glas)")
+    m.add_argument("--tihi", default=None,
+                   help="SHOFE_GOVORNICI_TIHI za govornici.py: 0 = bez skupina tihih komadića (staro, M18.4b2)")
     t = sub.add_parser("tablica")
     t.add_argument("mape", nargs="+")
     t.add_argument("--json")
     t.add_argument("--naslov", default="Govornici na pravim glasovima (VoxPopuli hr)")
     a = ap.parse_args(argv)
     if a.cmd == "mjeri":
-        mjeri(a.govor, a.rad, a.broj, priprema=a.priprema, ciscenje=a.ciscenje)
+        mjeri(a.govor, a.rad, a.broj, priprema=a.priprema, ciscenje=a.ciscenje, tihi=a.tihi)
         return 0
     zapisi = [_load(Path(p) / "govornici_mjerenje.json") for p in a.mape
               if (Path(p) / "govornici_mjerenje.json").exists()]
