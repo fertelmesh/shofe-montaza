@@ -251,7 +251,7 @@ def test_simulacija_granice():
     prs[0]["cilj"] = [(10.0, 10.4), (30.0, 30.4), (50.0, 50.4)]
     zad = kp.simuliraj_granicu(prs, 0.34, pravilo="udio")
     assert (zad["uhvaceno"], zad["velikim"], zad["pravilo"]) == (2, 2, "udio")
-    assert "| x | 34 % (zadano u proizvodu) | 2 / 3 (67 %) |" in kp.tablica_granice({"x": [zad]})
+    assert "| x | 34 % (SHOFE_POLUGLAS_UDIO=brzo) | 2 / 3 (67 %) |" in kp.tablica_granice({"x": [zad]})
 
 
 # --- M17.2d2g2: kaskada zadana za dugu snimku, uz granicu vremena -------------------------------------------------
@@ -318,9 +318,9 @@ def test_od_pocetka():
 def test_udio_kaskade(monkeypatch):
     monkeypatch.delenv("SHOFE_POLUGLAS_VELIKI", raising=False)
     monkeypatch.delenv("SHOFE_POLUGLAS_UDIO", raising=False)
-    assert poluglas.udio_kaskade() == poluglas.UDIO_KASKADE == 0.6
+    assert poluglas.udio_kaskade() is None and poluglas.UDIO_KASKADE is None     # zadano: sva mjesta (#216)
     for v, u in (("0,5", 0.5), ("50", 0.5), ("75 %", 0.75), ("1", None), ("100", None), ("sve", None),
-                 ("0", 0.6), ("x", 0.6)):
+                 ("brzo", 0.6), ("0", None), ("x", None)):
         monkeypatch.setenv("SHOFE_POLUGLAS_UDIO", v)
         assert poluglas.udio_kaskade() == u, v
     monkeypatch.setenv("SHOFE_POLUGLAS_UDIO", "0.3")
@@ -511,11 +511,12 @@ def test_zadano_granica_iz_karte(tmp_path, monkeypatch):
     assert any("karta je trajala 5 s" in m for m in poruke), poruke
 
 
-def test_zadano_udio_po_vaznosti(tmp_path, monkeypatch):
-    """M18.1c: zadano (bez postavki) kaskada radi najviše UDIO_KASKADE posla po važnosti; ostatak mali model,
-    edit "poluglasovi_vaznost" (bez "poluglasovi_proracun", granica vremena nije dirnuta)."""
-    for k in ("SHOFE_POLUGLAS_VELIKI", "SHOFE_POLUGLAS_PRORACUN", "SHOFE_POLUGLAS_UDIO"):
+def test_udio_brzo_po_vaznosti(tmp_path, monkeypatch):
+    """M18.1c: SHOFE_POLUGLAS_UDIO=brzo → kaskada radi najviše 60 % posla po važnosti; ostatak mali model,
+    edit "poluglasovi_vaznost" (bez "poluglasovi_proracun", granica vremena nije dirnuta). Zadano: sve."""
+    for k in ("SHOFE_POLUGLAS_VELIKI", "SHOFE_POLUGLAS_PRORACUN"):
         monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("SHOFE_POLUGLAS_UDIO", "brzo")
     proj, words = _duga_snimka(tmp_path, monkeypatch)
     monkeypatch.setattr(poluglas, "kandidati_zvuka",
                         lambda x, words, **k: [(5.0, 25.0), (29.0, 32.0), (40.0, 100.0), (105.0, 115.0)])
@@ -525,7 +526,7 @@ def test_zadano_udio_po_vaznosti(tmp_path, monkeypatch):
     va = e["poluglasovi_vaznost"]
     assert va["udio"] == 0.6 and va["mjesta"] == 4 and va["preskoceno_mjesta"] == 1   # 105–115 s (najmanje važno)
     assert any("najviše 60 % posla" in m for m in poruke), poruke
-    monkeypatch.setenv("SHOFE_POLUGLAS_UDIO", "sve")
+    monkeypatch.delenv("SHOFE_POLUGLAS_UDIO")
     e2 = {}
     poluglas.dopuni_edit(proj, e2, words, ispis=lambda *a: None, vjerojatnosti=_model())
     assert "poluglasovi_vaznost" not in e2 and e2["poluglasovi_udio"] > e["poluglasovi_udio"]

@@ -130,7 +130,7 @@ def tablica_granice(rezultati):
          "|---|---|---|---|---|"]
     for ime, rr in rezultati.items():
         for r in rr:
-            zad = " (zadano u proizvodu)" if r.get("pravilo") == "udio" else ""
+            zad = " (SHOFE_POLUGLAS_UDIO=brzo)" if r.get("pravilo") == "udio" else ""
             L.append(f"| {ime} | {_br(100 * r['udio'], '{:.0f}')} %{zad} | {r['uhvaceno']} / {r['poluglasova']} "
                      f"({_br(100 * (r['odziv'] or 0), '{:.0f}')} %) | {r['malim']} | {r['lazni']} "
                      f"({_br(r['lazni'] / r['minuta'] if r['minuta'] else 0)}) |")
@@ -177,7 +177,7 @@ def main(argv=None):
         rez[Path(r).name] = {(pg, rb): simuliraj(prs, pg, rb) for pg in pragovi for rb in rubovi}
         if udjeli:
             gran[Path(r).name] = [simuliraj_granicu(prs, u) for u in udjeli] + [
-                simuliraj_granicu(prs, poluglas.UDIO_KASKADE, pravilo="udio")]   # M18.1c: zadano u proizvodu
+                simuliraj_granicu(prs, poluglas.UDIO_BRZO, pravilo="udio")]   # M18.1c: SHOFE_POLUGLAS_UDIO=brzo
     md = tablica(rez)
     if gran:
         md += ("\n\n**Kaskada s granicom vremena (M18.1b): po važnosti do udjela posla, ostatak mali model**\n\n"

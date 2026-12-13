@@ -47,9 +47,9 @@ granica, karta, obrađeni dio posla, preskočena mjesta.
 
 M18.1c (0.99.42): granica oduzima i ono što je plan.py već radio (`plan_s`: dekodiranje, mali model) i rezervu
 za ostatak plan.py (REZERVA_PLAN), a karta se čita iz `ukupno_s` (cijeli korak od pokretanja Pythona, s
-učitavanjem modela). Zadana kaskada radi najviše UDIO_KASKADE (60 %) posla po važnosti i kad ima vremena:
-simulacija na Saboru 50 % = 55 / 64 uhvaćenih kao 75 %, 100 % = 56 / 64. Ostatak mjesta odlučuje mali model;
-edit.json "poluglasovi_vaznost" {udio, mjesta, preskoceno_mjesta}. SHOFE_POLUGLAS_UDIO mijenja udio (100 = sve).
+učitavanjem modela). Na zahtjev (SHOFE_POLUGLAS_UDIO=brzo / 60 / 0,5) kaskada radi samo dio posla po važnosti
+i kad ima vremena, ostatak mjesta odlučuje mali model; edit.json "poluglasovi_vaznost" {udio, mjesta,
+preskoceno_mjesta}. Zadano nije: u videu se tad čuje 9 / 64 poluglasa umjesto 7 / 64 (#216).
 """
 import math
 import os
@@ -101,9 +101,11 @@ PRORACUN = 20.0              # s po minuti zvuka: gornja granica kaskade (CI: 5�
 CILJ_PRIJEDLOGA = 20.0       # s po minuti zvuka: karta + plan.py za 60 min ≤ 20 min (M18.1)
 PRORACUN_DONJI = 3.0         # s po minuti zvuka: i kad je karta pojela cilj, najvjerojatnija mjesta dobiju veliki
 REZERVA_PLAN = 0.15          # s po minuti zvuka: plan.py nakon kaskade (odluke, rječnik, transcript.txt; CI ~1–2 s / 17 min)
-# M18.1c: zadana kaskada radi najviše ovaj dio posla po važnosti (simulacija Sabor 60, 32 min: 100 % → 56 / 64
-# uhvaćenih, 75 % → 55, 50 % → 55, 25 % → 41); ostatak mjesta odluči mali model. SHOFE_POLUGLAS_UDIO mijenja.
-UDIO_KASKADE = 0.6
+# M18.1c: SHOFE_POLUGLAS_UDIO=brzo → kaskada radi samo ovaj dio posla po važnosti, ostatak mjesta odluči mali model.
+# Simulacija (Sabor 60, 32 min): 100 % → 56 / 64 uhvaćenih, 60 % → 55; ali u videu (poluglasovi.yml, #216) čuje se
+# 9 / 64 umjesto 7 / 64 → zadano ostaje sve (None); vrijeme na sporom računalu drži granica.
+UDIO_KASKADE = None
+UDIO_BRZO = 0.6
 _NE = ("0", "ne", "false", "off", "no")
 _KASKADA = ("kaskada", "dugo")
 _REEL = ("reel", "samo-reel", "kratko")
@@ -135,9 +137,9 @@ def proracun():
 
 
 def udio_kaskade():
-    """M18.1c: najveći dio posla kaskade (po važnosti) u zadanom (auto) načinu, 0–1, ili None (sve).
-    SHOFE_POLUGLAS_UDIO: „0,5”, „50”, „50 %”; „1” / „100” / „sve” = sve. Izričito SHOFE_POLUGLAS_VELIKI=kaskada
-    radi sve."""
+    """M18.1c: najveći dio posla kaskade (po važnosti) u zadanom (auto) načinu, 0–1, ili None (sve, zadano).
+    SHOFE_POLUGLAS_UDIO: „brzo” (= UDIO_BRZO), „0,5”, „50”, „50 %”; „1” / „100” / „sve” = sve. Izričito
+    SHOFE_POLUGLAS_VELIKI=kaskada radi sve."""
     if nacin_velikog() != "auto":
         return None
     v = (os.environ.get("SHOFE_POLUGLAS_UDIO") or "").strip().lower().replace(",", ".").replace("%", "").strip()
@@ -145,6 +147,8 @@ def udio_kaskade():
         return UDIO_KASKADE
     if v in ("sve", "bez", "inf"):
         return None
+    if v in ("brzo", "brže", "brze"):
+        return UDIO_BRZO
     try:
         u = float(v)
     except ValueError:
