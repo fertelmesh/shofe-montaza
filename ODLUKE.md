@@ -2,6 +2,24 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-13 — M18.4b1b: buka oduzeta za segmentaciju ne vraća tihog govornika na AMI-ju → samo na zahtjev; M18.4b1 blokiran
+
+- **Pitanje (iz M18.4b1a):** u buci auta Shofe gubi najtišeg govornika (EN2002a + 10 dB: A 17 % dugih rečenica bez preklopa, 121 / 397 bez govornika). Hipoteza: segmentacija (pyannote segmentation-3.0) ne čuje tihi glas kroz buku u govornom pojasu → očistiti zvuk **samo za segmentaciju**, a glas (CAM++) uspoređivati na izvornom zvuku jer čišćenje mijenja boju glasa.
+- **Novo (mjerni prekidač, proizvod isti):** `SHOFE_GOVORNICI_CISCENJE=spektar` — spektralno oduzimanje (numpy; STFT 32 ms, pola preklopa, korijen-Hann; buka = prosjek najtiših 15 % okvira po bloku od 30 s; pojačanje max(1 − 2·buka / snaga, 0,1), snaga izglađena po 3 okvira; ~2 s za sat zvuka); `afftdn` — ffmpegov FFT filtar uz praćenje buke (`nr=24:nf=-50:tn=1`); `+glas` — i glas iz očišćenog zvuka. `diarize(…, samples_seg=…)`: sherpa-onnx dobiva očišćen zvuk, grupiraj() i refine() izvorni. `govornici.json postavke.ciscenje`. Bez novih ovisnosti.
+- **Lokalno** (razgovor.m4a × 4, 52 rečenice, sintetska unutrašnjost auta, jedan glas stišan): tihi −10 dB / SNR 5: 46 → **48**; tihi −15 dB / SNR 5: 40 → **45** (2 → 3 govornika); tihi −12 dB / SNR 0: 28 → **40** (afftdn 20); bez buke 52 → 52. Pod 0,01 umjesto 0,1: neodlučno (41 / 46).
+- **AMI u CI-ju (PR #221, posao `ami`, bez `--broj`):**
+  | snimka | duge bez preklopa: bez → spektar / afftdn | bez govornika | po govorniku (spektar) |
+  |---|---|---|---|
+  | EN2002a + 10 dB | 64 % → **54 %** / 60 % (spektar+glas 61 %) | 326 → 230 / 359 | A 17 → 23 %, C 75 → 83 %, **B 75 → 0 %** |
+  | EN2002a + 5 dB | 35 % → 28 % / 24 % | 635 → 532 / 678 | — |
+  | ES2002a + 10 dB | 94 % → 94 % / 87 % | 28 → 17 / 30 | isto |
+  | EN2002a / ES2002a bez buke | 98 / 97 % → 98 / 97 % | 17 / 5 → 16 / 6 | isto |
+  Kao filtar u M18.4b1a: čišćenje vrati trećinu govora koji segmentacija nije čula, ali ga **pripiše krivo** — glasniji B se izgubi (spojen s drugim). Dakle u buci od 10 dB slab je i glas (CAM++ na kratkim odsječcima), ne samo segmentacija. Tišinu čišćenje ne kvari.
+- **Odluka:** `SHOFE_GOVORNICI_CISCENJE` ostaje kao mjerni prekidač, **isključen po zadanom**; proizvod za Marka isti (0.99.43). Spektralno je bolje od afftdn-a (ES2002a 94 prema 87 %) ako se ikad uključi.
+- **M18.4b1 blokiran** (pravilo „dva kruga zaredom bez napretka”): dvije različite popravke zvuka prije segmentacije (#220, #221) daju isti obrazac, a sintetski glasovi lokalno oba puta obećavaju ono što AMI ne potvrdi. Bez nove ideje za glas (npr. drugi model glasa otporan na buku, ili grupiranje koje kratkim odsječcima u buci daje manju težinu) i bez Markove prave snimke iz auta s gostom (#212, #166) dalje je nagađanje. Sljedeće: M18.4b2 (`--broj` ne razbija glavnog govornika).
+- **Alternative:** (a) niži prag „ima govora” — segmentation-3.0 je powerset (argmax po klasama), sherpa-onnx nema prag; (b) RNNoise (BSD-3, ffmpeg `arnndn` + datoteka modela) / DeepFilterNet (MIT/Apache, ONNX, 48 kHz) — jače, nestacionarno čišćenje, ali isti problem: glas se pripisuje krivo i kad se govor nađe; nova ovisnost i model za Windows bez dokaza koristi; (c) `noisereduce` (MIT) — isto spektralno vratanje šuma kao `spektar`, uz scipy.
+- Izvori: [ffmpeg afftdn](https://ayosec.github.io/ffmpeg-filters-docs/6.0/Filters/Audio/afftdn.html), [Multi-Stage Speaker Diarization for Noisy Classrooms (arXiv 2505.10879)](https://arxiv.org/html/2505.10879v2) (čišćenje prije diarizacije na bučnom snimku: korist nije sama po sebi, ovisi o modelu i podacima), [pyannote segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0) (powerset), M18.4b1a ispod.
+
 ## 2026-12-13 — M18.4b1a: filtar niskih prije govornika ne popravlja buku auta na pravom razgovoru → samo na zahtjev
 
 - **Pitanje:** zašto na AMI-ju u buci auta 10 dB (EN2002a) govornici.py daje 64 % dugih rečenica bez preklopa i 326 / 1334 rečenica bez govornika, a VoxPopuli u istoj buci 100 %. Hipoteza: tutnjava ispod 250 Hz — širokopojasno je govor **−20,8 dB ispod buke** (SNR 10 dB je u govornom pojasu), a govornici.py je, za razliku od transkripcije (M7.5d2, filtar 200 Hz), dobivao sirov zvuk.
