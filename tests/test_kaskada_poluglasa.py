@@ -247,6 +247,11 @@ def test_simulacija_granice():
     assert kp.simuliraj_granicu(prs, 0.34)["lazni"] == 1
     md = kp.tablica_granice({"x": [sve, jedna]})
     assert "| x | 100 % | 3 / 3 (100 %) | 0 | 0 (0,00) |" in md and "| x | 34 % |" in md
+    # M18.1c: pravilo proizvoda (udio) — radi dok obrađeno < udio: s 0,34 uzme 10 s, pa 30 s (1/3 < 0,34)
+    prs[0]["cilj"] = [(10.0, 10.4), (30.0, 30.4), (50.0, 50.4)]
+    zad = kp.simuliraj_granicu(prs, 0.34, pravilo="udio")
+    assert (zad["uhvaceno"], zad["velikim"], zad["pravilo"]) == (2, 2, "udio")
+    assert "| x | 34 % (SHOFE_POLUGLAS_UDIO=brzo) | 2 / 3 (67 %) |" in kp.tablica_granice({"x": [zad]})
 
 
 # --- M17.2d2g2: kaskada zadana za dugu snimku, uz granicu vremena -------------------------------------------------
@@ -284,6 +289,45 @@ def test_karta_s(tmp_path):
     assert poluglas.karta_s(d) == 400.0
 
 
+def test_karta_s_ukupno(tmp_path):
+    """M18.1c: `ukupno_s` (cijeli korak od pokretanja Pythona) ima prednost — ako je razuman."""
+    d = tmp_path / "p"
+    _pisi(d, "transcript.json", {"obrada": {"sekundi": 300.0, "ukupno_s": 312.5}})
+    _pisi(d, "govornici.json", {"trajanje_s": 100.0, "ukupno_s": 104.0})
+    _pisi(d, "nastupi.json", {"obrada_s": 20.0, "ukupno_s": 21.5})
+    _pisi(d, "analiza.json", {"obrada_s": 40.0, "ukupno_s": 42.0})
+    assert poluglas.karta_s(d) == 480.0
+    _pisi(d, "analiza.json", {"obrada_s": 40.0, "ukupno_s": 3000.0})     # u istom procesu s nečim drugim → staro
+    assert poluglas.karta_s(d) == 478.0
+    _pisi(d, "analiza.json", {"obrada_s": 40.0, "ukupno_s": 30.0})       # manje od dijela → staro
+    assert poluglas.karta_s(d) == 478.0
+    _pisi(d, "transcript.json", {"obrada": {"ukupno_s": 250.0}})        # samo novo polje
+    assert poluglas.karta_s(d) == 250.0 + 104.0 + 21.5 + 40.0
+
+
+def test_od_pocetka():
+    """M18.1c: trajanje procesa (Windows GetProcessTimes, Linux /proc) — barem od učitavanja common.py."""
+    import time
+    import common
+    a = common.od_pocetka()
+    assert a >= time.time() - common._UCITAN - 0.01 and a < 7 * 86400
+    time.sleep(0.05)
+    assert common.od_pocetka() >= a + 0.04
+
+
+def test_udio_kaskade(monkeypatch):
+    monkeypatch.delenv("SHOFE_POLUGLAS_VELIKI", raising=False)
+    monkeypatch.delenv("SHOFE_POLUGLAS_UDIO", raising=False)
+    assert poluglas.udio_kaskade() is None and poluglas.UDIO_KASKADE is None     # zadano: sva mjesta (#216)
+    for v, u in (("0,5", 0.5), ("50", 0.5), ("75 %", 0.75), ("1", None), ("100", None), ("sve", None),
+                 ("brzo", 0.6), ("0", None), ("x", None)):
+        monkeypatch.setenv("SHOFE_POLUGLAS_UDIO", v)
+        assert poluglas.udio_kaskade() == u, v
+    monkeypatch.setenv("SHOFE_POLUGLAS_UDIO", "0.3")
+    monkeypatch.setenv("SHOFE_POLUGLAS_VELIKI", "kaskada")                 # izričito: sve
+    assert poluglas.udio_kaskade() is None
+
+
 def test_granica_kaskade(tmp_path, monkeypatch):
     monkeypatch.delenv("SHOFE_POLUGLAS_VELIKI", raising=False)
     monkeypatch.delenv("SHOFE_POLUGLAS_PRORACUN", raising=False)
@@ -292,11 +336,14 @@ def test_granica_kaskade(tmp_path, monkeypatch):
     sat = 3600.0
     assert poluglas.granica_kaskade(d, sat) == (poluglas.PRORACUN * 60, None, "zadano")   # bez karte: 20 min
     _pisi(d, "transcript.json", {"obrada": {"sekundi": 500.0}})
-    assert poluglas.granica_kaskade(d, sat) == (700.0, 500.0, "karta")      # 20 min − karta
+    rez = poluglas.REZERVA_PLAN * 60                                          # 9 s za plan.py nakon kaskade
+    assert poluglas.granica_kaskade(d, sat) == (700.0 - rez, 500.0, "karta")   # 20 min − karta − rezerva
+    # M18.1c: i ono što je plan.py već radio (dekodiranje, mali model)
+    assert poluglas.granica_kaskade(d, sat, plan_s=40.0) == (660.0 - rez, 500.0, "karta")
     _pisi(d, "transcript.json", {"obrada": {"sekundi": 1150.0}})
     assert poluglas.granica_kaskade(d, sat) == (poluglas.PRORACUN_DONJI * 60, 1150.0, "karta")   # barem 3 min
     _pisi(d, "transcript.json", {"obrada": {"sekundi": 10.0}})
-    assert poluglas.granica_kaskade(d, 1800.0)[0] == 590.0                  # 30 min: 10 min − karta
+    assert poluglas.granica_kaskade(d, 1800.0)[0] == 590.0 - rez / 2          # 30 min: 10 min − karta − rezerva
     monkeypatch.setenv("SHOFE_POLUGLAS_PRORACUN", "0,5")
     assert poluglas.granica_kaskade(d, sat) == (30.0, None, "postavka")
     monkeypatch.setenv("SHOFE_POLUGLAS_PRORACUN", "bez")
@@ -364,6 +411,32 @@ def test_kaskada_po_vaznosti_i_granica():
     assert all(29.0 <= z["od"] and z["do"] <= 51.5 for z in mali)
 
 
+def test_kaskada_udio():
+    """M18.1c: s `udio` kaskada stane kad je obradila toliki dio posla (najvažnija jezgra uvijek), ostalo mali."""
+    rng = np.random.default_rng(4)
+    x = 0.02 * rng.normal(size=60 * SR).astype(np.float32)
+    for t in (10.0, 30.0, 50.0):
+        x[int(t * SR):int((t + 0.5) * SR)] += 0.6
+    p_mali = np.zeros(3000, np.float32)
+    for t, v in ((10.0, 0.95), (30.0, 0.8), (50.0, 0.9)):
+        p_mali[int(t / 0.02):int((t + 0.5) / 0.02)] = v
+    jezgre = [(9.0, 11.5), (29.0, 31.5), (49.0, 51.5)]
+    words = [{"w": "a", "s": 0.5, "e": 8.0}, {"w": "b", "s": 52.0, "e": 59.0}]
+
+    def f(y):
+        n = pb.broj_okvira(len(y))
+        e = np.array([np.abs(y[i * UZ:(i + 1) * UZ]).mean() for i in range(n)], np.float32)
+        return (e > 0.3).astype(np.float32)
+
+    out, info = poluglas.kaskada(x, words, p_mali, jezgre, vjerojatnosti=f, udio=0.5)
+    assert info["obradene"] == [(9.0, 11.5), (49.0, 51.5)]       # 1/3 < 0,5 → i druga po važnosti; 2/3 ≥ 0,5 stop
+    assert info["preskoceno_udio"] == 1 and info["preskoceno_granica"] == 0 and info["preskoceno_mjesta"] == 1
+    assert [round(z["od"]) for z in out] == [10, 30, 50]
+    assert [z.get("model") for z in out] == [None, "mali", None]
+    _, info = poluglas.kaskada(x, words, p_mali, [(5.0, 55.0)], vjerojatnosti=f, udio=0.1)
+    assert info["obradeno"] == 1.0 and info["preskoceno_mjesta"] == 0   # jedna jezgra: ide uvijek
+
+
 def _duga_snimka(tmp_path, monkeypatch):
     monkeypatch.delenv("SHOFE_POLUGLASOVI", raising=False)
     monkeypatch.setattr(poluglas, "VELIKI_DO", 10.0)
@@ -404,6 +477,7 @@ def test_zadano_presporo_dio_malim(tmp_path, monkeypatch):
     """M18.1b: zadano + granica premala → kaskada staje, ostatak mjesta odluči mali model; edit
     "poluglasovi_proracun" i poruka. Izričito "kaskada" nema granicu."""
     monkeypatch.delenv("SHOFE_POLUGLAS_VELIKI", raising=False)
+    monkeypatch.setenv("SHOFE_POLUGLAS_UDIO", "100")              # samo granica vremena
     monkeypatch.setenv("SHOFE_POLUGLAS_PRORACUN", "0.5")          # 0,5 s po minuti: 2 min → 1 s ukupno
     proj, words = _duga_snimka(tmp_path, monkeypatch)
     monkeypatch.setattr(poluglas, "kandidati_zvuka",
@@ -416,7 +490,8 @@ def test_zadano_presporo_dio_malim(tmp_path, monkeypatch):
     assert 1 <= pr["preskoceno_mjesta"] <= 3 and 0 < pr["obradeno"] < 1
     assert 0 < e["poluglasovi_udio"] < 1 and e["poluglasovi_s"] > 0
     assert any(m.startswith("[--] veliki model stigao do") for m in poruke), poruke
-    assert not any(m.startswith("[!!]") for m in poruke)
+    assert not any(m.startswith("[!!]") for m in poruke) and "poluglasovi_vaznost" not in e
+    assert pr["plan_s"] >= 0
     monkeypatch.setenv("SHOFE_POLUGLAS_VELIKI", "kaskada")
     e2 = {}
     poluglas.dopuni_edit(proj, e2, words, ispis=lambda *a: None, vjerojatnosti=_model(spor=0.05))
@@ -434,3 +509,24 @@ def test_zadano_granica_iz_karte(tmp_path, monkeypatch):
     poluglas.dopuni_edit(proj, e, words, ispis=poruke.append, vjerojatnosti=_model())
     assert e["poluglasovi_model"] == "kaskada" and "poluglasovi_proracun" not in e
     assert any("karta je trajala 5 s" in m for m in poruke), poruke
+
+
+def test_udio_brzo_po_vaznosti(tmp_path, monkeypatch):
+    """M18.1c: SHOFE_POLUGLAS_UDIO=brzo → kaskada radi najviše 60 % posla po važnosti; ostatak mali model,
+    edit "poluglasovi_vaznost" (bez "poluglasovi_proracun", granica vremena nije dirnuta). Zadano: sve."""
+    for k in ("SHOFE_POLUGLAS_VELIKI", "SHOFE_POLUGLAS_PRORACUN"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("SHOFE_POLUGLAS_UDIO", "brzo")
+    proj, words = _duga_snimka(tmp_path, monkeypatch)
+    monkeypatch.setattr(poluglas, "kandidati_zvuka",
+                        lambda x, words, **k: [(5.0, 25.0), (29.0, 32.0), (40.0, 100.0), (105.0, 115.0)])
+    e, poruke = {"poluglasovi_vaznost": {"stari": 1}}, []
+    poluglas.dopuni_edit(proj, e, words, ispis=poruke.append, vjerojatnosti=_model(), plan_s=1.0)
+    assert e["poluglasovi_model"] == "kaskada" and "poluglasovi_proracun" not in e
+    va = e["poluglasovi_vaznost"]
+    assert va["udio"] == 0.6 and va["mjesta"] == 4 and va["preskoceno_mjesta"] == 1   # 105–115 s (najmanje važno)
+    assert any("najviše 60 % posla" in m for m in poruke), poruke
+    monkeypatch.delenv("SHOFE_POLUGLAS_UDIO")
+    e2 = {}
+    poluglas.dopuni_edit(proj, e2, words, ispis=lambda *a: None, vjerojatnosti=_model())
+    assert "poluglasovi_vaznost" not in e2 and e2["poluglasovi_udio"] > e["poluglasovi_udio"]

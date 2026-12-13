@@ -17,7 +17,7 @@ import rjecnik
 import slusatelj
 import smijeh
 from common import (HESITATION, NASTAVAK_STANKA, die, fmt_time, je_nastavak, je_poluglas, list_styles, load_json,
-                    norm_word, save_json, spoji_tekst)
+                    norm_word, od_pocetka, save_json, spoji_tekst)
 from govornici import load_words, speaker_names
 
 FILLER = re.compile(r"^(e+|ee+m+|m+|mhm|hm+|a+|aa+m+|ovaj+|ono+)$")
@@ -261,7 +261,8 @@ def main():
         "odsjecci": segs,
     }
     smijeh.dopuni_edit(proj, edit)   # M16.3c: smijeh iz analiza.json ostaje iza poante (render ga ne reže kao pauzu)
-    n_pol = None if a.bez_poluglasova else poluglas.dopuni_edit(proj, edit, words)   # M17.2b: „eee" iz zvuka
+    # M17.2b: „eee" iz zvuka; M18.1c: granica kaskade zna koliko plan.py već radi
+    n_pol = None if a.bez_poluglasova else poluglas.dopuni_edit(proj, edit, words, plan_s=od_pocetka())
     fixed = [] if a.bez_rjecnika else rjecnik.apply_edit(edit)
     songs = NA.active(NA.load(proj))
     if songs:
@@ -321,6 +322,12 @@ def main():
         if isinstance(pr, dict) and pr.get("preskoceno_mjesta"):
             print(f"  veliki model stigao do {100 * float(pr.get('obradeno') or 0):.0f} % posla (granica do cilja "
                   f"prvog prijedloga); {pr['preskoceno_mjesta']} najmanje vjerojatnih mjesta odlučio mali model")
+        va = edit.get("poluglasovi_vaznost")
+        if (isinstance(va, dict) and va.get("preskoceno_mjesta")
+                and not (isinstance(pr, dict) and pr.get("preskoceno_mjesta"))):
+            print(f"  veliki model na najvjerojatnijim mjestima (do {100 * float(va.get('udio') or 0):.0f} % posla); "
+                  f"{va['preskoceno_mjesta']} od {va.get('mjesta')} najmanje vjerojatnih odlučio mali model "
+                  f"(SHOFE_POLUGLAS_UDIO=100 = sva mjesta velikim)")
         ost = len(edit["poluglasovi"]) - len(rez)
         if ost:
             print(f"  {ost} ostaje (izrezao bi pola kratke riječi: \"zastita\": \"rijec\"; \"zadrzi\": false = ipak reži)")

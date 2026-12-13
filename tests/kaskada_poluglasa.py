@@ -11,7 +11,7 @@ prozoru jezgra + 2 s konteksta = kao na cijeloj snimci, M17.2d2c). Posao = obra�
 prema cijeloj snimci kroz `komadi_s_preklopom` (`poluglas_bert.udio_obrade`).
 
   python tests/kaskada_poluglasa.py simuliraj RAD [RAD ...] [--pragovi 0.01,0.02,0.05] [--rubovi 0.3,1] [--md DAT]
-                                    [--udjeli 1,0.75,0.5,0.25]
+                                    [--udjeli 1,0.75,0.6,0.5,0.25]
 
 M18.1b: kaskada s granicom vremena ide po važnosti (najveći p malog modela prvi) i stane; preskočena mjesta odluči
 mali model. `simuliraj_granicu`: za udio posla kaskade (1 = sve) koliko referentnih poluglasova ostaje uhvaćeno
@@ -84,9 +84,10 @@ def _preklop(a, b, x, y):
     return max(0.0, min(b, y) - max(a, x))
 
 
-def simuliraj_granicu(prs, udio, prag=poluglas.KASKADA_PRAG, rub=poluglas.KASKADA_RUB):
+def simuliraj_granicu(prs, udio, prag=poluglas.KASKADA_PRAG, rub=poluglas.KASKADA_RUB, pravilo="granica"):
     """M18.1b: kaskada po važnosti do `udio` posla (0–1) → {uhvaceno, poluglasova, odziv, velikim, malim, lazni,
-    minuta}."""
+    minuta}. `pravilo`: "granica" (granica vremena: preskoči jezgru koja bi prešla, idi dalje) ili "udio"
+    (M18.1c, zadani udio u proizvodu: radi dok obrađeno < udio, poluglas.kaskada(udio=))."""
     pm, nm = poluglas.pragovi()
     uh = n = vel = mal = laz = 0
     T = 0.0
@@ -98,7 +99,11 @@ def simuliraj_granicu(prs, udio, prag=poluglas.KASKADA_PRAG, rub=poluglas.KASKAD
         red = sorted(range(len(J)), key=lambda i: (-vaz[i], J[i][0]))
         ukupno, gotovo, obr, presk = sum(posao), 0, [], []
         for i in red:   # kao poluglas.kaskada: preskoči jezgru koja bi prešla granicu, idi dalje
-            if ukupno and gotovo + posao[i] > udio * ukupno + 1e-9:
+            if pravilo == "udio":
+                preko = ukupno and gotovo >= udio * ukupno - 1e-9
+            else:
+                preko = ukupno and gotovo + posao[i] > udio * ukupno + 1e-9
+            if preko:
                 presk.append(J[i])
                 continue
             gotovo += posao[i]
@@ -115,7 +120,7 @@ def simuliraj_granicu(prs, udio, prag=poluglas.KASKADA_PRAG, rub=poluglas.KASKAD
                 mal += 1
         laz += sum(1 for a, b in mali if not any(_preklop(a, b, x, y) > 0 for x, y in pr["cilj"]))
         T += pr["trajanje"]
-    return {"udio": udio, "uhvaceno": uh, "poluglasova": n, "odziv": uh / n if n else None, "velikim": vel,
+    return {"udio": udio, "pravilo": pravilo, "uhvaceno": uh, "poluglasova": n, "odziv": uh / n if n else None, "velikim": vel,
             "malim": mal, "lazni": laz, "minuta": T / 60}
 
 
@@ -125,7 +130,8 @@ def tablica_granice(rezultati):
          "|---|---|---|---|---|"]
     for ime, rr in rezultati.items():
         for r in rr:
-            L.append(f"| {ime} | {_br(100 * r['udio'], '{:.0f}')} % | {r['uhvaceno']} / {r['poluglasova']} "
+            zad = " (SHOFE_POLUGLAS_UDIO=brzo)" if r.get("pravilo") == "udio" else ""
+            L.append(f"| {ime} | {_br(100 * r['udio'], '{:.0f}')} %{zad} | {r['uhvaceno']} / {r['poluglasova']} "
                      f"({_br(100 * (r['odziv'] or 0), '{:.0f}')} %) | {r['malim']} | {r['lazni']} "
                      f"({_br(r['lazni'] / r['minuta'] if r['minuta'] else 0)}) |")
     return "\n".join(L)
@@ -158,7 +164,7 @@ def main(argv=None):
     s.add_argument("rad", nargs="+")
     s.add_argument("--pragovi", default="0.01,0.02,0.05,0.1,0.3")
     s.add_argument("--rubovi", default=f"0.3,{poluglas.KASKADA_RUB:g}")
-    s.add_argument("--udjeli", default="1,0.75,0.5,0.25",
+    s.add_argument("--udjeli", default="1,0.75,0.6,0.5,0.25",
                    help="M18.1b: udjeli posla kaskade po važnosti (granica vremena); prazno = bez te tablice")
     s.add_argument("--md")
     a = ap.parse_args(argv)
@@ -170,7 +176,8 @@ def main(argv=None):
         prs = projekti(r)
         rez[Path(r).name] = {(pg, rb): simuliraj(prs, pg, rb) for pg in pragovi for rb in rubovi}
         if udjeli:
-            gran[Path(r).name] = [simuliraj_granicu(prs, u) for u in udjeli]
+            gran[Path(r).name] = [simuliraj_granicu(prs, u) for u in udjeli] + [
+                simuliraj_granicu(prs, poluglas.UDIO_BRZO, pravilo="udio")]   # M18.1c: SHOFE_POLUGLAS_UDIO=brzo
     md = tablica(rez)
     if gran:
         md += ("\n\n**Kaskada s granicom vremena (M18.1b): po važnosti do udjela posla, ostatak mali model**\n\n"

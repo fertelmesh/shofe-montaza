@@ -23,7 +23,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from common import die, fmt_time, load_json, save_json, version
+from common import die, fmt_time, load_json, od_pocetka, save_json, version
 
 SR = 16000
 REL = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
@@ -546,6 +546,7 @@ def main():
                      "korak": korak,
                      "modeli": {k: v[2] for k, v in MODELS.items()}},
         "trajanje_s": round(took, 1),
+        "ukupno_s": round(od_pocetka(), 1),   # M18.1c: cijeli korak s učitavanjem (plan.py: koliko je karta trajala)
         "govornici": speaker_stats(segs, imena),
         "odsjecci": segs,
         "grupiranje": info,

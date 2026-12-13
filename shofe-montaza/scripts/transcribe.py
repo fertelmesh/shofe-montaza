@@ -90,7 +90,8 @@ import time
 from pathlib import Path
 
 import procesor
-from common import die, ffmpeg, fmt_time, makni_lazne_tocke, probe, save_json, slobodni_ram_gb, spoji_nastavke
+from common import (die, ffmpeg, fmt_time, makni_lazne_tocke, od_pocetka, probe, save_json, slobodni_ram_gb,
+                    spoji_nastavke)
 
 SAMPLE_RATE = 16000
 NACINI = ("auto", "serijski", "skupno")
@@ -1840,6 +1841,7 @@ def main_parakeet(a, proj, src):
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
     obrada["priprema_zvuka"] = priprema
     words = ocisti_bez_trajanja(words, obrada)
+    obrada["ukupno_s"] = round(od_pocetka(), 1)   # M18.1c: cijeli korak (modeli, zvuk) za plan.py
     zapisi_kratke(obrada, ukljuceno=kratke_ukljucene(zadano=False) and bool((mr or {}).get("popravak")))
     model_ime = parakeet.ime_modela(a.pk_kvant)
     if mr and (mr["zamijenjeno"] or (mr.get("popravak") or {}).get("rijeci")):
@@ -1986,6 +1988,7 @@ def main_hibrid(a, proj, src):
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")},
               "priprema_zvuka": priprema}
     words = ocisti_bez_trajanja(words, obrada)
+    obrada["ukupno_s"] = round(od_pocetka(), 1)   # M18.1c
     save_json(proj / "transcript.json", {"language": a.jezik if a.jezik != "auto" else None,
                                          "model": f"{parakeet.ime_modela(a.pk_kvant)}+{a.model}", "words": words, "obrada": obrada})
     brz = f", {brzina:.1f}× brže od stvarnog vremena" if brzina else ""
@@ -2297,6 +2300,7 @@ def main():
     drugi = drugi_slusatelj(a, audio, trajanje, niti)
     if drugi:
         obrada["drugi_slusatelj"] = {"motor": drugi["motor"], "kvant": drugi["kvant"], "sekundi": drugi["sekundi"]}
+    obrada["ukupno_s"] = round(od_pocetka(), 1)   # M18.1c
     save_json(proj / "transcript.json", {"language": redom[0]["jezik"], "model": a.model, "words": words,
                                          "obrada": obrada, **({"drugi": drugi} if drugi else {})})
     if mapa.exists():

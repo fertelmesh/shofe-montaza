@@ -658,6 +658,26 @@ def test_poluglasovi_proracun_i_bez_edita(tmp_path):
                                  "preskoceno_mjesta": 210}}), encoding="utf-8")
     t = ML.opis_poluglasova(ML.poluglasovi_iz(tmp_path / "edit.json", 3600), 3600)
     assert "kaskada skraćena granicom 10.0 min (karta 12.0 min) — veliki model na 80 % posla, 210 od 500 mjesta malim" in t
+    # M18.1c: zadani udio po važnosti
+    (tmp_path / "edit.json").write_text(json.dumps({
+        "poluglasovi_model": "kaskada", "poluglasovi": [],
+        "poluglasovi_vaznost": {"udio": 0.6, "mjesta": 90, "preskoceno_mjesta": 40}}), encoding="utf-8")
+    t = ML.opis_poluglasova(ML.poluglasovi_iz(tmp_path / "edit.json", 3600), 3600)
+    assert "veliki model do 60 % posla po važnosti (40 od 90 mjesta malim)" in t and "skraćena" not in t
+
+
+def test_karta_zapisana(tmp_path):
+    """M18.1c: karta po zapisima u projektu (što plan.py oduzima) prema štoperici lanca."""
+    (tmp_path / "transcript.json").write_text(json.dumps({"obrada": {"sekundi": 100.0, "ukupno_s": 110.0}}),
+                                              encoding="utf-8")
+    (tmp_path / "govornici.json").write_text(json.dumps({"trajanje_s": 50.0}), encoding="utf-8")
+    assert ML.karta_zapisana(tmp_path) == 160.0
+    rez = {"karta_zapisano_s": 160.0, "koraci": [
+        {"korak": "transkripcija", "sekundi": 112.0}, {"korak": "govornici", "sekundi": 52.0},
+        {"korak": "plan", "sekundi": 30.0}, {"korak": "nastupi", "preskoceno": True, "sekundi": None}]}
+    assert ML.opis_karte_zapisane(rez) == ("**Karta po zapisima u projektu** (granica kaskade): 2.7 min — "
+                                           "izmjereno 2.7 min (razlika -4.0 s).")
+    assert ML.opis_karte_zapisane({"koraci": []}) is None
 
 
 def test_lanac_yml_poluglas():

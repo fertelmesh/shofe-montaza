@@ -7,12 +7,51 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+_UCITAN = time.time()        # kad je common učitan (rezerva kad se početak procesa ne da pročitati)
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 FONTS_DIR = SKILL_DIR / "fonts"
 STYLES_DIR = SKILL_DIR / "styles"
 REQUIREMENTS = SKILL_DIR / "requirements.txt"
+
+
+def _pocetak_procesa():
+    """Kad je ovaj proces pokrenut (time.time() sekunde), ili None. Windows: GetProcessTimes; Linux: /proc."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+            k = ctypes.windll.kernel32
+            nastao, kraj, jezgra, korisnik = (wintypes.FILETIME() for _ in range(4))
+            proc = ctypes.c_void_p(k.GetCurrentProcess())
+            if not k.GetProcessTimes(proc, ctypes.byref(nastao), ctypes.byref(kraj), ctypes.byref(jezgra),
+                                     ctypes.byref(korisnik)):
+                return None
+            ft = (nastao.dwHighDateTime << 32) | nastao.dwLowDateTime     # 100 ns od 1. 1. 1601. (UTC)
+            return ft / 1e7 - 11644473600.0
+        stat = Path("/proc/self/stat")
+        if stat.exists():
+            polja = stat.read_text(encoding="ascii", errors="replace").rsplit(")", 1)[1].split()
+            krenuo = int(polja[19]) / os.sysconf("SC_CLK_TCK")          # starttime: od pokretanja računala
+            uptime = float(Path("/proc/uptime").read_text(encoding="ascii").split()[0])
+            return time.time() - (uptime - krenuo)
+    except Exception:  # noqa: BLE001 — bilo što čudno → rezerva
+        return None
+    return None
+
+
+def od_pocetka():
+    """M18.1c: koliko ovaj proces već traje (s), od pokretanja Pythona — s učitavanjem modela, dekodiranjem
+    i svim ostalim, kao štoperica izvana. Kad se početak procesa ne da pročitati (ili je čudan), od učitavanja
+    common.py."""
+    sad = time.time()
+    p = _pocetak_procesa()
+    if p is None or not (0.0 <= sad - p <= 7 * 86400) or p > _UCITAN + 1.0:
+        p = _UCITAN
+    return max(0.0, sad - p)
 
 
 def slobodni_ram_gb():

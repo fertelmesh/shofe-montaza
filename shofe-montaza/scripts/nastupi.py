@@ -30,7 +30,7 @@ from pathlib import Path
 
 import numpy as np
 
-from common import FONTS_DIR, die, fmt_time, load_json, save_json, version
+from common import FONTS_DIR, die, fmt_time, load_json, od_pocetka, save_json, version
 
 SR = 16000
 PROZOR = 4.0     # s zvuka koje model gleda odjednom
@@ -438,6 +438,7 @@ def detect(proj, a):
         "krivulja": {"govor": [round(float(v), 2) for v in P[:, 0]],
                      "glazba": [round(float(v), 2) for v in np.maximum(P[:, 1], P[:, 2])]},
         "obrada_s": round(time.perf_counter() - t0, 1),   # M18.1b: plan.py zna koliko je karta već trajala
+        "ukupno_s": round(od_pocetka(), 1),               # M18.1c: cijeli korak (Python, modeli, zvuk)
     }
     write_outputs(proj, data)
     print("\n".join(lines(data)))
