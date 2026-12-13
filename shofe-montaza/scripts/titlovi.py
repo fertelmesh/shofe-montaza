@@ -30,6 +30,12 @@ MIN_DUR = 5 / 6        # s na ekranu najmanje (20 sličica pri 24 fps)
 CPS = 17               # znakova u sekundi: ugodna brzina čitanja
 LINGER = 0.3           # titl ostaje još malo nakon zadnje riječi
 PAUSE_BREAK = 0.7      # stanka u govoru koja uvijek počinje novi titl
+# M18.4b3: titl po govorniku (samo kad govornici.py nađe ≥ 2 govornika). Novi govornik = novi titl; dvije kratke
+# izmjene jedna do druge = jedan titl s crticom po retku („- Je li to istina?” / „- Je.”). Kratka upadica
+# drugoga (≤ 2 riječi, ≤ 1 s: „da”, „aha”) dok prvi nije završio rečenicu ne lomi njegov titl.
+UPADICA_RIJECI = 2
+UPADICA_S = 1.0
+CRTICA = "- "
 
 SENT_END = re.compile(r"[.!?…]+[\"'”»)]*$")
 CLAUSE_END = re.compile(r"[,;:–—]+[\"'”»)]*$")
@@ -52,9 +58,68 @@ def _text(ws):
     return " ".join(w["t"] for w in ws)
 
 
+# ---------------------------------------------------------------- titl po govorniku (M18.4b3)
+def govornici_titla(ws, tekst="t"):
+    """Govornik svake riječi za titl: [G-id ili None]. Svi None kad riječi nemaju barem dva govornika ('g' iz
+    govornici.load_words) — reel jednog čovjeka ostaje točno kakav je bio. Kratka upadica drugoga (≤ UPADICA_RIJECI
+    riječi, ≤ UPADICA_S) između riječi istog govornika koji nije završio rečenicu pripada njemu: potvrda preko tuđe
+    rečenice („mislim da je — aha — to bitno”) ne lomi titl. Ako je prvi završio rečenicu, to je odgovor („Je li to
+    istina?” „Je.”) i ostaje drugome."""
+    gs = [w.get("g") for w in ws]
+    if len({g for g in gs if g}) < 2:
+        return [None] * len(ws)
+    for k in range(1, len(gs)):   # riječ bez govornika (ispravak teksta) = govornik prije nje
+        if gs[k] is None:
+            gs[k] = gs[k - 1]
+    out = list(gs)
+    n, i = len(gs), 0
+    while i < n:
+        j = i
+        while j + 1 < n and gs[j + 1] == gs[i]:
+            j += 1
+        if (0 < i and j < n - 1 and gs[i - 1] and gs[i - 1] == gs[j + 1] != gs[i]
+                and j - i + 1 <= UPADICA_RIJECI and ws[j]["e"] - ws[i]["s"] <= UPADICA_S
+                and not je_kraj_recenice(ws[i - 1].get(tekst, ""))):
+            for k in range(i, j + 1):
+                out[k] = gs[i - 1]
+        i = j + 1
+    return out
+
+
+def _govornik(g):
+    return g[0].get("_gt") if g else None
+
+
+def spoji_izmjene(groups):
+    """Dvije kratke izmjene govornika jedna do druge → jedan titl, svaki govornik u svom retku (s crticom)."""
+    out = []
+    for g in groups:
+        p = out[-1] if out else None
+        if (p and _govornik(p) and _govornik(g) and _govornik(p) != _govornik(g)
+                and len({w.get("_gt") for w in p}) == 1 and len({w.get("_gt") for w in g}) == 1
+                and len(CRTICA + _text(p)) <= MAX_LINE and len(CRTICA + _text(g)) <= MAX_LINE
+                and g[0]["s"] - p[-1]["e"] <= PAUSE_BREAK and g[-1]["e"] - p[0]["s"] <= MAX_DUR):
+            out[-1] = p + g
+        else:
+            out.append(g)
+    return out
+
+
+def retci_titla(g):
+    """Tekst titla u retke: izmjena dvojice = redak po govorniku s crticom, inače split_lines."""
+    gov = list(dict.fromkeys(w.get("_gt") for w in g))
+    if len(gov) == 2 and all(gov):
+        return [CRTICA + _text([w for w in g if w.get("_gt") == x]) for x in gov]
+    return split_lines(g)
+
+
 # ---------------------------------------------------------------- titlovi iz riječi
 def group_words(ws):
-    """Riječi gotovog videa [{t, s, e}] → skupine riječi, svaka postaje jedan titl."""
+    """Riječi gotovog videa [{t, s, e, (g)}] → skupine riječi, svaka postaje jedan titl. S govornicima: novi
+    govornik = novi titl (riječi dobiju '_gt', govornika za titl), kratke izmjene spojene u titl s crticama."""
+    gt = govornici_titla(ws)
+    if any(gt):
+        ws = [dict(w, _gt=g) for w, g in zip(ws, gt)]
     cap = MAX_LINE * MAX_LINES
     groups, cur = [], []
 
@@ -70,7 +135,8 @@ def group_words(ws):
         if cur:
             prev = cur[-1]
             txt = _text(cur + [w])
-            hard = SENT_END.search(prev["t"]) or w["s"] - prev["e"] > PAUSE_BREAK
+            hard = (SENT_END.search(prev["t"]) or w["s"] - prev["e"] > PAUSE_BREAK
+                    or prev.get("_gt") != w.get("_gt"))
             soft = CLAUSE_END.search(prev["t"]) and len(_text(cur)) >= MAX_LINE
             if hard or soft:
                 groups.append(cur)
@@ -81,7 +147,7 @@ def group_words(ws):
         cur.append(w)
     if cur:
         groups.append(cur)
-    return groups
+    return spoji_izmjene(groups) if any(gt) else groups
 
 
 def split_lines(ws):
@@ -125,7 +191,7 @@ def make_cues(ws, total, fps=30):
         want = max(last + LINGER, start + MIN_DUR, min(start + reading, last + 1.0))
         end = min(want, start + MAX_DUR, nxt - gap, total)
         end = max(end, min(last, nxt - gap, total), start + 0.1)  # nikad prije kraja zadnje riječi
-        cues.append({"od": round(start, 3), "do": round(end, 3), "retci": split_lines(g)})
+        cues.append({"od": round(start, 3), "do": round(end, 3), "retci": retci_titla(g)})
     return cues
 
 
@@ -226,7 +292,8 @@ def finished_words(proj, edit, pj, words):
 def cues_for(proj, edit):
     proj = Path(proj)
     pj = load_json(proj / "project.json")
-    words = load_json(proj / "transcript.json")["words"]
+    from govornici import load_words  # s govornicima ('g') ako postoji govornici.json → titl po govorniku
+    words = load_words(proj)
     ws, total = finished_words(proj, edit, pj, words)
     return make_cues(ws, total, pj["fps"]), total
 

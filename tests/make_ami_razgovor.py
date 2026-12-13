@@ -108,6 +108,26 @@ def referenca_iz_rijeci(po_govorniku, do_s=None):
     return rec, govor
 
 
+def rijeci_reference(po_govorniku, do_s=None):
+    """M18.4b3: sve riječi sastanka kao „savršen transkript” [{t, s, e, govornik}] po vremenu; interpunkcija
+    (bez vremena) prilijepljena riječi ispred — za mjerenje titla po govorniku (gdje titl lomi rečenicu)."""
+    out = []
+    for g, rijeci in sorted(po_govorniku.items()):
+        zadnja = None
+        for a, b, t, punc in rijeci:
+            if punc:
+                if zadnja is not None and t:
+                    zadnja["t"] += t
+                continue
+            if not t or b <= a or (do_s is not None and b > do_s):
+                zadnja = None
+                continue
+            zadnja = {"t": t, "s": round(a, 3), "e": round(b, 3), "govornik": g}
+            out.append(zadnja)
+    out.sort(key=lambda x: (x["s"], x["e"], x["govornik"]))
+    return out
+
+
 def citaj_oznake(zip_put, sastanak):
     po = {}
     with zipfile.ZipFile(zip_put) as z:
@@ -160,7 +180,7 @@ def napravi(izlaz, sastanak, izvor, minuta=None):
     ref = {"trajanje": round(trajanje, 3), "izvor": IZVOR_OPIS, "govor": "ami", "varijanta": sastanak,
            "opis": f"AMI {sastanak}: {len(gl)} osobe, spontani sastanak, {udio_preklopa(govor):.0%} govora u preklopu",
            "preklop_prag": PREKLOP, "udio_preklopa": udio_preklopa(govor), "glasovi": gl, "recenice": rec,
-           "negovor": []}
+           "negovor": [], "rijeci": rijeci_reference(po, do_s)}
     (izlaz / "referenca.json").write_text(json.dumps(ref, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{sastanak}: {trajanje / 60:.1f} min, {len(rec)} rečenica ({sum(x['kratko'] for x in rec)} kratkih, "
           f"{sum(x['preklop'] >= PREKLOP for x in rec)} u preklopu), {len(gl)} govornika, "

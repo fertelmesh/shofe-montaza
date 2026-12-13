@@ -204,7 +204,47 @@ def ocijeni(ref, gov):
         out["grozdovi"] = {"sitnih": len(gr["grozdovi"]), "komadica": len(kom), "pravih": len(pravi),
                            "granica_s": gr.get("granica_komadica_s"), "najveci_komadic_s": max(kom, default=None),
                            "najmanji_pravi_s": min(pravi, default=None)}
+    if ref.get("rijeci"):
+        out["titl"] = titl_po_govorniku(ref["rijeci"], gov.get("odsjecci", []))
     out["prolazi"] = bool(out["tocno"] is not None and out["tocno"] >= CILJ and n_nad == n_stv)
+    return out
+
+
+def titl_po_govorniku(rijeci, odsjecci):
+    """M18.4b3: titl (SRT, titlovi.py) iz „savršenog transkripta” (riječi reference) s govornicima iz govornici.json
+    kao kod Marka (govornici.assign_words) — bez govornika (do 0.99.45) i po govorniku. Jedinica titla = titl, ili
+    redak s crticom u titlu izmjene dvojice. Mjeri: koliko jedinica miješa stvarne govornike, koliko riječi stoji u
+    titlu tuđeg govornika (≠ većina jedinice), koliko je titlova i kratkih (< 1 s riječi) titlova."""
+    sys.path.insert(0, str(SCRIPTS))
+    import govornici
+    import titlovi
+    ws = [{"t": r["t"], "s": float(r["s"]), "e": float(r["e"]), "_ref": str(r["govornik"])} for r in rijeci]
+    if not ws:
+        return None
+    sa = govornici.assign_words(ws, odsjecci) if odsjecci else [dict(w) for w in ws]
+    staro = govornici.assign_words(ws, odsjecci, odgovor=False) if odsjecci else [dict(w) for w in ws]
+    out = {}
+    for ime, niz in (("bez", [{k: v for k, v in w.items() if k != "g"} for w in sa]), ("staro", staro), ("sa", sa)):
+        skupine = titlovi.group_words(niz)
+        jedinice, crtica = [], 0
+        for g in skupine:
+            gov = list(dict.fromkeys(w.get("_gt") for w in g))
+            if len(gov) == 2 and all(gov):
+                crtica += 1
+                jedinice += [[w for w in g if w.get("_gt") == x] for x in gov]
+            else:
+                jedinice.append(g)
+        mijesane = krive = 0
+        for j in jedinice:
+            refs = [w["_ref"] for w in j]
+            vecina = max(sorted(set(refs)), key=refs.count)
+            mijesane += len(set(refs)) > 1
+            krive += sum(x != vecina for x in refs)
+        out[ime] = {"titlova": len(skupine), "s_crticom": crtica, "jedinica": len(jedinice),
+                    "mijesanih": mijesane, "udio_mijesanih": _udio(mijesane, len(jedinice)),
+                    "rijeci_tudih": krive, "udio_tudih_rijeci": _udio(krive, len(ws)),
+                    "kratkih_titlova": sum(g[-1]["e"] - g[0]["s"] < 1.0 for g in skupine)}
+    out["rijeci"] = len(ws)
     return out
 
 
@@ -415,6 +455,12 @@ def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None, ciscenje=None, ti
             print("   po glasu (duge bez preklopa točno · bez govornika / rečenica · razina dBFS): " + "; ".join(
                 f"{g}: {_pc(v['tocno_duge_bez_preklopa'])} · {v['bez_govornika']} / {v['recenica']}"
                 + (f" · {razine[g]:g}" if g in razine else "") for g, v in o["po_glasu"].items()), flush=True)
+        if o.get("titl"):
+            tb, ts = o["titl"]["bez"], o["titl"]["sa"]
+            print(f"   titl (SRT) iz riječi reference: miješanih titlova {_pc(tb['udio_mijesanih'])} → po govorniku "
+                  f"{_pc(ts['udio_mijesanih'])}, riječi u tuđem titlu {_pc(tb['udio_tudih_rijeci'])} → "
+                  f"{_pc(ts['udio_tudih_rijeci'])}, titlova {tb['titlova']} → {ts['titlova']} ({ts['s_crticom']} s "
+                  f"crticom, kratkih {tb['kratkih_titlova']} → {ts['kratkih_titlova']})", flush=True)
         print("   rečenice po G-u (glas×broj): " + "; ".join(
             f"{g}: " + " ".join(f"{v}×{c}" for v, c in red.items()) for g, red in o["matrica"].items()), flush=True)
         rezultati.append(o)
@@ -491,6 +537,27 @@ def tablica_preklopa(zapisi):
     return "\n".join(["| snimka | broj | govora u preklopu | rečenica u preklopu | točno sve | bez preklopa | "
                       "duge bez preklopa | kratke | u preklopu | bez govornika |",
                       "|---|---|---|---|---|---|---|---|---|---|"] + redci)
+
+
+def tablica_titla(zapisi):
+    """M18.4b3: titl po govorniku na pravom razgovoru (snimke s riječima reference)."""
+    redci = []
+    for z in zapisi:
+        for o in z["rezultati"]:
+            t = o.get("titl")
+            if not t:
+                continue
+            b, s, st = t["bez"], t["sa"], t.get("staro") or t["sa"]
+            redci.append(f"| {_ime(z)} | {o['broj']} | {t['rijeci']} | {_pc(b['udio_mijesanih'])} → "
+                         f"{_pc(st['udio_mijesanih'])} → {_pc(s['udio_mijesanih'])} | {_pc(b['udio_tudih_rijeci'])} → "
+                         f"{_pc(st['udio_tudih_rijeci'])} → {_pc(s['udio_tudih_rijeci'])} | "
+                         f"{b['titlova']} → {s['titlova']} | {s['s_crticom']} | {b['kratkih_titlova']} → "
+                         f"{s['kratkih_titlova']} |")
+    if not redci:
+        return ""
+    return "\n".join(["| snimka | broj | riječi | miješanih titlova: bez govornika → po govorniku s izglađivanjem do "
+                      "0.99.45 → novo | riječi u tuđem titlu (isto) | "
+                      "titlova | s crticom | kratkih (< 1 s) |", "|---|---|---|---|---|---|---|---|"] + redci)
 
 
 def tablica_po_glasu(zapisi):
@@ -624,6 +691,10 @@ def main(argv=None):
     if tp:
         print("\n**Pravi razgovor — rečenice u preklopu (netko drugi govori ≥ 20 % rečenice) i bez njega:**\n")
         print(tp)
+    tl = tablica_titla(zapisi)
+    if tl:
+        print("\n**Titl po govorniku (M18.4b3; SRT iz riječi reference, govornici iz govornici.json):**\n")
+        print(tl)
     tg = tablica_po_glasu(zapisi)
     if tg:
         print("\n**Po govorniku (od najtišeg):**\n")
