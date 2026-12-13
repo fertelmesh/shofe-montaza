@@ -218,3 +218,79 @@ def test_dijagnostika_samo_na_zahtjev(monkeypatch):
     G.diarize(x, models=("seg", "emb"), info=info)
     assert info["sitni_odsjecci"] == [[0.0, 10.0, 0], [10.0, 20.0, 1]]
     assert info["slicnosti"] == {"0-1": pytest.approx(0.0, abs=1e-6)}
+
+
+# --- M18.4b2: tihi sudionik u komadićima, --broj ne razbija glavnog govornika ------------------------------------
+A3 = glas(0.92, 0.0, 0.0, 0.39)   # glavni, treći dio (sličnost s A ~0,92)
+D = glas(0, 0, 1, 0)              # drugi glasni sudionik
+TIHI = glas(0.15, 0.1, 0.1, 0.98)  # tihi sudionik (sličnost s A ~0,15)
+TIHI2 = glas(0.2, 0.0, 0.2, 0.96)  # tihi, malo drukčije
+TRECI = glas(0.1, 0.98, 0.1, 0.1)  # treći sudionik, samo 2 komadića (~19 s)
+
+
+def sastanak():
+    """Kao AMI TS3003a (25 min): glavni u 3 prava grozda, D u jednom, tihi u 6 komadića (~29 s), treći u 2 (19 s)."""
+    raw, embs, t = [], [], 0.0
+    for k, d, v in [(0, 300, A), (1, 240, A2), (2, 90, A3), (3, 55, D), (0, 300, A), (3, 60, D)]:
+        raw.append((t, t + d, k)); embs.append(v); t += d
+    for i, (d, v) in enumerate([(2.3, TIHI), (3.4, TIHI2), (4.6, TIHI), (4.7, TIHI2), (5.2, TIHI), (8.6, TIHI)]):
+        raw.append((t, t + d, 10 + i)); embs.append(v); t += d + 1
+    for i, d in enumerate([14.6, 4.4]):
+        raw.append((t, t + d, 20 + i)); embs.append(TRECI); t += d + 1
+    return raw, embs
+
+
+def ljudi(out, embs):
+    """glas → skup G-ova (iz kojeg vidimo je li netko razbijen ili spojen)."""
+    imena = {id(A): "A", id(A2): "A", id(A3): "A", id(D): "D", id(TIHI): "T", id(TIHI2): "T", id(TRECI): "C"}
+    po = {}
+    for (*_, k), v in zip(out, embs):
+        po.setdefault(imena[id(v)], set()).add(k)
+    return po
+
+
+def test_broj_ne_razbija_glavnog_nego_odvoji_tihe():
+    raw, embs = sastanak()
+    assert float(A @ A3) > G.SPOJI_SIGURNO and float(A2 @ A3) > G.SPOJI_SIGURNO
+    staro = ljudi(G.grupiraj(raw, embs, n=4, tihi=False), embs)
+    assert len(staro["A"]) >= 2 and staro["T"] <= staro["A"] | staro["D"]  # prije: glavni u dva, tihi nestao
+    info = {}
+    po = ljudi(G.grupiraj(raw, embs, n=4, info=info), embs)
+    assert all(len(v) == 1 for v in po.values()) and len(set.union(*po.values())) == 4
+    assert [s["clanovi"] for s in info["tihi"]] == [[10, 11, 12, 13, 14, 15], [20, 21]]
+    assert info["tihi"][0]["govori_s"] == pytest.approx(28.8) and info["tihi"][0]["slicnost"] < G.SPOJI
+
+
+def test_bez_broja_tihi_s_dovoljno_govora_postane_govornik():
+    raw, embs = sastanak()
+    staro = ljudi(G.grupiraj(raw, embs, tihi=False), embs)
+    assert len(set.union(*staro.values())) == 2
+    info = {}
+    po = ljudi(G.grupiraj(raw, embs, info=info), embs)
+    # tihi (28,8 s, iznad granice pravog grozda od 20 s) postane govornik; treći (19 s) ostaje u komadićima
+    assert len(set.union(*po.values())) == 3 and len(po["T"]) == 1 and po["T"].isdisjoint(po["A"] | po["D"])
+    assert [s["clanovi"] for s in info["tihi"]] == [[10, 11, 12, 13, 14, 15]]
+
+
+def test_tihi_isključen_prekidacem(monkeypatch):
+    raw, embs = sastanak()
+    monkeypatch.setenv("SHOFE_GOVORNICI_TIHI", "0")
+    info = {}
+    assert len(set(oznake(G.grupiraj(raw, embs, info=info)))) == 2 and "tihi" not in info
+
+
+def test_tihi_ne_dira_kad_nema_istog_dvaput():
+    """--broj 2 s dva jasna glasa: nijedan par nije isti čovjek → komadići se ne diraju (ni čudni, ni dugi)."""
+    raw = [(0, 300, 0), (300, 600, 1)] + [(600 + i * 6, 605 + i * 6, 5 + i) for i in range(4)]
+    embs = [A, B, CUDNO, CUDNO, CUDNO, CUDNO]
+    info = {}
+    out = G.grupiraj(raw, embs, n=2, info=info)
+    assert len(set(oznake(out))) == 2 and "tihi" not in info
+
+
+def test_tihi_slican_postojecem_nije_govornik():
+    """Komadići odlomljenog glasa istog čovjeka (sličnost 0,52) bez --broj nisu novi govornik (prag SPOJI_MALI)."""
+    raw = [(0, 600, 0), (600, 1200, 1)] + [(1200 + i * 9, 1208 + i * 9, 5 + i) for i in range(4)]
+    embs = [A, B] + [A_ODLOMLJEN] * 4
+    info = {}
+    assert len(set(oznake(G.grupiraj(raw, embs, info=info)))) == 2 and "tihi" not in info

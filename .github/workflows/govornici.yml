@@ -211,28 +211,20 @@ jobs:
           for v in $AMI_IMENA; do
             python tests/mjerenje_govornika.py mjeri ami/$v rad/$v
           done
-      # M18.4b1b: buka oduzeta samo za segmentaciju (glas iz izvornog zvuka): spektralno (numpy) i ffmpeg afftdn;
-      # na prvoj bučnoj i „+glas” (glas iz očišćenog); na prva dva sastanka bez buke — ne smije pokvariti tišinu.
-      # (M18.4b1a filtar niskih 80 Hz više se ne vrti: odluka je u ODLUKE.md.)
-      - name: Buka auta — čišćenje za segmentaciju
+      # M18.4b2: isto grupiranje bez skupina tihih komadića (staro, do 0.99.43) za usporedbu u istom pokretanju.
+      # (M18.4b1 filtar niskih i čišćenje buke više se ne vrte: odluke su u ODLUKE.md, prekidači ostaju.)
+      - name: Usporedba — bez tihih (staro grupiranje)
         run: |
-          for v in $AMI_BUCNI; do
-            python tests/mjerenje_govornika.py mjeri ami/$v rad/${v}_cs --broj auto --ciscenje spektar
-            python tests/mjerenje_govornika.py mjeri ami/$v rad/${v}_ca --broj auto --ciscenje afftdn
-          done
-          PRVI=$(echo $AMI_BUCNI | cut -d' ' -f1)
-          python tests/mjerenje_govornika.py mjeri ami/$PRVI rad/${PRVI}_csg --broj auto --ciscenje spektar+glas
-          for v in $(echo $AMI_IMENA | cut -d' ' -f1-2); do
-            python tests/mjerenje_govornika.py mjeri ami/$v rad/${v}_cs --broj auto --ciscenje spektar
+          for v in $AMI_IMENA; do
+            case "$v" in *_buka5) continue ;; esac
+            python tests/mjerenje_govornika.py mjeri ami/$v rad/${v}_st --tihi 0
           done
       - name: Tablica
         if: always()
         run: |
           MAPE=""
           for v in $AMI_IMENA; do MAPE="$MAPE rad/$v"; done
-          for v in $AMI_BUCNI; do MAPE="$MAPE rad/${v}_cs rad/${v}_ca"; done
-          MAPE="$MAPE rad/$(echo $AMI_BUCNI | cut -d' ' -f1)_csg"
-          for v in $(echo $AMI_IMENA | cut -d' ' -f1-2); do MAPE="$MAPE rad/${v}_cs"; done
+          for v in $AMI_IMENA; do [ -d rad/${v}_st ] && MAPE="$MAPE rad/${v}_st"; done
           python tests/mjerenje_govornika.py tablica $MAPE --json rad/tablica_ami.json --naslov "Govornici na pravom razgovoru (AMI, M18.4)" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()

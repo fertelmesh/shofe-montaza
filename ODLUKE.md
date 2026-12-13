@@ -2,6 +2,25 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-13 — M18.4b2: tihi sudionik iz skupine komadića jednog glasa; `--broj` ne drži istog čovjeka u dva govornika (0.99.44)
+
+- **Pitanje (iz M18.4a):** AMI TS3003a s `--broj 4` duge rečenice bez preklopa 96 → 70 %, bez `--broj` 2 / 4 govornika. Dijagnostika iz loga #221: sherpa-onnx (prag 0,5) da glavnom A **5 pravih grozdova** (298, 242, 92, 65 s; međusobno 0,89–0,96), D jedan (54 s), a tihi **B (−55 dBFS) samo 6 komadića od 2–9 s (~29 s)**, C 2 komadića (19 s). `grupiraj` s `--broj 4` ima već 5 pravih → komadići se nikad ne promoviraju, spajanje stane na 4 i ostavi A u tri dijela; komadići B i C odu najbližem (uglavnom A).
+- **Odluka (proizvod, 0.99.44, zadano):** `grupiraj` u dva prolaza. Nakon prvog (kao do sad) `_tihe_skupine`: komadići s glasom spajaju se međusobno po prosječnom glasu (≥ SPOJI 0,6) u skupine; skupina postane pravi grozd i grupira se ponovno —
+  - **s `--broj N`:** samo ako bi među N govornika ostao par sličniji od **SPOJI_SIGURNO = 0,75** (isti čovjek; na AMI-ju isti 0,89–0,96, različiti ≤ 0,47 u tišini), toliko mjesta koliko takvih spajanja; skupina mora imati ≥ **10 s** govora i glas < 0,6 od svih govornika (najveća prva);
+  - **bez `--broj`:** skupina s barem onoliko govora koliko treba pravom grozdu (2 % govora, najviše 20 s, najmanje 10 s) i glasom < SPOJI_MALI 0,45.
+  - ispis `Tihi sudionik: …`, `govornici.json grupiranje.tihi`; `SHOFE_GOVORNICI_TIHI=0` = staro grupiranje.
+- **AMI (CI, isto pokretanje staro → novo; sastanci iz dva pokretanja jer je poslužitelj AMI-ja vraćao 503):**
+  | snimka | broj | govornika | točno sve | duge bez preklopa | po govorniku |
+  |---|---|---|---|---|---|
+  | TS3003a | `--broj 4` | 4 / 4 | 50,7 → **57,6 %** | 69 → **80 %** | A 67 → 81 %, C 100 %, B 0 % (skupina C 19,1 s, sličnost 0,43) |
+  | TS3003a | bez | 2 / 4 → 2 / 4 | 66,7 % isto | 94,5 % isto | C 19,1 s < granica 19,3 s |
+  | ES2002a | bez | **3 → 4 / 4** | 65,3 → 66,7 % | 92 → **96 %** | C 0 → 100 % (skupina 23,1 s, 0,29) |
+  | ES2002a `--broj`, EN2002a, IS1009a, EN2002a + 5 / 10 dB, ES2002a + 10 dB, IS1009a + 10 dB | | isto | isto | isto | ništa promovirano |
+  VoxPopuli (posao `mjeri`, 10 min × 7; `sat`, 60 min × 4): **sve kao prije**, nijedna skupina nije promovirana (sat: 2m 98 %, 3 glasa 95 %, 2m + gost 97,5 %, buka 10 dB 96 %, točan broj s i bez `--broj`).
+- **Što ostaje (M18.4b2b):** najtiši B u TS3003a (62 rečenice, većinom kratke) i dalje 0 % — njegova skupina nije prošla (premalo govora u skupini ili glas ≥ 0,6 od A: u buci govornog pojasa CAM++ na 2–5 s slab); zato s `--broj 4` drugo mjesto ostaje prazno i A je još u dva dijela (81 %). Treba dijagnostika sličnosti komadića (sad se ispisuju samo pravi grozdovi).
+- **Alternative:** (a) sherpa-onnx s `num_clusters=4` — M9.1a: od izdvojenog komada napravi „govornika”; (b) spektralno grupiranje / VBx s procjenom broja (pyannote 3.1, NeMo) — nov algoritam za cijeli modul radi jednog sastanka, a sitno grupiranje + spajanje drži VoxPopuli 95–100 %; (c) promovirati najveći komadić bez zbrajanja (kao do sad kad pravih ima manje od N) — B nema nijedan komadić > 9 s; (d) niži SPOJI_SIGURNO (0,6) — isti prag kao „isti čovjek” bez `--broj`, ali s `--broj` korisnik izričito kaže broj, pa se par 0,6–0,75 ostavlja (ES2002a: 0,77 ostao bez promjene jer nije bilo kandidata).
+- Izvori: [Cluster Size Management in Multi-Stage AHC of Acoustic Speech Segments (arXiv 1810.12744)](https://arxiv.org/pdf/1810.12744) (mali grozdovi u AHC-u: posebna obrada prema veličini), [pyannote speaker-diarization config (`min_cluster_size`)](https://huggingface.co/hicustomer/pyannote-speaker-diarization/blob/main/config.yaml) (pyannote grozdove manje od praga pripiše velikima — isto pravilo kao naš komadić), [VBx for End-to-End Neural and Clustering-based Diarization (arXiv 2510.19572)](https://arxiv.org/pdf/2510.19572), M18.4a i M9.1b ispod.
+
 ## 2026-12-13 — M18.4b1b: buka oduzeta za segmentaciju ne vraća tihog govornika na AMI-ju → samo na zahtjev; M18.4b1 blokiran
 
 - **Pitanje (iz M18.4b1a):** u buci auta Shofe gubi najtišeg govornika (EN2002a + 10 dB: A 17 % dugih rečenica bez preklopa, 121 / 397 bez govornika). Hipoteza: segmentacija (pyannote segmentation-3.0) ne čuje tihi glas kroz buku u govornom pojasu → očistiti zvuk **samo za segmentaciju**, a glas (CAM++) uspoređivati na izvornom zvuku jer čišćenje mijenja boju glasa.

@@ -141,6 +141,10 @@ def test_ocjena_po_preklopu():
     tg = M.tablica_po_glasu(zc)
     assert "| EN2002a_buka10 · čišćenje spektar | auto | B (-45.5): 100 % · 0 / 2; A (-30): 100 % · 0 / 3 |" in tg
     assert M.tablica_po_glasu([dict(zc[0], razine_po_glasu={})]) is None
+    # M18.4b2: usporedba sa starim grupiranjem (bez skupina tihih komadića)
+    assert "| TS3003a · bez tihih | auto |" in M.tablica_preklopa([dict(zp[0], ime="TS3003a", priprema=None,
+                                                                        buka=None, tihi="0")])
+    assert "bez tihih" not in M.tablica_preklopa([dict(zp[0], ime="TS3003a", priprema=None, buka=None, tihi=None)])
     # VoxPopuli (bez oznake preklopa): ništa novo u ocjeni ni tablici
     ref = {"trajanje": 20.0, "recenice": [dict({k: v for k, v in r.items() if k != "preklop"}) for r in REF["recenice"]]}
     o2 = M.ocijeni(ref, _gov([(0, 3, "G1")]))
@@ -152,7 +156,7 @@ def test_workflow_ami():
     w = (ROOT / ".github" / "workflows" / "govornici.yml").read_text(encoding="utf-8")
     for v in ("ami:", "tests/make_ami_razgovor.py", "EN2002a,ES2002a,IS1009a,TS3003a", "mjerenje_smijeha.py skini",
               "_buka10", "--naslov \"Govornici na pravom razgovoru (AMI, M18.4)\"", "ami-govornici-",
-              "_buka5", "--ciscenje spektar", "--ciscenje afftdn", "--ciscenje spektar+glas"):
+              "_buka5", "--tihi 0", "_st"):
         assert v in w
 
 
