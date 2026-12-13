@@ -2,6 +2,24 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-13 — Kaskada poluglasa po važnosti, granica = preostalo vrijeme do cilja prvog prijedloga (M18.1b, 0.99.41)
+- **Rezultat runa 49044524669** (lanac 60 min: FLEURS u autu 0 dB, 3 kamere + diktafon, Parakeet, veliki model poluglasa, 62,2 min, 4 jezgre):
+  | | Linux (Xeon 6975P-C) | Windows (EPYC 9V45) |
+  |---|---|---|
+  | karta za 60 min (transkripcija + govornici + nastupi + analiza) | 10,0 min | 7,3 min |
+  | plan.py za 60 min | 6,7 min | 5,2 min |
+  | **do prvog prijedloga montaže** (cilj ≤ 20) | **16,7 min ✅** | **12,5 min ✅** |
+  | kaskada poluglasa | 6,6 s po minuti zvuka, 54 % snimke | 5,1 s po minuti, 54 % |
+  | rezova poluglasa na čitanom govoru (cilj ≤ 0,3 / min) | 1 (0,02 / min) ✅ | 1 (0,02 / min) ✅ |
+  | cijeli lanac (bez dodatnih) | 45,4 min | 37,1 min |
+  Sve provjere točnosti ✅ (WER 11,8 %, govornik 100 %, sinkro ≤ 4,2 ms, slika = zvuk ≤ 36 ms, 14 poglavlja).
+- **Ali:** PR #213 (17,3 min, preračunato) na sporijem Linux runneru (EPYC 9V74) dao je **22,0 min ❌** (karta 11,8 + plan 10,2). Runner se mijenja iz runa u run, a Markov laptop je vjerojatno sporiji od oba (#81 bez odgovora). Dosadašnja granica (M17.2d2g2) bila je samo za kaskadu (20 s po minuti zvuka = do 20 min za sat, uz kartu do 32 min) i „sve ili ništa”: procjena preko granice → mali model na cijeloj snimci.
+- **Odluka:** (1) kaskada ide **po važnosti** — jezgre redom od najvećeg p malog modela, i kad stane, **preskočena mjesta odluči mali model** (`"model": "mali"` u edit.json), umjesto da se cijeli veliki model baci; (2) zadana granica = **CILJ (20 s po minuti zvuka) − koliko je karta već trajala**, barem 3, najviše 20 s po minuti. Karta = `transcript.json obrada.sekundi` + `govornici.json trajanje_s` + novo `nastupi.json` / `analiza.json obrada_s`; bez vremena transkripcije stara gornja granica 20. `SHOFE_POLUGLAS_PRORACUN` = stalna granica, `SHOFE_POLUGLAS_VELIKI=kaskada` = bez granice. Procjena prije svake jezgre iz dosadašnje brzine (prvi prozor s učitavanjem uključen — oprezno).
+- **Zašto:** cilj M18.1 je ukupno vrijeme, pa granica mora znati koliko je već potrošeno; „po važnosti” znači da spor stroj gubi samo mjesta s najmanjim tragom poluglasa, a baš tu mali model ionako ne reže (p ispod njegova praga). Na brzom stroju (oba runa iznad) ništa se ne mijenja: kaskada za sat ~5–7 min < granica 10–13 min.
+- **Alternative:** kaskada usporedo s govornicima / analizom (dvije teške stvari na 4 jezgre se bore za iste jezgre — dobitak neizvjestan, a složenije za Windows); fiksno niža granica (npr. 8 s / min; ne zna za sporiju kartu); manji veliki model / kvantizacija dalje od int8 (nema gotovog, treba novo mjerenje točnosti).
+- **Provjera kvalitete:** `tests/kaskada_poluglasa.py simuliraj --udjeli` u `poluglasovi.yml` (Sabor 60, referenca w2v-BERT) — za 100 / 75 / 50 / 25 % posla koliko referentnih poluglasova ostane uhvaćeno i koliko lažnih rezova doda mali model; rezultat u DNEVNIK-u ovog kruga.
+- Nema nove ovisnosti.
+
 ## 2026-12-13 — M18: plan prema „Gotovo kad” nakon M17; najveća rupa je vrijeme do prvog prijedloga montaže s novim poluglasovima (M18.0, M18.1a)
 - **Usporedba (M18.0)** — tablica M17.0 osvježena izmjerenim u M17:
   | modul | „Gotovo kad" / „Radi" | izmjereno (bez Marka) | što fali |

@@ -27,7 +27,7 @@ name: poluglasovi na pravom govoru
 # snimci: „čuje se”, lažni rezovi, s po minuti i udio posla cijele snimke. Prije toga simulacija na paketima
 # (tests/kaskada_poluglasa.py) u sažetak.
 # M17.2d2g2: kaskada je zadana za dugu snimku (uz granicu vremena) → posao `(dugo, kaskada)` vrti zadano (auto),
-# kao Marko; ako granica odustane, sažetak kaže „kaskada odustala”.
+# kao Marko. M18.1b: granica = preostalo do cilja prvog prijedloga, kaskada po važnosti; simulacija i za udjele posla.
 
 on:
   workflow_dispatch:

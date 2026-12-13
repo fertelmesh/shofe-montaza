@@ -909,9 +909,15 @@ def opis_poluglasova(p, ep):
         t += (f", veliki model {fmt_min(p['sekundi'])} ({str(p.get('s_po_min')).replace('.', ',')} s po minuti zvuka"
               + (f", {100 * p['udio']:.0f} % snimke" if p.get("udio") is not None else "")
               + f"; za 60 min {fmt_min(p['sekundi'] * 3600 / ep)})")
-    if p.get("proracun"):
-        t += (f", kaskada preskočena — procjena {fmt_min(p['proracun'].get('procjena_s'))} > granica "
-              f"{fmt_min(p['proracun'].get('granica_s'))}")
+    pr = p.get("proracun")
+    if pr and pr.get("procjena_s") is not None:     # do 0.99.40: procjena preko granice → mali model na cijeloj
+        t += (f", kaskada preskočena — procjena {fmt_min(pr.get('procjena_s'))} > granica "
+              f"{fmt_min(pr.get('granica_s'))}")
+    elif pr:                                        # M18.1b: granica skratila kaskadu, ostatak mali model
+        t += (f", kaskada skraćena granicom {fmt_min(pr.get('granica_s'))}"
+              + (f" (karta {fmt_min(pr['karta_s'])})" if pr.get("karta_s") is not None else "")
+              + f" — veliki model na {100 * float(pr.get('obradeno') or 0):.0f} % posla, "
+              f"{pr.get('preskoceno_mjesta')} od {pr.get('mjesta')} mjesta malim")
     t += f"; izrezano {p['rezova']} ({str(p.get('rezova_min')).replace('.', ',')} u minuti)."
     return t
 

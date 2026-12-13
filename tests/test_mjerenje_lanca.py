@@ -652,6 +652,12 @@ def test_poluglasovi_proracun_i_bez_edita(tmp_path):
     p = ML.poluglasovi_iz(tmp_path / "edit.json", 3600)
     t = ML.opis_poluglasova(p, 3600)
     assert p["rezova"] == 0 and "kaskada preskočena — procjena 25.0 min > granica 20.0 min" in t
+    (tmp_path / "edit.json").write_text(json.dumps({
+        "poluglasovi_model": "kaskada", "poluglasovi": [{"od": 1.0, "do": 1.5, "p": 0.6, "model": "mali"}],
+        "poluglasovi_proracun": {"granica_s": 600, "karta_s": 720.0, "obradeno": 0.8, "mjesta": 500,
+                                 "preskoceno_mjesta": 210}}), encoding="utf-8")
+    t = ML.opis_poluglasova(ML.poluglasovi_iz(tmp_path / "edit.json", 3600), 3600)
+    assert "kaskada skraćena granicom 10.0 min (karta 12.0 min) — veliki model na 80 % posla, 210 od 500 mjesta malim" in t
 
 
 def test_lanac_yml_poluglas():

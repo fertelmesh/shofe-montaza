@@ -224,6 +224,29 @@ def test_simulacija_paketa(tmp_path, monkeypatch):
     out = tmp_path / "k.md"
     assert kp.main(["simuliraj", str(rad), "--pragovi", "0.02", "--rubovi", "1", "--md", str(out)]) == 0
     assert out.read_text(encoding="utf-8").startswith("| prag malog")
+    assert "| rad | 50 % |" in out.read_text(encoding="utf-8")
+
+
+def test_simulacija_granice():
+    """M18.1b: po važnosti do udjela posla; preskočeno mjesto uhvati mali model samo ako ga on sam reže."""
+    import kaskada_poluglasa as kp
+    n = int(60 / kp.OKVIR)
+    p = np.zeros(n, np.float32)
+    p[int(10.0 / kp.OKVIR):int(10.4 / kp.OKVIR)] = 0.95    # jako vjerojatno — i mali ga reže
+    p[int(30.0 / kp.OKVIR):int(30.4 / kp.OKVIR)] = 0.9     # vjerojatno — i mali ga reže
+    p[int(50.0 / kp.OKVIR):int(50.4 / kp.OKVIR)] = 0.05    # slab trag — mali ga ne reže
+    prs = [{"ime": "x", "trajanje": 60.0, "p": p, "words": [],
+            "cilj": [(10.0, 10.4), (30.0, 30.4), (50.0, 50.4)]}]
+    sve = kp.simuliraj_granicu(prs, 1.0)
+    assert (sve["uhvaceno"], sve["velikim"], sve["malim"], sve["lazni"]) == (3, 3, 0, 0)
+    dvije = kp.simuliraj_granicu(prs, 0.67)     # 10 s i 30 s velikim, 50 s preskočen — mali ga ne vidi
+    assert (dvije["uhvaceno"], dvije["velikim"], dvije["malim"]) == (2, 2, 0)
+    jedna = kp.simuliraj_granicu(prs, 0.34)     # samo 10 s velikim; 30 s uhvati mali
+    assert (jedna["uhvaceno"], jedna["velikim"], jedna["malim"]) == (2, 1, 1)
+    prs[0]["cilj"] = [(10.0, 10.4)]              # 30 s nije poluglas u referenci → lažni rez malog
+    assert kp.simuliraj_granicu(prs, 0.34)["lazni"] == 1
+    md = kp.tablica_granice({"x": [sve, jedna]})
+    assert "| x | 100 % | 3 / 3 (100 %) | 0 | 0 (0,00) |" in md and "| x | 34 % |" in md
 
 
 # --- M17.2d2g2: kaskada zadana za dugu snimku, uz granicu vremena -------------------------------------------------
@@ -240,32 +263,105 @@ def test_proracun_postavka(monkeypatch):
     assert poluglas.proracun() == poluglas.PRORACUN
 
 
-def test_proracun_odluka():
-    P = poluglas.Proracun
-    # 600 s zvuka u prozorima, granica 100 s; prvi prozor (zagrijavanje, 50 s) se ne broji
-    m = P(600 * SR, 100.0, nakon=60.0)
-    m(14 * SR, 50.0)
-    for _ in range(5):
-        m(14 * SR, 2.0)                   # 2 s na 14 s (odluka nakon 70 s) → procjena ~86 s ≤ 100
-    assert m.odluceno and 80 < m.procjena_s < 90
-    m(14 * SR, 30.0)                      # nakon odluke spori prozor ne prekida (osim tvrde granice)
-    # presporo: 4 s na 14 s → ~171 s > 100
-    m = P(600 * SR, 100.0, nakon=60.0)
-    m(14 * SR, 0.5)
-    with pytest.raises(poluglas.PrekoProracuna) as e:
-        for _ in range(5):
-            m(14 * SR, 4.0)
-    assert e.value.procjena_s > 150 and e.value.granica_s == 100.0
-    # tvrda granica: 1,5 × granica stvarnog vremena, i prije odluke
-    m = P(600 * SR, 10.0, nakon=600.0)
-    with pytest.raises(poluglas.PrekoProracuna):
-        for _ in range(10):
-            m(SR, 4.0)
-    # kratak posao: nikad se ne odluči, ne prekida
-    m = P(20 * SR, 1.0, nakon=60.0)
-    m(10 * SR, 0.1)
-    m(10 * SR, 0.9)
-    assert not m.odluceno
+def _pisi(d, ime, podaci):
+    d.mkdir(parents=True, exist_ok=True)
+    (d / ime).write_text(json.dumps(podaci), encoding="utf-8")
+
+
+def test_karta_s(tmp_path):
+    """M18.1b: koliko je karta trajala = transkripcija + govornici + nastupi + analiza (što postoji)."""
+    d = tmp_path / "p"
+    _pisi(d, "govornici.json", {"trajanje_s": 100.0})
+    assert poluglas.karta_s(d) is None                     # bez vremena transkripcije se ne zna
+    _pisi(d, "transcript.json", {"words": [], "obrada": {"sekundi": 300.0}})
+    assert poluglas.karta_s(d) == 400.0
+    _pisi(d, "nastupi.json", {"obrada_s": 40.0})
+    _pisi(d, "analiza.json", {"obrada_s": 60.5})
+    assert poluglas.karta_s(d) == 500.5
+    (d / "analiza.json").write_text("{pokvareno", encoding="utf-8")
+    assert poluglas.karta_s(d) == 440.0
+    _pisi(d, "nastupi.json", {"obrada_s": "?"})
+    assert poluglas.karta_s(d) == 400.0
+
+
+def test_granica_kaskade(tmp_path, monkeypatch):
+    monkeypatch.delenv("SHOFE_POLUGLAS_VELIKI", raising=False)
+    monkeypatch.delenv("SHOFE_POLUGLAS_PRORACUN", raising=False)
+    d = tmp_path / "p"
+    d.mkdir()
+    sat = 3600.0
+    assert poluglas.granica_kaskade(d, sat) == (poluglas.PRORACUN * 60, None, "zadano")   # bez karte: 20 min
+    _pisi(d, "transcript.json", {"obrada": {"sekundi": 500.0}})
+    assert poluglas.granica_kaskade(d, sat) == (700.0, 500.0, "karta")      # 20 min − karta
+    _pisi(d, "transcript.json", {"obrada": {"sekundi": 1150.0}})
+    assert poluglas.granica_kaskade(d, sat) == (poluglas.PRORACUN_DONJI * 60, 1150.0, "karta")   # barem 3 min
+    _pisi(d, "transcript.json", {"obrada": {"sekundi": 10.0}})
+    assert poluglas.granica_kaskade(d, 1800.0)[0] == 590.0                  # 30 min: 10 min − karta
+    monkeypatch.setenv("SHOFE_POLUGLAS_PRORACUN", "0,5")
+    assert poluglas.granica_kaskade(d, sat) == (30.0, None, "postavka")
+    monkeypatch.setenv("SHOFE_POLUGLAS_PRORACUN", "bez")
+    assert poluglas.granica_kaskade(d, sat) == (None, None, None)
+    monkeypatch.delenv("SHOFE_POLUGLAS_PRORACUN")
+    monkeypatch.setenv("SHOFE_POLUGLAS_VELIKI", "kaskada")                 # izričito: bez granice
+    assert poluglas.granica_kaskade(d, sat) == (None, None, None)
+
+
+def test_vaznost():
+    p = np.zeros(500, np.float32)
+    p[100], p[300] = 0.9, 0.1
+    assert poluglas.vaznost([(1.0, 3.0), (5.0, 7.0), (8.0, 9.0), (20.0, 30.0)], p) == pytest.approx(
+        [0.9, 0.1, 0.0, 0.0])
+
+
+class _Sat:
+    """Lažni sat: model ga pomiče (sekunda računanja po sekundi zvuka)."""
+
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+def test_kaskada_po_vaznosti_i_granica():
+    """Najvjerojatnija mjesta prva; granica → ostala odluči mali model ("model": "mali"); bez granice sve."""
+    rng = np.random.default_rng(3)
+    x = 0.02 * rng.normal(size=60 * SR).astype(np.float32)
+    for t in (10.0, 30.0, 50.0):
+        x[int(t * SR):int((t + 0.5) * SR)] += 0.6
+    p_mali = np.zeros(3000, np.float32)
+    p_mali[int(10.0 / 0.02):int(10.5 / 0.02)] = 0.95       # mali: 10 s jako vjerojatno, 50 s srednje, 30 s slabo
+    p_mali[int(50.0 / 0.02):int(50.5 / 0.02)] = 0.9
+    p_mali[int(30.0 / 0.02):int(30.5 / 0.02)] = 0.05
+    jezgre = [(9.0, 11.5), (29.0, 31.5), (49.0, 51.5)]
+    words = [{"w": "a", "s": 0.5, "e": 8.0}, {"w": "b", "s": 52.0, "e": 59.0}]
+    sat, vidio = _Sat(), []
+
+    def f(y):
+        vidio.append(len(y))
+        sat.t += len(y) / SR
+        n = pb.broj_okvira(len(y))
+        e = np.array([np.abs(y[i * UZ:(i + 1) * UZ]).mean() for i in range(n)], np.float32)
+        return (e > 0.3).astype(np.float32)
+
+    sve, info = poluglas.kaskada(x, words, p_mali, jezgre, vjerojatnosti=f, sat=sat)
+    assert info["preskoceno_mjesta"] == 0 and info["obradeno"] == 1.0
+    assert [round(z["od"]) for z in sve] == [10, 30, 50] and not any("model" in z for z in sve)
+    jedan = sum(vidio) / 3 / SR                  # s računanja po jezgri
+    sat.t = 0.0
+    dio, info = poluglas.kaskada(x, words, p_mali, jezgre, vjerojatnosti=f, granica_s=2.5 * jedan, sat=sat)
+    # stigne do dvije najvjerojatnije (10 s pa 50 s); 30 s (mali: p 0,05 < prag) preskočena → bez reza
+    assert info["preskoceno_mjesta"] == 1 and info["obradene"] == [(9.0, 11.5), (49.0, 51.5)]
+    assert 0.6 < info["obradeno"] < 0.7
+    assert [round(z["od"]) for z in dio] == [10, 50] and not any("model" in z for z in dio)
+    sat.t = 0.0
+    p_mali[int(30.0 / 0.02):int(30.5 / 0.02)] = 0.8         # sad je i 30 s malom modelu poluglas
+    p_mali[int(50.0 / 0.02):int(50.5 / 0.02)] = 0.85
+    dio, info = poluglas.kaskada(x, words, p_mali, jezgre, vjerojatnosti=f, granica_s=1.5 * jedan, sat=sat)
+    assert info["obradene"] == [(9.0, 11.5)] and info["preskoceno_mjesta"] == 2
+    mali = [z for z in dio if z.get("model") == "mali"]
+    assert [round(z["od"]) for z in dio] == [10, 30, 50] and len(mali) == 2, dio
+    assert all(29.0 <= z["od"] and z["do"] <= 51.5 for z in mali)
 
 
 def _duga_snimka(tmp_path, monkeypatch):
@@ -304,21 +400,37 @@ def test_zadano_duga_kaskadom(tmp_path, monkeypatch):
     assert "poluglasovi_proracun" not in e
 
 
-def test_zadano_presporo_ide_mali(tmp_path, monkeypatch):
-    """Zadano + procjena preko granice → mali model, poruka i edit "poluglasovi_proracun"; eksplicitno
-    "kaskada" nema granicu."""
+def test_zadano_presporo_dio_malim(tmp_path, monkeypatch):
+    """M18.1b: zadano + granica premala → kaskada staje, ostatak mjesta odluči mali model; edit
+    "poluglasovi_proracun" i poruka. Izričito "kaskada" nema granicu."""
     monkeypatch.delenv("SHOFE_POLUGLAS_VELIKI", raising=False)
     monkeypatch.setenv("SHOFE_POLUGLAS_PRORACUN", "0.5")          # 0,5 s po minuti: 2 min → 1 s ukupno
-    monkeypatch.setattr(poluglas, "PRORACUN_NAKON", 20.0)
     proj, words = _duga_snimka(tmp_path, monkeypatch)
+    monkeypatch.setattr(poluglas, "kandidati_zvuka",
+                        lambda x, words, **k: [(5.0, 25.0), (29.0, 32.0), (40.0, 60.0), (70.0, 115.0)])
     e, poruke = {"poluglasovi_udio": 0.3}, []
-    n = poluglas.dopuni_edit(proj, e, words, ispis=poruke.append, vjerojatnosti=_model(spor=0.2))
-    assert e["poluglasovi_model"] == "mali" and n == len(e["poluglasovi"]), (e, poruke)
-    assert e["poluglasovi_proracun"]["granica_s"] == 1 and e["poluglasovi_proracun"]["procjena_s"] >= 1
-    assert "poluglasovi_udio" not in e and "poluglasovi_s" not in e
-    assert any(m.startswith("[--] kaskada bi trajala") and "presporo" in m for m in poruke), poruke
+    n = poluglas.dopuni_edit(proj, e, words, ispis=poruke.append, vjerojatnosti=_model(spor=0.3))
+    assert e["poluglasovi_model"] == "kaskada" and n == sum(z.get("zadrzi") is not True for z in e["poluglasovi"])
+    pr = e["poluglasovi_proracun"]
+    assert pr["granica_s"] == 1 and pr["izvor"] == "postavka" and pr["mjesta"] == 4
+    assert 1 <= pr["preskoceno_mjesta"] <= 3 and 0 < pr["obradeno"] < 1
+    assert 0 < e["poluglasovi_udio"] < 1 and e["poluglasovi_s"] > 0
+    assert any(m.startswith("[--] veliki model stigao do") for m in poruke), poruke
     assert not any(m.startswith("[!!]") for m in poruke)
     monkeypatch.setenv("SHOFE_POLUGLAS_VELIKI", "kaskada")
     e2 = {}
     poluglas.dopuni_edit(proj, e2, words, ispis=lambda *a: None, vjerojatnosti=_model(spor=0.05))
     assert e2["poluglasovi_model"] == "kaskada" and "poluglasovi_proracun" not in e2
+
+
+def test_zadano_granica_iz_karte(tmp_path, monkeypatch):
+    """Bez postavke: granica = cilj − karta (iz transcript.json); dovoljno vremena → sve velikim modelom."""
+    monkeypatch.delenv("SHOFE_POLUGLAS_VELIKI", raising=False)
+    monkeypatch.delenv("SHOFE_POLUGLAS_PRORACUN", raising=False)
+    proj, words = _duga_snimka(tmp_path, monkeypatch)
+    _pisi(proj, "transcript.json", {"words": words, "obrada": {"sekundi": 5.0}})
+    poruke = []
+    e = {}
+    poluglas.dopuni_edit(proj, e, words, ispis=poruke.append, vjerojatnosti=_model())
+    assert e["poluglasovi_model"] == "kaskada" and "poluglasovi_proracun" not in e
+    assert any("karta je trajala 5 s" in m for m in poruke), poruke
