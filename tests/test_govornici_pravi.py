@@ -407,8 +407,8 @@ def test_workflow():
     for v in ("sat:", "2m_sat", "3_sat", "2m_sat_buka10", "--najvise-mb", "test,dev,train", "pyarrow", "--naslov",
               "2m_gost_sat", "2m 3 2m_gost"):
         assert v in w
-    # M18.4b2c: posao mjeri i sat uspoređuju skupinu tihih s 0.99.44 u istom pokretanju
-    assert w.count("--tihi-min-s grozd --broj auto") == 3 and "rad/${v}_st" in w
+    # M18.4b2c usporedba s 0.99.44 odlučena (zadano od 0.99.45) i maknuta u M18.4b3
+    assert "--tihi-min-s grozd --broj auto" not in w and "rad/${v}_st" not in w
 
 
 # ---------------------------------------------------------------- pravi model

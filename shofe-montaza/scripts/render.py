@@ -22,6 +22,7 @@ import smijeh
 import spica
 import titlovi
 import verzije
+from govornici import load_words
 from common import (AAC_GOTOVO, FONTS_DIR, Stoperica, die, zbroj_izraza, ffmpeg, ffprobe, filter_script_args,
                     fmt_time, izbacena, je_kraj_recenice, load_json, load_style, norm_word, popravi_vrh, run,
                     veliko_prvo)
@@ -521,6 +522,9 @@ def out_words(words, kept, cuts, highlights):
                 acc += len(t)
                 e = t0 + (t1 - t0) * acc / total_chars
                 res.append({"t": t, "s": s, "e": e, "hl": norm_word(t) in highlights})
+                g = words[idxs[round(k * (len(idxs) - 1) / max(len(tokens) - 1, 1))]].get("g")
+                if g:
+                    res[-1]["g"] = g
                 src.append(idxs[0] if k == 0 else idxs[-1] if k == len(tokens) - 1 else None)
         else:
             i, t = item
@@ -528,6 +532,8 @@ def out_words(words, kept, cuts, highlights):
             if s is None or e is None:
                 continue
             res.append({"t": t, "s": s, "e": max(e, s + 0.05), "hl": norm_word(t) in highlights})
+            if words[i].get("g"):
+                res[-1]["g"] = words[i]["g"]
             src.append(i)
     order = sorted(range(len(res)), key=lambda k: res[k]["s"])
     res, src = [res[k] for k in order], [src[k] for k in order]
@@ -551,12 +557,13 @@ def velika_iza_reza(res, src):
 
 def chunk_words(ws, st):
     max_w, max_c = st["max_rijeci"], st.get("max_znakova", 30)
+    gt = titlovi.govornici_titla(ws)  # M18.4b3: novi govornik = novi komad (kratka upadica ne lomi)
     chunks, cur = [], []
-    for w in ws:
+    for k, w in enumerate(ws):
         if cur:
             prev = cur[-1]
             chars = sum(len(x["t"]) + 1 for x in cur) + len(w["t"])
-            if (len(cur) >= max_w or chars > max_c or w["s"] - prev["e"] > 0.5
+            if (len(cur) >= max_w or chars > max_c or w["s"] - prev["e"] > 0.5 or gt[k] != gt[k - 1]
                     or prev["t"][-1:] in ".!?" or (prev["t"][-1:] in ",;:" and len(cur) >= 2)):
                 chunks.append(cur)
                 cur = []
@@ -1153,7 +1160,7 @@ def render(proj, edit_raw, izlaz=None, brzo=False, kvaliteta="dobra", kadar=None
     if (pj.get("podcast") or {}).get("skica") and not izvor:
         die("source.mp4 je još radna skica iz prvog rezija.py (mala slika, samo za transkript i govornike). Prvo "
             "govornici.py (i nastupi.py), pa rezija.py ponovo — složi puni program. Bez govornika: rezija.py --puna")
-    words = load_json(proj / "transcript.json")["words"]
+    words = load_words(proj)  # s govornicima ('g') ako postoji govornici.json → titl po govorniku (M18.4b3)
     edit = copy.deepcopy(edit_raw)
     edit_raw = copy.deepcopy(edit_raw)  # neizmijenjena kopija za verzije/edit_vN.json
     if smijeh.dopuni_edit(proj, edit):   # stari edit.json bez "smijeh" (M16.3c): verzija pamti što je u videu

@@ -18,7 +18,9 @@ name: govornici na pravim glasovima
 # M18.4b1b: bučne snimke i s bukom oduzetom za segmentaciju (SHOFE_GOVORNICI_CISCENJE), tablica po govorniku.
 # M18.4b2b: komadići po glasu (sličnost međusobno i prema govorniku) i usporedba praga skupine tihih komadića.
 # M18.4b2c: skupina tihih komadića bez --broj treba najviše 15 s govora (0.99.45); u sva tri posla usporedba sa
-# starim (granica pravog grozda, `--tihi-min-s grozd`, „· skupina kao 0.99.44”) u istom pokretanju.
+# starim (granica pravog grozda, `--tihi-min-s grozd`, „· skupina kao 0.99.44”) u istom pokretanju (odlučeno, maknuto).
+# M18.4b3: AMI referenca nosi i riječi → titl (SRT) iz riječi s govornicima iz govornici.json: miješani titlovi bez
+# govornika → po govorniku, i staro izglađivanje otoka (odgovor „Je.” pripisan onome tko pita).
 
 on:
   schedule:
@@ -46,6 +48,7 @@ on:
       - tests/make_voxpopuli_razgovor.py
       - tests/mjerenje_govornika.py
       - tests/make_ami_razgovor.py
+      - shofe-montaza/scripts/titlovi.py
       - .github/workflows/govornici.yml
 
 concurrency:
@@ -96,17 +99,11 @@ jobs:
           for v in 2m mz 3 2m_dan mz_dan 2m_buka10 2m_buka5; do
             python tests/mjerenje_govornika.py mjeri glas/$v rad/$v
           done
-      - name: Usporedba — skupina tihih bez --broj kao 0.99.44 (granica pravog grozda)
-        run: |
-          for v in 2m mz 3 2m_dan mz_dan 2m_buka10 2m_buka5; do
-            python tests/mjerenje_govornika.py mjeri glas/$v rad/${v}_st --tihi-min-s grozd --broj auto
-          done
       - name: Tablica
         if: always()
         run: |
           MAPE=""
           for v in 2m mz 3 2m_dan mz_dan 2m_buka10 2m_buka5; do MAPE="$MAPE rad/$v"; done
-          for v in 2m mz 3 2m_dan mz_dan 2m_buka10 2m_buka5; do [ -d rad/${v}_st ] && MAPE="$MAPE rad/${v}_st"; done
           python tests/mjerenje_govornika.py tablica $MAPE --json rad/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -158,18 +155,10 @@ jobs:
           for v in 2m_sat 3_sat 2m_gost_sat 2m_sat_buka10; do
             python tests/mjerenje_govornika.py mjeri sat/$v rad/$v
           done
-      # M18.4b2c: na satu je granica pravog grozda 20 s — ovdje je razlika (2m_gost_sat: gost ~45 s i odlomljen
-      # komad istog čovjeka, M9.2b)
-      - name: Usporedba — skupina tihih bez --broj kao 0.99.44 (granica pravog grozda)
-        run: |
-          for v in 2m_sat 3_sat 2m_gost_sat 2m_sat_buka10; do
-            python tests/mjerenje_govornika.py mjeri sat/$v rad/${v}_st --tihi-min-s grozd --broj auto
-          done
       - name: Tablica
         if: always()
         run: |
           MAPE="rad/2m_sat rad/3_sat rad/2m_gost_sat rad/2m_sat_buka10"
-          for v in 2m_sat 3_sat 2m_gost_sat 2m_sat_buka10; do [ -d rad/${v}_st ] && MAPE="$MAPE rad/${v}_st"; done
           python tests/mjerenje_govornika.py tablica $MAPE --json rad/tablica_sat.json --naslov "Govornici na satu razgovora (VoxPopuli hr, M9.2)" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -243,23 +232,13 @@ jobs:
           for v in $AMI_IMENA; do
             python tests/mjerenje_govornika.py mjeri ami/$v rad/$v
           done
-      # M18.4b2c: skupina tihih komadića bez --broj kao do 0.99.44 (granica pravog grozda), za usporedbu u istom
-      # pokretanju. (M18.4b2b prag skupine 0,5 / 0,4, M18.4b2 „bez tihih” i M18.4b1 filtar / čišćenje više se ne
-      # vrte: odluke su u ODLUKE.md, prekidači `--tihi-prag`, `--tihi`, `--priprema`, `--ciscenje` ostaju.)
-      - name: Usporedba — skupina tihih bez --broj kao 0.99.44 (granica pravog grozda)
-        run: |
-          for v in $AMI_IMENA; do
-            case "$v" in *_buka5) continue ;; esac
-            python tests/mjerenje_govornika.py mjeri ami/$v rad/${v}_st --tihi-min-s grozd --broj auto
-          done
+      # (Usporedbe M18.4b1–M18.4b2c više se ne vrte: odluke su u ODLUKE.md, prekidači `--tihi-min-s`, `--tihi-prag`,
+      # `--tihi`, `--priprema`, `--ciscenje` ostaju.)
       - name: Tablica
         if: always()
         run: |
           MAPE=""
           for v in $AMI_IMENA; do MAPE="$MAPE rad/$v"; done
-          for x in st; do
-            for v in $AMI_IMENA; do [ -d rad/${v}_$x ] && MAPE="$MAPE rad/${v}_$x"; done
-          done
           python tests/mjerenje_govornika.py tablica $MAPE --json rad/tablica_ami.json --naslov "Govornici na pravom razgovoru (AMI, M18.4)" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()

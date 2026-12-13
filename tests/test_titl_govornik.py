@@ -1,0 +1,177 @@
+"""M18.4b3: titl po govorniku — novi govornik = novi titl, izmjena dvojice = titl s crticom po retku, kratka
+potvrda preko tuđe rečenice („aha”) ne lomi titl. Bez govornika (reel jednog čovjeka) sve isto kao prije."""
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "shofe-montaza" / "scripts"
+FIX = ROOT / "tests" / "fixtures"
+sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(ROOT / "tests"))
+
+import make_ami_razgovor  # noqa: E402
+import mjerenje_govornika  # noqa: E402
+import prijevod  # noqa: E402
+import render  # noqa: E402
+import titlovi  # noqa: E402
+
+
+def W(t, s, e, g):
+    return {"t": t, "s": s, "e": e, "g": g}
+
+
+def razgovor():
+    return [W("Mislim", 0, 0.4, "G1"), W("da", 0.4, 0.6, "G1"), W("je", 0.6, 0.8, "G1"), W("aha", 0.85, 1.1, "G2"),
+            W("to", 1.1, 1.3, "G1"), W("bitno.", 1.3, 1.8, "G1"),
+            W("Je", 2.0, 2.2, "G1"), W("li", 2.2, 2.3, "G1"), W("to", 2.3, 2.5, "G1"), W("istina?", 2.5, 3.0, "G1"),
+            W("Je.", 3.2, 3.5, "G2"),
+            W("Onda", 3.7, 3.9, "G1"), W("idemo", 3.9, 4.2, "G1"), W("dalje", 4.2, 4.5, "G1"), W("i", 4.5, 4.6, "G1"),
+            W("pričamo", 4.6, 5.0, "G1"), W("o", 5.0, 5.1, "G1"), W("klimi", 5.1, 5.5, "G1"),
+            W("A", 5.6, 5.7, "G2"), W("ja", 5.7, 5.9, "G2"), W("mislim", 5.9, 6.2, "G2"), W("da", 6.2, 6.3, "G2"),
+            W("nije", 6.3, 6.6, "G2"), W("tako", 6.6, 7.0, "G2"), W("jednostavno", 7.0, 7.6, "G2"),
+            W("kako", 7.6, 7.8, "G2"), W("kažeš,", 7.8, 8.2, "G2"), W("ali", 8.2, 8.4, "G2"), W("dobro.", 8.4, 8.8, "G2")]
+
+
+def test_govornici_titla_upadica_i_odgovor():
+    ws = razgovor()
+    gt = titlovi.govornici_titla(ws)
+    assert gt[3] == "G1"            # „aha” usred G1-ove rečenice ostaje u njegovu titlu
+    assert gt[10] == "G2"           # „Je.” iza upitnika je odgovor drugoga
+    assert gt[18] == "G2"
+    assert titlovi.govornici_titla([dict(w, g="G1") for w in ws]) == [None] * len(ws)   # jedan govornik
+    assert titlovi.govornici_titla([{k: v for k, v in w.items() if k != "g"} for w in ws]) == [None] * len(ws)
+    # predug otok (3 riječi) nije upadica
+    ws2 = ws[:3] + [W("da", 0.85, 0.9, "G2"), W("da", 0.9, 0.95, "G2"), W("da", 0.95, 1.05, "G2")] + ws[4:6]
+    assert titlovi.govornici_titla(ws2)[3:6] == ["G2"] * 3
+
+
+def test_titl_lomi_na_govorniku_i_crtica_za_izmjenu():
+    ws = razgovor()
+    cues = titlovi.make_cues(ws, 10.0)
+    retci = [c["retci"] for c in cues]
+    assert ["Mislim da je aha to bitno."] in retci
+    assert ["- Je li to istina?", "- Je."] in retci                       # izmjena dvojice = jedan titl
+    assert ["Onda idemo dalje i pričamo o klimi"] in retci              # G2 ne ulazi u G1-ov titl
+    assert all(not any("klimi A" in r for r in x) for x in retci)
+    for a, b in zip(cues, cues[1:]):
+        assert a["od"] < a["do"] <= b["od"]
+    # bez govornika: isto kao prije M18.4b3 (G2 „A ja mislim…” u istom titlu s G1)
+    bez = titlovi.make_cues([{k: v for k, v in w.items() if k != "g"} for w in ws], 10.0)
+    assert any("klimi A ja" in " ".join(c["retci"]) for c in bez)
+    assert not any(r.startswith(titlovi.CRTICA) for c in bez for r in c["retci"])
+
+
+def test_crtica_samo_za_kratke_izmjene():
+    # dugi odgovor (> 42 znaka) ne stane u redak → zasebni titlovi, bez crtica
+    ws = [W("Kako", 0, 0.3, "G1"), W("si?", 0.3, 0.6, "G1"),
+          W("Dobro", 0.8, 1.1, "G2"), W("sam,", 1.1, 1.4, "G2"), W("hvala", 1.4, 1.7, "G2"), W("na", 1.7, 1.8, "G2"),
+          W("pitanju,", 1.8, 2.2, "G2"), W("a", 2.2, 2.3, "G2"), W("ti", 2.3, 2.5, "G2"), W("kako", 2.5, 2.8, "G2"),
+          W("si", 2.8, 3.0, "G2"), W("danas", 3.0, 3.4, "G2"), W("nakon", 3.4, 3.7, "G2"), W("puta?", 3.7, 4.0, "G2")]
+    cues = titlovi.make_cues(ws, 5.0)
+    assert cues[0]["retci"] == ["Kako si?"]
+    assert all(not r.startswith(titlovi.CRTICA) for c in cues for r in c["retci"])
+    # stanka > 0,7 s između izmjena → nisu jedan titl
+    ws = [W("Kako", 0, 0.3, "G1"), W("si?", 0.3, 0.6, "G1"), W("Dobro.", 1.6, 2.0, "G2")]
+    assert [c["retci"] for c in titlovi.make_cues(ws, 3.0)] == [["Kako si?"], ["Dobro."]]
+
+
+def test_upisani_titl_lomi_na_govorniku():
+    st = {"max_rijeci": 6, "max_znakova": 60}
+    ws = [W("idemo", 0, 0.3, "G1"), W("dalje", 0.3, 0.6, "G1"), W("A", 0.7, 0.8, "G2"), W("ja", 0.8, 1.0, "G2"),
+          W("mislim", 1.0, 1.3, "G2")]
+    assert [[w["t"] for w in c] for c in render.chunk_words(ws, st)] == [["idemo", "dalje"], ["A", "ja", "mislim"]]
+    bez = [{k: v for k, v in w.items() if k != "g"} for w in ws]
+    assert len(render.chunk_words(bez, st)) == 1
+
+
+def test_out_words_nosi_govornika():
+    words = [{"w": "Dobar", "s": 0.0, "e": 0.3, "g": "G1"}, {"w": "dan.", "s": 0.3, "e": 0.6, "g": "G1"},
+             {"w": "Bok.", "s": 0.8, "e": 1.1, "g": "G2"}]
+    cuts = [{"a": 0.0, "b": 2.0, "o": 0.0}]
+    kept = [(0, "Dobar"), (1, "dan."), ([2], ["Bok,", "bok."])]
+    ws = render.out_words(words, kept, cuts, set())
+    assert [w.get("g") for w in ws] == ["G1", "G1", "G2", "G2"]
+
+
+def test_prijevod_izmjene_redak_po_govorniku():
+    cue = {"od": 0.0, "do": 2.0, "retci": ["- Je li to istina?", "- Je."]}
+    out, err, _ = prijevod.build([{"en": "- Is that true? - It is."}], [cue])
+    assert out[0]["retci"] == ["- Is that true?", "- It is."] and not err
+    out, _, _ = prijevod.build([{"en": "- Is that true? | - It is."}], [cue])
+    assert out[0]["retci"] == ["- Is that true?", "- It is."]
+
+
+def test_rijeci_reference_ami():
+    po = {"A": [(0.0, 0.4, "So", False), (0.4, 0.9, "yeah", False), (None, None, ".", True)],
+          "B": [(0.5, 0.7, "Mm-hmm", False), (None, None, ".", True), (5.0, 5.2, "late", False)]}
+    r = make_ami_razgovor.rijeci_reference(po, do_s=3.0)
+    assert [(x["t"], x["govornik"]) for x in r] == [("So", "A"), ("yeah.", "A"), ("Mm-hmm.", "B")]
+    assert r[1]["s"] < r[2]["s"] or r[2]["s"] == 0.5
+
+
+def test_mjerenje_titla_po_govorniku():
+    ws = razgovor()
+    rijeci = [{"t": w["t"], "s": w["s"], "e": w["e"], "govornik": w["g"]} for w in ws]
+    odsjecci = [{"od": 0.0, "do": 3.05, "govornik": "G1"}, {"od": 3.15, "do": 3.55, "govornik": "G2"},
+                {"od": 3.65, "do": 5.55, "govornik": "G1"}, {"od": 5.58, "do": 8.9, "govornik": "G2"}]
+    t = mjerenje_govornika.titl_po_govorniku(rijeci, odsjecci)
+    assert t["rijeci"] == len(ws)
+    assert t["bez"]["mijesanih"] >= 2 and t["sa"]["mijesanih"] == 1   # ostaje samo „aha” u G1-ovu titlu
+    assert t["sa"]["rijeci_tudih"] == 1 and t["sa"]["s_crticom"] == 1
+    assert t["bez"]["s_crticom"] == 0
+    assert t["staro"]["s_crticom"] == 0            # staro izglađivanje: „Je.” pripisan onome tko pita
+    assert t["staro"]["titlova"] == t["sa"]["titlova"] + 1   # „Je.” sam u titlu umjesto s pitanjem
+    zapis = {"ime": "AMI_X", "rezultati": [{"broj": "auto", "titl": t}]}
+    tab = mjerenje_govornika.tablica_titla([zapis])
+    assert "AMI_X" in tab and "→" in tab
+    ref = {"recenice": [{"s": 0.0, "e": 1.8, "govornik": "G1"}, {"s": 5.6, "e": 8.8, "govornik": "G2"}],
+           "rijeci": rijeci, "trajanje": 9.0}
+    o = mjerenje_govornika.ocijeni(ref, {"odsjecci": odsjecci, "govornici": [{"id": "G1"}, {"id": "G2"}]})
+    assert o["titl"]["sa"]["mijesanih"] == 1
+
+
+def _run(script, *args):
+    r = subprocess.run([sys.executable, str(SCRIPTS / script), *map(str, args)], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    assert r.returncode == 0, f"{script} pao:\n{r.stdout}\n{r.stderr}"
+    return r
+
+
+def test_srt_projekta_po_govorniku(tmp_path):
+    """Projekt s govornici.json (dvojica): titlovi.cues_for lomi titl na izmjeni govornika."""
+    clips = tmp_path / "klipovi"
+    clips.mkdir()
+    shutil.copy(FIX / "klip1.mp4", clips / "klip1.mp4")
+    proj = tmp_path / "projekt"
+    _run("prepare.py", clips, "--out", proj)
+    pj = json.loads((proj / "project.json").read_text(encoding="utf-8"))
+    dur = pj["duration"]
+    toks = "Je li to istina? Je. Onda idemo dalje i pričamo o klimi A ja mislim da nije tako.".split()
+    step = min(0.35, (dur - 0.5) / len(toks))
+    words = [{"w": t, "s": round(0.2 + i * step, 3), "e": round(0.2 + i * step + step * 0.8, 3)}
+             for i, t in enumerate(toks)]
+    (proj / "transcript.json").write_text(json.dumps({"language": "hr", "model": "mock", "words": words},
+                                                     ensure_ascii=False), encoding="utf-8")
+    g2 = {4, 12, 13, 14, 15, 16, 17, 18}   # „Je.” i „A ja mislim da nije tako.”
+    segs, cur = [], None
+    for i, w in enumerate(words):
+        g = "G2" if i in g2 else "G1"
+        if cur and cur["govornik"] == g:
+            cur["do"] = w["e"]
+        else:
+            cur = {"od": w["s"], "do": w["e"], "govornik": g}
+            segs.append(cur)
+    (proj / "govornici.json").write_text(json.dumps({"govornici": [{"id": "G1", "ime": ""}, {"id": "G2", "ime": ""}],
+                                                    "odsjecci": segs}), encoding="utf-8")
+    _run("plan.py", proj, "--stil", "suncani")
+    edit = json.loads((proj / "edit.json").read_text(encoding="utf-8"))
+    for s in edit["odsjecci"]:
+        s["zadrzi"] = True
+    cues, _ = titlovi.cues_for(proj, edit)
+    tekst = [" | ".join(c["retci"]) for c in cues]
+    assert any(t.startswith("- Je li to istina?") and "- Je." in t for t in tekst), tekst
+    assert not any("klimi A" in t for t in tekst), tekst
+    assert any("- A ja mislim da nije tako." in t for t in tekst), tekst

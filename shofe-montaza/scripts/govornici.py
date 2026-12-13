@@ -23,7 +23,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from common import die, fmt_time, load_json, od_pocetka, save_json, version
+from common import die, fmt_time, je_kraj_recenice, load_json, od_pocetka, save_json, version
 
 SR = 16000
 REL = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
@@ -709,9 +709,10 @@ def _overlap_speaker(w, segs):
     return near["govornik"]
 
 
-def assign_words(words, segs, min_run=2, min_dur=0.5):
+def assign_words(words, segs, min_run=2, min_dur=0.5, odgovor=True):
     """Svakoj riječi dodaj 'g'. Kratki otoci (manje od min_run riječi i kraći od min_dur s)
-    unutar govora istog govornika pripisuju se tom govorniku: model zna promašiti granicu za riječ."""
+    unutar govora istog govornika pripisuju se tom govorniku: model zna promašiti granicu za riječ.
+    M18.4b3: osim kad govornik prije otoka završi rečenicu — „Je li to istina?” „Je.” je odgovor drugoga."""
     if not segs:
         return [dict(w) for w in words]
     segs = sorted(segs, key=lambda s: s["od"])
@@ -724,7 +725,8 @@ def assign_words(words, segs, min_run=2, min_dur=0.5):
             j += 1
         if 0 < i and j < len(labs) - 1 and labs[i - 1] == labs[j + 1] != labs[i]:
             dur = words[j]["e"] - words[i]["s"]
-            if j - i + 1 < min_run and dur < min_dur:
+            if j - i + 1 < min_run and dur < min_dur and not (odgovor and je_kraj_recenice(
+                    words[i - 1].get("w") or words[i - 1].get("t") or "")):
                 for k in range(i, j + 1):
                     labs[k] = labs[i - 1]
         i = j + 1

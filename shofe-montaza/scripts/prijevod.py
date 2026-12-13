@@ -124,6 +124,11 @@ def build(entries, cues, lang="en"):
         if not tr:
             continue
         cap = titlovi.MAX_LINE * titlovi.MAX_LINES
+        crt = titlovi.CRTICA
+        if ("|" not in tr and len(c["retci"]) == 2 and all(x.startswith(crt) for x in c["retci"])
+                and tr.startswith(crt) and f" {crt}" in tr[len(crt):]):   # M18.4b3: izmjena dvojice, redak po govorniku
+            k = tr.index(f" {crt}", len(crt))
+            tr = tr[:k] + " |" + tr[k:]
         if "|" in tr:
             lines = [" ".join(x.split()) for x in tr.split("|") if x.strip()]
             if len(lines) > titlovi.MAX_LINES or any(len(x) > titlovi.MAX_LINE for x in lines):
