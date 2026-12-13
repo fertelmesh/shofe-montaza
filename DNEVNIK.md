@@ -2202,3 +2202,11 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Kraj M17.** Issue „Pregled M17” za Marka: `doctor.py --preuzmi poluglas`, reel napamet i epizoda iz auta — ima li još „eee”, je li odrezan dio riječi, koliko dulje traje, koliko riječi u titlu ispravlja.
 - Sljedeće: M18.0 (plan: sljedeća rupa prema „Gotovo kad” nakon M17).
 - **CI (b0a9b4b):** pipeline Linux + Windows, transkripcija Linux + Windows, `demo_m17.yml` ✅ → **PR #211 spojen** (a5a4c5f). Issue **#212** „Pregled M17” otvoren.
+
+## 2026-12-13 00:10 — M18.0 Plan nakon M17 + M18.1a mjerenje lanca s velikim modelom poluglasa
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov); #211 i #212 bili su spojeni. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212 bez Markova odgovora. M7.5b5 preskočen kao i dosad (uvjetan).
+- M18.0: tablica „Gotovo kad” osvježena (ODLUKE.md 2026-12-13). **Najveća rupa bez Marka: vrijeme do prvog prijedloga montaže epizode.** Zadnji lanac od 60 min bio je na 0.99.13 (karta 11,6 / 12,8 min, plan.py 3–4 s); od tada plan.py traži poluglasove, a s velikim modelom (Pregled M17 ga traži od Marka) duga snimka ide kaskadom — procjena +5–13 min na sat → karta + plan ~17–26 min. Ni smijeh CED-small nije provjeren na satu. Manja rupa za kasnije: isječci na spontanom govoru (M18.2).
+- M18.1a (mjerenje, proizvod bez promjene): `mjerenje_lanca.py --poluglas mali|veliki`, `lanac.yml` ulaz `poluglas` (PR veliki, mjesečno mali; predmemorija modela poluglasa), sažetak „Do prvog prijedloga montaže” (karta + plan za 60 min) i redak poluglasa iz `edit.json`; `edit.json` u artefaktu. Ručno pokrenut lanac 60 min (FLEURS u autu, Parakeet, veliki; isti ulazi kao M14.2b5): run 49044524669 — rezultat upisuje sljedeći krug (M18.1b).
+- Testovi: `test_mjerenje_lanca.py` +5 (poluglas u pripremi modela i `--samo-modeli`, do prvog prijedloga i redak poluglasa za mali / veliki, okolina koraka, granica i bez edit.json, lanac.yml). Lokalno test_mjerenje_lanca + test_lanac_auto: 50 zelenih, 1 preskočen.
+- Za Marka: ništa novo. Ako si već skinuo veliki model poluglasa (#212) i epizoda ti se čini sporija prije prvog prijedloga, reci — upravo to se mjeri.
+- Sljedeće: M18.1b (rezultat runa 49044524669; ako je preko 20 min — skratiti).
