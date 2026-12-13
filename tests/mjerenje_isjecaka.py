@@ -65,6 +65,9 @@ VEZNICI_POCETKA = {"a", "i", "ali", "al", "pa", "te", "no", "nego", "vec", "jer"
 OBRACANJE = re.compile(r"^(gospod|gospoj|predsjed|povjeren|kolege|kolegic|kolega|postovan|cijenjen|dame|hvala|zahval|"
                        r"lijepa|lijepo|puno|velika|zastupni|ministr|vijecnic|potpredsjed|predstavni|uvazen|dragi|"
                        r"drage|g$|i$|te$)")
+# M18.2a: usred govora u Saboru zastupnik pozdravi ili zahvali („Pozdravljam kolegu Turkalja, državnog tajnika.")
+# — isječak koji time počinje nije za objavu ni kad nije početak govora
+ZAHVALA_POCETAK = {"pozdravljam", "pozdravlja", "pozdravljamo", "zahvaljujem", "zahvaljujemo", "zahvaljam", "hvala"}
 DRUKCIJE = 2            # toliko riječi reference na rubu smije biti rečeno drukčije (EU / Europska unija)
 TUDJE_RIJECI = 3        # toliko riječi zaredom na rubu isječka kojih nema u govoru (predsjedavajući, prevoditelj)
 # M12.1b: iz analiza.json u paket ide sve što treba analiza.txt (agent ga čita), bez slike
@@ -225,7 +228,7 @@ def ocijeni_isjecak(c, words, mapa, rr, ostali=()):
             pogreske.append("teme")
         if fold(words[a]["w"]) in VEZNICI_POCETKA and not A["poc_govora"]:
             pogreske.append("veznik")
-        if A.get("obracanje"):
+        if A.get("obracanje") or fold(words[a]["w"]) in ZAHVALA_POCETAK:
             pogreske.append("obracanje")
     if max(tudje_a, tudje_b) >= TUDJE_RIJECI:
         pogreske.append("tudje")

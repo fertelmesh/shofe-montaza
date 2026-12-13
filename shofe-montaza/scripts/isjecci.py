@@ -86,8 +86,18 @@ POZDRAV = {"hvala", "lijepa", "lijepo", "puno", "velika", "bok", "pozdrav", "poz
            "predsjedavajuca", "predsjedavajuci", "predsjednice", "predsjednice", "predsjednicke", "povjerenice",
            "povjereniche", "povjereniche", "kolege", "kolegice", "dobrodosli", "evo", "eto", "svima", "vam", "i", "svi",
            "grazie", "onorevole", "presidente", "thank", "you", "thanks", "mr", "mrs", "madam", "president", "merci",
-           "danke", "dame", "gospodo", "zastupnici", "zastupnice", "ministre", "ministrice"}
-ODJAVA = {"hvala", "vidimo", "bok", "pozdrav", "pozdravljamo", "slusamo", "cujemo", "doslusanja"}
+           "danke", "dame", "gospodo", "zastupnici", "zastupnice", "ministre", "ministrice",
+           # M18.2a: Sabor („Zahvaljujem gospodine potpredsjedniče.", „Poštovani kolega Hrg.")
+           "zahvaljujem", "zahvaljujemo", "zahvaljam", "potpredsjednice", "kolega", "kolegu",
+           "kolegama", "kolegicu", "tajnice"}
+# M18.2a: rečenica koja POČINJE zahvalom ili pozdravom i kratka je („Pozdravljam kolegu Turkalja, državnog
+# tajnika.", „Zahvaljujem se kolegi na pitanju.") je pozdrav i kad su ostale riječi imena i službe
+ZAHVALA_POCETAK = {"pozdravljam", "pozdravljamo", "zahvaljujem", "zahvaljujemo", "zahvaljam", "hvala"}
+ZAHVALA_NAJVISE = 8
+# … osim kad govori o nečemu: „Hvala vam na pitanju o cijeni klime." (≥ 2 riječi iza „na/za" = sadržaj)
+ZAHVALA_SADRZAJ = {"o", "oko", "jer", "sto", "da", "kako", "zato", "ali", "a"}
+ODJAVA = {"hvala", "vidimo", "bok", "pozdrav", "pozdravljamo", "slusamo", "cujemo", "doslusanja", "zahvaljujem",
+          "zahvaljujemo"}
 GRANICA_UNUTRA = 1.5    # pauza unutar isječka dulja od ovoga = vjerojatno dvije odvojene cjeline
 NASTAVAK_PAUZA = 1.2    # rečenica s veznikom iza dulje pauze (ili drugog govornika) ne nastavlja misao
 
@@ -235,6 +245,8 @@ def je_pozdrav(words, a, b):
         return False
     if len(toks) == 1:
         return bool(SENT_END.search(zadnja))
+    if toks[0] in ZAHVALA_POCETAK and len(toks) <= ZAHVALA_NAJVISE and not (set(toks[1:]) & ZAHVALA_SADRZAJ):
+        return True
     return len(toks) <= 6 and 2 * sum(t in POZDRAV for t in toks) >= len(toks)
 
 

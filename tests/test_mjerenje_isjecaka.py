@@ -376,3 +376,19 @@ def test_isjecci_yml_sabor():
         encoding="utf-8")
     assert "make_sabor.py" in yml and "parlaspeech-hr-${{ env.DATOTEKA }}-v1" in yml
     assert '"voxpopuli","sabor"' in yml and "mjerenje_isjecaka.py referenca" in yml
+
+
+def test_isjecak_koji_pocinje_pozdravom_usred_govora():
+    """„Pozdravljam kolegu …” usred govora (ne na početku) — isječak njime ne smije početi."""
+    govori = [["Hvala gospodine potpredsjedniče.",
+               "Pozdravljam kolegu Turkalja, državnog tajnika. Zakon o potvrđivanju ugovora je dobar.",
+               "Naši ljudi trebaju sigurnost i suradnju sa susjedima. To je naša politika."]]
+    ref = _ref(govori)
+    words = _rijeci(ref)
+    poc = next(i for i, w in enumerate(words) if w["w"] == "Pozdravljam")
+    c = {"id": "K1", "od": words[poc]["s"], "do": words[-1]["e"], "trajanje": 30.0}
+    r = mi.ocijeni([c], words, ref)["isjecci"][0]
+    assert "obracanje" in r["pogreske"]
+    poc = next(i for i, w in enumerate(words) if w["w"] == "Zakon")
+    r = mi.ocijeni([dict(c, od=words[poc]["s"])], words, ref)["isjecci"][0]
+    assert "obracanje" not in r["pogreske"]
