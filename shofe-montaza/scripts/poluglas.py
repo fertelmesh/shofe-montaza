@@ -44,6 +44,12 @@ obrada_s), barem 3 s po minuti. Mjesta do kojih veliki model nije stigao odluču
 (do 0.99.40: procjena preko granice → mali model na cijeloj snimci). `SHOFE_POLUGLAS_PRORACUN` = stalna granica
 u s po minuti zvuka (0 / „bez” = bez granice). edit.json "poluglasovi_proracun" (samo kad je nešto preskočeno):
 granica, karta, obrađeni dio posla, preskočena mjesta.
+
+M18.1c (0.99.42): granica oduzima i ono što je plan.py već radio (`plan_s`: dekodiranje, mali model) i rezervu
+za ostatak plan.py (REZERVA_PLAN), a karta se čita iz `ukupno_s` (cijeli korak od pokretanja Pythona, s
+učitavanjem modela). Zadana kaskada radi najviše UDIO_KASKADE (60 %) posla po važnosti i kad ima vremena:
+simulacija na Saboru 50 % = 55 / 64 uhvaćenih kao 75 %, 100 % = 56 / 64. Ostatak mjesta odlučuje mali model;
+edit.json "poluglasovi_vaznost" {udio, mjesta, preskoceno_mjesta}. SHOFE_POLUGLAS_UDIO mijenja udio (100 = sve).
 """
 import math
 import os
@@ -94,6 +100,10 @@ KASKADA_RUB = 1.0            # …± toliko s (jezgra prozora; prozor ima još p
 PRORACUN = 20.0              # s po minuti zvuka: gornja granica kaskade (CI: 5–7 s / min na brzom, ~10 na sporom)
 CILJ_PRIJEDLOGA = 20.0       # s po minuti zvuka: karta + plan.py za 60 min ≤ 20 min (M18.1)
 PRORACUN_DONJI = 3.0         # s po minuti zvuka: i kad je karta pojela cilj, najvjerojatnija mjesta dobiju veliki
+REZERVA_PLAN = 0.15          # s po minuti zvuka: plan.py nakon kaskade (odluke, rječnik, transcript.txt; CI ~1–2 s / 17 min)
+# M18.1c: zadana kaskada radi najviše ovaj dio posla po važnosti (simulacija Sabor 60, 32 min: 100 % → 56 / 64
+# uhvaćenih, 75 % → 55, 50 % → 55, 25 % → 41); ostatak mjesta odluči mali model. SHOFE_POLUGLAS_UDIO mijenja.
+UDIO_KASKADE = 0.6
 _NE = ("0", "ne", "false", "off", "no")
 _KASKADA = ("kaskada", "dugo")
 _REEL = ("reel", "samo-reel", "kratko")
@@ -124,6 +134,26 @@ def proracun():
         return PRORACUN
 
 
+def udio_kaskade():
+    """M18.1c: najveći dio posla kaskade (po važnosti) u zadanom (auto) načinu, 0–1, ili None (sve).
+    SHOFE_POLUGLAS_UDIO: „0,5”, „50”, „50 %”; „1” / „100” / „sve” = sve. Izričito SHOFE_POLUGLAS_VELIKI=kaskada
+    radi sve."""
+    if nacin_velikog() != "auto":
+        return None
+    v = (os.environ.get("SHOFE_POLUGLAS_UDIO") or "").strip().lower().replace(",", ".").replace("%", "").strip()
+    if not v:
+        return UDIO_KASKADE
+    if v in ("sve", "bez", "inf"):
+        return None
+    try:
+        u = float(v)
+    except ValueError:
+        return UDIO_KASKADE
+    if u > 1.0:
+        u /= 100.0
+    return None if u >= 1.0 else (UDIO_KASKADE if u <= 0.0 else u)
+
+
 def _broj(v):
     try:
         return float(v)
@@ -133,7 +163,9 @@ def _broj(v):
 
 def karta_s(proj):
     """M18.1b: koliko je karta ovog projekta već trajala (s): transcript.json obrada.sekundi + govornici.json
-    trajanje_s + nastupi.json / analiza.json obrada_s (što postoji). None kad transkript nema vremena."""
+    trajanje_s + nastupi.json / analiza.json obrada_s (što postoji). None kad transkript nema vremena.
+    M18.1c: gdje postoji `ukupno_s` (cijeli korak od pokretanja Pythona: modeli, dekodiranje — od 0.99.42),
+    uzima se on (ako je razuman: ne manji od starog polja i ne puno veći)."""
     from common import load_json
     proj = Path(proj)
 
@@ -146,17 +178,25 @@ def karta_s(proj):
             d = d.get(k) if isinstance(d, dict) else None
         return _broj(d)
 
-    tr = polje("transcript.json", "obrada", "sekundi")
+    def korak(ime, *put):
+        staro = polje(ime, *put)
+        ukupno = polje(ime, *put[:-1], "ukupno_s")
+        if ukupno is not None and ukupno > 0 and (staro is None or staro <= ukupno <= 1.5 * staro + 120):
+            return ukupno
+        return staro
+
+    tr = korak("transcript.json", "obrada", "sekundi")
     if tr is None:
         return None
-    ostalo = (polje("govornici.json", "trajanje_s"), polje("nastupi.json", "obrada_s"),
-              polje("analiza.json", "obrada_s"))
+    ostalo = (korak("govornici.json", "trajanje_s"), korak("nastupi.json", "obrada_s"),
+              korak("analiza.json", "obrada_s"))
     return round(tr + sum(v for v in ostalo if v and v > 0), 1)
 
 
-def granica_kaskade(proj, trajanje):
+def granica_kaskade(proj, trajanje, plan_s=0.0):
     """Koliko smije trajati veliki model u kaskadi (s), ili None (bez granice). → (granica_s, karta_s, izvor).
-    Zadano (auto): CILJ_PRIJEDLOGA s po minuti zvuka − karta (između PRORACUN_DONJI i PRORACUN s po minuti);
+    Zadano (auto): CILJ_PRIJEDLOGA s po minuti zvuka − karta − `plan_s` (koliko plan.py već radi: dekodiranje,
+    mali model) − REZERVA_PLAN (plan.py nakon kaskade), M18.1c (između PRORACUN_DONJI i PRORACUN s po minuti);
     bez vremena karte PRORACUN. SHOFE_POLUGLAS_PRORACUN: stalna granica (0 / „bez” = nema je). Eksplicitni
     SHOFE_POLUGLAS_VELIKI=kaskada nema granicu."""
     if nacin_velikog() != "auto":
@@ -168,7 +208,8 @@ def granica_kaskade(proj, trajanje):
     karta = karta_s(proj)
     if karta is None:
         return PRORACUN * minuta, None, "zadano"
-    g = min(PRORACUN * minuta, max(PRORACUN_DONJI * minuta, CILJ_PRIJEDLOGA * minuta - karta))
+    ostaje = CILJ_PRIJEDLOGA * minuta - karta - max(float(plan_s or 0.0), 0.0) - REZERVA_PLAN * minuta
+    g = round(min(PRORACUN * minuta, max(PRORACUN_DONJI * minuta, ostaje)), 1)
     return g, karta, "karta"
 
 
@@ -641,11 +682,13 @@ def vaznost(jezgre, p, okvir=OKVIR):
     return out
 
 
-def kaskada(samples, words, p_mali, jezgre, vjerojatnosti=None, granica_s=None, sat=None):
+def kaskada(samples, words, p_mali, jezgre, vjerojatnosti=None, granica_s=None, sat=None, udio=None):
     """M18.1b: veliki model na `jezgre` [(od, do)] po važnosti (najveći p malog modela prvi); s `granica_s` stane
     kad bi sljedeća jezgra (procjena iz dosadašnje brzine) prešla granicu, a preskočena mjesta odluči mali
-    model iz `p_mali` (upisani s "model": "mali"). → (edit "poluglasovi", info {"mjesta", "preskoceno_mjesta",
-    "obradeno" — dio posla kaskade, "obradene" — obrađene jezgre}). Greška velikog → poluglas_bert.Greska."""
+    model iz `p_mali` (upisani s "model": "mali"). M18.1c: s `udio` (0–1) stane i kad je obradio toliki dio
+    posla (najvažnija jezgra ide uvijek). → (edit "poluglasovi", info {"mjesta", "preskoceno_mjesta",
+    "preskoceno_granica", "preskoceno_udio", "obradeno" — dio posla kaskade, "obradene" — obrađene jezgre}).
+    Greška velikog → poluglas_bert.Greska."""
     import time
     import poluglas_bert as pb
     sat = sat or time.perf_counter
@@ -663,8 +706,12 @@ def kaskada(samples, words, p_mali, jezgre, vjerojatnosti=None, granica_s=None, 
     ukupno = sum(posao)
     t0 = sat()
     gotovo_uz, gotovo_s = 0, 0.0
-    obradene, preskocene = [], []
+    obradene, preskocene, po_udjelu = [], [], 0
     for i in red:
+        if udio is not None and ukupno and gotovo_uz >= udio * ukupno - 1e-9:
+            preskocene.append(jezgre[i])
+            po_udjelu += 1
+            continue
         if granica_s is not None:
             procjena = gotovo_s / gotovo_uz * posao[i] if gotovo_uz else 0.0
             if sat() - t0 + procjena > granica_s:
@@ -684,6 +731,7 @@ def kaskada(samples, words, p_mali, jezgre, vjerojatnosti=None, granica_s=None, 
                 out.append({"od": a, "do": b, "p": q, "model": "mali"})
         out.sort(key=lambda z: z["od"])
     info = {"mjesta": len(jezgre), "preskoceno_mjesta": len(preskocene),
+            "preskoceno_granica": len(preskocene) - po_udjelu, "preskoceno_udio": po_udjelu,
             "obradeno": round(gotovo_uz / ukupno, 3) if ukupno else 1.0, "obradene": sorted(obradene)}
     return out, info
 
@@ -728,9 +776,12 @@ def _min_s(sek):
     return f"{sek / 60:.1f} min".replace(".", ",") if sek >= 120 else f"{sek:.0f} s"
 
 
-def dopuni_edit(proj, edit, words, ispis=_ispis, vjerojatnosti=None):
+def dopuni_edit(proj, edit, words, ispis=_ispis, vjerojatnosti=None, plan_s=None):
     """plan.py: upiše edit["poluglasovi"] (i "poluglasovi_model") iz zvuka projekta. → broj poluglasova za rez
-    ili None (isključeno / nema zvuka). Reel s preuzetim velikim modelom → veliki (M17.2d2e), inače mali."""
+    ili None (isključeno / nema zvuka). Reel s preuzetim velikim modelom → veliki (M17.2d2e), inače mali.
+    `plan_s` (M18.1c): koliko je plan.py radio prije ovoga (common.od_pocetka()) — granica kaskade ga oduzima."""
+    import time
+    t_ulaz = time.perf_counter()
     if not ukljuceno() or not isinstance(edit, dict):
         return None
     src = izvor(proj)
@@ -743,9 +794,9 @@ def dopuni_edit(proj, edit, words, ispis=_ispis, vjerojatnosti=None):
     trajanje = len(x) / SR
     nacin = nacin_za(trajanje, ima_model=True if vjerojatnosti is not None else None)
     edit.pop("poluglasovi_proracun", None)
+    edit.pop("poluglasovi_vaznost", None)
     if nacin:
         try:
-            import time
             t0 = time.perf_counter()
             edit.pop("poluglasovi_udio", None)
             if nacin == "kaskada":
@@ -755,21 +806,27 @@ def dopuni_edit(proj, edit, words, ispis=_ispis, vjerojatnosti=None):
                 p_mali = vjerojatnosti_zvuka(x, words)
                 jezgre = kandidati_zvuka(x, words, p=p_mali)
                 udio = poluglas_bert.udio_obrade(jezgre, len(x))
-                granica, karta, odakle = granica_kaskade(proj, trajanje)
+                vec = float(plan_s or 0.0) + time.perf_counter() - t_ulaz
+                granica, karta, odakle = granica_kaskade(proj, trajanje, plan_s=vec)
+                najvise = udio_kaskade()
                 gr = ""
                 if granica is not None:
                     gr = (f"; najviše {_min_s(granica)}" + (f" — karta je trajala {_min_s(karta)}, cilj prvog "
                           f"prijedloga {CILJ_PRIJEDLOGA * trajanje / 60 / 60:.0f} min" if karta is not None else ""))
-                ispis(f"Poluglasovi kaskadom (mali model → {len(jezgre)} mjesta, veliki w2v-BERT po važnosti na "
+                do = f" (najviše {100 * najvise:.0f} % posla)" if najvise is not None else ""
+                ispis(f"Poluglasovi kaskadom (mali model → {len(jezgre)} mjesta, veliki w2v-BERT po važnosti{do} na "
                       f"{100 * udio:.0f} % od {trajanje / 60:.1f} min zvuka{gr})…")
                 edit["poluglasovi"], info = kaskada(x, words, p_mali, jezgre, vjerojatnosti=vjerojatnosti,
-                                                    granica_s=granica)
+                                                    granica_s=granica, udio=najvise)
                 edit["poluglasovi_udio"] = round(udio * info["obradeno"], 3)
-                if info["preskoceno_mjesta"]:
+                if info["preskoceno_udio"]:
+                    edit["poluglasovi_vaznost"] = {"udio": najvise, "mjesta": info["mjesta"],
+                                                   "preskoceno_mjesta": info["preskoceno_udio"]}
+                if info["preskoceno_granica"]:
                     edit["poluglasovi_proracun"] = {
                         "granica_s": round(granica), "karta_s": karta, "izvor": odakle,
                         "obradeno": info["obradeno"], "mjesta": info["mjesta"],
-                        "preskoceno_mjesta": info["preskoceno_mjesta"]}
+                        "preskoceno_mjesta": info["preskoceno_granica"], "plan_s": round(vec, 1)}
                     ispis(f"[--] veliki model stigao do {100 * info['obradeno']:.0f} % posla kaskade (granica "
                           f"{_min_s(granica)}); {info['preskoceno_mjesta']} od {info['mjesta']} najmanje vjerojatnih "
                           f"mjesta odlučio mali model (SHOFE_POLUGLAS_VELIKI=kaskada = bez granice)")
@@ -782,6 +839,7 @@ def dopuni_edit(proj, edit, words, ispis=_ispis, vjerojatnosti=None):
             return sum(z.get("zadrzi") is not True for z in edit["poluglasovi"])
         except Exception as e:  # noqa: BLE001 — veliki je dodatak: bilo kakva greška → mali model kao prije
             edit.pop("poluglasovi_proracun", None)
+            edit.pop("poluglasovi_vaznost", None)
             ispis(f"[!!] veliki model poluglasa nije uspio ({str(e)[:200]}) — ide mali model")
     if not MODEL.exists():
         return None
@@ -799,8 +857,9 @@ def main():
     from govornici import load_words
     from common import fmt_time
     words = load_words(proj)
+    from common import od_pocetka
     e = {}
-    n = dopuni_edit(proj, e, words)
+    n = dopuni_edit(proj, e, words, plan_s=od_pocetka())
     if n is None:
         sys.exit("nema zvuka (source.mp4) ili je isključeno (SHOFE_POLUGLASOVI=0)")
     for z in e["poluglasovi"]:

@@ -714,12 +714,26 @@ def tablica(rez):
     pg = opis_poluglasova(rez.get("poluglasovi"), ep)
     if pg:
         redci[-1:-1] = ["", pg]
+    kz = opis_karte_zapisane(rez)
+    if kz:
+        redci[-1:-1] = ["", kz]
     redci += tablica_motora(rez)
     redci += ["| provjera točnosti | | |", "|---|---|---|"]
     redci += [f"| {p['provjera']} | {'✅' if p['ok'] else '⚠️' if p.get('informativno') else '❌'} | {p['opis']}"
               f"{' (' + p.get('napomena', 'usporedba, ne ruši posao') + ')' if p.get('informativno') else ''} |"
               for p in rez["provjere"]]
     return "\n".join(redci)
+
+
+def opis_karte_zapisane(rez):
+    """M18.1c: karta po zapisima u projektu (što plan.py oduzima od cilja) prema izmjerenoj štopericom."""
+    z = rez.get("karta_zapisano_s")
+    izm = sum(k["sekundi"] for k in rez.get("koraci") or [] if k.get("korak") in KARTA and k.get("sekundi")
+              and not k.get("preskoceno"))
+    if z is None or not izm:
+        return None
+    return (f"**Karta po zapisima u projektu** (granica kaskade): {fmt_min(z)} — izmjereno {fmt_min(izm)} "
+            f"(razlika {z - izm:+.1f} s).")
 
 
 def tablica_motora(rez):
@@ -815,6 +829,7 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
                   "koraku 7)", flush=True)
         if ime == "plan" and k["ok"]:
             rez["poluglasovi"] = poluglasovi_iz(proj / "edit.json", ref["trajanje"])
+            rez["karta_zapisano_s"] = karta_zapisana(proj)
         if ime.startswith(USPOREDBA):
             # transkript drugog motora sačuvaj za ocjenu; glavni korak napiše svoj transcript.json
             t = proj / "transcript.json"
@@ -881,6 +896,16 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
     return rez
 
 
+def karta_zapisana(proj):
+    """M18.1c: koliko je karta trajala po zapisima u projektu (poluglas.karta_s — to plan.py oduzima od cilja)."""
+    sys.path.insert(0, str(SCRIPTS))
+    try:
+        import poluglas
+        return poluglas.karta_s(proj)
+    except Exception:  # noqa: BLE001 — mjerenje ne smije pasti zbog ovoga
+        return None
+
+
 def poluglasovi_iz(path, trajanje):
     """Što je plan.py napravio s poluglasovima (edit.json, M17): model, koliko je trajao veliki / kaskada, dio
     posla, granica vremena, broj rezova i rezova u minuti (na FLEURS-u — čitani govor, gotovo bez „eee” — rez je
@@ -894,7 +919,7 @@ def poluglasovi_iz(path, trajanje):
     out = {"model": e.get("poluglasovi_model"), "rezova": rez,
            "rezova_min": round(rez * 60 / trajanje, 2) if trajanje else None,
            "sekundi": e.get("poluglasovi_s"), "udio": e.get("poluglasovi_udio"),
-           "proracun": e.get("poluglasovi_proracun")}
+           "proracun": e.get("poluglasovi_proracun"), "vaznost": e.get("poluglasovi_vaznost")}
     if out["sekundi"] is not None and trajanje:
         out["s_po_min"] = round(out["sekundi"] * 60 / trajanje, 1)
     return out
@@ -918,6 +943,10 @@ def opis_poluglasova(p, ep):
               + (f" (karta {fmt_min(pr['karta_s'])})" if pr.get("karta_s") is not None else "")
               + f" — veliki model na {100 * float(pr.get('obradeno') or 0):.0f} % posla, "
               f"{pr.get('preskoceno_mjesta')} od {pr.get('mjesta')} mjesta malim")
+    va = p.get("vaznost")
+    if isinstance(va, dict) and va.get("preskoceno_mjesta"):   # M18.1c: zadano najviše dio posla po važnosti
+        t += (f", veliki model do {100 * float(va.get('udio') or 0):.0f} % posla po važnosti "
+              f"({va.get('preskoceno_mjesta')} od {va.get('mjesta')} mjesta malim)")
     t += f"; izrezano {p['rezova']} ({str(p.get('rezova_min')).replace('.', ',')} u minuti)."
     return t
 

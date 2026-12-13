@@ -30,7 +30,8 @@ from pathlib import Path
 
 import numpy as np
 
-from common import die, ffmpeg, ffmpeg_major, fmt_time, load_json, probe, save_json, spoji_tekst, version
+from common import (die, ffmpeg, ffmpeg_major, fmt_time, load_json, od_pocetka, probe, save_json, spoji_tekst,
+                    version)
 from govornici import load_words, speaker_names, speaker_stats
 
 SR = 16000          # zvuk za analizu: mono 16 kHz
@@ -719,6 +720,7 @@ def main():
     an = analyze(proj, with_video=not a.bez_slike, min_silence=a.tisina, gap=a.pauza, zvuk_out=zv,
                  brzo=False if a.sve_slicice else (True if a.brzo else None), zvukovi=not a.bez_zvukova)
     an["obrada_s"] = round(time.perf_counter() - t0, 1)   # M18.1b: plan.py zna koliko je karta već trajala
+    an["ukupno_s"] = round(od_pocetka(), 1)                # M18.1c: cijeli korak (Python, modeli, zvuk)
     save_json(proj / "analiza.json", an)
     txt = summary_text(an)
     (proj / "analiza.txt").write_text(txt, encoding="utf-8")
