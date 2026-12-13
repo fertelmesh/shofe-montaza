@@ -21,6 +21,10 @@ name: govornici na pravim glasovima
 # starim (granica pravog grozda, `--tihi-min-s grozd`, „· skupina kao 0.99.44”) u istom pokretanju (odlučeno, maknuto).
 # M18.4b3: AMI referenca nosi i riječi → titl (SRT) iz riječi s govornicima iz govornici.json: miješani titlovi bez
 # govornika → po govorniku, i staro izglađivanje otoka (odgovor „Je.” pripisan onome tko pita).
+# M18.4b3b: gornja granica titla — isti titl sa savršenim odsječcima (iz oznaka riječi) i savršenim riječima,
+# uzroci riječi u tuđem titlu (krivi govornik riječi / pravilo upadice), titl bez pravila upadice i riječ u
+# preklopu → govornik kraćeg odsječka (mjerni prekidač SHOFE_GOVORNICI_PREKLOP=kraci). Računa se iz istih
+# govornici.json, bez dodatnog pokretanja modela.
 
 on:
   schedule:

@@ -214,38 +214,131 @@ def titl_po_govorniku(rijeci, odsjecci):
     """M18.4b3: titl (SRT, titlovi.py) iz „savršenog transkripta” (riječi reference) s govornicima iz govornici.json
     kao kod Marka (govornici.assign_words) — bez govornika (do 0.99.45) i po govorniku. Jedinica titla = titl, ili
     redak s crticom u titlu izmjene dvojice. Mjeri: koliko jedinica miješa stvarne govornike, koliko riječi stoji u
-    titlu tuđeg govornika (≠ većina jedinice), koliko je titlova i kratkih (< 1 s riječi) titlova."""
+    titlu tuđeg govornika (≠ većina jedinice), koliko je titlova i kratkih (< 1 s riječi) titlova.
+    M18.4b3b (gornja granica): isti titl sa savršenim odsječcima (iz oznaka riječi, spojene pauze < MIN_PAUZA kao
+    govornici.py) i sa savršenim riječima (svaka riječ svoj pravi govornik) — koliko miješanja ostaje zbog pravila
+    upadice, koliko zbog pripisivanja riječi odsječcima, a koliko zbog segmentacije; uzroci tuđih riječi; titl bez
+    pravila upadice; i riječ u preklopu odsječaka → govornik kraćeg odsječka (`preklop="kraci"`)."""
     sys.path.insert(0, str(SCRIPTS))
     import govornici
     import titlovi
-    ws = [{"t": r["t"], "s": float(r["s"]), "e": float(r["e"]), "_ref": str(r["govornik"])} for r in rijeci]
+    ws = [{"t": r["t"], "s": float(r["s"]), "e": float(r["e"]), "_ref": str(r["govornik"]), "_i": i}
+          for i, r in enumerate(rijeci)]
     if not ws:
         return None
-    sa = govornici.assign_words(ws, odsjecci) if odsjecci else [dict(w) for w in ws]
-    staro = govornici.assign_words(ws, odsjecci, odgovor=False) if odsjecci else [dict(w) for w in ws]
+    sa = govornici.assign_words(ws, odsjecci, preklop="") if odsjecci else [dict(w) for w in ws]
+    staro = govornici.assign_words(ws, odsjecci, odgovor=False, preklop="") if odsjecci else [dict(w) for w in ws]
     out = {}
     for ime, niz in (("bez", [{k: v for k, v in w.items() if k != "g"} for w in sa]), ("staro", staro), ("sa", sa)):
-        skupine = titlovi.group_words(niz)
-        jedinice, crtica = [], 0
-        for g in skupine:
-            gov = list(dict.fromkeys(w.get("_gt") for w in g))
-            if len(gov) == 2 and all(gov):
-                crtica += 1
-                jedinice += [[w for w in g if w.get("_gt") == x] for x in gov]
-            else:
-                jedinice.append(g)
-        mijesane = krive = 0
-        for j in jedinice:
-            refs = [w["_ref"] for w in j]
-            vecina = max(sorted(set(refs)), key=refs.count)
-            mijesane += len(set(refs)) > 1
-            krive += sum(x != vecina for x in refs)
-        out[ime] = {"titlova": len(skupine), "s_crticom": crtica, "jedinica": len(jedinice),
-                    "mijesanih": mijesane, "udio_mijesanih": _udio(mijesane, len(jedinice)),
-                    "rijeci_tudih": krive, "udio_tudih_rijeci": _udio(krive, len(ws)),
-                    "kratkih_titlova": sum(g[-1]["e"] - g[0]["s"] < 1.0 for g in skupine)}
+        out[ime] = statistika_titla(niz)
     out["rijeci"] = len(ws)
+    # M18.4b3b: gornja granica i uzroci
+    preklop = rijeci_u_preklopu(ws)
+    ref_seg = odsjecci_reference(rijeci)
+    savrseni = govornici.assign_words(ws, ref_seg, preklop="")
+    savrsene = [dict(w, g=w["_ref"]) for w in ws]
+    out["savrseni_odsjecci"] = statistika_titla(savrseni, preklop)
+    out["savrsene_rijeci"] = statistika_titla(savrsene, preklop)
+    if odsjecci:
+        out["sa"] = statistika_titla(sa, preklop)
+        out["kraci"] = statistika_titla(govornici.assign_words(ws, odsjecci, preklop="kraci"), preklop)
+    out["savrseni_kraci"] = statistika_titla(govornici.assign_words(ws, ref_seg, preklop="kraci"), preklop)
+    staro_up = titlovi.UPADICA_RIJECI
+    try:
+        titlovi.UPADICA_RIJECI = 0   # svaka riječ drugoga lomi titl (ili ide u titl s crticom)
+        if odsjecci:
+            out["sa_bez_upadice"] = statistika_titla(sa, preklop)
+        out["savrsene_bez_upadice"] = statistika_titla(savrsene, preklop)
+    finally:
+        titlovi.UPADICA_RIJECI = staro_up
+    out["u_preklopu_rijeci"] = sum(preklop)
+    out["odsjecaka_reference"] = len(ref_seg)
     return out
+
+
+def statistika_titla(niz, preklop=None):
+    """Riječi s `_ref` (pravi govornik) i možda `g` (govornik iz odsječaka) → titlovi.group_words → mjere titla.
+    S `preklop` (po riječi: govori li tad netko drugi) i `g`: uzroci riječi u tuđem titlu — `kriv_govornik` (riječ
+    je dobila krivog govornika; G → pravi govornik po većini riječi), od toga `kriv_u_preklopu`, i `pravilo` (riječ
+    ima pravog govornika, ali je u tuđem titlu po pravilu upadice ili spajanju)."""
+    import titlovi
+    skupine = titlovi.group_words(niz)
+    mapa = {}
+    if any(w.get("g") for w in niz):
+        po = {}
+        for w in niz:
+            if w.get("g"):
+                red = po.setdefault(w["g"], {})
+                red[w["_ref"]] = red.get(w["_ref"], 0) + 1
+        mapa = {g: max(sorted(r), key=r.get) for g, r in po.items()}
+    jedinice, crtica = [], 0
+    for g in skupine:
+        gov = list(dict.fromkeys(w.get("_gt") for w in g))
+        if len(gov) == 2 and all(gov):
+            crtica += 1
+            jedinice += [[w for w in g if w.get("_gt") == x] for x in gov]
+        else:
+            jedinice.append(g)
+    mijesane = krive = kriv_g = kriv_p = pravilo = 0
+    for j in jedinice:
+        refs = [w["_ref"] for w in j]
+        vecina = max(sorted(set(refs)), key=refs.count)
+        mijesane += len(set(refs)) > 1
+        for w in j:
+            if w["_ref"] == vecina:
+                continue
+            krive += 1
+            if mapa.get(w.get("g")) != w["_ref"]:
+                kriv_g += 1
+                i = w.get("_i")
+                kriv_p += bool(preklop and i is not None and preklop[i])
+            else:
+                pravilo += 1
+    out = {"titlova": len(skupine), "s_crticom": crtica, "jedinica": len(jedinice),
+           "mijesanih": mijesane, "udio_mijesanih": _udio(mijesane, len(jedinice)),
+           "rijeci_tudih": krive, "udio_tudih_rijeci": _udio(krive, len(niz)),
+           "kratkih_titlova": sum(g[-1]["e"] - g[0]["s"] < 1.0 for g in skupine)}
+    if mapa:
+        out["uzroci"] = {"kriv_govornik": kriv_g, "kriv_u_preklopu": kriv_p, "pravilo": pravilo,
+                         "krivih_rijeci": sum(mapa.get(w.get("g")) != w["_ref"] for w in niz)}
+    return out
+
+
+def rijeci_u_preklopu(ws):
+    """Po riječi (poredane po početku): preklapa li se u vremenu s riječju drugog stvarnog govornika."""
+    out = [False] * len(ws)
+    kraj = []   # (e, i) riječi koje još traju
+    for i, w in enumerate(ws):
+        kraj = [(e, k) for e, k in kraj if e > w["s"]]
+        for _, k in kraj:
+            if ws[k]["_ref"] != w["_ref"]:
+                out[i] = out[k] = True
+        kraj.append((w["e"], i))
+    return out
+
+
+def odsjecci_reference(rijeci, pauza=None):
+    """Savršeni odsječci iz oznaka riječi: riječi istog govornika spojene preko pauza < MIN_PAUZA (kao
+    govornici.py); odsječci različitih govornika se smiju preklapati."""
+    sys.path.insert(0, str(SCRIPTS))
+    import govornici
+    pauza = govornici.MIN_PAUZA if pauza is None else pauza
+    po = {}
+    for r in sorted(rijeci, key=lambda r: float(r["s"])):
+        po.setdefault(str(r["govornik"]), []).append((float(r["s"]), float(r["e"])))
+    out = []
+    for g, iv in po.items():
+        cur = None
+        for a, b in iv:
+            if cur and a - cur[1] < pauza:
+                cur[1] = max(cur[1], b)
+            else:
+                if cur:
+                    out.append({"od": round(cur[0], 3), "do": round(cur[1], 3), "govornik": g})
+                cur = [a, b]
+        if cur:
+            out.append({"od": round(cur[0], 3), "do": round(cur[1], 3), "govornik": g})
+    return sorted(out, key=lambda x: (x["od"], x["govornik"]))
 
 
 def po_trecinama(rec, tocne, trajanje=None):
@@ -461,6 +554,9 @@ def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None, ciscenje=None, ti
                   f"{_pc(ts['udio_mijesanih'])}, riječi u tuđem titlu {_pc(tb['udio_tudih_rijeci'])} → "
                   f"{_pc(ts['udio_tudih_rijeci'])}, titlova {tb['titlova']} → {ts['titlova']} ({ts['s_crticom']} s "
                   f"crticom, kratkih {tb['kratkih_titlova']} → {ts['kratkih_titlova']})", flush=True)
+            gr = granica_titla(o["titl"])
+            if gr:
+                print("   gornja granica titla: " + gr, flush=True)
         print("   rečenice po G-u (glas×broj): " + "; ".join(
             f"{g}: " + " ".join(f"{v}×{c}" for v, c in red.items()) for g, red in o["matrica"].items()), flush=True)
         rezultati.append(o)
@@ -537,6 +633,51 @@ def tablica_preklopa(zapisi):
     return "\n".join(["| snimka | broj | govora u preklopu | rečenica u preklopu | točno sve | bez preklopa | "
                       "duge bez preklopa | kratke | u preklopu | bez govornika |",
                       "|---|---|---|---|---|---|---|---|---|---|"] + redci)
+
+
+def _mj(t, k):
+    return _pc((t.get(k) or {}).get("udio_mijesanih"))
+
+
+def granica_titla(t):
+    """M18.4b3b: jedan redak — miješani titlovi govornici.json → savršeni odsječci → savršene riječi i uzroci."""
+    if not t or "savrsene_rijeci" not in t:
+        return ""
+    u = (t.get("sa") or {}).get("uzroci") or {}
+    return (f"miješanih {_mj(t, 'sa')} → savršeni odsječci {_mj(t, 'savrseni_odsjecci')} → savršene riječi "
+            f"{_mj(t, 'savrsene_rijeci')}; tuđe riječi {u.get('kriv_govornik', '—')} krivog govornika (u preklopu "
+            f"{u.get('kriv_u_preklopu', '—')}) + {u.get('pravilo', '—')} po pravilu; bez pravila upadice "
+            f"{_mj(t, 'sa_bez_upadice')} / {_mj(t, 'savrsene_bez_upadice')}; kraći odsječak {_mj(t, 'kraci')} / "
+            f"{_mj(t, 'savrseni_kraci')}")
+
+
+def tablica_granice(zapisi):
+    """M18.4b3b: gornja granica titla po govorniku — isti titl sa savršenim odsječcima i savršenim riječima."""
+    redci = []
+    for z in zapisi:
+        for o in z["rezultati"]:
+            t = o.get("titl")
+            if not t or "savrsene_rijeci" not in t:
+                continue
+            sa, so, sr = t.get("sa") or {}, t["savrseni_odsjecci"], t["savrsene_rijeci"]
+            u = sa.get("uzroci") or {}
+            bu, bs = t.get("sa_bez_upadice") or {}, t["savrsene_bez_upadice"]
+            redci.append(
+                f"| {_ime(z)} | {o['broj']} | {_mj(t, 'sa')} → {_mj(t, 'savrseni_odsjecci')} → "
+                f"{_mj(t, 'savrsene_rijeci')} | {_pc(sa.get('udio_tudih_rijeci'))} → "
+                f"{_pc(so.get('udio_tudih_rijeci'))} → {_pc(sr.get('udio_tudih_rijeci'))} | "
+                f"{u.get('kriv_govornik', '—')} ({u.get('kriv_u_preklopu', '—')}) / {u.get('pravilo', '—')} | "
+                f"{_mj(t, 'sa_bez_upadice')} / {_mj(t, 'savrsene_bez_upadice')} · titlova "
+                f"{sa.get('titlova', '—')} → {bu.get('titlova', '—')}, kratkih {sa.get('kratkih_titlova', '—')} → "
+                f"{bu.get('kratkih_titlova', '—')} (savršene {sr['titlova']} → {bs['titlova']}) | "
+                f"{_mj(t, 'kraci')} / {_mj(t, 'savrseni_kraci')} |")
+    if not redci:
+        return ""
+    return "\n".join(["| snimka | broj | miješanih titlova: govornici.json → savršeni odsječci → savršene riječi | "
+                      "riječi u tuđem titlu (isto) | tuđe riječi (govornici.json): krivog govornika (u preklopu) / "
+                      "pravog po pravilu upadice | bez pravila upadice: miješanih (govornici.json / savršene "
+                      "riječi), titlova, kratkih (< 1 s) | riječ u preklopu → kraći odsječak: miješanih "
+                      "(govornici.json / savršeni odsječci) |", "|---|---|---|---|---|---|---|"] + redci)
 
 
 def tablica_titla(zapisi):
@@ -695,6 +836,11 @@ def main(argv=None):
     if tl:
         print("\n**Titl po govorniku (M18.4b3; SRT iz riječi reference, govornici iz govornici.json):**\n")
         print(tl)
+    tgr = tablica_granice(zapisi)
+    if tgr:
+        print("\n**Gornja granica titla po govorniku (M18.4b3b; isti titl sa savršenim odsječcima iz oznaka AMI-ja "
+              "i sa savršenim riječima):**\n")
+        print(tgr)
     tg = tablica_po_glasu(zapisi)
     if tg:
         print("\n**Po govorniku (od najtišeg):**\n")
