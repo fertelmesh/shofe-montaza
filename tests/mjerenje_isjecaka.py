@@ -23,6 +23,11 @@ M12.1b (zaseban Claude ocijeni prijedloge).
   python tests/mjerenje_isjecaka.py tablica RAD [RAD ...] [--json DAT]
   python tests/mjerenje_isjecaka.py izvoz RAD [RAD ...] --izlaz paket.json.gz    referenca + transkript (+ analiza)
   python tests/mjerenje_isjecaka.py uvoz paket.json.gz RAD                       natrag u RAD/<ime>/ (pa `predlozi`)
+  python tests/mjerenje_isjecaka.py referenca GOVOR      pregled reference: govori, rečenice, interpunkcija, obraćanja
+
+M18.2a: isti postupak na spontanom govoru iz Hrvatskog sabora (tests/make_sabor.py, isti oblik reference). Tekst
+Sabora je zapisnik — `referenca` ispiše ima li interpunkciju (inače su pravila početka i kraja rečenice slijepa) i
+kako govori počinju (obraćanja).
 
 M12.1b — ukus: zaseban Claude radi „Clips for social media" koraci 1–5 iz SKILL.md (teme + trenuci, isjecci.py,
 ocjene, provjeri) u mapi bez reference; mjeri se koliko od 10 po NJEGOVU redoslijedu ima ocjenu ≥ 7 i prolazi
@@ -56,9 +61,13 @@ VEZNICI_POCETKA = {"a", "i", "ali", "al", "pa", "te", "no", "nego", "vec", "jer"
                    "medjutim", "takodjer", "onda", "naime", "inace", "ili", "osim", "zbog"}
 # obraćanje na početku govora („Gospođo predsjednice,", „Hvala lijepa, gospodine predsjedavajući.") — kao Markovo
 # „Bok ljudi": isječak ne smije njime početi, a prva riječ iza njega je dobar početak (iako iza zareza)
-OBRACANJE = re.compile(r"^(gospod|gospoj|predsjed|povjeren|kolege|kolegic|kolega|postovan|cijenjen|dame|hvala|"
+# M18.2a: Sabor otvara sa „Zahvaljujem, gospodine potpredsjedniče, kolegice i kolege zastupnici.”
+OBRACANJE = re.compile(r"^(gospod|gospoj|predsjed|povjeren|kolege|kolegic|kolega|postovan|cijenjen|dame|hvala|zahval|"
                        r"lijepa|lijepo|puno|velika|zastupni|ministr|vijecnic|potpredsjed|predstavni|uvazen|dragi|"
                        r"drage|g$|i$|te$)")
+# M18.2a: usred govora u Saboru zastupnik pozdravi ili zahvali („Pozdravljam kolegu Turkalja, državnog tajnika.")
+# — isječak koji time počinje nije za objavu ni kad nije početak govora
+ZAHVALA_POCETAK = {"pozdravljam", "pozdravlja", "pozdravljamo", "zahvaljujem", "zahvaljujemo", "zahvaljam", "hvala"}
 DRUKCIJE = 2            # toliko riječi reference na rubu smije biti rečeno drukčije (EU / Europska unija)
 TUDJE_RIJECI = 3        # toliko riječi zaredom na rubu isječka kojih nema u govoru (predsjedavajući, prevoditelj)
 # M12.1b: iz analiza.json u paket ide sve što treba analiza.txt (agent ga čita), bez slike
@@ -72,6 +81,31 @@ PRAVILA = (("pocetak", "počinje usred rečenice"), ("veznik", "počinje vezniko
 
 
 # --- referenca ----------------------------------------------------------------------------------------------
+
+def pregled_reference(ref, primjera=40):
+    """Kratki pregled referenca.json → (redci teksta, brojke). Brojke: govora, rečenica, rečenica u minuti,
+    udio riječi s interpunkcijom na kraju, udio govora koji počinju obraćanjem."""
+    rr = ref_rijeci(ref)
+    govori = ref.get("govori") or []
+    sirove = [x for r in ref.get("recenice") or [] for x in str(r["t"]).split() if fold(x)]
+    s_interp = sum(1 for x in sirove if re.search(r"[,.!?:;…]$", x))
+    obr = {x["govor"] for x in rr if x["obracanje"]}
+    min_ = max(float(ref.get("trajanje") or 0.0), 1.0) / 60
+    b = {"govora": len(govori), "recenica": len(ref.get("recenice") or []),
+         "recenica_u_minuti": round(len(ref.get("recenice") or []) / min_, 1),
+         "interpunkcija": round(s_interp / max(len(sirove), 1), 3),
+         "s_obracanjem": len(obr), "minuta": round(min_, 1)}
+    L = [f"{b['minuta']} min, {b['govora']} govora, {b['recenica']} rečenica ({b['recenica_u_minuti']} u minuti), "
+         f"riječi s interpunkcijom {100 * b['interpunkcija']:.0f} %, govora s obraćanjem {b['s_obracanjem']}"]
+    if b["interpunkcija"] < 0.03:
+        L.append("UPOZORENJE: tekst reference skoro bez interpunkcije — granice rečenica nisu poznate")
+    for gi, g in enumerate(govori[:primjera]):
+        rijeci = str(g.get("tekst", "")).split()
+        n = sum(1 for x in rr if x["govor"] == gi and x["obracanje"])
+        L.append(f"  {gi:2d} {g.get('speaker_id', g.get('govornik', '?'))} ({g.get('e', 0) - g.get('s', 0):.0f} s, "
+                 f"obraćanje {n}): {' '.join(rijeci[:14])} … {' '.join(rijeci[-6:])}")
+    return L, b
+
 
 def duljina_obracanja(rijeci):
     """Koliko prvih riječi govora je obraćanje: dijelovi do zareza/točke (najviše 5 riječi) od samih riječi
@@ -194,7 +228,7 @@ def ocijeni_isjecak(c, words, mapa, rr, ostali=()):
             pogreske.append("teme")
         if fold(words[a]["w"]) in VEZNICI_POCETKA and not A["poc_govora"]:
             pogreske.append("veznik")
-        if A.get("obracanje"):
+        if A.get("obracanje") or fold(words[a]["w"]) in ZAHVALA_POCETAK:
             pogreske.append("obracanje")
     if max(tudje_a, tudje_b) >= TUDJE_RIJECI:
         pogreske.append("tudje")
@@ -617,6 +651,8 @@ def main(argv=None):
     p = sub.add_parser("uvoz")
     p.add_argument("paket")
     p.add_argument("rad")
+    p = sub.add_parser("referenca")
+    p.add_argument("govor")
     p = sub.add_parser("agent")
     p.add_argument("rad")
     p.add_argument("mapa")
@@ -630,7 +666,10 @@ def main(argv=None):
     p.add_argument("ocjene", nargs="+")
     p.add_argument("--json")
     a = ap.parse_args(argv)
-    if a.cmd == "agent":
+    if a.cmd == "referenca":
+        ref = json.loads((Path(a.govor) / "referenca.json").read_text(encoding="utf-8"))
+        print("\n".join(pregled_reference(ref)[0]))
+    elif a.cmd == "agent":
         print(agent(a.rad, a.mapa) / "ZADATAK.md")
     elif a.cmd == "spremi":
         print(spremi_agenta(a.mapa, a.ime, a.model, a.izlaz))

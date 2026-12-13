@@ -8,12 +8,21 @@ name: isječci na pravom govoru
 # stanka, preklapanje. Točnost ne ovisi o sustavu → samo Linux. Tablica u sažetku posla; paket transkripta u logu
 # (base64) za lokalni rad bez whispera (`mjerenje_isjecaka.py uvoz` pa `predlozi`).
 # Ručno, drugog u mjesecu, i PR koji mijenja isjecci.py / skrati.py / sadrzaj.py ili ovo mjerenje.
+# M18.2a: VoxPopuli su suhi čitani govori u EP-u → uz njih (matrica) i spontani govor iz Hrvatskog sabora:
+# ParlaSpeech-HR 2.0 (rasprave i replike; CC BY-SA 4.0, samo mjerenje, ništa u repozitoriju), tests/make_sabor.py,
+# jedna parquet datoteka (~450 MB) u predmemoriji kao poluglasovi.yml. Ulaz `izvor`: oba | sabor | voxpopuli.
 
 on:
   schedule:
     - cron: "41 5 2 * *"
   workflow_dispatch:
     inputs:
+      izvor:
+        description: "oba, sabor (ParlaSpeech-HR) ili voxpopuli"
+        default: "oba"
+      datoteka:
+        description: "sabor: redni broj parquet datoteke (0–325, redom po datumu sjednice)"
+        default: "60"
       minuta:
         description: "minuta govora"
         default: "25"
@@ -29,20 +38,29 @@ on:
       - shofe-montaza/scripts/skrati.py
       - shofe-montaza/scripts/sadrzaj.py
       - tests/make_govori.py
+      - tests/make_sabor.py
       - tests/mjerenje_isjecaka.py
       - .github/workflows/isjecci.yml
 
 concurrency:
-  group: isjecci-${{ github.ref }}
+  group: isjecci-${{ github.ref }}-${{ inputs.izvor || 'oba' }}
   cancel-in-progress: true
 
 jobs:
   mjeri:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        izvor: ${{ fromJSON(inputs.izvor == 'sabor' && '["sabor"]' || inputs.izvor == 'voxpopuli' && '["voxpopuli"]' || '["voxpopuli","sabor"]') }}
     env:
       PYTHONUTF8: "1"
       HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+      IZVOR: ${{ matrix.izvor }}
+      DATOTEKA: ${{ inputs.datoteka || '60' }}
+      # ime rada: g1 (VoxPopuli, kao #153) ili sabor (paket u logu se uvozi pod tim imenom)
+      RAD: ${{ matrix.izvor == 'sabor' && 'sabor' || 'g1' }}
       MINUTA: ${{ inputs.minuta || '25' }}
       SJEME: ${{ inputs.sjeme || '5' }}
       MOTOR: ${{ inputs.motor || 'auto' }}
@@ -57,9 +75,16 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt -r requirements.txt pyarrow
       # isti ključevi kao govornici.yml (VoxPopuli hr test) i lanac.yml (whisper, Parakeet fp32)
       - uses: actions/cache@v5
+        if: env.IZVOR == 'voxpopuli'
         with:
           path: voxpopuli_izvor
           key: voxpopuli-hr-test-v1
+      # isti ključ kao poluglasovi.yml
+      - uses: actions/cache@v5
+        if: env.IZVOR == 'sabor'
+        with:
+          path: sabor_izvor
+          key: parlaspeech-hr-${{ env.DATOTEKA }}-v1
       - uses: actions/cache@v5
         with:
           path: ~/.cache/huggingface
@@ -68,15 +93,25 @@ jobs:
         with:
           path: ${{ runner.temp }}/shofe-modeli/parakeet-tdt-0.6b-v3-fp32
           key: shofe-parakeet-fp32-v1-${{ runner.os }}
-      - name: Cijeli govori u izvoru
+      - name: Cijeli govori u izvoru (VoxPopuli)
+        if: env.IZVOR == 'voxpopuli'
         run: python tests/make_govori.py popis --izvor voxpopuli_izvor | head -20
-      - name: Snimka od cijelih govora
-        run: python tests/make_govori.py govor/g1 --minuta "$MINUTA" --sjeme "$SJEME" --izvor voxpopuli_izvor
+      - name: Snimka od cijelih govora (VoxPopuli)
+        if: env.IZVOR == 'voxpopuli'
+        run: python tests/make_govori.py "govor/$RAD" --minuta "$MINUTA" --sjeme "$SJEME" --izvor voxpopuli_izvor
+      - name: Snimka od govora u Saboru (ParlaSpeech-HR)
+        if: env.IZVOR == 'sabor'
+        run: |
+          python tests/make_sabor.py popis --izvor sabor_izvor --datoteka "$DATOTEKA"
+          python tests/make_sabor.py "govor/$RAD" --minuta "$MINUTA" --sjeme "$SJEME" --izvor sabor_izvor --datoteka "$DATOTEKA"
+          python tests/mjerenje_isjecaka.py referenca "govor/$RAD"
       - name: transcribe.py + analyze.py + isjecci.py predlozi
-        run: python tests/mjerenje_isjecaka.py mjeri govor/g1 rad/g1 --motor "$MOTOR"
+        run: python tests/mjerenje_isjecaka.py mjeri "govor/$RAD" "rad/$RAD" --motor "$MOTOR"
       - name: Tablica
         if: always()
-        run: python tests/mjerenje_isjecaka.py tablica rad/* --json rad/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "### Izvor: $IZVOR" >> "$GITHUB_STEP_SUMMARY"
+          python tests/mjerenje_isjecaka.py tablica rad/* --json rad/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
       # artefakti se iz agentova okruženja ne mogu skinuti, log može
       - name: Paket transkripta (base64)
         if: always()
@@ -89,7 +124,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: isjecci-pravi-govor
+          name: isjecci-pravi-govor-${{ matrix.izvor }}
           path: |
             rad/tablica.json
             rad/paket.json.gz

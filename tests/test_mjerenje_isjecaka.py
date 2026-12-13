@@ -344,3 +344,51 @@ def test_kraj_receno_drukcije_je_i_dalje_kraj():
     # ali stvarno odrezan kraj (riječi postoje dalje u transkriptu) ostaje pogreška
     r = mi.ocijeni_isjecak(_isjecak(words, a, b - 2), words, mi.poravnaj(words, rr), rr)
     assert r["pogreske"] == ["kraj"] and r["kraj_pomak"] == 2
+
+
+# --- M18.2a: Sabor ---------------------------------------------------------------------------------------------
+
+def test_duljina_obracanja_sabor():
+    """Sabor otvara zahvalom predsjedavajućem: „Zahvaljujem gospodine potpredsjedniče, kolegice i kolege …”."""
+    r = "Zahvaljujem gospodine potpredsjedniče, kolegice i kolege zastupnici. Proračun za iduću godinu".split()
+    assert mi.duljina_obracanja(r) == 7
+    r = "Hvala lijepa. Zahvaljujem se na pitanju jer je važno".split()
+    assert mi.duljina_obracanja(r) == 2
+
+
+def test_pregled_reference_i_cli(tmp_path, capsys):
+    ref = _ref()
+    ref["trajanje"] = 60.0
+    redci, b = mi.pregled_reference(ref)
+    assert b["govora"] == 3 and b["recenica"] == len(ref["recenice"]) and b["s_obracanjem"] == 3
+    assert b["interpunkcija"] > 0.1 and not any("UPOZORENJE" in r for r in redci)
+    assert "obraćanje 2" in redci[1]                             # „Gospodine predsjedniče,"
+    # zapisnik bez interpunkcije: upozorenje
+    gola = dict(ref, recenice=[dict(r, t=r["t"].replace(".", "").replace(",", "")) for r in ref["recenice"]])
+    assert any("UPOZORENJE" in r for r in mi.pregled_reference(gola)[0])
+    (tmp_path / "referenca.json").write_text(json.dumps(ref, ensure_ascii=False), encoding="utf-8")
+    assert mi.main(["referenca", str(tmp_path)]) == 0
+    assert "3 govora" in capsys.readouterr().out
+
+
+def test_isjecci_yml_sabor():
+    yml = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "isjecci.yml").read_text(
+        encoding="utf-8")
+    assert "make_sabor.py" in yml and "parlaspeech-hr-${{ env.DATOTEKA }}-v1" in yml
+    assert '"voxpopuli","sabor"' in yml and "mjerenje_isjecaka.py referenca" in yml
+
+
+def test_isjecak_koji_pocinje_pozdravom_usred_govora():
+    """„Pozdravljam kolegu …” usred govora (ne na početku) — isječak njime ne smije početi."""
+    govori = [["Hvala gospodine potpredsjedniče.",
+               "Pozdravljam kolegu Turkalja, državnog tajnika. Zakon o potvrđivanju ugovora je dobar.",
+               "Naši ljudi trebaju sigurnost i suradnju sa susjedima. To je naša politika."]]
+    ref = _ref(govori)
+    words = _rijeci(ref)
+    poc = next(i for i, w in enumerate(words) if w["w"] == "Pozdravljam")
+    c = {"id": "K1", "od": words[poc]["s"], "do": words[-1]["e"], "trajanje": 30.0}
+    r = mi.ocijeni([c], words, ref)["isjecci"][0]
+    assert "obracanje" in r["pogreske"]
+    poc = next(i for i, w in enumerate(words) if w["w"] == "Zakon")
+    r = mi.ocijeni([dict(c, od=words[poc]["s"])], words, ref)["isjecci"][0]
+    assert "obracanje" not in r["pogreske"]

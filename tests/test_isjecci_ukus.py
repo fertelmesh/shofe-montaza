@@ -36,6 +36,9 @@ def rijeci(tekst, t=0.0, pauza=0.08):
 @pytest.mark.parametrize("tekst", [
     "Hvala lijepa.", "Poštovana gospođo predsjedavajuća.", "Grazie, onorevole prežidente.", "Tomašić.",
     "Bok ljudi.", "Evo.", "Dobar dan svima.", "Hvala vam.", "Gospodine predsjedniče, hvala.",
+    # M18.2a: Sabor
+    "Pozdravljam kolegu Turkalja, državnog tajnika.", "Zahvaljujem gospodine potpredsjedniče.",
+    "Zahvaljujem se kolegi na pitanju.", "Hvala lijepa poštovani potpredsjedniče Hrvatskog sabora.",
 ])
 def test_pozdrav(tekst):
     w = rijeci(tekst)
@@ -46,6 +49,8 @@ def test_pozdrav(tekst):
     "Zašto?", "Stop!", "Dugo je Bosna i Hercegovina bila tretirana kao protektorat.",
     "Hvala vam na pitanju o cijeni klime.", "Bok ljudi, danas čistimo filter klime.",
     "Nema organiziranog kriminala bez korupcije.", "Prvi savjet je jednostavan.",
+    "Zahvaljujem se svima koji su sudjelovali u izradi zakona.", "Hvala što ste došli.",
+    "Pozdravljam odluku Vlade da se porez na nekretnine ukine jer je to dobro za obitelji.",
 ])
 def test_nije_pozdrav(tekst):
     w = rijeci(tekst)
