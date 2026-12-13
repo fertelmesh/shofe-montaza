@@ -2256,4 +2256,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - M18.4a (mjerenje, proizvod bez promjene): `tests/make_ami_razgovor.py` (rečenica = riječi jednog govornika do . ? ! ili stanke > 1 s; `preklop` po rečenici; udio govora u preklopu), `mjerenje_govornika.py` točnost bez preklopa / duge bez preklopa / u preklopu i tablica preklopa, `govornici.yml` posao `ami` (EN2002a, ES2002a, IS1009a, TS3003a + EN2002a u buci auta 10 dB; bez i sa `--broj`).
 - Testovi: novi `tests/test_govornici_ami.py` (6: riječi i rečenice iz XML-a, preklop i kratke, oznake iz zipa, `napravi` s wav-om, skraćivanjem i bukom auta, ocjena po preklopu i tablica, workflow). Lokalno govornici_ami, govornici_pravi, govornici, smijeh: 73 zelenih, 2 preskočena; cijeli paket vrti CI na Linuxu i Windowsu.
 - Za Marka: ništa novo.
-- Sljedeće: M18.4b (rezultat posla `ami`; ispod 90 % → popravak govornici.py gdje mjerenje pokaže).
+- PR #219. Sljedeće: M18.4b (rezultat posla `ami`; ispod 90 % → popravak govornici.py gdje mjerenje pokaže).
