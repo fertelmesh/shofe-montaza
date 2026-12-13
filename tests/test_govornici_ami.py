@@ -156,7 +156,7 @@ def test_workflow_ami():
     w = (ROOT / ".github" / "workflows" / "govornici.yml").read_text(encoding="utf-8")
     for v in ("ami:", "tests/make_ami_razgovor.py", "EN2002a,ES2002a,IS1009a,TS3003a", "mjerenje_smijeha.py skini",
               "_buka10", "--naslov \"Govornici na pravom razgovoru (AMI, M18.4)\"", "ami-govornici-",
-              "_buka5", "--tihi-prag 0.5", "--tihi-prag 0.4", "--tihi-min-s 15", "_p50", "_m15",
+              "_buka5", "--tihi-min-s grozd --broj auto", "_st",
               "actions/cache/save@v5", "if: always()", "restore-keys", "--najmanje 1"):
         assert v in w
 
@@ -190,6 +190,7 @@ def test_tihi_po_glasu_i_tablica():
     assert "| TS3003a · skupina od 0.5 | zadan | B | 0 % | 2 · 8.0 s | 0.55 / 0.55 / 0.55 | 0.40 / 0.62 / 0.62 |" in tt
     assert "2 (+1 tuđih) · 10.0 s · 0.4 · izabrana" in tt
     assert "· skupina ≥ 15 s" in M._ime({"ime": "x", "tihi_min_s": "15"})
+    assert M._ime({"ime": "x", "tihi_min_s": "grozd"}) == "x · skupina kao 0.99.44"
     assert M.tihi_po_glasu({"grupiranje": {}}, kal) is None
 
 

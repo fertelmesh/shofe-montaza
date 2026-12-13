@@ -2,6 +2,21 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-13 — M18.4b2c: skupina tihih komadića bez `--broj` treba najviše 15 s govora (0.99.45, zadano)
+
+- **Pitanje (iz M18.4b2b):** bez `--broj` skupina komadića jednog glasa postaje govornik tek kad ima onoliko govora koliko treba pravom grozdu (2 % govora, na dugoj snimci 20 s). AMI TS3003a: treći sudionik C u 2 komadića od 19,1 s (glas 0,43 od ostalih) tik ispod granice 19,3 s → 2 / 4 govornika. Uvjet iz ROADMAP-a: zadano samo ako VoxPopuli `mjeri` (10 min × 7) i `sat` (60 min × 4, uz `2m_gost_sat` iz M9.2b: gost ~45 s i odlomljen komad istog čovjeka) ostanu isti.
+- **Odluka (proizvod, 0.99.45):** `SKUPINA_BEZ_BROJA_MAX_S = 15` — bez `--broj` skupina treba `max(min(granica pravog grozda, 15 s), 10 s)`. Na kratkoj snimci (granica < 15 s) ništa se ne mijenja; glas skupine i dalje mora biti < SPOJI_MALI 0,45 od svih govornika. `SHOFE_GOVORNICI_TIHI_MIN_S=grozd` = kao 0.99.44 (za usporedbu), broj = toliko sekundi. Granica, a ne ravnih 15 s: na 10 min snimke granica je ~11–12 s i nije bila problem; ravnih 15 s bi tamo bilo strože od dosadašnjeg bez mjerenja.
+- **Mjerenje (CI, PR #224, isto pokretanje novo → kao 0.99.44; svi AMI sastanci skinuti):**
+  | snimka | govornika | točno sve | duge bez preklopa |
+  |---|---|---|---|
+  | AMI TS3003a bez `--broj` | 2 → **3 / 4** | 67 → **69 %** | 96 → **99 %** (C 0 → 100 %) |
+  | AMI EN2002a, ES2002a, IS1009a, EN2002a + 10 dB, ES2002a + 10 dB | isto | isto | isto |
+  | VoxPopuli 10 min × 7 (`mjeri`) | isto | isto (2m, mz 100 %, 3 98 %, buka 5 dB 98 %) | — |
+  | VoxPopuli sat × 4 (`sat`) | isto (2 / 2, 3 / 3, 3 / 3, 2 / 2) | isto (98, 95, 98, 96 %) | — |
+  Na satu nijedna skupina ≥ 15 s nije imala glas < 0,45: sve skupine ≥ 15 s su odlomljeni komadi pravih govornika (sličnost s njima 0,83–0,98), pa ih štiti uvjet glasa, ne količina govora. Razlika 15–20 s dakle dosad pomaže samo kad je glas jasno drugačiji (TS3003a C).
+- **Alternative:** (a) ravnih 15 s i na kratkoj snimci — strože od dosadašnjeg bez koristi na mjerenjima; (b) 10 s (SKUPINA_MIN_S kao s `--broj`) — bez `--broj` nema provjere da je netko „višak” pa je rizik od lažnog govornika veći, a nijedno mjerenje nema skupinu 10–15 s drugačijeg glasa; (c) ostaviti granicu — TS3003a ostaje bez trećeg sudionika.
+- Izvori: [pyannote speaker-diarization config (`min_cluster_size`)](https://huggingface.co/hicustomer/pyannote-speaker-diarization/blob/main/config.yaml) (mali grozdovi se pripisuju velikima, granica je kompromis), [Cluster Size Management in Multi-Stage AHC (arXiv 1810.12744)](https://arxiv.org/pdf/1810.12744), M18.4b2b i M9.2b ispod.
+
 ## 2026-12-13 — M18.4b2b: najtiši u TS3003a nije jedan glas za CAM++ → pragovi skupine ostaju; kandidat: skupina bez `--broj` od 15 s
 
 - **Pitanje (iz M18.4b2):** najtiši B u AMI TS3003a (−55 dBFS, 62 rečenice) i nakon skupina tihih komadića ima 0 % dugih rečenica; bez `--broj` skupina C (19,1 s) tik ispod granice pravog grozda (19,3 s).
