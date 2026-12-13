@@ -2,6 +2,27 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-13 — M18.4b3a: titl po govorniku — novi govornik = novi titl, kratka izmjena s crticom (0.99.46)
+
+- **Pitanje (M18.4b3 „kratke potvrde preko tuđeg govora u titlu po govorniku”):** pregledom koda — titl po govorniku nije postojao. `titlovi.py` (SRT) i `render.chunk_words` (upisani titl) lomili su samo na kraju rečenice, stanci i duljini; govornik (`g` iz `govornici.load_words`) nije ni stizao do njih (render i `cues_for` čitali su sirovi transcript.json). U epizodi su se kraj jedne i početak tuđe rečenice znali naći u istom titlu.
+- **Odluka (proizvod, 0.99.46, samo kad `govornici.json` ima ≥ 2 govornika — reel jednog čovjeka isti):**
+  1. Novi govornik = novi titl (SRT i upisani titl). `render.py` i `titlovi.cues_for` čitaju riječi s govornicima; `render.out_words` nosi `g` (i kroz ispravljen tekst).
+  2. Dvije kratke izmjene jedna do druge (svaka stane u redak od 42 znaka s crticom, ≤ 0,7 s razmaka, ukupno ≤ 7 s) = jedan titl, redak po govorniku s crticom i razmakom (`- Je li to istina?` / `- Je.`) — praksa TV i Netflix titlova za dvojicu u jednom titlu, najviše jedan govornik po retku. Samo SRT; upisani titl (2–4 riječi) samo lomi.
+  3. Kratka potvrda drugoga (≤ 2 riječi, ≤ 1 s) dok prvi nije završio rečenicu ostaje u njegovu titlu (ne lomi ga na tri komada); iza `?` `.` `!` to je odgovor i ide drugome. Isto pravilo sad i u `govornici.assign_words`: otok od jedne riječi < 0,5 s više se ne izgladi u onoga tko pita ako je on završio rečenicu (`odgovor=False` = staro, za mjerenje).
+  4. `prijevod.py`: prijevod titla s crticama bez ` | ` podijeli se na drugoj crtici.
+- **Mjerenje (CI, PR #225, AMI 4 sastanka; „savršen transkript” = ručne riječi AMI-ja s interpunkcijom, govornici iz govornici.json kao kod Marka):**
+  | snimka | riječi | miješanih titlova: bez govornika → staro izglađivanje → novo | riječi u tuđem titlu | titlova | s crticom |
+  |---|---|---|---|---|---|
+  | EN2002a | 7516 | 35 → 32 → **32 %** | 13 → 13 % | 1423 → 1400 | 139 |
+  | ES2002a | 2600 | 21 → 21 → **21 %** | 6 → 5 % | 434 → 420 | 29 |
+  | IS1009a | 1986 | 32 → 30 → **30 %** | 11 → 10 % | 313 → 316 | 13 |
+  | TS3003a | 2518 | 10 → 9 → **9 %** | 3 → 2 % | 468 → 455 | 25 |
+  | EN2002a + buka 10 / 5 dB | 7516 | 35 → 32 / 34 % | 13 % | ≈ isto | 116 / 55 |
+  Poboljšanje je **malo (1–3 boda)**: na AMI-ju je titl miješan uglavnom zato što segmentacija kratku potvrdu („yeah”, „mm-hmm” — na AMI-ju dvije trećine „rečenica”) pripiše onome tko već govori (isti nalaz kao M18.4a: kratke 30–50 % točne) — titl to ne može popraviti dok riječ nosi krivog govornika. Izglađivanje odgovora (točka 3 u assign_words) na AMI-ju ne mijenja brojke (≤ 1 bod). Na hrvatskom transkriptu Whisper/Parakeet kratke potvrde preko tuđeg govora uglavnom i ne zapiše, pa je stvarni učinak u epizodi u lomljenju na pravoj izmjeni govornika (koju segmentacija drži 96–99 %, M18.4a). VoxPopuli (`mjeri`) zelen, bez promjene (bez riječi u referenci).
+- **Sljedeće (M18.4b3b):** gornja granica — isti titl sa savršenim govornicima (oznake AMI-ja) da se vidi koliko miješanja ostaje zbog pravila upadice, a koliko zbog segmentacije; tek onda odluka (npr. riječ u preklopu dva odsječka segmentacije → govornik kraćeg odsječka).
+- **Alternative:** (a) boja po govorniku (BBC praksa za gluhe) — za reel/epizodu na mrežama nepoznata boja zbunjuje, a stilovi titlova već imaju boju naglaska; (b) ime govornika u titlu („MARKO: …”) — za podcast na YouTubeu nepotrebno kad se lice vidi (kamera prati govornika); (c) potvrdu izbaciti iz titla — gubi riječ koju bi Marko možda htio (cilj „ispravljaš najviše 2 riječi”), i ASR je ionako rijetko zapiše; (d) crtica bez razmaka (Netflix engleski) — u hrvatskim titlovima uobičajena je crtica s razmakom.
+- Izvori: [Netflix Croatian Timed Text Style Guide](https://backlothelp.netflix.com/hc/en-us/articles/115002790368) (dual speakers: crtica, jedan govornik po retku), [Netflix Timed Text Style Guide: General Requirements](https://backlothelp.netflix.com/hc/en-us/articles/215758617), [BBC Subtitling Guidelines (sažetak)](https://clevercast.com/bbc-subtitling-guidelines), [Ofcom: provision of TV access services guideline](https://www.ofcom.org.uk/siteassets/resources/documents/consultations/category-2-6-weeks/178126-review-of-access-services-code/associated-documents/provision-of-tv-access-services-guideline.pdf)
+
 ## 2026-12-13 — M18.4b2c: skupina tihih komadića bez `--broj` treba najviše 15 s govora (0.99.45, zadano)
 
 - **Pitanje (iz M18.4b2b):** bez `--broj` skupina komadića jednog glasa postaje govornik tek kad ima onoliko govora koliko treba pravom grozdu (2 % govora, na dugoj snimci 20 s). AMI TS3003a: treći sudionik C u 2 komadića od 19,1 s (glas 0,43 od ostalih) tik ispod granice 19,3 s → 2 / 4 govornika. Uvjet iz ROADMAP-a: zadano samo ako VoxPopuli `mjeri` (10 min × 7) i `sat` (60 min × 4, uz `2m_gost_sat` iz M9.2b: gost ~45 s i odlomljen komad istog čovjeka) ostanu isti.
