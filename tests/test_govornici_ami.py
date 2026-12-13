@@ -156,7 +156,8 @@ def test_workflow_ami():
     w = (ROOT / ".github" / "workflows" / "govornici.yml").read_text(encoding="utf-8")
     for v in ("ami:", "tests/make_ami_razgovor.py", "EN2002a,ES2002a,IS1009a,TS3003a", "mjerenje_smijeha.py skini",
               "_buka10", "--naslov \"Govornici na pravom razgovoru (AMI, M18.4)\"", "ami-govornici-",
-              "_buka5", "--tihi-prag 0.5", "--tihi-prag 0.4", "--tihi-min-s 15", "_p50", "_m15"):
+              "_buka5", "--tihi-prag 0.5", "--tihi-prag 0.4", "--tihi-min-s 15", "_p50", "_m15",
+              "actions/cache/save@v5", "if: always()", "restore-keys", "--najmanje 1"):
         assert v in w
 
 
