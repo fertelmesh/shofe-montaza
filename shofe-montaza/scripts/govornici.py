@@ -112,7 +112,9 @@ def pripremi_zvuk(src, samples, ucitaj=None):
 # glasniji 75 %) — segmentacija ga ne čuje kroz buku u govornom pojasu. Pokus: stacionarnu buku (procjena iz
 # najtiših okvira) oduzeti **samo za segmentaciju**; glas (CAM++) za grupiranje i provjeru dolazi iz izvornog
 # zvuka, jer čišćenje mijenja boju glasa. SHOFE_GOVORNICI_CISCENJE=spektar | afftdn (ffmpeg); „+glas” = i glas iz
-# očišćenog zvuka (za usporedbu). Isključeno po zadanom dok mjerenje na AMI-ju ne pokaže korist.
+# očišćenog zvuka (za usporedbu). Na sintetskim glasovima pomaže (tihi −12 dB u SNR 0: 28 → 40 / 52), ali na AMI-ju
+# u buci auta ne: „bez govornika” 326 → 230, a duge rečenice 64 → 54 % (glasniji B se izgubi); tišina ista.
+# Zato **isključeno po zadanom** (samo mjerenje / na zahtjev), kao priprema iznad.
 CISCENJE_METODE = ("spektar", "afftdn")
 CISCENJE_N = 512          # okvir STFT-a (32 ms na 16 kHz), pomak pola okvira, korijen-Hann (savršena rekonstrukcija)
 CISCENJE_BLOK_S = 30.0    # buka se procjenjuje po bloku od 30 s (auto ubrzava, cesta se mijenja)
