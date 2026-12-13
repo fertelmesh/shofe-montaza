@@ -54,10 +54,16 @@ SPOJI_MALI = 0.45
 # istog glasa zbroje u skupinu; skupina dovoljno drugačijeg glasa postane govornik:
 #   s --broj: kad bi među N govornika ostala dva sličnija od SPOJI_SIGURNO (isti čovjek), a skupina ima barem
 #             SKUPINA_MIN_S govora i glas različit od svih (sličnost < SPOJI);
-#   bez --broj: skupina s barem toliko govora koliko treba pravom grozdu i glasom jasno drugačijim (< SPOJI_MALI).
+#   bez --broj: skupina s barem toliko govora koliko treba pravom grozdu (najviše SKUPINA_BEZ_BROJA_MAX_S) i
+#             glasom jasno drugačijim (< SPOJI_MALI).
 # SHOFE_GOVORNICI_TIHI=0 isključi (staro ponašanje).
 SPOJI_SIGURNO = 0.75
 SKUPINA_MIN_S = 10.0
+# M18.4b2c (ODLUKE.md, 0.99.45): bez --broj skupini ne treba više od SKUPINA_BEZ_BROJA_MAX_S govora, i kad je
+# granica pravog grozda veća (na dugoj snimci 20 s). AMI TS3003a: treći sudionik u 2 komadića od 19,1 s (glas
+# 0,43 od ostalih) tik ispod granice 19,3 s; s 15 s 2 → 3 / 4 govornika. Glas skupine i dalje mora biti
+# jasno drugačiji (< SPOJI_MALI), pa odlomljen komad istog čovjeka (~0,5, M9.2b) ne postane govornik.
+SKUPINA_BEZ_BROJA_MAX_S = 15.0
 MIN_GOVOR = 0.3    # kraći komadi govora se zanemaruju (s)
 MIN_PAUZA = 0.5     # kraće pauze istog govornika se spajaju (s)
 # Pomak prozora segmentacije (prozor je 10 s; ODLUKE.md, M7.4a). Na kratkoj snimci 1 s kao pyannote,
@@ -387,16 +393,29 @@ def _pohlepno_spoji(cent, tez, prag):
 
 
 def _tihi_postavke():
-    """M18.4b2b (mjerni prekidači, zadano kao 0.99.44): SHOFE_GOVORNICI_TIHI_PRAG — od koje sličnosti se komadići
-    zbrajaju u skupinu (zadano SPOJI); SHOFE_GOVORNICI_TIHI_MIN_S — koliko govora treba skupini bez --broj
-    (zadano granica pravog grozda). Vrati (prag ili None, min_s ili None)."""
+    """M18.4b2b (mjerni prekidači): SHOFE_GOVORNICI_TIHI_PRAG — od koje sličnosti se komadići zbrajaju u skupinu
+    (zadano SPOJI); SHOFE_GOVORNICI_TIHI_MIN_S — koliko govora treba skupini bez --broj: broj sekundi, ili
+    `grozd` = granica pravog grozda kao do 0.99.44 (M18.4b2c; zadano granica, ali najviše SKUPINA_BEZ_BROJA_MAX_S).
+    Vrati (prag ili None, min_s: broj, "grozd" ili None)."""
     def broj(ime):
         v = os.environ.get(ime, "").strip().replace(",", ".")
         try:
             return float(v) if v else None
         except ValueError:
             return None
-    return broj("SHOFE_GOVORNICI_TIHI_PRAG"), broj("SHOFE_GOVORNICI_TIHI_MIN_S")
+    min_s = os.environ.get("SHOFE_GOVORNICI_TIHI_MIN_S", "").strip().lower()
+    return broj("SHOFE_GOVORNICI_TIHI_PRAG"), ("grozd" if min_s == "grozd" else broj("SHOFE_GOVORNICI_TIHI_MIN_S"))
+
+
+def skupina_bez_broja_s(granica_komadica_s, zadano=None):
+    """M18.4b2c: koliko govora treba skupini tihih komadića bez --broj. granica_komadica_s: granica pravog grozda
+    prvog prolaza; zadano: iz _tihi_postavke (broj, "grozd" ili None)."""
+    g = granica_komadica_s or 0.0
+    if zadano == "grozd":
+        return max(g, SKUPINA_MIN_S)           # do 0.99.44
+    if zadano is not None:
+        return max(float(zadano), 0.0)
+    return max(min(g, SKUPINA_BEZ_BROJA_MAX_S), SKUPINA_MIN_S)
 
 
 def _tihe_skupine(raw, embs, out, info, n, spoji, spoji_mali, dijag=None):
@@ -425,9 +444,7 @@ def _tihe_skupine(raw, embs, out, info, n, spoji, spoji_mali, dijag=None):
     else:
         prirodni = [({k}, zg[k], tg[k]) for k in zg]
         mjesta = 1 << 30
-        prag, min_s = min(spoji, spoji_mali), max(info.get("granica_komadica_s") or 0.0, SKUPINA_MIN_S)
-        if min_s_zadan is not None:
-            min_s = max(min_s_zadan, 0.0)
+        prag, min_s = min(spoji, spoji_mali), skupina_bez_broja_s(info.get("granica_komadica_s"), min_s_zadan)
     zk, tk = {}, {}
     for (s, e, k), v in zip(raw, embs):
         if k in kom and v is not None:

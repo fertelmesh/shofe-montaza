@@ -457,7 +457,8 @@ def _ime(z):
     if z.get("tihi_prag") is not None:
         ime += f" · skupina od {z['tihi_prag']}"   # M18.4b2b
     if z.get("tihi_min_s") is not None:
-        ime += f" · skupina ≥ {z['tihi_min_s']} s"
+        ime += (" · skupina kao 0.99.44" if str(z["tihi_min_s"]).strip().lower() == "grozd"   # M18.4b2c
+                else f" · skupina ≥ {z['tihi_min_s']} s")
     return ime
 
 
@@ -603,7 +604,8 @@ def main(argv=None):
     m.add_argument("--tihi-prag", default=None,
                    help="SHOFE_GOVORNICI_TIHI_PRAG: od koje sličnosti se komadići zbrajaju u skupinu (M18.4b2b)")
     m.add_argument("--tihi-min-s", default=None,
-                   help="SHOFE_GOVORNICI_TIHI_MIN_S: koliko govora treba skupini bez --broj (M18.4b2b)")
+                   help="SHOFE_GOVORNICI_TIHI_MIN_S: koliko govora treba skupini bez --broj (M18.4b2b); "
+                        "grozd = granica pravog grozda kao do 0.99.44 (M18.4b2c)")
     t = sub.add_parser("tablica")
     t.add_argument("mape", nargs="+")
     t.add_argument("--json")
