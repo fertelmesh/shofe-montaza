@@ -122,7 +122,13 @@ def test_ocjena_po_preklopu():
     z = [{"ime": "ES2002a", "minuta": 0.3, "buka": None, "udio_preklopa": 0.1,
           "rezultati": [dict(o, broj="auto", brzina=20.0)]}]
     t = M.tablica_preklopa(z)
-    assert "| ES2002a | auto | 10 % | 2 / 5 | 80 % | 100 % | 100 % |" in t and t.rstrip().endswith("| 50 % |")
+    assert "| ES2002a | auto | 10 % | 2 / 5 | 80 % | 100 % | 100 % |" in t and t.rstrip().endswith("| 50 % | 0 |")
+    # M18.4b1: mjerenje s drugom pripremom zvuka ima svoje ime u obje tablice
+    zp = [dict(z[0], ime="EN2002a_buka10", priprema="0", rezultati=[dict(o, broj="auto", brzina=20.0, kratkih=1,
+                                                                        pronadeno=2, govornika=2, prolazi=False)])]
+    assert "| EN2002a_buka10 · bez filtra | auto |" in M.tablica_preklopa(zp)
+    assert "| EN2002a_buka10 · filtar 120 Hz |" in M.tablica([dict(zp[0], priprema="120")])
+    assert "| EN2002a_buka10 |" in M.tablica([dict(zp[0], priprema=None)])
     # VoxPopuli (bez oznake preklopa): ništa novo u ocjeni ni tablici
     ref = {"trajanje": 20.0, "recenice": [dict({k: v for k, v in r.items() if k != "preklop"}) for r in REF["recenice"]]}
     o2 = M.ocijeni(ref, _gov([(0, 3, "G1")]))
@@ -133,5 +139,6 @@ def test_ocjena_po_preklopu():
 def test_workflow_ami():
     w = (ROOT / ".github" / "workflows" / "govornici.yml").read_text(encoding="utf-8")
     for v in ("ami:", "tests/make_ami_razgovor.py", "EN2002a,ES2002a,IS1009a,TS3003a", "mjerenje_smijeha.py skini",
-              "_buka10", "--naslov \"Govornici na pravom razgovoru (AMI, M18.4a)\"", "ami-govornici-"):
+              "_buka10", "--naslov \"Govornici na pravom razgovoru (AMI, M18.4)\"", "ami-govornici-",
+              "_buka5", "--priprema 0", "--priprema $hz"):
         assert v in w

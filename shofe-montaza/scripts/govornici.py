@@ -58,6 +58,55 @@ DUGA_SNIMKA = 300.0  # od 5 min (kao skupna transkripcija)
 PROZOR = 10.0
 
 
+# M18.4b1 (ODLUKE.md): u autu u vožnji tutnjava motora i ceste (ispod 250 Hz) bude 20–30 dB jača od govora
+# (širokopojasno govor ~20 dB ispod buke), pa segmentacija ne vidi govor (AMI u buci auta: četvrtina rečenica bez
+# govornika) i glasovi se stope. Kao za transkripciju (M7.5d2) filtar niskih, ali niži: 200 Hz (transkripcija)
+# odreže i osnovni ton muškog glasa (85–155 Hz), pa CAM++ spoji muškarce; 80 Hz makne najveći dio tutnjave
+# (snaga ~1/f⁴) i ostavi glas. Zatim izjednačenje glasnoće (nakon filtra je govor tih). Čista snimka (bez
+# tutnjave) ostaje ista. SHOFE_GOVORNICI_PRIPREMA: 0 = isključeno, broj = granica filtra u Hz (mjerenje).
+FILTAR_HZ = 80
+CILJ_DBFS = -23.0   # razina glasnog dijela (95. percentil okvira od 30 ms) nakon filtra
+
+
+def _priprema_hz():
+    v = os.environ.get("SHOFE_GOVORNICI_PRIPREMA", "").strip().lower()
+    if not v:
+        return FILTAR_HZ
+    if v in ("0", "ne", "false", "off"):
+        return None
+    try:
+        hz = int(float(v.replace(",", ".")))
+    except ValueError:
+        return FILTAR_HZ
+    return hz if hz > 0 else None
+
+
+def pripremi_zvuk(src, samples, ucitaj=None):
+    """Zvuk za govornike: kad tutnjava nadjača govor (transcribe.tutnjava_db ≥ TUTNJAVA_PRAG_DB), filtar niskih
+    (FILTAR_HZ) i glasnoća na CILJ_DBFS; inače isti objekt. → (zvuk, podaci za govornici.json ili None)."""
+    import math
+    import numpy as np
+    import transcribe as T
+    hz = _priprema_hz()
+    if hz is None:
+        return samples, None
+    tut = T.tutnjava_db(samples, SR)
+    if tut is None or tut < T.TUTNJAVA_PRAG_DB:
+        return samples, None
+    zvuk = (ucitaj or T.load_audio)(src, SR, T.filtar_niskih(hz))
+    podaci = {"tutnjava_db": tut, "filtar_hz": hz, "razina_dbfs": T.razina_dbfs(zvuk, SR), "pojacano_db": 0.0}
+    raz = podaci["razina_dbfs"]
+    if raz is not None and raz < CILJ_DBFS - 1.0:
+        vrh = float(np.percentile(np.abs(zvuk), 99.99)) if len(zvuk) else 0.0
+        poj = CILJ_DBFS - raz
+        if vrh > 0:
+            poj = min(poj, 20 * math.log10(0.99 / vrh))   # vrhovi ne smiju preko 0 dBFS
+        if poj >= 1.0:
+            zvuk = np.clip(zvuk * np.float32(10 ** (poj / 20)), -1.0, 1.0).astype(np.float32)
+            podaci["pojacano_db"] = round(poj, 1)
+    return zvuk, podaci
+
+
 def korak_za(trajanje, korak=None):
     """Pomak prozora segmentacije u sekundama: zadani ili po duljini snimke, unutar (0, 10]."""
     if korak is None:
@@ -523,6 +572,12 @@ def main():
     models = ensure_models()
     samples = load_audio(src, SR)
     dur = len(samples) / SR
+    samples, priprema = pripremi_zvuk(src, samples)
+    if priprema:
+        print(f"Zvuk za govornike: jaka tutnjava niskih tonova (motor, cesta: +{priprema['tutnjava_db']:.0f} dB "
+              f"iznad govora) → filtar niskih {priprema['filtar_hz']} Hz"
+              + (f", pojačano +{priprema['pojacano_db']:.0f} dB" if priprema["pojacano_db"] else "")
+              + " (zvuk videa ostaje isti).")
     print(f"Tražim govornike u {fmt_time(dur)} zvuka...")
     korak = korak_za(dur, a.korak)
     info = {}
@@ -544,6 +599,7 @@ def main():
         "postavke": {"broj": a.broj, "prag": a.prag, "spoji": a.spoji, "min_govor": MIN_GOVOR,
                      "min_pauza": MIN_PAUZA,
                      "korak": korak,
+                     "priprema": priprema,
                      "modeli": {k: v[2] for k, v in MODELS.items()}},
         "trajanje_s": round(took, 1),
         "ukupno_s": round(od_pocetka(), 1),   # M18.1c: cijeli korak s učitavanjem (plan.py: koliko je karta trajala)
