@@ -324,35 +324,40 @@ def _razgovor_u_autu(tmp_path, snr=10):
     return p, z
 
 
-def test_priprema_zvuka_samo_u_buci_auta(tmp_path, monkeypatch):
+def test_priprema_zvuka_samo_na_zahtjev_i_u_buci_auta(tmp_path, monkeypatch):
     from transcribe import load_audio, razina_dbfs
+    p, buka = _razgovor_u_autu(tmp_path)
     monkeypatch.delenv("SHOFE_GOVORNICI_PRIPREMA", raising=False)
+    z, pod = G.pripremi_zvuk(p, buka)
+    assert z is buka and pod is None           # zadano isključeno (M18.4b1: na AMI-ju nije pomoglo)
+    monkeypatch.setenv("SHOFE_GOVORNICI_PRIPREMA", "da")
     cist = load_audio(FIX / "razgovor.m4a", G.SR)
     z, pod = G.pripremi_zvuk(FIX / "razgovor.m4a", cist)
-    assert z is cist and pod is None           # čista snimka: ništa se ne mijenja
-    p, buka = _razgovor_u_autu(tmp_path)
+    assert z is cist and pod is None           # čista snimka: ništa se ne mijenja ni kad je uključeno
     z, pod = G.pripremi_zvuk(p, buka)
     assert pod["filtar_hz"] == G.FILTAR_HZ == 80 and pod["tutnjava_db"] >= 15
     assert pod["pojacano_db"] > 0 and abs(razina_dbfs(z) - G.CILJ_DBFS) < 1.5 and float(abs(z).max()) <= 1.0
     assert len(z) == len(buka)
     monkeypatch.setenv("SHOFE_GOVORNICI_PRIPREMA", "0")
-    z, pod = G.pripremi_zvuk(p, buka)
-    assert z is buka and pod is None
+    assert G.pripremi_zvuk(p, buka)[1] is None
     monkeypatch.setenv("SHOFE_GOVORNICI_PRIPREMA", "120")
     assert G.pripremi_zvuk(p, buka)[1]["filtar_hz"] == 120
 
 
 @needs_model
 def test_pravi_model_razgovor_u_autu(tmp_path):
-    """Tri glasa u buci auta (10 dB u govornom pojasu, tutnjava ~24 dB jača od govora): filtar niskih 80 Hz i
-    izjednačena glasnoća → sva tri govornika i ≥ 9 / 10 rečenica (bez pripreme lokalno 12 / 13; na dužoj snimci
-    istih glasova bez pripreme 2 govornika, s pripremom 200 Hz također 2 — ODLUKE.md M18.4b1)."""
+    """Tri glasa u buci auta (10 dB u govornom pojasu, tutnjava ~24 dB jača od govora) s pripremom zvuka (filtar
+    niskih 80 Hz, izjednačena glasnoća): sva tri govornika i ≥ 9 / 10 rečenica; bez pripreme `postavke.priprema`
+    je null (ODLUKE.md M18.4b1)."""
     p, _ = _razgovor_u_autu(tmp_path)
     proj = make_project(tmp_path, with_video_audio=p)
-    r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_PRIPREMA": ""})
+    r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_PRIPREMA": "80"})
     assert "filtar niskih 80 Hz" in r.stdout
     gov = json.loads((proj / "govornici.json").read_text(encoding="utf-8"))
     assert gov["postavke"]["priprema"]["filtar_hz"] == 80
     assert len(gov["govornici"]) == 3, r.stdout
     acc, labs = sentence_accuracy(G.load_words(proj))
     assert acc >= 0.9, f"točno {acc:.0%}: {labs}\n{r.stdout}"
+    r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_PRIPREMA": ""})
+    assert "filtar niskih" not in r.stdout
+    assert json.loads((proj / "govornici.json").read_text(encoding="utf-8"))["postavke"]["priprema"] is None

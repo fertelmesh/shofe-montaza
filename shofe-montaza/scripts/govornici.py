@@ -58,32 +58,33 @@ DUGA_SNIMKA = 300.0  # od 5 min (kao skupna transkripcija)
 PROZOR = 10.0
 
 
-# M18.4b1 (ODLUKE.md): u autu u vožnji tutnjava motora i ceste (ispod 250 Hz) bude 20–30 dB jača od govora
-# (širokopojasno govor ~20 dB ispod buke), pa segmentacija ne vidi govor (AMI u buci auta: četvrtina rečenica bez
-# govornika) i glasovi se stope. Kao za transkripciju (M7.5d2) filtar niskih, ali niži: 200 Hz (transkripcija)
-# odreže i osnovni ton muškog glasa (85–155 Hz), pa CAM++ spoji muškarce; 80 Hz makne najveći dio tutnjave
-# (snaga ~1/f⁴) i ostavi glas. Zatim izjednačenje glasnoće (nakon filtra je govor tih). Čista snimka (bez
-# tutnjave) ostaje ista. SHOFE_GOVORNICI_PRIPREMA: 0 = isključeno, broj = granica filtra u Hz (mjerenje).
+# M18.4b1 (ODLUKE.md): u autu u vožnji tutnjava motora i ceste (ispod 250 Hz) bude 20–30 dB jača od govora. Ideja:
+# kao za transkripciju (M7.5d2) filtar niskih prije segmentacije + izjednačena glasnoća. Na sintetskim glasovima
+# pomaže (2 → 3 govornika), ali na pravom razgovoru (AMI u buci auta) ne: rečenica bez govornika trećinu manje,
+# a točnost dugih rečenica ista ili lošija (64 → 60 %), na VoxPopuliju u buci 1–2 kratke rečenice lošije.
+# Zato **isključeno po zadanom**; SHOFE_GOVORNICI_PRIPREMA=<Hz> uključi (mjerenje, ili ako Marko na svojoj snimci
+# iz auta vidi korist). 200 Hz (kao transkripcija) odreže i osnovni ton muškog glasa.
 FILTAR_HZ = 80
 CILJ_DBFS = -23.0   # razina glasnog dijela (95. percentil okvira od 30 ms) nakon filtra
 
 
 def _priprema_hz():
+    """Granica filtra niskih iz SHOFE_GOVORNICI_PRIPREMA (prazno / 0 = bez pripreme, „da” = FILTAR_HZ)."""
     v = os.environ.get("SHOFE_GOVORNICI_PRIPREMA", "").strip().lower()
-    if not v:
-        return FILTAR_HZ
-    if v in ("0", "ne", "false", "off"):
+    if not v or v in ("0", "ne", "false", "off"):
         return None
+    if v in ("1", "da", "true", "on"):
+        return FILTAR_HZ
     try:
         hz = int(float(v.replace(",", ".")))
     except ValueError:
         return FILTAR_HZ
-    return hz if hz > 0 else None
+    return hz if hz > 1 else None
 
 
 def pripremi_zvuk(src, samples, ucitaj=None):
-    """Zvuk za govornike: kad tutnjava nadjača govor (transcribe.tutnjava_db ≥ TUTNJAVA_PRAG_DB), filtar niskih
-    (FILTAR_HZ) i glasnoća na CILJ_DBFS; inače isti objekt. → (zvuk, podaci za govornici.json ili None)."""
+    """Zvuk za govornike (samo uz SHOFE_GOVORNICI_PRIPREMA): kad tutnjava nadjača govor (transcribe.tutnjava_db ≥
+    TUTNJAVA_PRAG_DB), filtar niskih i glasnoća na CILJ_DBFS; inače isti objekt. → (zvuk, podaci za govornici.json ili None)."""
     import math
     import numpy as np
     import transcribe as T

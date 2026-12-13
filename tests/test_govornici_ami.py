@@ -123,6 +123,12 @@ def test_ocjena_po_preklopu():
           "rezultati": [dict(o, broj="auto", brzina=20.0)]}]
     t = M.tablica_preklopa(z)
     assert "| ES2002a | auto | 10 % | 2 / 5 | 80 % | 100 % | 100 % |" in t and t.rstrip().endswith("| 50 % | 0 |")
+    # M18.4b1: po stvarnom govorniku — A ima 3 rečenice (dvije duge bez preklopa, obje točne), B ne čuje upad
+    assert o["po_glasu"]["A"] == {"recenica": 3, "bez_govornika": 0, "duge_bez_preklopa": 2,
+                                  "tocno_duge_bez_preklopa": 1.0}
+    assert o["po_glasu"]["B"]["recenica"] == 2 and o["po_glasu"]["B"]["duge_bez_preklopa"] == 1
+    o3 = M.ocijeni(REF, _gov([(0, 3, "G1"), (10, 14, "G2")]))
+    assert o3["po_glasu"]["A"]["bez_govornika"] == 2 and o3["po_glasu"]["A"]["tocno_duge_bez_preklopa"] == 0.5
     # M18.4b1: mjerenje s drugom pripremom zvuka ima svoje ime u obje tablice
     zp = [dict(z[0], ime="EN2002a_buka10", priprema="0", rezultati=[dict(o, broj="auto", brzina=20.0, kratkih=1,
                                                                         pronadeno=2, govornika=2, prolazi=False)])]
@@ -140,5 +146,18 @@ def test_workflow_ami():
     w = (ROOT / ".github" / "workflows" / "govornici.yml").read_text(encoding="utf-8")
     for v in ("ami:", "tests/make_ami_razgovor.py", "EN2002a,ES2002a,IS1009a,TS3003a", "mjerenje_smijeha.py skini",
               "_buka10", "--naslov \"Govornici na pravom razgovoru (AMI, M18.4)\"", "ami-govornici-",
-              "_buka5", "--priprema 0", "--priprema $hz"):
+              "_buka5", "--priprema 80"):
         assert v in w
+
+
+def test_razine_po_glasu(tmp_path):
+    """Medijan razine dugih rečenica bez preklopa po govorniku (tko je tih, M18.4b1)."""
+    import make_buka_auta as B
+    t = np.arange(int(20 * B.SR)) / B.SR
+    x = np.zeros_like(t, dtype=np.float32)
+    x[:int(9 * B.SR)] = 0.1 * np.sin(2 * np.pi * 200 * t[:int(9 * B.SR)])        # A glasan
+    x[int(10 * B.SR):int(14 * B.SR)] = 0.01 * np.sin(2 * np.pi * 200 * t[:int(4 * B.SR)])  # B 20 dB tiši
+    B.pisi_wav(tmp_path / "govor.wav", x.astype(np.float32))
+    r = M.razine_po_glasu(tmp_path, REF)
+    assert set(r) == {"A", "B"} and r["A"] == pytest.approx(-23.0, abs=0.3) and r["B"] == pytest.approx(-43.0, abs=0.3)
+    assert M.razine_po_glasu(tmp_path / "nema", REF) == {}

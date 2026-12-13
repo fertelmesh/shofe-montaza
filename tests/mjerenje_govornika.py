@@ -187,6 +187,16 @@ def ocijeni(ref, gov):
         out["tocno_bez_preklopa"] = _udio(sum(t for t, x in zip(tocne, u) if not x), len(rec) - sum(u))
         cis = [not x and not k for x, k in zip(u, kratke)]
         out["tocno_duge_bez_preklopa"] = _udio(sum(t for t, c in zip(tocne, cis) if c), sum(cis))
+    else:
+        cis = [not k for k in kratke]
+    # M18.4b1: po stvarnom govorniku — koga Shofe ne čuje (bez govornika) i koga brka
+    out["po_glasu"] = {str(g): {"recenica": sum(v == g for v in stvarni),
+                                "bez_govornika": sum(v == g and n is None for v, n in zip(stvarni, nadjeni)),
+                                "duge_bez_preklopa": sum(v == g and c for v, c in zip(stvarni, cis)),
+                                "tocno_duge_bez_preklopa": _udio(sum(v == g and c and t for v, c, t in
+                                                                     zip(stvarni, cis, tocne)),
+                                                                 sum(v == g and c for v, c in zip(stvarni, cis)))}
+                       for g in sorted(set(stvarni), key=str)}
     gr = gov.get("grupiranje") or {}
     if gr.get("grozdovi"):
         kom = [g["govori_s"] for g in gr["grozdovi"] if g.get("komadic")]
@@ -252,6 +262,25 @@ def kalibracija(ref, gov):
             "min_isti": min(isti) if isti else None, "max_razliciti": max(razliciti) if razliciti else None}
 
 
+def razine_po_glasu(govor_dir, ref):
+    """Medijan razine (dBFS, RMS) rečenica svakog govornika bez preklopa u govor.wav — tko je tih (M18.4b1)."""
+    import numpy as np
+    from make_buka_auta import SR as BSR, citaj_wav
+    wav = Path(govor_dir) / "govor.wav"
+    if not wav.exists():
+        return {}
+    x = citaj_wav(wav)
+    prag = float(ref.get("preklop_prag", PREKLOP))
+    po = {}
+    for r in ref["recenice"]:
+        if r.get("preklop", 0.0) >= prag or r["e"] - r["s"] < KRATKO_S:
+            continue
+        y = x[int(r["s"] * BSR):int(r["e"] * BSR)]
+        if len(y):
+            po.setdefault(str(r["govornik"]), []).append(20 * np.log10(max(float(np.sqrt((y ** 2).mean())), 1e-9)))
+    return {g: round(float(np.median(v)), 1) for g, v in sorted(po.items())}
+
+
 def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None):
     """priprema (M18.4b1): vrijednost SHOFE_GOVORNICI_PRIPREMA (0 = bez filtra niskih, broj = granica u Hz)."""
     govor_dir, rad = Path(govor_dir), Path(rad)
@@ -261,6 +290,11 @@ def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None):
     n = len({r["govornik"] for r in ref["recenice"]})
     proj = napravi_projekt(govor_dir, rad / "projekt")
     nacini = {"auto": [None], "zadan": [n], "oba": [None, n]}[broj]
+    try:
+        razine = razine_po_glasu(govor_dir, ref)
+    except Exception as e:  # mjerenje ne smije pasti zbog dijagnostike
+        print(f"   razine po glasu: {e}", flush=True)
+        razine = {}
     rezultati = []
     for b in nacini:
         gov, sek, ram = pokreni(proj, b, env)
@@ -298,13 +332,17 @@ def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None):
         if "u_preklopu" in o:
             print(f"   u preklopu {o['u_preklopu']} rečenica: točno {_pc(o['tocno_preklop'])}; bez preklopa "
                   f"{_pc(o['tocno_bez_preklopa'])}, duge bez preklopa {_pc(o['tocno_duge_bez_preklopa'])}", flush=True)
+        if o.get("po_glasu"):
+            print("   po glasu (duge bez preklopa točno · bez govornika / rečenica · razina dBFS): " + "; ".join(
+                f"{g}: {_pc(v['tocno_duge_bez_preklopa'])} · {v['bez_govornika']} / {v['recenica']}"
+                + (f" · {razine[g]:g}" if g in razine else "") for g, v in o["po_glasu"].items()), flush=True)
         print("   rečenice po G-u (glas×broj): " + "; ".join(
             f"{g}: " + " ".join(f"{v}×{c}" for v, c in red.items()) for g, red in o["matrica"].items()), flush=True)
         rezultati.append(o)
     zapis = {"ime": govor_dir.name, "varijanta": ref.get("varijanta"), "opis": ref.get("opis"),
              "izvor": ref.get("izvor"), "minuta": round(ref["trajanje"] / 60, 2), "glasovi": ref.get("glasovi"),
              "buka": (ref.get("buka") or {}).get("snr_govorni_pojas_db") if ref.get("buka") else None,
-             "udio_preklopa": ref.get("udio_preklopa"), "priprema": priprema,
+             "udio_preklopa": ref.get("udio_preklopa"), "priprema": priprema, "razine_po_glasu": razine,
              "rezultati": rezultati}
     rad.mkdir(parents=True, exist_ok=True)
     (rad / "govornici_mjerenje.json").write_text(json.dumps(zapis, ensure_ascii=False, indent=1), encoding="utf-8")

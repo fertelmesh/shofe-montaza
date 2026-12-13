@@ -210,22 +210,18 @@ jobs:
           for v in $AMI_IMENA; do
             python tests/mjerenje_govornika.py mjeri ami/$v rad/$v
           done
-      # M18.4b1: ista bučna snimka bez pripreme zvuka (kao do 0.99.43) i s drugom granicom filtra niskih (samo auto)
+      # M18.4b1: ista bučna snimka s pripremom zvuka (filtar niskih 80 Hz + glasnoća; u proizvodu isključeno)
       - name: Buka auta — priprema zvuka za govornike
         run: |
           for v in $AMI_BUCNI; do
-            python tests/mjerenje_govornika.py mjeri ami/$v rad/${v}_p0 --broj auto --priprema 0
-          done
-          for hz in 120 200; do
-            python tests/mjerenje_govornika.py mjeri ami/$(echo $AMI_BUCNI | cut -d' ' -f1) rad/buka10_p$hz --broj auto --priprema $hz
+            python tests/mjerenje_govornika.py mjeri ami/$v rad/${v}_p80 --broj auto --priprema 80
           done
       - name: Tablica
         if: always()
         run: |
           MAPE=""
           for v in $AMI_IMENA; do MAPE="$MAPE rad/$v"; done
-          for v in $AMI_BUCNI; do MAPE="$MAPE rad/${v}_p0"; done
-          MAPE="$MAPE rad/buka10_p120 rad/buka10_p200"
+          for v in $AMI_BUCNI; do MAPE="$MAPE rad/${v}_p80"; done
           python tests/mjerenje_govornika.py tablica $MAPE --json rad/tablica_ami.json --naslov "Govornici na pravom razgovoru (AMI, M18.4)" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
