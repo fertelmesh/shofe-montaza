@@ -448,10 +448,10 @@ def brzina_modela(projekti):
     """M17.2d2f: edit.json "poluglasovi_s" (koliko je trajao veliki model u plan.py) → s po minuti zvuka."""
     s = [(float(p["edit"]["poluglasovi_s"]), float(p.get("trajanje") or 0)) for p in projekti
          if isinstance(p.get("edit"), dict) and p["edit"].get("poluglasovi_s") is not None]
-    # M17.2d2g2: projekti na kojima je zadana kaskada odustala (procjena preko granice) → mali model
+    # M17.2d2g2 / M18.1b: projekti na kojima je zadanu kaskadu skratila granica (ostatak mjesta mali model)
     pr = [p["edit"]["poluglasovi_proracun"] for p in projekti
           if isinstance(p.get("edit"), dict) and isinstance(p["edit"].get("poluglasovi_proracun"), dict)]
-    out = {"proracun_odustao": len(pr)} if pr else {}
+    out = {"proracun_skraceno": len(pr)} if pr else {}
     if not s:
         return out
     sek, minuta = sum(a for a, _ in s), sum(b for _, b in s) / 60
@@ -538,9 +538,9 @@ def tablica(zapisi, primjera=15):
                  f"**{z['cuje_se']} ({_pct(z['cuje_se'], n)})** {'✅' if z.get('prolazi') else '❌'} | "
                  f"{z['sekundi_u_videu']:g} | {z['maknuto_planom']} ({len(z['maknuto_bez_reference'])}) |")
     for z in zapisi:
-        if z.get("proracun_odustao"):
-            L += ["", f"{z.get('nacin')}: **kaskada odustala na {z['proracun_odustao']} projekt(a)** (procjena preko "
-                  f"granice s po minuti zvuka → mali model, M17.2d2g2)"]
+        if z.get("proracun_skraceno"):
+            L += ["", f"{z.get('nacin')}: **kaskadu skratila granica na {z['proracun_skraceno']} projekt(a)** "
+                  f"(najmanje vjerojatna mjesta odlučio mali model, M18.1b)"]
         if z.get("model_s_po_minuti") is not None:
             udio = (f"; kaskada: {100 * z['model_udio']:.0f} % posla cijele snimke (M17.2d2g)"
                     if z.get("model_udio") is not None else "")

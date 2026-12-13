@@ -715,8 +715,10 @@ def main():
         return
 
     zv = {}
+    t0 = time.perf_counter()
     an = analyze(proj, with_video=not a.bez_slike, min_silence=a.tisina, gap=a.pauza, zvuk_out=zv,
                  brzo=False if a.sve_slicice else (True if a.brzo else None), zvukovi=not a.bez_zvukova)
+    an["obrada_s"] = round(time.perf_counter() - t0, 1)   # M18.1b: plan.py zna koliko je karta već trajala
     save_json(proj / "analiza.json", an)
     txt = summary_text(an)
     (proj / "analiza.txt").write_text(txt, encoding="utf-8")

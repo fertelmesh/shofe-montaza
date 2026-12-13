@@ -409,7 +409,9 @@ def write_outputs(proj, data):
 # ---------------------------------------------------------------- naredbe
 
 def detect(proj, a):
+    import time
     import analyze
+    t0 = time.perf_counter()
     pj = load_json(proj / "project.json") if (proj / "project.json").exists() else {}
     src = proj / "source.mp4"
     if not src.exists():
@@ -435,6 +437,7 @@ def detect(proj, a):
         "nastupi": merge_detection(old, found),
         "krivulja": {"govor": [round(float(v), 2) for v in P[:, 0]],
                      "glazba": [round(float(v), 2) for v in np.maximum(P[:, 1], P[:, 2])]},
+        "obrada_s": round(time.perf_counter() - t0, 1),   # M18.1b: plan.py zna koliko je karta već trajala
     }
     write_outputs(proj, data)
     print("\n".join(lines(data)))

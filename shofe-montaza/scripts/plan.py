@@ -317,6 +317,10 @@ def main():
         print(f"Poluglasovi iz zvuka ({n_pol}, ~{sum(z['do'] - z['od'] for z in rez):.1f}s{oznaka}): "
               f"izrežu se i usred riječi koju je transkripcija razvukla preko „eee” — edit.json \"poluglasovi\" "
               f"(\"zadrzi\": true = ostavi)")
+        pr = edit.get("poluglasovi_proracun")
+        if isinstance(pr, dict) and pr.get("preskoceno_mjesta"):
+            print(f"  veliki model stigao do {100 * float(pr.get('obradeno') or 0):.0f} % posla (granica do cilja "
+                  f"prvog prijedloga); {pr['preskoceno_mjesta']} najmanje vjerojatnih mjesta odlučio mali model")
         ost = len(edit["poluglasovi"]) - len(rez)
         if ost:
             print(f"  {ost} ostaje (izrezao bi pola kratke riječi: \"zastita\": \"rijec\"; \"zadrzi\": false = ipak reži)")

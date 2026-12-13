@@ -404,7 +404,7 @@ def ucitaj(put=None, niti=None):
 
 def poluglasovi(x, vjerojatnosti=None, put=None, niti=None, tijek=None, jezgre=None, mjeri=None):
     """Zvuk 16 kHz → ([(od, do)] u sekundama, p po 20 ms). `jezgre` [(od, do)]: samo ti dijelovi (kaskada).
-    `mjeri(uzoraka, sekundi)` po prozoru (npr. poluglas.Proracun, koji smije prekinuti iznimkom)."""
+    `mjeri(uzoraka, sekundi)` po prozoru (brzina; smije prekinuti iznimkom)."""
     f = vjerojatnosti or ucitaj(put, niti)
     p = vjerojatnosti_snimke(x, f, tijek=tijek, jezgre=jezgre, mjeri=mjeri)
     return intervali(p), p

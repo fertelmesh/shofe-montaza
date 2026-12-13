@@ -11,6 +11,12 @@ prozoru jezgra + 2 s konteksta = kao na cijeloj snimci, M17.2d2c). Posao = obra�
 prema cijeloj snimci kroz `komadi_s_preklopom` (`poluglas_bert.udio_obrade`).
 
   python tests/kaskada_poluglasa.py simuliraj RAD [RAD ...] [--pragovi 0.01,0.02,0.05] [--rubovi 0.3,1] [--md DAT]
+                                    [--udjeli 1,0.75,0.5,0.25]
+
+M18.1b: kaskada s granicom vremena ide po važnosti (najveći p malog modela prvi) i stane; preskočena mjesta odluči
+mali model. `simuliraj_granicu`: za udio posla kaskade (1 = sve) koliko referentnih poluglasova ostaje uhvaćeno
+(jezgra obrađena — veliki model; ili mali model na preskočenom mjestu pokrije barem pola poluglasa) i koliko
+rezova malog modela na preskočenim mjestima nema poluglasa u referenci (lažni).
 """
 from __future__ import annotations
 
@@ -47,7 +53,7 @@ def projekti(rad, model=None):
         i0, n = int(round(od / OKVIR)), int(math.ceil(T / OKVIR))
         p = poluglas.vjerojatnosti_okvira(db[i0:i0 + n], mel[i0:i0 + n], words, model=model)
         cilj = [(r["s"] - od, r["e"] - od) for r in ref if r["s"] >= od and r["e"] <= od + T]
-        out.append({"ime": pr["ime"], "trajanje": T, "p": p, "cilj": cilj})
+        out.append({"ime": pr["ime"], "trajanje": T, "p": p, "cilj": cilj, "words": words})
     return out
 
 
@@ -72,6 +78,57 @@ def simuliraj(prs, prag, rub):
         uh += sum(pokriven(iv, J) for iv in pr["cilj"])
     return {"odziv": uh / n if n else None, "uhvaceno": uh, "poluglasova": n,
             "udio": dio / cijelo if cijelo else 0.0, "pokrivenost": jezgre_s / T if T else 0.0}
+
+
+def _preklop(a, b, x, y):
+    return max(0.0, min(b, y) - max(a, x))
+
+
+def simuliraj_granicu(prs, udio, prag=poluglas.KASKADA_PRAG, rub=poluglas.KASKADA_RUB):
+    """M18.1b: kaskada po važnosti do `udio` posla (0–1) → {uhvaceno, poluglasova, odziv, velikim, malim, lazni,
+    minuta}."""
+    pm, nm = poluglas.pragovi()
+    uh = n = vel = mal = laz = 0
+    T = 0.0
+    for pr in prs:
+        J = poluglas.kandidati(pr["p"], pr["trajanje"], prag, rub)
+        nu = int(round(pr["trajanje"] * SR))
+        posao = [sum(b - a for a, b, _, _ in poluglas_bert.prozori_oko([j], nu)) for j in J]
+        vaz = poluglas.vaznost(J, pr["p"])
+        red = sorted(range(len(J)), key=lambda i: (-vaz[i], J[i][0]))
+        ukupno, gotovo, obr, presk = sum(posao), 0, [], []
+        for i in red:   # kao poluglas.kaskada: preskoči jezgru koja bi prešla granicu, idi dalje
+            if ukupno and gotovo + posao[i] > udio * ukupno + 1e-9:
+                presk.append(J[i])
+                continue
+            gotovo += posao[i]
+            obr.append(J[i])
+        mali = [(a, b) for a, b, _ in poluglas.iz_vjerojatnosti(pr["p"], pr.get("words") or [], 0.0, pm, nm)
+                if any(_preklop(a, b, x, y) > 0 for x, y in presk)]
+        for a, b in pr["cilj"]:
+            n += 1
+            if pokriven((a, b), obr):
+                uh += 1
+                vel += 1
+            elif sum(_preklop(a, b, x, y) for x, y in mali) >= 0.5 * (b - a):
+                uh += 1
+                mal += 1
+        laz += sum(1 for a, b in mali if not any(_preklop(a, b, x, y) > 0 for x, y in pr["cilj"]))
+        T += pr["trajanje"]
+    return {"udio": udio, "uhvaceno": uh, "poluglasova": n, "odziv": uh / n if n else None, "velikim": vel,
+            "malim": mal, "lazni": laz, "minuta": T / 60}
+
+
+def tablica_granice(rezultati):
+    """rezultati: {ime: [simuliraj_granicu(…)]} → markdown."""
+    L = ["| paket | udio posla kaskade | uhvaćeno | od toga malim | lažni rezovi malog (u minuti) |",
+         "|---|---|---|---|---|"]
+    for ime, rr in rezultati.items():
+        for r in rr:
+            L.append(f"| {ime} | {_br(100 * r['udio'], '{:.0f}')} % | {r['uhvaceno']} / {r['poluglasova']} "
+                     f"({_br(100 * (r['odziv'] or 0), '{:.0f}')} %) | {r['malim']} | {r['lazni']} "
+                     f"({_br(r['lazni'] / r['minuta'] if r['minuta'] else 0)}) |")
+    return "\n".join(L)
 
 
 def _br(x, f="{:.2f}"):
@@ -101,15 +158,23 @@ def main(argv=None):
     s.add_argument("rad", nargs="+")
     s.add_argument("--pragovi", default="0.01,0.02,0.05,0.1,0.3")
     s.add_argument("--rubovi", default=f"0.3,{poluglas.KASKADA_RUB:g}")
+    s.add_argument("--udjeli", default="1,0.75,0.5,0.25",
+                   help="M18.1b: udjeli posla kaskade po važnosti (granica vremena); prazno = bez te tablice")
     s.add_argument("--md")
     a = ap.parse_args(argv)
     pragovi = [float(x) for x in a.pragovi.split(",")]
     rubovi = [float(x) for x in a.rubovi.split(",")]
-    rez = {}
+    udjeli = [float(x) for x in a.udjeli.split(",") if x.strip()]
+    rez, gran = {}, {}
     for r in a.rad:
         prs = projekti(r)
         rez[Path(r).name] = {(pg, rb): simuliraj(prs, pg, rb) for pg in pragovi for rb in rubovi}
+        if udjeli:
+            gran[Path(r).name] = [simuliraj_granicu(prs, u) for u in udjeli]
     md = tablica(rez)
+    if gran:
+        md += ("\n\n**Kaskada s granicom vremena (M18.1b): po važnosti do udjela posla, ostatak mali model**\n\n"
+               + tablica_granice(gran))
     print(md)
     if a.md:
         Path(a.md).write_text(md + "\n", encoding="utf-8")
