@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "shofe-montaza" / "scripts"
 CILJ = 0.9
 KRATKO_S = 2.0
+PREKLOP = 0.2  # M18.4a: rečenica „u preklopu” kad netko drugi govori ≥ 20 % njezina trajanja
 
 
 def _load(p):
@@ -178,6 +179,14 @@ def ocijeni(ref, gov):
         "krive": krive[:40],
     }
     out["trecine"] = po_trecinama(rec, tocne, ref.get("trajanje"))
+    if any("preklop" in r for r in rec):  # M18.4a: pravi razgovor (AMI) — rečenice preko kojih govori netko drugi
+        prag = float(ref.get("preklop_prag", PREKLOP))
+        u = [r.get("preklop", 0.0) >= prag for r in rec]
+        out["u_preklopu"] = sum(u)
+        out["tocno_preklop"] = _udio(sum(t for t, x in zip(tocne, u) if x), sum(u))
+        out["tocno_bez_preklopa"] = _udio(sum(t for t, x in zip(tocne, u) if not x), len(rec) - sum(u))
+        cis = [not x and not k for x, k in zip(u, kratke)]
+        out["tocno_duge_bez_preklopa"] = _udio(sum(t for t, c in zip(tocne, cis) if c), sum(cis))
     gr = gov.get("grupiranje") or {}
     if gr.get("grozdovi"):
         kom = [g["govori_s"] for g in gr["grozdovi"] if g.get("komadic")]
@@ -280,12 +289,16 @@ def mjeri(govor_dir, rad, broj="oba", env=None):
               + (" ; grozdovi: {sitnih} sitnih, {komadica} komadića (najveći {najveci_komadic_s} s), {pravih} pravih "
                  "(najmanji {najmanji_pravi_s} s), granica {granica_s} s".format(**o["grozdovi"])
                  if o.get("grozdovi") else ""), flush=True)
+        if "u_preklopu" in o:
+            print(f"   u preklopu {o['u_preklopu']} rečenica: točno {_pc(o['tocno_preklop'])}; bez preklopa "
+                  f"{_pc(o['tocno_bez_preklopa'])}, duge bez preklopa {_pc(o['tocno_duge_bez_preklopa'])}", flush=True)
         print("   rečenice po G-u (glas×broj): " + "; ".join(
             f"{g}: " + " ".join(f"{v}×{c}" for v, c in red.items()) for g, red in o["matrica"].items()), flush=True)
         rezultati.append(o)
     zapis = {"ime": govor_dir.name, "varijanta": ref.get("varijanta"), "opis": ref.get("opis"),
              "izvor": ref.get("izvor"), "minuta": round(ref["trajanje"] / 60, 2), "glasovi": ref.get("glasovi"),
              "buka": (ref.get("buka") or {}).get("snr_govorni_pojas_db") if ref.get("buka") else None,
+             "udio_preklopa": ref.get("udio_preklopa"),
              "rezultati": rezultati}
     rad.mkdir(parents=True, exist_ok=True)
     (rad / "govornici_mjerenje.json").write_text(json.dumps(zapis, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -317,6 +330,22 @@ def tablica(zapisi):
                          f"{_pc(o['tocno_kratke'])} | {_pc(o['tocno_vecinom'])} | {_pc(o['vrijeme'])} | "
                          f"{_trecine(o)} | {o['brzina']:.0f}× | {_ram(o)} | {'✅' if o['prolazi'] else '❌'} |")
     return "\n".join(redci)
+
+
+def tablica_preklopa(zapisi):
+    """M18.4a: točnost po vrsti rečenice na pravom razgovoru (samo snimke s oznakom preklopa)."""
+    redci = []
+    for z in zapisi:
+        for o in z["rezultati"]:
+            if "u_preklopu" not in o:
+                continue
+            redci.append(f"| {z['ime']} | {o['broj']} | {_pc(z.get('udio_preklopa'))} | {o['u_preklopu']} / "
+                         f"{o['recenica']} | {_pc(o['tocno'])} | {_pc(o['tocno_bez_preklopa'])} | "
+                         f"{_pc(o['tocno_duge_bez_preklopa'])} | {_pc(o['tocno_kratke'])} | {_pc(o['tocno_preklop'])} |")
+    if not redci:
+        return None
+    return "\n".join(["| snimka | broj | govora u preklopu | rečenica u preklopu | točno sve | bez preklopa | "
+                      "duge bez preklopa | kratke | u preklopu |", "|---|---|---|---|---|---|---|---|---|"] + redci)
 
 
 def prag_iz_kalibracije(zapisi):
@@ -384,6 +413,10 @@ def main(argv=None):
     print(f"### {a.naslov}\n")
     print(tablica(zapisi))
     print(f"\n**Zaključak:** {zakljucak(zapisi)}")
+    tp = tablica_preklopa(zapisi)
+    if tp:
+        print("\n**Pravi razgovor — rečenice u preklopu (netko drugi govori ≥ 20 % rečenice) i bez njega:**\n")
+        print(tp)
     kal = prag_iz_kalibracije(zapisi)
     if kal:
         print(f"\n**Spajanje grozdova (bez --broj):** parova istog čovjeka {kal['parova_isti']} (najmanja sličnost "

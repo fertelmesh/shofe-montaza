@@ -353,4 +353,8 @@ M10.2 je mjerio samo alat („savršeni čitatelj" zna cilj i citira ga). Naredb
 - M18.2 Isječci (modul 7) na spontanom govoru — Sabor umjesto suhih VoxPopuli govora, ukus Opus agenata kao M12 (podijeljeno) — **gotovo** (#218):
   - [x] M18.2a Pravila: `isjecci.yml` matrica VoxPopuli + Sabor (ParlaSpeech-HR, `make_sabor.py`), `mjerenje_isjecaka.py referenca`. Bez Claudea VoxPopuli 10 / 10, **Sabor 4 / 10** (kratke replike → preko dva govora); s temama na granicama govora 9 / 10. Popravak: isječak ne počinje „Pozdravljam kolegu …, državnog tajnika.” ni „Zahvaljujem gospodine potpredsjedniče.” usred govora (`je_pozdrav`, 0.99.43) (#218)
   - [x] M18.2b Ukus: dva zasebna Opus agenta na paketu Sabora — **≥ 7 i po pravilima 5 / 10 i 5 / 10 ✅** (kao VoxPopuli M12.1b); ocjene u `tests/fixtures/isjecci_sabor/` (CC BY-SA 4.0) (#218)
-- [ ] M18.3 Plan: sljedeća rupa prema „Gotovo kad” nakon M18.1–2 (tablica u ODLUKE.md) → nastavak M18 ili Pregled M18
+- [x] M18.3 Plan: tablica „Gotovo kad” nakon M18.1–2 (ODLUKE.md 2026-12-13) → najveća rupa bez Marka: **govornik na pravom razgovoru** — 95–100 % iz M9 je samo VoxPopuli složen bez preklapanja; u autu se upada u riječ, potvrđuje preko tuđe rečenice, smije (#PR)
+- M18.4 Govornik točan u 9 / 10 rečenica i na pravom razgovoru s preklapanjem (AMI Meeting Corpus, 4 osobe, CC BY 4.0) (podijeljeno):
+  - [x] M18.4a Mjerenje: `make_ami_razgovor.py` (rečenice iz ručnih oznaka riječi, `preklop` po rečenici), `mjerenje_govornika.py` točnost bez preklopa / duge bez preklopa / u preklopu, `govornici.yml` posao `ami` (EN2002a, ES2002a, IS1009a, TS3003a + EN2002a u buci auta 10 dB; bez i sa `--broj`) (#PR)
+  - [ ] M18.4b Rezultat posla `ami` → ako < 90 % ili krivi broj govornika: popravak u govornici.py tamo gdje mjerenje pokaže (broj govornika, kratki upadi, preklop); inače zapisati i dalje
+- [ ] M18.5 Pregled M18 (demo + issue za Marka) ili nastavak M18 prema tablici
