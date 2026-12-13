@@ -281,11 +281,14 @@ def razine_po_glasu(govor_dir, ref):
     return {g: round(float(np.median(v)), 1) for g, v in sorted(po.items())}
 
 
-def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None):
-    """priprema (M18.4b1): vrijednost SHOFE_GOVORNICI_PRIPREMA (0 = bez filtra niskih, broj = granica u Hz)."""
+def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None, ciscenje=None):
+    """priprema (M18.4b1): vrijednost SHOFE_GOVORNICI_PRIPREMA (0 = bez filtra niskih, broj = granica u Hz).
+    ciscenje (M18.4b1b): vrijednost SHOFE_GOVORNICI_CISCENJE (spektar, afftdn, …+glas; prazno = bez)."""
     govor_dir, rad = Path(govor_dir), Path(rad)
     if priprema is not None:
         env = {**(env or {}), "SHOFE_GOVORNICI_PRIPREMA": str(priprema)}
+    if ciscenje is not None:
+        env = {**(env or {}), "SHOFE_GOVORNICI_CISCENJE": str(ciscenje)}
     ref = _load(govor_dir / "referenca.json")
     n = len({r["govornik"] for r in ref["recenice"]})
     proj = napravi_projekt(govor_dir, rad / "projekt")
@@ -317,13 +320,15 @@ def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None):
                   f"{gr.get('slicnost_preostalih')}", flush=True)
         o.update({"broj": "zadan" if b else "auto", "sekundi": round(sek, 1), "ram_mb": ram,
                   "brzina": round(ref["trajanje"] / max(sek, 0.01), 1), "korak": gov.get("postavke", {}).get("korak"),
-                  "priprema": gov.get("postavke", {}).get("priprema")})
+                  "priprema": gov.get("postavke", {}).get("priprema"),
+                  "ciscenje": gov.get("postavke", {}).get("ciscenje")})
         (rad / f"govornici_{o['broj']}.json").write_text(json.dumps(gov, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"{govor_dir.name} [{o['broj']}]: {o['pronadeno']}/{o['govornika']} govornika, točno {o['tocno']:.1%} "
               f"(duge {o['tocno_duge'] if o['tocno_duge'] is None else format(o['tocno_duge'], '.1%')}, kratke "
               f"{o['tocno_kratke'] if o['tocno_kratke'] is None else format(o['tocno_kratke'], '.1%')}), "
               f"vrijeme {o['vrijeme']:.1%}, {sek:.0f} s" + (f", RAM {ram:.0f} MB" if ram else "")
-              + f", bez govornika {o['bez_govornika']}" + (f", priprema {o['priprema']}" if o.get("priprema") else ""),
+              + f", bez govornika {o['bez_govornika']}" + (f", priprema {o['priprema']}" if o.get("priprema") else "")
+              + (f", čišćenje {o['ciscenje']}" if o.get("ciscenje") else ""),
               flush=True)
         print("   po trećinama: " + " / ".join(_pc(x) for x in o["trecine"])
               + (" ; grozdovi: {sitnih} sitnih, {komadica} komadića (najveći {najveci_komadic_s} s), {pravih} pravih "
@@ -342,7 +347,8 @@ def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None):
     zapis = {"ime": govor_dir.name, "varijanta": ref.get("varijanta"), "opis": ref.get("opis"),
              "izvor": ref.get("izvor"), "minuta": round(ref["trajanje"] / 60, 2), "glasovi": ref.get("glasovi"),
              "buka": (ref.get("buka") or {}).get("snr_govorni_pojas_db") if ref.get("buka") else None,
-             "udio_preklopa": ref.get("udio_preklopa"), "priprema": priprema, "razine_po_glasu": razine,
+             "udio_preklopa": ref.get("udio_preklopa"), "priprema": priprema, "ciscenje": ciscenje or None,
+             "razine_po_glasu": razine,
              "rezultati": rezultati}
     rad.mkdir(parents=True, exist_ok=True)
     (rad / "govornici_mjerenje.json").write_text(json.dumps(zapis, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -368,6 +374,9 @@ def _ime(z):
     p = z.get("priprema")
     if p is not None:
         ime += " · bez filtra" if str(p).strip() in ("0", "ne") else f" · filtar {p} Hz"
+    c = z.get("ciscenje")
+    if c:
+        ime += f" · čišćenje {c}"   # M18.4b1b: buka oduzeta za segmentaciju
     return ime
 
 
@@ -400,6 +409,29 @@ def tablica_preklopa(zapisi):
     return "\n".join(["| snimka | broj | govora u preklopu | rečenica u preklopu | točno sve | bez preklopa | "
                       "duge bez preklopa | kratke | u preklopu | bez govornika |",
                       "|---|---|---|---|---|---|---|---|---|---|"] + redci)
+
+
+def tablica_po_glasu(zapisi):
+    """M18.4b1b: po stvarnom govorniku, od najtišeg — duge rečenice bez preklopa točno i rečenice bez govornika
+    (gubi li Shofe tihog govornika u buci). Samo snimke s izmjerenim razinama glasova."""
+    redci = []
+    for z in zapisi:
+        raz = z.get("razine_po_glasu") or {}
+        if not raz:
+            continue
+        for o in z["rezultati"]:
+            pg = o.get("po_glasu") or {}
+            if not pg:
+                continue
+            glasovi = sorted(pg, key=lambda g: raz.get(g, 0.0))
+            redci.append(f"| {_ime(z)} | {o['broj']} | " + "; ".join(
+                f"{g} ({raz[g]:g}): {_pc(pg[g]['tocno_duge_bez_preklopa'])} · {pg[g]['bez_govornika']} / "
+                f"{pg[g]['recenica']}" if g in raz else f"{g}: {_pc(pg[g]['tocno_duge_bez_preklopa'])}"
+                for g in glasovi) + " |")
+    if not redci:
+        return None
+    return "\n".join(["| snimka | broj | glas (dBFS): duge bez preklopa · bez govornika / rečenica, od najtišeg |",
+                      "|---|---|---|"] + redci)
 
 
 def prag_iz_kalibracije(zapisi):
@@ -456,13 +488,15 @@ def main(argv=None):
     m.add_argument("--broj", choices=("auto", "zadan", "oba"), default="oba")
     m.add_argument("--priprema", default=None,
                    help="SHOFE_GOVORNICI_PRIPREMA za govornici.py: 0 = bez filtra niskih, broj = granica u Hz")
+    m.add_argument("--ciscenje", default=None,
+                   help="SHOFE_GOVORNICI_CISCENJE za govornici.py: spektar | afftdn (+glas)")
     t = sub.add_parser("tablica")
     t.add_argument("mape", nargs="+")
     t.add_argument("--json")
     t.add_argument("--naslov", default="Govornici na pravim glasovima (VoxPopuli hr)")
     a = ap.parse_args(argv)
     if a.cmd == "mjeri":
-        mjeri(a.govor, a.rad, a.broj, priprema=a.priprema)
+        mjeri(a.govor, a.rad, a.broj, priprema=a.priprema, ciscenje=a.ciscenje)
         return 0
     zapisi = [_load(Path(p) / "govornici_mjerenje.json") for p in a.mape
               if (Path(p) / "govornici_mjerenje.json").exists()]
@@ -473,6 +507,10 @@ def main(argv=None):
     if tp:
         print("\n**Pravi razgovor — rečenice u preklopu (netko drugi govori ≥ 20 % rečenice) i bez njega:**\n")
         print(tp)
+    tg = tablica_po_glasu(zapisi)
+    if tg:
+        print("\n**Po govorniku (od najtišeg):**\n")
+        print(tg)
     kal = prag_iz_kalibracije(zapisi)
     if kal:
         print(f"\n**Spajanje grozdova (bez --broj):** parova istog čovjeka {kal['parova_isti']} (najmanja sličnost "

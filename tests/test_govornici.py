@@ -12,6 +12,7 @@ import sys
 from itertools import permutations
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -359,3 +360,85 @@ def test_pravi_model_razgovor_u_autu(tmp_path):
     r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_PRIPREMA": ""})
     assert "filtar niskih" not in r.stdout
     assert json.loads((proj / "govornici.json").read_text(encoding="utf-8"))["postavke"]["priprema"] is None
+
+
+# ---------------------------------------------------------------- tihi govornik u buci (M18.4b1b)
+
+def test_ocisti_spektar_rekonstrukcija_i_buka():
+    """Bez oduzimanja (pod = 1) zvuk se vrati isti; u buci auta tišina između rečenica (govorni pojas) bude
+    barem 4 dB tiša, a govor ostane (najviše 2 dB tiši). Blokovi se spajaju bez rupa; kratak zvuk prođe."""
+    rng = np.random.default_rng(0)
+    x = rng.normal(0, 0.1, G.SR * 7).astype(np.float32)
+    assert np.abs(G.ocisti_spektar(x, pod=1.0) - x).max() < 1e-5
+    assert np.abs(G.ocisti_spektar(x, pod=1.0, blok_s=2.0) - x).max() < 1e-5   # više blokova
+    assert len(G.ocisti_spektar(x[:100])) == 100
+    sys.path.insert(0, str(ROOT / "tests"))
+    import make_buka_auta as B
+    from transcribe import load_audio
+    g = load_audio(FIX / "razgovor.m4a", G.SR)
+    rec = [{"s": r["od"], "e": r["do"]} for r in RAZ["recenice"]]
+    z, _ = B.pomijesaj(g, rec, B.buka_unutrasnjost(len(g) / G.SR), 5)
+    c = G.ocisti_spektar(z)
+    assert len(c) == len(z) and c.dtype == np.float32
+
+    def pojas(a):
+        A = np.fft.rfft(a)
+        f = np.fft.rfftfreq(len(a), 1 / G.SR)
+        A[(f < 300) | (f > 3400)] = 0
+        return np.fft.irfft(A, len(a))
+    tisina = np.ones(len(z), bool)
+    for r in rec:
+        tisina[int(r["s"] * G.SR):int(r["e"] * G.SR)] = False
+    db = lambda a, m: 10 * np.log10(float((pojas(a)[m] ** 2).mean()))
+    assert db(z, tisina) - db(c, tisina) >= 4
+    assert db(z, ~tisina) - db(c, ~tisina) <= 2
+
+
+def test_ciscenje_samo_na_zahtjev(tmp_path, monkeypatch):
+    x = np.random.default_rng(1).normal(0, 0.05, G.SR * 3).astype(np.float32)
+    monkeypatch.delenv("SHOFE_GOVORNICI_CISCENJE", raising=False)
+    zs, zg, pod = G.ocisti_za_segmentaciju(None, x)
+    assert zs is x and zg is x and pod is None
+    monkeypatch.setenv("SHOFE_GOVORNICI_CISCENJE", "nesto")
+    assert G.ocisti_za_segmentaciju(None, x)[2] is None
+    monkeypatch.setenv("SHOFE_GOVORNICI_CISCENJE", "da")
+    zs, zg, pod = G.ocisti_za_segmentaciju(None, x)
+    assert pod == {"metoda": "spektar", "glas_iz_ociscenog": False} and zg is x and zs is not x and len(zs) == len(x)
+    monkeypatch.setenv("SHOFE_GOVORNICI_CISCENJE", "spektar+glas")
+    zs, zg, pod = G.ocisti_za_segmentaciju(None, x)
+    assert pod["glas_iz_ociscenog"] and zg is zs
+    # afftdn: ffmpeg čita izvor; duljina uvijek kao izvorni zvuk
+    sys.path.insert(0, str(ROOT / "tests"))
+    import make_buka_auta as B
+    B.pisi_wav(tmp_path / "x.wav", x)
+    monkeypatch.setenv("SHOFE_GOVORNICI_CISCENJE", "afftdn")
+    zs, zg, pod = G.ocisti_za_segmentaciju(tmp_path / "x.wav", x)
+    assert pod["metoda"] == "afftdn" and zg is x and len(zs) == len(x) and float(np.abs(zs - x).max()) > 0
+    zs, _, _ = G.ocisti_za_segmentaciju(tmp_path / "x.wav", x[:-37], ucitaj=lambda *a: x)
+    assert len(zs) == len(x) - 37
+
+
+def test_diarize_segmentacija_iz_ociscenog(monkeypatch):
+    """samples_seg ide sherpa-onnxu (segmentacija); bez njega isti zvuk kao prije."""
+    vidio = []
+    monkeypatch.setattr(G, "_sherpa", lambda s, *a, **k: vidio.append(s) or [(0.0, 1.0, 0)])
+    x = np.zeros(G.SR * 2, np.float32)
+    y = np.ones(G.SR * 2, np.float32)
+    assert G.diarize(x, models=("seg", "emb"), samples_seg=y) == [(0.0, 1.0, 0)]
+    assert vidio[-1] is y
+    G.diarize(x, models=("seg", "emb"))
+    assert vidio[-1] is x
+
+
+@needs_model
+def test_pravi_model_ciscenje(tmp_path):
+    """SHOFE_GOVORNICI_CISCENJE=spektar s pravim modelom: ispis, `postavke.ciscenje`, govornici pronađeni."""
+    p, _ = _razgovor_u_autu(tmp_path)
+    proj = make_project(tmp_path, with_video_audio=p)
+    r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_CISCENJE": "spektar"})
+    assert "buka oduzeta za traženje govora (spektar; glas iz izvornog zvuka)" in r.stdout
+    gov = json.loads((proj / "govornici.json").read_text(encoding="utf-8"))
+    assert gov["postavke"]["ciscenje"] == {"metoda": "spektar", "glas_iz_ociscenog": False}
+    assert 2 <= len(gov["govornici"]) <= 4, r.stdout
+    r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_CISCENJE": ""})
+    assert json.loads((proj / "govornici.json").read_text(encoding="utf-8"))["postavke"]["ciscenje"] is None

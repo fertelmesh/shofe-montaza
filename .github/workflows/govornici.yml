@@ -15,6 +15,7 @@ name: govornici na pravim glasovima
 # zvuk svih mikrofona zajedno, ručne oznake riječi po govorniku; ljudi upadaju u riječ, potvrđuju preko tuđe
 # rečenice, smiju se (VoxPopuli razgovor nema preklopa). Jedan sastanak i s bukom auta 10 dB. Točnost posebno za
 # rečenice u preklopu i bez njega.
+# M18.4b1b: bučne snimke i s bukom oduzetom za segmentaciju (SHOFE_GOVORNICI_CISCENJE), tablica po govorniku.
 
 on:
   schedule:
@@ -210,18 +211,28 @@ jobs:
           for v in $AMI_IMENA; do
             python tests/mjerenje_govornika.py mjeri ami/$v rad/$v
           done
-      # M18.4b1: ista bučna snimka s pripremom zvuka (filtar niskih 80 Hz + glasnoća; u proizvodu isključeno)
-      - name: Buka auta — priprema zvuka za govornike
+      # M18.4b1b: buka oduzeta samo za segmentaciju (glas iz izvornog zvuka): spektralno (numpy) i ffmpeg afftdn;
+      # na prvoj bučnoj i „+glas” (glas iz očišćenog); na prva dva sastanka bez buke — ne smije pokvariti tišinu.
+      # (M18.4b1a filtar niskih 80 Hz više se ne vrti: odluka je u ODLUKE.md.)
+      - name: Buka auta — čišćenje za segmentaciju
         run: |
           for v in $AMI_BUCNI; do
-            python tests/mjerenje_govornika.py mjeri ami/$v rad/${v}_p80 --broj auto --priprema 80
+            python tests/mjerenje_govornika.py mjeri ami/$v rad/${v}_cs --broj auto --ciscenje spektar
+            python tests/mjerenje_govornika.py mjeri ami/$v rad/${v}_ca --broj auto --ciscenje afftdn
+          done
+          PRVI=$(echo $AMI_BUCNI | cut -d' ' -f1)
+          python tests/mjerenje_govornika.py mjeri ami/$PRVI rad/${PRVI}_csg --broj auto --ciscenje spektar+glas
+          for v in $(echo $AMI_IMENA | cut -d' ' -f1-2); do
+            python tests/mjerenje_govornika.py mjeri ami/$v rad/${v}_cs --broj auto --ciscenje spektar
           done
       - name: Tablica
         if: always()
         run: |
           MAPE=""
           for v in $AMI_IMENA; do MAPE="$MAPE rad/$v"; done
-          for v in $AMI_BUCNI; do MAPE="$MAPE rad/${v}_p80"; done
+          for v in $AMI_BUCNI; do MAPE="$MAPE rad/${v}_cs rad/${v}_ca"; done
+          MAPE="$MAPE rad/$(echo $AMI_BUCNI | cut -d' ' -f1)_csg"
+          for v in $(echo $AMI_IMENA | cut -d' ' -f1-2); do MAPE="$MAPE rad/${v}_cs"; done
           python tests/mjerenje_govornika.py tablica $MAPE --json rad/tablica_ami.json --naslov "Govornici na pravom razgovoru (AMI, M18.4)" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()

@@ -108,6 +108,100 @@ def pripremi_zvuk(src, samples, ucitaj=None):
     return zvuk, podaci
 
 
+# M18.4b1b (ODLUKE.md): u buci auta Shofe gubi **najtišeg** govornika (AMI EN2002a + 10 dB: A −48 dBFS 100 → 17 %,
+# glasniji 75 %) — segmentacija ga ne čuje kroz buku u govornom pojasu. Pokus: stacionarnu buku (procjena iz
+# najtiših okvira) oduzeti **samo za segmentaciju**; glas (CAM++) za grupiranje i provjeru dolazi iz izvornog
+# zvuka, jer čišćenje mijenja boju glasa. SHOFE_GOVORNICI_CISCENJE=spektar | afftdn (ffmpeg); „+glas” = i glas iz
+# očišćenog zvuka (za usporedbu). Isključeno po zadanom dok mjerenje na AMI-ju ne pokaže korist.
+CISCENJE_METODE = ("spektar", "afftdn")
+CISCENJE_N = 512          # okvir STFT-a (32 ms na 16 kHz), pomak pola okvira, korijen-Hann (savršena rekonstrukcija)
+CISCENJE_BLOK_S = 30.0    # buka se procjenjuje po bloku od 30 s (auto ubrzava, cesta se mijenja)
+CISCENJE_TIHI_UDIO = 0.15  # najtiših 15 % okvira bloka (po govornom pojasu) = procjena buke
+CISCENJE_ALFA = 2.0       # preoduzimanje (spektralno oduzimanje s viškom: manje „glazbenog šuma”)
+CISCENJE_POD = 0.1        # najmanje pojačanje snage (−10 dB): buka se priguši, ne izbriše
+AFFTDN = "afftdn=nr=24:nf=-50:tn=1"
+
+
+def _ciscenje():
+    """(metoda, i_glas) iz SHOFE_GOVORNICI_CISCENJE ili (None, False)."""
+    v = os.environ.get("SHOFE_GOVORNICI_CISCENJE", "").strip().lower()
+    glas = v.endswith("+glas")
+    v = v.removesuffix("+glas")
+    if v in ("1", "da", "true", "on"):
+        v = "spektar"
+    return (v, glas) if v in CISCENJE_METODE else (None, False)
+
+
+def _okviri(x, n):
+    """Okviri s pola preklopa i korijen-Hann prozorom (rfft) i broj uzoraka za rekonstrukciju."""
+    import numpy as np
+    h = n // 2
+    m = max(1, -(-len(x) // h) + 1)
+    xp = np.zeros((m + 1) * h, np.float32)
+    xp[h:h + len(x)] = x
+    idx = np.arange(m)[:, None] * h + np.arange(n)[None, :]
+    w = np.sqrt(np.hanning(n + 1)[:n]).astype(np.float32)   # periodični Hann: zbroj w² s pola preklopa = 1
+    return np.fft.rfft(xp[idx] * w, axis=1), w, len(xp)
+
+
+def ocisti_spektar(x, sr=SR, n=CISCENJE_N, blok_s=CISCENJE_BLOK_S, tihi=CISCENJE_TIHI_UDIO, alfa=CISCENJE_ALFA,
+                   pod=CISCENJE_POD):
+    """Spektralno oduzimanje stacionarne buke (samo numpy): po bloku od `blok_s` buka = prosječni spektar snage
+    najtiših `tihi` okvira (energija u govornom pojasu 300–3400 Hz), pojačanje po binu
+    max(1 − alfa·buka / snaga, pod) uz snagu izglađenu po 3 okvira (manje glazbenog šuma). Ista duljina."""
+    import numpy as np
+    x = np.asarray(x, np.float32)
+    if len(x) < n:
+        return x.copy()
+    h = n // 2
+    blok = max(n * 4, int(blok_s * sr) // h * h)
+    out = np.zeros(len(x) + n, np.float32)
+    f = np.fft.rfftfreq(n, 1 / sr)
+    pojas = (f >= 300) & (f <= 3400)
+    for p in range(0, len(x), blok):
+        # blok s pola okvira konteksta s obje strane; spaja se preklapanjem-zbrajanjem kao jedan signal
+        a = max(0, p - h)
+        dio = x[a:min(len(x), p + blok + h)]
+        X, w, dl = _okviri(dio, n)
+        P = (X.real ** 2 + X.imag ** 2).astype(np.float32)
+        e = P[:, pojas].sum(axis=1)
+        k = max(1, int(len(e) * tihi))
+        tihi_okviri = np.argsort(e)[:k]
+        N = P[tihi_okviri].mean(axis=0)
+        Ps = P.copy()
+        if len(P) >= 3:
+            Ps[1:-1] = (P[:-2] + P[1:-1] + P[2:]) / 3
+        G = np.sqrt(np.maximum(1.0 - alfa * N[None, :] / np.maximum(Ps, 1e-12), pod)).astype(np.float32)
+        y = np.fft.irfft(X * G, n, axis=1).astype(np.float32) * w
+        rek = np.zeros(dl, np.float32)
+        for i in range(len(y)):
+            rek[i * h:i * h + n] += y[i]
+        rek = rek[h:h + len(dio)]
+        # u izlaz ide samo dio [p, p + blok) (kontekst je samo za rubne okvire)
+        s0 = p - a
+        kom = rek[s0:s0 + min(blok, len(x) - p)]
+        out[p:p + len(kom)] = kom
+    return out[:len(x)]
+
+
+def ocisti_za_segmentaciju(src, samples, ucitaj=None):
+    """Zvuk za segmentaciju (samo uz SHOFE_GOVORNICI_CISCENJE) → (zvuk_segmentacije, zvuk_glasa, podaci ili None).
+    Bez čišćenja oba su isti objekt `samples`."""
+    metoda, i_glas = _ciscenje()
+    if metoda is None:
+        return samples, samples, None
+    if metoda == "afftdn":
+        import transcribe as T
+        cist = (ucitaj or T.load_audio)(src, SR, AFFTDN)
+        if len(cist) != len(samples):   # ffmpeg ponekad doda / makne koji uzorak na kraju
+            import numpy as np
+            cist = np.resize(cist, len(samples)) if len(cist) > len(samples) else \
+                np.concatenate([cist, np.zeros(len(samples) - len(cist), np.float32)])
+    else:
+        cist = ocisti_spektar(samples)
+    return cist, (cist if i_glas else samples), {"metoda": metoda, "glas_iz_ociscenog": i_glas}
+
+
 def korak_za(trajanje, korak=None):
     """Pomak prozora segmentacije u sekundama: zadani ili po duljini snimke, unutar (0, 10]."""
     if korak is None:
@@ -207,22 +301,25 @@ def _sherpa(samples, seg, emb, threads, korak, num_clusters=-1, threshold=PRAG):
 
 
 def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None, do_refine=True, korak=None,
-            spoji=SPOJI, info=None):
+            spoji=SPOJI, info=None, samples_seg=None):
     """samples: mono float32 16 kHz. Vrati [(od, do, indeks_govornika)] po vremenu.
     korak: pomak prozora segmentacije u s (None = po duljini snimke, vidi korak_za).
     Sherpa-onnx uvijek grupira sitno (prag `threshold`), pa grupiraj() spaja grozdove do `n_speakers` ili po
     pragu `spoji`, i refine() prebaci krivo pripisane odsječke. do_refine=False: samo sherpa-onnx kao prije
-    M9.1b (s `n_speakers` u njegovom grupiranju). info (dict): ovdje se upiše kako su grozdovi spojeni."""
+    M9.1b (s `n_speakers` u njegovom grupiranju). info (dict): ovdje se upiše kako su grozdovi spojeni.
+    samples_seg (M18.4b1b): drugi zvuk iste duljine (očišćen od buke) za sherpa-onnx (segmentacija i sitno
+    grupiranje); glasovi za grupiraj() i refine() i dalje iz `samples`."""
     seg, emb = models or ensure_models()
     threads = threads or max(1, min(8, (os.cpu_count() or 2)))
     if len(samples) < SR:  # kraće od 1 s: nema se što dijeliti
         return []
+    zseg = samples if samples_seg is None else samples_seg
     if not do_refine:
-        return _sherpa(samples, seg, emb, threads, korak, n_speakers or -1, threshold)
-    raw = _sherpa(samples, seg, emb, threads, korak, -1, threshold)
+        return _sherpa(zseg, seg, emb, threads, korak, n_speakers or -1, threshold)
+    raw = _sherpa(zseg, seg, emb, threads, korak, -1, threshold)
     if n_speakers and len(set(k for *_, k in raw)) < n_speakers:
         # sitno grupiranje dalo manje grozdova nego ljudi (vrlo slični glasovi): sherpa-onnx s brojem
-        raw = _sherpa(samples, seg, emb, threads, korak, n_speakers, threshold)
+        raw = _sherpa(zseg, seg, emb, threads, korak, n_speakers, threshold)
         if info is not None:
             info["sherpa_s_brojem"] = True
     if len(set(k for *_, k in raw)) < 2 and not n_speakers:
@@ -574,6 +671,10 @@ def main():
     samples = load_audio(src, SR)
     dur = len(samples) / SR
     samples, priprema = pripremi_zvuk(src, samples)
+    zseg, samples, ciscenje = ocisti_za_segmentaciju(src, samples)
+    if ciscenje:
+        print(f"Zvuk za govornike: buka oduzeta za traženje govora ({ciscenje['metoda']}"
+              + (", i za glas" if ciscenje["glas_iz_ociscenog"] else "; glas iz izvornog zvuka") + ").")
     if priprema:
         print(f"Zvuk za govornike: jaka tutnjava niskih tonova (motor, cesta: +{priprema['tutnjava_db']:.0f} dB "
               f"iznad govora) → filtar niskih {priprema['filtar_hz']} Hz"
@@ -583,7 +684,7 @@ def main():
     korak = korak_za(dur, a.korak)
     info = {}
     raw = diarize(samples, n_speakers=a.broj, threshold=a.prag, models=models, korak=korak, spoji=a.spoji,
-                  info=info)
+                  info=info, samples_seg=None if zseg is samples else zseg)
     segs = relabel(raw)
     old = {}
     if gp.exists():
@@ -601,6 +702,7 @@ def main():
                      "min_pauza": MIN_PAUZA,
                      "korak": korak,
                      "priprema": priprema,
+                     "ciscenje": ciscenje,
                      "modeli": {k: v[2] for k, v in MODELS.items()}},
         "trajanje_s": round(took, 1),
         "ukupno_s": round(od_pocetka(), 1),   # M18.1c: cijeli korak s učitavanjem (plan.py: koliko je karta trajala)
