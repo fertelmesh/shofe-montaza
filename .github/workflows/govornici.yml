@@ -195,19 +195,34 @@ jobs:
             fi
           done
           PRVI=$(echo $IMENA | cut -d' ' -f1)
+          DRUGI=$(echo $IMENA | cut -d' ' -f2)
+          BUCNI="${PRVI}_buka10 ${PRVI}_buka5"
           python tests/make_buka_auta.py napravi ami/$PRVI ami/${PRVI}_buka10 --snr 10 --buka demand --izvor demand_izvor
-          echo "AMI_IMENA=$IMENA ${PRVI}_buka10" >> "$GITHUB_ENV"
+          python tests/make_buka_auta.py napravi ami/$PRVI ami/${PRVI}_buka5 --snr 5 --buka demand --izvor demand_izvor
+          if [ -n "$DRUGI" ] && [ "$DRUGI" != "$PRVI" ]; then
+            python tests/make_buka_auta.py napravi ami/$DRUGI ami/${DRUGI}_buka10 --snr 10 --buka demand --izvor demand_izvor
+            BUCNI="$BUCNI ${DRUGI}_buka10"
+          fi
+          echo "AMI_IMENA=$IMENA $BUCNI" >> "$GITHUB_ENV"
+          echo "AMI_BUCNI=$BUCNI" >> "$GITHUB_ENV"
       - name: govornici.py bez i sa --broj
         run: |
           for v in $AMI_IMENA; do
             python tests/mjerenje_govornika.py mjeri ami/$v rad/$v
+          done
+      # M18.4b1: ista bučna snimka s pripremom zvuka (filtar niskih 80 Hz + glasnoća; u proizvodu isključeno)
+      - name: Buka auta — priprema zvuka za govornike
+        run: |
+          for v in $AMI_BUCNI; do
+            python tests/mjerenje_govornika.py mjeri ami/$v rad/${v}_p80 --broj auto --priprema 80
           done
       - name: Tablica
         if: always()
         run: |
           MAPE=""
           for v in $AMI_IMENA; do MAPE="$MAPE rad/$v"; done
-          python tests/mjerenje_govornika.py tablica $MAPE --json rad/tablica_ami.json --naslov "Govornici na pravom razgovoru (AMI, M18.4a)" | tee -a "$GITHUB_STEP_SUMMARY"
+          for v in $AMI_BUCNI; do MAPE="$MAPE rad/${v}_p80"; done
+          python tests/mjerenje_govornika.py tablica $MAPE --json rad/tablica_ami.json --naslov "Govornici na pravom razgovoru (AMI, M18.4)" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

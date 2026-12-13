@@ -307,3 +307,55 @@ def test_pravi_model_korak_u_postavkama(tmp_path):
     assert sentence_accuracy(G.load_words(proj))[0] >= 0.9
     run("govornici.py", proj)
     assert json.loads((proj / "govornici.json").read_text(encoding="utf-8"))["postavke"]["korak"] == 1.0
+
+
+# ---------------------------------------------------------------- buka auta (M18.4b1)
+
+def _razgovor_u_autu(tmp_path, snr=10):
+    """razgovor.m4a + unutrašnjost auta u vožnji (spektar kao DEMAND TCAR) na `snr` dB u govornom pojasu → wav."""
+    sys.path.insert(0, str(ROOT / "tests"))
+    import make_buka_auta as B
+    from transcribe import load_audio
+    x = load_audio(FIX / "razgovor.m4a", G.SR)
+    rec = [{"s": r["od"], "e": r["do"]} for r in RAZ["recenice"]]
+    z, _ = B.pomijesaj(x, rec, B.buka_unutrasnjost(len(x) / G.SR), snr)
+    p = tmp_path / "razgovor_auto.wav"
+    B.pisi_wav(p, z)
+    return p, z
+
+
+def test_priprema_zvuka_samo_na_zahtjev_i_u_buci_auta(tmp_path, monkeypatch):
+    from transcribe import load_audio, razina_dbfs
+    p, buka = _razgovor_u_autu(tmp_path)
+    monkeypatch.delenv("SHOFE_GOVORNICI_PRIPREMA", raising=False)
+    z, pod = G.pripremi_zvuk(p, buka)
+    assert z is buka and pod is None           # zadano isključeno (M18.4b1: na AMI-ju nije pomoglo)
+    monkeypatch.setenv("SHOFE_GOVORNICI_PRIPREMA", "da")
+    cist = load_audio(FIX / "razgovor.m4a", G.SR)
+    z, pod = G.pripremi_zvuk(FIX / "razgovor.m4a", cist)
+    assert z is cist and pod is None           # čista snimka: ništa se ne mijenja ni kad je uključeno
+    z, pod = G.pripremi_zvuk(p, buka)
+    assert pod["filtar_hz"] == G.FILTAR_HZ == 80 and pod["tutnjava_db"] >= 15
+    assert pod["pojacano_db"] > 0 and abs(razina_dbfs(z) - G.CILJ_DBFS) < 1.5 and float(abs(z).max()) <= 1.0
+    assert len(z) == len(buka)
+    monkeypatch.setenv("SHOFE_GOVORNICI_PRIPREMA", "0")
+    assert G.pripremi_zvuk(p, buka)[1] is None
+    monkeypatch.setenv("SHOFE_GOVORNICI_PRIPREMA", "120")
+    assert G.pripremi_zvuk(p, buka)[1]["filtar_hz"] == 120
+
+
+@needs_model
+def test_pravi_model_razgovor_u_autu(tmp_path):
+    """Uključena priprema (SHOFE_GOVORNICI_PRIPREMA=80) radi s pravim modelom: ispis, `postavke.priprema`, govornici
+    pronađeni; bez nje `priprema` je null. Točnost se ovdje ne traži: na 55 s sintetskih glasova u buci ovisi o
+    stroju (Linux 13 / 13, Windows 11 / 13), a na AMI-ju priprema nije pomogla (ODLUKE.md M18.4b1a)."""
+    p, _ = _razgovor_u_autu(tmp_path)
+    proj = make_project(tmp_path, with_video_audio=p)
+    r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_PRIPREMA": "80"})
+    assert "filtar niskih 80 Hz" in r.stdout
+    gov = json.loads((proj / "govornici.json").read_text(encoding="utf-8"))
+    assert gov["postavke"]["priprema"]["filtar_hz"] == 80 and gov["postavke"]["priprema"]["pojacano_db"] > 0
+    assert 2 <= len(gov["govornici"]) <= 4, r.stdout
+    r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_PRIPREMA": ""})
+    assert "filtar niskih" not in r.stdout
+    assert json.loads((proj / "govornici.json").read_text(encoding="utf-8"))["postavke"]["priprema"] is None

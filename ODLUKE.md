@@ -2,6 +2,24 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-13 — M18.4b1a: filtar niskih prije govornika ne popravlja buku auta na pravom razgovoru → samo na zahtjev
+
+- **Pitanje:** zašto na AMI-ju u buci auta 10 dB (EN2002a) govornici.py daje 64 % dugih rečenica bez preklopa i 326 / 1334 rečenica bez govornika, a VoxPopuli u istoj buci 100 %. Hipoteza: tutnjava ispod 250 Hz — širokopojasno je govor **−20,8 dB ispod buke** (SNR 10 dB je u govornom pojasu), a govornici.py je, za razliku od transkripcije (M7.5d2, filtar 200 Hz), dobivao sirov zvuk.
+- **Pokus lokalno** (razgovor.m4a, 3 espeak glasa, × 4 = 3,7 min, unutrašnjost auta spektrom kao DEMAND TCAR, `make_buka_auta.buka_unutrasnjost`): bez pripreme 2 od 3 govornika (40 / 52 rečenice, isto na 10 i 5 dB); filtar 200 Hz sam 2, filtar + glasnoća −23 dBFS 3 (51–52 / 52); **filtar 80 Hz 3 govornika (51–52 / 52) sa i bez pojačanja**; 120 Hz 51–52. Na 55-s snimci 200 Hz pogorša (13 → 10 / 13, 2 govornika), 80 Hz 13 / 13. Zaključak lokalno: 200 Hz odreže osnovni ton muškog glasa pa CAM++ spoji muškarce; 80 Hz makne najveći dio tutnjave (snaga ~1/f⁴). Čist zvuk ne ovisi o glasnoći (−10 do −40 dBFS isto).
+- **Mjerenje u CI-ju (PR #220, `govornici.yml` posao `ami`, priprema 80 Hz + glasnoća; isti zapisi bez pripreme u istom poslu):**
+  | snimka (auto) | duge bez preklopa bez → s pripremom | bez govornika | pronađeno |
+  |---|---|---|---|
+  | EN2002a + buka 10 dB | 64 % → **60 %** (120 Hz 63 %, 200 Hz 64 %) | 326 → 222 (120: 220, 200: 213) | 4 / 4 → 3 / 4 |
+  | EN2002a + buka 5 dB | 35 % → 37 % | 635 → 463 | 3 / 4 → 2 / 4 |
+  | ES2002a + buka 10 dB | 94 % → 94 % (`--broj` 97 %) | 28 → 21 | 3 / 4 |
+  | VoxPopuli 2m + buka 10 / 5 dB | 100 / 98 % → 98 / 93 % svih (duge 100 % oba) | 0 | 2 / 2 |
+  Filtar trećinu rečenica „bez govornika” vrati, ali ih pripiše krivo: **točnost dugih rečenica ista ili lošija**, a na VoxPopuliju 1–2 od 5 kratkih rečenica lošije. Tutnjava dakle **nije** glavni uzrok; ostaje buka u samom govornom pojasu (10 dB) — ES2002a ista buka drži 94 %, EN2002a (27 % govora u preklopu, procjena SNR-a iz snimke 5,2 dB prema 7,3 dB) pada.
+- **Odluka:** `govornici.pripremi_zvuk` ostaje, ali **isključena po zadanom** (`SHOFE_GOVORNICI_PRIPREMA=80` / `da` uključi; 0 / prazno = ne); proizvod se za Marka ne mijenja (verzija ostaje 0.99.43). Mjerenje: `mjerenje_govornika.py mjeri --priprema`, stupac „bez govornika”, **po stvarnom govorniku** točnost dugih bez preklopa, rečenice bez govornika i medijan razine (dBFS) — da se vidi gubi li Shofe tihog govornika. `govornici.yml` posao `ami` sad i EN2002a 5 dB, ES2002a 10 dB i iste bučne snimke s pripremom.
+- **Dijagnostika po govorniku (drugi commit PR-a #220):** EN2002a je tih sastanak (medijan dugih rečenica po govorniku A −47,9 / B −42,8 / C −46,7 / D −41,0 dBFS). U buci 10 dB (SNR računat na sav govor) **najtiši A pada na 17 %** dugih bez preklopa i 121 / 397 rečenica bez govornika; B, C, D 75–76 %; u 5 dB A 0 %, D (najglasniji) još 72 %. ES2002a isto: najtiši A (−53,2) 73 %, ostali 100 %. **Uzrok je tihi govornik u buci govornog pojasa** — u autu to je gost dalje od mikrofona. S pripremom 80 Hz A 47 %, ali B 0 % (spojen s drugim) → ista točnost, druga osoba.
+- **Sljedeće (M18.4b1b):** tihi govornik u buci govornog pojasa — npr. uklanjanje stacionarne buke (spektralno, procjena iz stanki) samo za segmentaciju, a glas (CAM++) i dalje iz izvornog zvuka; ili niži prag „ima govora” za segmentaciju; mjeriti po govorniku.
+- **Alternative:** (a) zadano uključiti jer smanjuje „bez govornika” — ne, za kameru i titl je krivi govornik gori od nikakvog (riječ bez odsječka dobije najbližeg po vremenu); (b) uklanjanje buke (spektralno oduzimanje / Wiener, RNNoise BSD-3) — mijenja glas koji CAM++ uspoređuje; tek ako dijagnostika pokaže da segmentacija ne čuje tihe; (c) drugi model segmentacije (pyannote 3.1 je isti segmentation-3.0) — nema boljeg slobodnog za sherpa-onnx; (d) 200 Hz kao transkripcija — lokalno spaja muškarce, na AMI-ju isto kao bez.
+- Izvori: [DEMAND (Zenodo 1227121)](https://zenodo.org/records/1227121) (spektar TCAR), [pyannote segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0) (učen uz augmentaciju šuma, ne tutnjave −20 dB), M7.5d2 u ovom dokumentu (isti filtar za transkripciju).
+
 ## 2026-12-13 — M18.3: plan nakon M18.1–2; sljedeća rupa je govornik na pravom razgovoru s preklapanjem (AMI) (M18.3, M18.4a)
 - **Usporedba (M18.3)** — tablica M18.0 osvježena izmjerenim u M18.1–2:
   | modul | „Gotovo kad" / „Radi" | izmjereno (bez Marka) | što fali |
