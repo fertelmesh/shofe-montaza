@@ -356,5 +356,8 @@ M10.2 je mjerio samo alat („savršeni čitatelj" zna cilj i citira ga). Naredb
 - [x] M18.3 Plan: tablica „Gotovo kad” nakon M18.1–2 (ODLUKE.md 2026-12-13) → najveća rupa bez Marka: **govornik na pravom razgovoru** — 95–100 % iz M9 je samo VoxPopuli složen bez preklapanja; u autu se upada u riječ, potvrđuje preko tuđe rečenice, smije (#219)
 - M18.4 Govornik točan u 9 / 10 rečenica i na pravom razgovoru s preklapanjem (AMI Meeting Corpus, 4 osobe, CC BY 4.0) (podijeljeno):
   - [x] M18.4a Mjerenje: `make_ami_razgovor.py` (rečenice iz ručnih oznaka riječi, `preklop` po rečenici), `mjerenje_govornika.py` točnost bez preklopa / duge bez preklopa / u preklopu, `govornici.yml` posao `ami` (EN2002a, ES2002a, IS1009a, TS3003a + EN2002a u buci auta 10 dB; bez i sa `--broj`) (#219)
-  - [ ] M18.4b Rezultat posla `ami` → ako < 90 % ili krivi broj govornika: popravak u govornici.py tamo gdje mjerenje pokaže (broj govornika, kratki upadi, preklop); inače zapisati i dalje
+  - Rezultat (#219): **duge rečenice bez preklopa 96–98 % ✅** u tišini; kratke potvrde i rečenice u preklopu ~30–50 %; **u buci auta 10 dB duge 64 %, četvrtina rečenica bez govornika**; TS3003a bez `--broj` 2 / 4, s `--broj 4` duge 70 %
+  - [ ] M18.4b1 Govornik u buci auta: zašto u EN2002a + 10 dB 326 / 1334 rečenica nema govornika (VAD / prag segmentacije / razina) → popravak, cilj duge bez preklopa ≥ 90 %
+  - [ ] M18.4b2 `--broj` ne razbija glavnog govornika (TS3003a: 96 → 70 %) i tihi sudionik bez `--broj` (2 / 4)
+  - [ ] M18.4b3 (ako ostane vremena) kratke potvrde preko tuđeg govora u titlu po govorniku
 - [ ] M18.5 Pregled M18 (demo + issue za Marka) ili nastavak M18 prema tablici
