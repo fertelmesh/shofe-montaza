@@ -262,6 +262,60 @@ def kalibracija(ref, gov):
             "min_isti": min(isti) if isti else None, "max_razliciti": max(razliciti) if razliciti else None}
 
 
+def _raspon(xs):
+    xs = sorted(xs)
+    return [xs[0], xs[len(xs) // 2], xs[-1]] if xs else None
+
+
+def tihi_po_glasu(gov, kal):
+    """M18.4b2b: komadići prvog prolaza po stvarnom glasu — koliko ih je i koliko govore, koliko su slični
+    međusobno (prosječni glasovi sitnih grozdova) i najbližem govorniku prvog prolaza, i u kojoj su skupini
+    (i zašto ona nije postala govornik). Iz grupiranje.tihi_dijag (SHOFE_GOVORNICI_DIJAG)."""
+    g = gov.get("grupiranje") or {}
+    dj = g.get("tihi_dijag")
+    if not dj or not kal:
+        return None
+    glas = {k: v["glas"] for k, v in kal["grozdovi"].items()}
+    trajanje = {}
+    for s0, s1, k in g.get("sitni_odsjecci") or []:
+        trajanje[str(k)] = trajanje.get(str(k), 0.0) + (s1 - s0)
+    sl = g.get("slicnosti") or {}
+    skupina = {str(c): sk for sk in dj.get("skupine", []) for c in sk["clanovi"]}
+    po = {}
+    for k, prema in dj.get("komadici", {}).items():
+        po.setdefault(glas.get(k) or "?", []).append(k)
+    out = {}
+    for gl, ks in sorted(po.items()):
+        med = [sl[f"{a}-{b}"] for i, a in enumerate(sorted(ks, key=int)) for b in sorted(ks, key=int)[i + 1:]
+               if f"{a}-{b}" in sl]
+        sk = []
+        for k in ks:
+            x = skupina.get(k)
+            if x and x not in sk:
+                sk.append(x)
+        out[gl] = {"komadica": len(ks), "govori_s": round(sum(trajanje.get(k, 0.0) for k in ks), 1),
+                   "medjusobno": _raspon(med), "prema_govorniku": _raspon([dj["komadici"][k] for k in ks]),
+                   "skupine": [{"clanova": len(x["clanovi"]), "tudih": sum(glas.get(str(c)) != gl for c in x["clanovi"]),
+                                "govori_s": x["govori_s"], "slicnost": x["slicnost"], "razlog": x.get("razlog")}
+                               for x in sorted(sk, key=lambda x: -x["govori_s"])]}
+    return {"prag": dj.get("prag"), "min_s": dj.get("min_s"), "prag_skupine": dj.get("prag_skupine"),
+            "mjesta": dj.get("mjesta"), "govornika_prvi": dj.get("govornika_prvi"), "po_glasu": out}
+
+
+def ispis_tihih(t):
+    if not t:
+        return []
+    redci = [f"   komadići po glasu (skupina od sličnosti {t['prag_skupine']}; govornik ako ≥ {t['min_s']} s i "
+             f"sličnost < {t['prag']}" + (f"; mjesta {t['mjesta']}" if t.get("mjesta") is not None else "") + "):"]
+    for gl, v in t["po_glasu"].items():
+        r = lambda x: "—" if not x else "/".join(f"{y:.2f}" for y in x)
+        redci.append(f"     {gl}: {v['komadica']} komadića {v['govori_s']} s; međusobno min/med/max {r(v['medjusobno'])}; "
+                     f"prema govorniku {r(v['prema_govorniku'])}; skupine: " + (", ".join(
+                         f"{x['clanova']}" + (f" (+{x['tudih']} tuđih)" if x["tudih"] else "")
+                         + f" · {x['govori_s']} s · {x['slicnost']} · {x['razlog']}" for x in v["skupine"]) or "—"))
+    return redci
+
+
 def razine_po_glasu(govor_dir, ref):
     """Medijan razine (dBFS, RMS) rečenica svakog govornika bez preklopa u govor.wav — tko je tih (M18.4b1)."""
     import numpy as np
@@ -281,10 +335,12 @@ def razine_po_glasu(govor_dir, ref):
     return {g: round(float(np.median(v)), 1) for g, v in sorted(po.items())}
 
 
-def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None, ciscenje=None, tihi=None):
+def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None, ciscenje=None, tihi=None, tihi_prag=None,
+          tihi_min_s=None):
     """priprema (M18.4b1): vrijednost SHOFE_GOVORNICI_PRIPREMA (0 = bez filtra niskih, broj = granica u Hz).
     ciscenje (M18.4b1b): vrijednost SHOFE_GOVORNICI_CISCENJE (spektar, afftdn, …+glas; prazno = bez).
-    tihi (M18.4b2): vrijednost SHOFE_GOVORNICI_TIHI (0 = bez skupina tihih komadića, kao do 0.99.43)."""
+    tihi (M18.4b2): vrijednost SHOFE_GOVORNICI_TIHI (0 = bez skupina tihih komadića, kao do 0.99.43).
+    tihi_prag, tihi_min_s (M18.4b2b): SHOFE_GOVORNICI_TIHI_PRAG / _MIN_S (skupina komadića)."""
     govor_dir, rad = Path(govor_dir), Path(rad)
     if priprema is not None:
         env = {**(env or {}), "SHOFE_GOVORNICI_PRIPREMA": str(priprema)}
@@ -292,6 +348,10 @@ def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None, ciscenje=None, ti
         env = {**(env or {}), "SHOFE_GOVORNICI_CISCENJE": str(ciscenje)}
     if tihi is not None:
         env = {**(env or {}), "SHOFE_GOVORNICI_TIHI": str(tihi)}
+    if tihi_prag is not None:
+        env = {**(env or {}), "SHOFE_GOVORNICI_TIHI_PRAG": str(tihi_prag)}
+    if tihi_min_s is not None:
+        env = {**(env or {}), "SHOFE_GOVORNICI_TIHI_MIN_S": str(tihi_min_s)}
     ref = _load(govor_dir / "referenca.json")
     n = len({r["govornik"] for r in ref["recenice"]})
     proj = napravi_projekt(govor_dir, rad / "projekt")
@@ -318,6 +378,11 @@ def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None, ciscenje=None, ti
                           f"{m['govori_s']} s / {m['slicnost']} ({'ISTI' if m['isti'] else 'različit'})"
                           for m in kal["mali_ostali"]) or "—"), flush=True)
         gr = gov.get("grupiranje") or {}
+        tpg = tihi_po_glasu(gov, kal)
+        if tpg:
+            o["tihi_po_glasu"] = tpg
+            for red in ispis_tihih(tpg):
+                print(red, flush=True)
         if gr.get("tihi"):
             glas = {k: v["glas"] for k, v in (kal or {}).get("grozdovi", {}).items()}
             print("   tihi (skupine komadića → govornik): " + "; ".join(
@@ -357,7 +422,7 @@ def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None, ciscenje=None, ti
              "izvor": ref.get("izvor"), "minuta": round(ref["trajanje"] / 60, 2), "glasovi": ref.get("glasovi"),
              "buka": (ref.get("buka") or {}).get("snr_govorni_pojas_db") if ref.get("buka") else None,
              "udio_preklopa": ref.get("udio_preklopa"), "priprema": priprema, "ciscenje": ciscenje or None,
-             "tihi": tihi,
+             "tihi": tihi, "tihi_prag": tihi_prag, "tihi_min_s": tihi_min_s,
              "razine_po_glasu": razine,
              "rezultati": rezultati}
     rad.mkdir(parents=True, exist_ok=True)
@@ -389,6 +454,10 @@ def _ime(z):
         ime += f" · čišćenje {c}"   # M18.4b1b: buka oduzeta za segmentaciju
     if z.get("tihi") is not None and str(z["tihi"]).strip() in ("0", "ne"):
         ime += " · bez tihih"      # M18.4b2: staro grupiranje (bez skupina tihih komadića)
+    if z.get("tihi_prag") is not None:
+        ime += f" · skupina od {z['tihi_prag']}"   # M18.4b2b
+    if z.get("tihi_min_s") is not None:
+        ime += f" · skupina ≥ {z['tihi_min_s']} s"
     return ime
 
 
@@ -444,6 +513,33 @@ def tablica_po_glasu(zapisi):
         return None
     return "\n".join(["| snimka | broj | glas (dBFS): duge bez preklopa · bez govornika / rečenica, od najtišeg |",
                       "|---|---|---|"] + redci)
+
+
+def tablica_tihih(zapisi, barem_s=10.0):
+    """M18.4b2b: glasovi čiji komadići zajedno govore ≥ barem_s — koliko su komadići slični međusobno i najbližem
+    govorniku prvog prolaza, i što je bilo s njihovom skupinom."""
+    redci = []
+
+    def r(x):
+        return "—" if not x else " / ".join(f"{y:.2f}" for y in x)
+    for z in zapisi:
+        for o in z["rezultati"]:
+            t = o.get("tihi_po_glasu") or {}
+            for gl, v in (t.get("po_glasu") or {}).items():
+                if v["govori_s"] < barem_s:
+                    continue
+                pg = (o.get("po_glasu") or {}).get(gl) or {}
+                redci.append(f"| {_ime(z)} | {o['broj']} | {gl} | {_pc(pg.get('tocno_duge_bez_preklopa'))} | "
+                             f"{v['komadica']} · {v['govori_s']} s | {r(v['medjusobno'])} | {r(v['prema_govorniku'])} | "
+                             + (", ".join(f"{x['clanova']}" + (f" (+{x['tudih']} tuđih)" if x["tudih"] else "")
+                                          + f" · {x['govori_s']} s · {x['slicnost']} · {x['razlog']}"
+                                          for x in v["skupine"]) or "—")
+                             + f" | ≥ {t.get('min_s')} s, < {t.get('prag')} |")
+    if not redci:
+        return None
+    return "\n".join(["| snimka | broj | glas | duge bez preklopa | komadića · govor | međusobno min / med / max | "
+                      "prema govorniku min / med / max | skupine (članova · govor · sličnost · ishod) | uvjet |",
+                      "|---|---|---|---|---|---|---|---|---|"] + redci)
 
 
 def prag_iz_kalibracije(zapisi):
@@ -504,13 +600,18 @@ def main(argv=None):
                    help="SHOFE_GOVORNICI_CISCENJE za govornici.py: spektar | afftdn (+glas)")
     m.add_argument("--tihi", default=None,
                    help="SHOFE_GOVORNICI_TIHI za govornici.py: 0 = bez skupina tihih komadića (staro, M18.4b2)")
+    m.add_argument("--tihi-prag", default=None,
+                   help="SHOFE_GOVORNICI_TIHI_PRAG: od koje sličnosti se komadići zbrajaju u skupinu (M18.4b2b)")
+    m.add_argument("--tihi-min-s", default=None,
+                   help="SHOFE_GOVORNICI_TIHI_MIN_S: koliko govora treba skupini bez --broj (M18.4b2b)")
     t = sub.add_parser("tablica")
     t.add_argument("mape", nargs="+")
     t.add_argument("--json")
     t.add_argument("--naslov", default="Govornici na pravim glasovima (VoxPopuli hr)")
     a = ap.parse_args(argv)
     if a.cmd == "mjeri":
-        mjeri(a.govor, a.rad, a.broj, priprema=a.priprema, ciscenje=a.ciscenje, tihi=a.tihi)
+        mjeri(a.govor, a.rad, a.broj, priprema=a.priprema, ciscenje=a.ciscenje, tihi=a.tihi, tihi_prag=a.tihi_prag,
+              tihi_min_s=a.tihi_min_s)
         return 0
     zapisi = [_load(Path(p) / "govornici_mjerenje.json") for p in a.mape
               if (Path(p) / "govornici_mjerenje.json").exists()]
@@ -525,6 +626,10 @@ def main(argv=None):
     if tg:
         print("\n**Po govorniku (od najtišeg):**\n")
         print(tg)
+    tt = tablica_tihih(zapisi)
+    if tt:
+        print("\n**Komadići po glasu (M18.4b2b; glasovi s ≥ 10 s govora u komadićima):**\n")
+        print(tt)
     kal = prag_iz_kalibracije(zapisi)
     if kal:
         print(f"\n**Spajanje grozdova (bez --broj):** parova istog čovjeka {kal['parova_isti']} (najmanja sličnost "

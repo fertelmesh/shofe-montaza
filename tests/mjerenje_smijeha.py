@@ -76,8 +76,9 @@ def grupe_iz(P, idx=IDX, grupe=None, spajanje=None):
     return smijeh.spoji_grupe(P, idx, grupe or smijeh.GRUPE, spajanje)
 
 
-def _skini(url, dest, pokusaja=4):
-    """Poslužitelj AMI-ja zna vratiti 503 kad se brzo traži više datoteka: ponovi s čekanjem."""
+def _skini(url, dest, pokusaja=6, cekaj=15):
+    """Poslužitelj AMI-ja zna vratiti 503 kad se brzo traži više datoteka (i minutama, #222, #223): ponovi s
+    čekanjem koje raste (15, 30, … s; 6 pokušaja ≈ 5 min po datoteci)."""
     if dest.exists() and dest.stat().st_size > 0:
         return True
     tmp = dest.with_suffix(dest.suffix + ".dio")
@@ -92,7 +93,8 @@ def _skini(url, dest, pokusaja=4):
             return True
         except Exception as e:  # noqa: BLE001
             print(f"  ne ide: {e}", flush=True)
-            time.sleep(10 * (k + 1))
+            if k + 1 < pokusaja:
+                time.sleep(cekaj * (k + 1))
     return False
 
 
@@ -227,7 +229,7 @@ def cmd_skini(a):
             ima.append(m)
         time.sleep(3)
     print(f"skinuto {len(ima)} / {len(a.sastanci.split(','))}: {', '.join(ima)}")
-    if len(ima) < 2:
+    if len(ima) < a.najmanje:
         sys.exit("premalo sastanaka za mjerenje")
 
 
@@ -642,6 +644,7 @@ def main():
     s = sub.add_parser("skini")
     s.add_argument("--izvor", required=True)
     s.add_argument("--sastanci", default=SASTANCI)
+    s.add_argument("--najmanje", type=int, default=2, help="koliko sastanaka mora biti skinuto")
     s = sub.add_parser("mjeri")
     s.add_argument("--izvor", required=True)
     s.add_argument("--rad", required=True)

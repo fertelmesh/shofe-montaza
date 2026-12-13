@@ -16,6 +16,7 @@ name: govornici na pravim glasovima
 # rečenice, smiju se (VoxPopuli razgovor nema preklopa). Jedan sastanak i s bukom auta 10 dB. Točnost posebno za
 # rečenice u preklopu i bez njega.
 # M18.4b1b: bučne snimke i s bukom oduzetom za segmentaciju (SHOFE_GOVORNICI_CISCENJE), tablica po govorniku.
+# M18.4b2b: komadići po glasu (sličnost međusobno i prema govorniku) i usporedba praga skupine tihih komadića.
 
 on:
   schedule:
@@ -176,16 +177,26 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       # ključ predmemorije ne smije imati zarez
       - run: echo "AMI_KLJUC=$(echo "$SASTANCI" | tr ',' '-')" >> "$GITHUB_ENV"
-      - uses: actions/cache@v5
+      # M18.4b2b: poslužitelj AMI-ja zna minutama vraćati 503 (#222, #223) → predmemorija se sprema i kad
+      # skidanje ne uspije do kraja (svako pokretanje doda što je skinulo), a vraća se i djelomična (restore-keys).
+      - uses: actions/cache/restore@v5
         with:
           path: ami_izvor
-          key: ami-govornici-${{ env.AMI_KLJUC }}-v1
+          key: ami-govornici-${{ env.AMI_KLJUC }}-v2-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ami-govornici-${{ env.AMI_KLJUC }}-v2-
+            ami-govornici-${{ env.AMI_KLJUC }}-v1
       - uses: actions/cache@v5
         with:
           path: demand_izvor
           key: demand-tcar-16k-v1
       - name: AMI zvuk i oznake
-        run: python tests/mjerenje_smijeha.py skini --izvor ami_izvor --sastanci "$SASTANCI"
+        run: python tests/mjerenje_smijeha.py skini --izvor ami_izvor --sastanci "$SASTANCI" --najmanje 1
+      - uses: actions/cache/save@v5
+        if: always()
+        with:
+          path: ami_izvor
+          key: ami-govornici-${{ env.AMI_KLJUC }}-v2-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Razgovori (+ prvi sastanak u buci auta 10 dB)
         run: |
           IMENA=""
@@ -211,20 +222,25 @@ jobs:
           for v in $AMI_IMENA; do
             python tests/mjerenje_govornika.py mjeri ami/$v rad/$v
           done
-      # M18.4b2: isto grupiranje bez skupina tihih komadića (staro, do 0.99.43) za usporedbu u istom pokretanju.
-      # (M18.4b1 filtar niskih i čišćenje buke više se ne vrte: odluke su u ODLUKE.md, prekidači ostaju.)
-      - name: Usporedba — bez tihih (staro grupiranje)
+      # M18.4b2b: skupina tihih komadića — od koje sličnosti se komadići zbrajaju (zadano 0,6) i koliko govora treba
+      # skupini bez --broj (zadano granica pravog grozda), za usporedbu u istom pokretanju.
+      # (M18.4b2 „bez tihih” i M18.4b1 filtar / čišćenje više se ne vrte: odluke su u ODLUKE.md, prekidači ostaju.)
+      - name: Usporedba — prag skupine komadića 0,5 i 0,4; skupina bez --broj od 15 s
         run: |
           for v in $AMI_IMENA; do
             case "$v" in *_buka5) continue ;; esac
-            python tests/mjerenje_govornika.py mjeri ami/$v rad/${v}_st --tihi 0
+            python tests/mjerenje_govornika.py mjeri ami/$v rad/${v}_p50 --tihi-prag 0.5
+            python tests/mjerenje_govornika.py mjeri ami/$v rad/${v}_p40 --tihi-prag 0.4
+            python tests/mjerenje_govornika.py mjeri ami/$v rad/${v}_m15 --tihi-min-s 15 --broj auto
           done
       - name: Tablica
         if: always()
         run: |
           MAPE=""
           for v in $AMI_IMENA; do MAPE="$MAPE rad/$v"; done
-          for v in $AMI_IMENA; do [ -d rad/${v}_st ] && MAPE="$MAPE rad/${v}_st"; done
+          for x in p50 p40 m15; do
+            for v in $AMI_IMENA; do [ -d rad/${v}_$x ] && MAPE="$MAPE rad/${v}_$x"; done
+          done
           python tests/mjerenje_govornika.py tablica $MAPE --json rad/tablica_ami.json --naslov "Govornici na pravom razgovoru (AMI, M18.4)" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()

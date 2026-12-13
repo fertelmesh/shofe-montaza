@@ -488,3 +488,35 @@ def test_analyze_kraj_smijeha_do_sljedece_recenice(tmp_path, monkeypatch):
     z = a["zvukovi"][0]
     assert z["iza"] == a["odsjecci"][0]["id"]
     assert z["kraj_zvuka"] == pytest.approx(3.0 + S.RUB_REP, abs=0.06)
+
+
+def test_skini_ponavlja_503_i_najmanje(tmp_path, monkeypatch):
+    """M18.4b2b: AMI poslužitelj vraća 503 minutama — više pokušaja; `--najmanje 1` dopusti jedan sastanak."""
+    import types
+    pozivi = []
+
+    class Odg(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout=None):
+        pozivi.append(req.full_url)
+        if len(pozivi) < 3 or "B.Mix" in req.full_url:
+            raise OSError("HTTP Error 503: Service Unavailable")
+        return Odg(b"x" * 10)
+    monkeypatch.setattr(MS.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(MS.time, "sleep", lambda s: None)
+    assert MS._skini("http://a/A.Mix-Headset.wav", tmp_path / "A.wav") and len(pozivi) == 3
+    assert MS._skini("http://a/A.Mix-Headset.wav", tmp_path / "A.wav") and len(pozivi) == 3  # već postoji
+    n = len(pozivi)
+    assert not MS._skini("http://a/B.Mix-Headset.wav", tmp_path / "B.wav", pokusaja=6) and len(pozivi) == n + 6
+    (tmp_path / "izv").mkdir()
+    (tmp_path / "izv" / "ami_public_manual_1.6.2.zip").write_bytes(b"z")
+    monkeypatch.setattr(MS, "WAV_URL", "http://a/{m}.Mix-Headset.wav")
+    a = types.SimpleNamespace(izvor=str(tmp_path / "izv"), sastanci="A,B", najmanje=1)
+    MS.cmd_skini(a)
+    with pytest.raises(SystemExit):
+        MS.cmd_skini(types.SimpleNamespace(**{**vars(a), "najmanje": 2}))

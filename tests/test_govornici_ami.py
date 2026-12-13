@@ -141,7 +141,7 @@ def test_ocjena_po_preklopu():
     tg = M.tablica_po_glasu(zc)
     assert "| EN2002a_buka10 · čišćenje spektar | auto | B (-45.5): 100 % · 0 / 2; A (-30): 100 % · 0 / 3 |" in tg
     assert M.tablica_po_glasu([dict(zc[0], razine_po_glasu={})]) is None
-    # M18.4b2: usporedba sa starim grupiranjem (bez skupina tihih komadića)
+    # M18.4b2: usporedba sa starim grupiranjem (bez skupina tihih komadića; prekidač ostaje)
     assert "| TS3003a · bez tihih | auto |" in M.tablica_preklopa([dict(zp[0], ime="TS3003a", priprema=None,
                                                                         buka=None, tihi="0")])
     assert "bez tihih" not in M.tablica_preklopa([dict(zp[0], ime="TS3003a", priprema=None, buka=None, tihi=None)])
@@ -156,8 +156,41 @@ def test_workflow_ami():
     w = (ROOT / ".github" / "workflows" / "govornici.yml").read_text(encoding="utf-8")
     for v in ("ami:", "tests/make_ami_razgovor.py", "EN2002a,ES2002a,IS1009a,TS3003a", "mjerenje_smijeha.py skini",
               "_buka10", "--naslov \"Govornici na pravom razgovoru (AMI, M18.4)\"", "ami-govornici-",
-              "_buka5", "--tihi 0", "_st"):
+              "_buka5", "--tihi-prag 0.5", "--tihi-prag 0.4", "--tihi-min-s 15", "_p50", "_m15",
+              "actions/cache/save@v5", "if: always()", "restore-keys", "--najmanje 1"):
         assert v in w
+
+
+def test_tihi_po_glasu_i_tablica():
+    """M18.4b2b: komadići po stvarnom glasu iz grupiranje.tihi_dijag (sitni grozd → glas po većini)."""
+    gov = {"grupiranje": {
+        "sitni_odsjecci": [[0, 100, 1], [100, 103, 5], [103, 108, 6], [110, 115, 7], [120, 128, 8]],
+        "slicnosti": {"1-5": 0.62, "1-6": 0.4, "5-6": 0.55, "5-7": 0.3, "6-7": 0.35, "1-7": 0.2, "1-8": 0.9,
+                      "5-8": 0.1, "6-8": 0.2, "7-8": 0.1},
+        "tihi_dijag": {"mjesta": 1, "prag": 0.6, "min_s": 10.0, "prag_skupine": 0.6, "govornika_prvi": 2,
+                       "skupine": [{"kljuc": 5, "clanovi": [5], "govori_s": 3.0, "slicnost": 0.62,
+                                    "razlog": "malo govora"},
+                                   {"kljuc": 6, "clanovi": [6, 7], "govori_s": 10.0, "slicnost": 0.4,
+                                    "razlog": "izabrana"}],
+                       "komadici": {"5": 0.62, "6": 0.4, "7": 0.38, "8": 0.9}}}}
+    kal = {"grozdovi": {"1": {"glas": "A"}, "5": {"glas": "B"}, "6": {"glas": "B"}, "7": {"glas": "C"},
+                        "8": {"glas": "A"}}}
+    t = M.tihi_po_glasu(gov, kal)
+    b = t["po_glasu"]["B"]
+    assert b["komadica"] == 2 and b["govori_s"] == 8.0 and b["medjusobno"] == [0.55, 0.55, 0.55]
+    assert b["prema_govorniku"] == [0.4, 0.62, 0.62]
+    assert [(x["clanova"], x["tudih"], x["razlog"]) for x in b["skupine"]] == [(2, 1, "izabrana"), (1, 0, "malo govora")]
+    assert t["po_glasu"]["C"]["medjusobno"] is None and t["mjesta"] == 1
+    red = M.ispis_tihih(t)
+    assert "mjesta 1" in red[0] and any("B: 2 komadića 8.0 s; međusobno min/med/max 0.55/0.55/0.55" in r for r in red)
+    # u tablici samo glasovi s ≥ 10 s govora u komadićima; ime s pragom skupine
+    o = {"broj": "zadan", "tihi_po_glasu": t, "po_glasu": {"B": {"tocno_duge_bez_preklopa": 0.0}}}
+    assert M.tablica_tihih([{"ime": "TS3003a", "rezultati": [o]}]) is None
+    tt = M.tablica_tihih([{"ime": "TS3003a", "tihi_prag": "0.5", "rezultati": [o]}], barem_s=5)
+    assert "| TS3003a · skupina od 0.5 | zadan | B | 0 % | 2 · 8.0 s | 0.55 / 0.55 / 0.55 | 0.40 / 0.62 / 0.62 |" in tt
+    assert "2 (+1 tuđih) · 10.0 s · 0.4 · izabrana" in tt
+    assert "· skupina ≥ 15 s" in M._ime({"ime": "x", "tihi_min_s": "15"})
+    assert M.tihi_po_glasu({"grupiranje": {}}, kal) is None
 
 
 def test_razine_po_glasu(tmp_path):

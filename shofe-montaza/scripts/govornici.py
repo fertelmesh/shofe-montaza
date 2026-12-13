@@ -386,9 +386,24 @@ def _pohlepno_spoji(cent, tez, prag):
     return grupe
 
 
-def _tihe_skupine(raw, embs, out, info, n, spoji, spoji_mali):
+def _tihi_postavke():
+    """M18.4b2b (mjerni prekidači, zadano kao 0.99.44): SHOFE_GOVORNICI_TIHI_PRAG — od koje sličnosti se komadići
+    zbrajaju u skupinu (zadano SPOJI); SHOFE_GOVORNICI_TIHI_MIN_S — koliko govora treba skupini bez --broj
+    (zadano granica pravog grozda). Vrati (prag ili None, min_s ili None)."""
+    def broj(ime):
+        v = os.environ.get(ime, "").strip().replace(",", ".")
+        try:
+            return float(v) if v else None
+        except ValueError:
+            return None
+    return broj("SHOFE_GOVORNICI_TIHI_PRAG"), broj("SHOFE_GOVORNICI_TIHI_MIN_S")
+
+
+def _tihe_skupine(raw, embs, out, info, n, spoji, spoji_mali, dijag=None):
     """M18.4b2: skupine komadića jednog glasa koje treba proglasiti govornicima (vidi SPOJI_SIGURNO).
-    out: rezultat prvog grupiranja, info: njegov opis. Vrati [{"kljuc", "clanovi", "govori_s", "slicnost"}]."""
+    out: rezultat prvog grupiranja, info: njegov opis. Vrati [{"kljuc", "clanovi", "govori_s", "slicnost"}].
+    dijag (dict, M18.4b2b): ovdje se upišu sve skupine i zašto (ni)su izabrane, i sličnost svakog komadića
+    s najbližim govornikom prvog prolaza."""
     kom = {g["grozd"] for g in info.get("grozdovi", []) if g.get("komadic")}
     if not kom:
         return []
@@ -400,16 +415,19 @@ def _tihe_skupine(raw, embs, out, info, n, spoji, spoji_mali):
             tg[k] = tg.get(k, 0.0) + (e - s)
     if not zg:
         return []
+    prag_skupine, min_s_zadan = _tihi_postavke()
     if n:
         prirodni = _pohlepno_spoji(zg, tg, SPOJI_SIGURNO)
         mjesta = n - len(prirodni)
-        if mjesta <= 0:
+        if mjesta <= 0 and dijag is None:
             return []
         prag, min_s = spoji, SKUPINA_MIN_S
     else:
         prirodni = [({k}, zg[k], tg[k]) for k in zg]
         mjesta = 1 << 30
         prag, min_s = min(spoji, spoji_mali), max(info.get("granica_komadica_s") or 0.0, SKUPINA_MIN_S)
+        if min_s_zadan is not None:
+            min_s = max(min_s_zadan, 0.0)
     zk, tk = {}, {}
     for (s, e, k), v in zip(raw, embs):
         if k in kom and v is not None:
@@ -421,20 +439,37 @@ def _tihe_skupine(raw, embs, out, info, n, spoji, spoji_mali):
     for s, e, k in raw:  # sav govor komadića (i odsječci bez glasa)
         govor[k] = govor.get(k, 0.0) + (e - s)
     cp = [_unit(g[1]) for g in prirodni]
-    kandidati = []
-    for clanovi, z, _ in _pohlepno_spoji(zk, tk, spoji):
+    kandidati, sve = [], []
+    for clanovi, z, _ in _pohlepno_spoji(zk, tk, spoji if prag_skupine is None else prag_skupine):
         g = sum(govor[k] for k in clanovi)
         c = _unit(z)
         sim = max(float(c @ x) for x in cp)
+        sk = {"kljuc": int(min(clanovi)), "clanovi": sorted(int(k) for k in clanovi),
+              "govori_s": round(g, 1), "slicnost": round(sim, 3), "_c": c}
+        sve.append(sk)
         if g >= min_s and sim < prag:
-            kandidati.append({"kljuc": int(min(clanovi)), "clanovi": sorted(int(k) for k in clanovi),
-                              "govori_s": round(g, 1), "slicnost": round(sim, 3), "_c": c})
+            kandidati.append(sk)
     izabrani = []
     for k in sorted(kandidati, key=lambda x: -x["govori_s"]):
         if len(izabrani) >= mjesta:
             break
         if all(float(k["_c"] @ x["_c"]) < prag for x in izabrani):
             izabrani.append(k)
+    if dijag is not None:
+        ib = {id(k) for k in izabrani}
+        for sk in sve:
+            sk["razlog"] = ("izabrana" if id(sk) in ib else "malo govora" if sk["govori_s"] < min_s
+                            else "sličan govorniku" if sk["slicnost"] >= prag else "nema mjesta")
+        dijag.update({
+            "mjesta": int(max(mjesta, 0)) if n else None, "prag": round(prag, 3), "min_s": round(min_s, 1),
+            "prag_skupine": round(spoji if prag_skupine is None else prag_skupine, 3),
+            "govornika_prvi": len(prirodni),
+            "skupine": [{a: b for a, b in k.items() if a != "_c"} for k in sorted(sve, key=lambda x: -x["govori_s"])],
+            # svaki komadić s glasom: sličnost s najbližim govornikom prvog prolaza
+            "komadici": {str(int(k)): round(max(float(_unit(zk[k]) @ x) for x in cp), 3) for k in sorted(zk)},
+        })
+        if n and mjesta <= 0:
+            return []
     return [{a: b for a, b in k.items() if a != "_c"} for k in izabrani]
 
 
@@ -446,7 +481,8 @@ def grupiraj(raw, embs, n=None, spoji=SPOJI, info=None, spoji_mali=SPOJI_MALI, t
     out = _grupiraj(raw, embs, n, spoji, i1, spoji_mali)
     if tihi is None:
         tihi = _tihi_ukljuceno()
-    skupine = _tihe_skupine(raw, embs, out, i1, n, spoji, spoji_mali) if tihi else []
+    dijag = {} if os.environ.get("SHOFE_GOVORNICI_DIJAG") else None  # M18.4b2b: za mjerenje
+    skupine = _tihe_skupine(raw, embs, out, i1, n, spoji, spoji_mali, dijag) if tihi else []
     if skupine:
         kljuc = {c: s["kljuc"] for s in skupine for c in s["clanovi"]}
         raw2 = [(s, e, kljuc.get(k, k)) for s, e, k in raw]
@@ -454,6 +490,8 @@ def grupiraj(raw, embs, n=None, spoji=SPOJI, info=None, spoji_mali=SPOJI_MALI, t
         out = _grupiraj(raw2, embs, n, spoji, i2, spoji_mali, prisilni={s["kljuc"] for s in skupine})
         i2["tihi"] = skupine
         i1 = i2
+    if dijag:
+        i1["tihi_dijag"] = dijag
     if info is not None:
         info.update(i1)
     return out

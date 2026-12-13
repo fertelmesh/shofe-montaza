@@ -294,3 +294,84 @@ def test_tihi_slican_postojecem_nije_govornik():
     embs = [A, B] + [A_ODLOMLJEN] * 4
     info = {}
     assert len(set(oznake(G.grupiraj(raw, embs, info=info)))) == 2 and "tihi" not in info
+
+
+# --- M18.4b2b: dijagnostika skupina tihih komadića i mjerni prekidači -------------------------------------------
+def test_tihi_dijagnostika_samo_na_zahtjev(monkeypatch):
+    raw, embs = sastanak()
+    monkeypatch.delenv("SHOFE_GOVORNICI_DIJAG", raising=False)
+    info = {}
+    G.grupiraj(raw, embs, n=4, info=info)
+    assert "tihi_dijag" not in info
+    monkeypatch.setenv("SHOFE_GOVORNICI_DIJAG", "1")
+    info = {}
+    out = G.grupiraj(raw, embs, n=4, info=info)
+    d = info["tihi_dijag"]
+    assert d["mjesta"] == 2 and d["govornika_prvi"] == 2 and d["prag"] == G.SPOJI and d["min_s"] == G.SKUPINA_MIN_S
+    assert [(s["clanovi"], s["razlog"]) for s in d["skupine"]] == [([10, 11, 12, 13, 14, 15], "izabrana"),
+                                                                   ([20, 21], "izabrana")]
+    assert set(d["komadici"]) == {str(k) for k in (10, 11, 12, 13, 14, 15, 20, 21)}
+    assert all(v < G.SPOJI for v in d["komadici"].values())
+    # dijagnostika ne mijenja ishod
+    monkeypatch.delenv("SHOFE_GOVORNICI_DIJAG")
+    assert oznake(G.grupiraj(raw, embs, n=4)) == oznake(out)
+
+
+def test_tihi_dijagnostika_zasto_nije_izabrana(monkeypatch):
+    monkeypatch.setenv("SHOFE_GOVORNICI_DIJAG", "1")
+    raw, embs = sastanak()
+    info = {}
+    G.grupiraj(raw, embs, info=info)  # bez --broj: treći (19 s) ispod granice pravog grozda (20 s)
+    razlog = {tuple(s["clanovi"]): s["razlog"] for s in info["tihi_dijag"]["skupine"]}
+    assert razlog == {(10, 11, 12, 13, 14, 15): "izabrana", (20, 21): "malo govora"}
+    assert info["tihi_dijag"]["mjesta"] is None
+    # --broj 2 s dva jasna glasa: nema mjesta, ali dijagnostika kaže kakve su skupine
+    raw2 = [(0, 300, 0), (300, 600, 1)] + [(600 + i * 6, 605 + i * 6, 5 + i) for i in range(4)]
+    info = {}
+    assert len(set(oznake(G.grupiraj(raw2, [A, B, CUDNO, CUDNO, CUDNO, CUDNO], n=2, info=info)))) == 2
+    d = info["tihi_dijag"]
+    assert d["mjesta"] == 0 and "tihi" not in info and d["skupine"][0]["razlog"] == "nema mjesta"
+    # skupina slična postojećem govorniku
+    raw3 = [(0, 600, 0), (600, 1200, 1)] + [(1200 + i * 9, 1208 + i * 9, 5 + i) for i in range(4)]
+    info = {}
+    G.grupiraj(raw3, [A, B] + [A_ODLOMLJEN] * 4, info=info)
+    assert info["tihi_dijag"]["skupine"][0]["razlog"] == "sličan govorniku"
+
+
+def test_tihi_prag_skupine_prekidac(monkeypatch):
+    """Komadići tihog glasa međusobno samo 0,5 (kratki odsječci u buci): uz zadani prag 0,6 nema skupine ≥ 10 s,
+    uz SHOFE_GOVORNICI_TIHI_PRAG=0.45 se zbroje i tihi postane govornik."""
+    def e(*idx):
+        v = np.zeros(10, dtype=np.float32)
+        v[list(idx)] = 1
+        return v / np.linalg.norm(v)
+    a, a2, d = e(0), glas(*([0.95, 0.31] + [0] * 8)), e(1)
+    a2 = np.asarray(a2, dtype=np.float32)
+    tihi = [e(9, 3 + i) for i in range(6)]
+    assert float(tihi[0] @ tihi[1]) == pytest.approx(0.5) and float(a @ a2) > G.SPOJI_SIGURNO
+    raw, embs, t = [], [], 0.0
+    for k, dd, v in [(0, 300, a), (1, 240, a2), (2, 60, d)]:
+        raw.append((t, t + dd, k)); embs.append(v); t += dd
+    for i, dd in enumerate([2.3, 3.4, 4.6, 4.7, 5.2, 8.6]):
+        raw.append((t, t + dd, 10 + i)); embs.append(tihi[i]); t += dd + 1
+    monkeypatch.delenv("SHOFE_GOVORNICI_TIHI_PRAG", raising=False)
+    info = {}
+    G.grupiraj(raw, embs, n=3, info=info)
+    assert "tihi" not in info
+    monkeypatch.setenv("SHOFE_GOVORNICI_TIHI_PRAG", "0,45")
+    info = {}
+    out = G.grupiraj(raw, embs, n=3, info=info)
+    assert [s["clanovi"] for s in info["tihi"]] == [list(range(10, 16))]
+    k = oznake(out)
+    assert k[0] == k[1] and len({k[0], k[2], k[3]}) == 3 and len(set(k[3:])) == 1
+
+
+def test_tihi_min_s_prekidac(monkeypatch):
+    raw, embs = sastanak()
+    monkeypatch.setenv("SHOFE_GOVORNICI_TIHI_MIN_S", "15")
+    info = {}
+    po = ljudi(G.grupiraj(raw, embs, info=info), embs)
+    # bez --broj i skupina trećega (19 s) postane govornik
+    assert len(set.union(*po.values())) == 4 and [s["clanovi"] for s in info["tihi"]][-1] == [20, 21]
+    monkeypatch.setenv("SHOFE_GOVORNICI_TIHI_MIN_S", "nije broj")
+    assert G._tihi_postavke() == (None, None)
