@@ -2222,3 +2222,7 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa obavezno. Ako ti epizoda s velikim modelom za „eee” traje predugo do prvog prijedloga, Shofe sad sam skrati posao velikog modela (poruka „veliki model stigao do … %” nije greška). #212, #188, #173, #166, #162, #157, #81 i #38 i dalje vrijede.
 - PR #214.
 - Sljedeće: M18.1c (pogledati simulaciju udjela posla na Saboru; ako 50 % posla ne gubi bitno → M18.1 gotov, M18.2).
+- **CI PR-a #214 (c6774d6): 22 / 22 ✅ → spojen** (0c1d2e7). Lanac 17,3 min (veliki, preračunato na 60): Linux (EPYC 9V45) karta 6,2 + plan → **11,6 min ✅**, kaskada cijela (5,3 s / min); **Windows (EPYC 7763, najsporiji dosad) karta 14,2 → 20,7 min** — granica je proradila: 1,8 min (karta 4,0 min), veliki model na 45 % posla, 64 od 93 mjesta malim, 0 rezova; bez nje kaskada ~14 s / min → ~28 min. Preostalih +0,7 min: plan.py izvan kaskade (dekodiranje, mali model) i razlika između `obrada.sekundi` i stvarnog trajanja koraka karte nisu u granici.
+- **Simulacija udjela posla (Sabor 60, 32 min, dugo, referenca w2v-BERT):** uhvaćeno 100 % posla 56 / 64, **75 % 55 / 64, 50 % 55 / 64**, 25 % 41 / 64 (5 malim, 2 lažna reza = 0,06 / min). Pola posla kaskade troši se na mjesta s tragom koji ništa ne donose. Proizvod kaskada (zadano): čuje se 7 / 64 kao u M17 (bez pogoršanja).
+- Sljedeće: M18.1c (rezerva u granici za ostatak plan.py i stvarno trajanje karte; ili kaskada samo na prvih ~50 % po važnosti i na brzom računalu — ista točnost, pola vremena).
+
