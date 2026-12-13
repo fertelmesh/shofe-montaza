@@ -21,6 +21,9 @@ name: mjerenje lanca podcasta
 # ugašena prije kraja; teme (poglavlja) i oznake (bljesak u svim kamerama + ton u diktafonu). Provjere: sinkro
 # ≤ 1 kadar, slika = zvuk u gotovom videu (≤ 45 ms), poglavlja na početku teme, kamera prati govornika.
 # PR vrti 15 min FLEURS-a u autu (0 dB) Parakeetom, bez usporedbe whispera (manje minuta, #36).
+# M18.1a: `poluglas: veliki` = veliki model poluglasa skinut kao `doctor.py --preuzmi poluglas` (M17) → plan.py ide
+# kaskadom kao kod Marka; sažetak ima „do prvog prijedloga montaže” (karta + plan) i vrijeme / rezove poluglasa.
+# PR ga vrti s velikim (to je ono što PR mijenja), mjesečno bez (isti brojevi kroz vrijeme).
 
 on:
   schedule:
@@ -48,6 +51,9 @@ on:
       buka:
         description: "auto: demand (snimka auta), unutrasnjost ili sinteticka"
         default: "demand"
+      poluglas:
+        description: "M18.1a: mali (bez velikog modela poluglasa) ili veliki (preuzet, plan.py ide kaskadom)"
+        default: "mali"
   pull_request:
     paths:
       - tests/mjerenje_lanca.py
@@ -61,6 +67,7 @@ env:
   USPOREDI: ${{ inputs.usporedi || (github.event_name == 'pull_request' && 'nista' || 'parakeet') }}
   AUTO: ${{ inputs.auto || (github.event_name == 'pull_request' && '0' || '') }}
   BUKA: ${{ inputs.buka || 'demand' }}
+  POLUGLAS: ${{ inputs.poluglas || (github.event_name == 'pull_request' && 'veliki' || 'mali') }}
 
 concurrency:
   group: lanac-${{ github.ref }}
@@ -130,6 +137,12 @@ jobs:
         with:
           path: ${{ runner.temp }}/shofe-modeli/parakeet-tdt-0.6b-v3-fp32
           key: shofe-parakeet-fp32-v1-${{ runner.os }}
+      # M18.1a: veliki model poluglasa (~815 MB, izdanje poluglas-w2vbert-v1) — svoja predmemorija
+      - uses: actions/cache@v5
+        if: env.POLUGLAS == 'veliki'
+        with:
+          path: ${{ runner.temp }}/shofe-modeli/poluglas-w2vbert-v1
+          key: shofe-poluglas-w2vbert-v1-${{ runner.os }}
       - name: ffmpeg (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
@@ -156,7 +169,7 @@ jobs:
           PYTHONUTF8: "1"
           SHOFE_MODELI: ${{ runner.temp }}/shofe-modeli
           HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
-        run: python tests/mjerenje_lanca.py --samo-modeli --model ${{ inputs.model || 'large-v3-turbo' }} --motor ${{ env.MOTOR }} --usporedi ${{ env.USPOREDI }}
+        run: python tests/mjerenje_lanca.py --samo-modeli --model ${{ inputs.model || 'large-v3-turbo' }} --motor ${{ env.MOTOR }} --usporedi ${{ env.USPOREDI }} --poluglas ${{ env.POLUGLAS }}
       - uses: actions/download-artifact@v4
         with:
           name: epizoda-zvuk
@@ -170,7 +183,7 @@ jobs:
           PYTHONUTF8: "1"
           SHOFE_MODELI: ${{ runner.temp }}/shofe-modeli
           HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
-        run: python tests/mjerenje_lanca.py ep --model ${{ inputs.model || 'large-v3-turbo' }} --motor ${{ env.MOTOR }} --usporedi ${{ env.USPOREDI }}
+        run: python tests/mjerenje_lanca.py ep --model ${{ inputs.model || 'large-v3-turbo' }} --motor ${{ env.MOTOR }} --usporedi ${{ env.USPOREDI }} --poluglas ${{ env.POLUGLAS }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -187,4 +200,5 @@ jobs:
             ep/projekt/transcript_parakeet.json
             ep/projekt/reel_v1.poglavlja.txt
             ep/projekt/sinkro.png
+            ep/projekt/edit.json
           retention-days: 90

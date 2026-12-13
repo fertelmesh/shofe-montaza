@@ -146,7 +146,7 @@ def test_izmjeri_s_laznim_koracima(tmp_path, monkeypatch):
     monkeypatch.setattr(ML, "pokreni", lazni)
     monkeypatch.setattr(ML, "provjera_sinkro", lambda proj, ref=None: [{"provjera": "sinkro x", "ok": True, "opis": "ok"}])
     modeli = []
-    monkeypatch.setattr(ML, "pripremi_modele", lambda model, ispis, motori=("whisper",): modeli.append(model) or [])
+    monkeypatch.setattr(ML, "pripremi_modele", lambda model, ispis, motori=("whisper",), **k: modeli.append(model) or [])
     rez = ML.izmjeri(rad, model="referenca", ispis=lambda *a, **k: None)
     assert modeli == ["referenca"]                         # modeli prije prvog koraka, izvan mjerenja
     assert [p[0] for p in pozvani] == ["sinkro", "rezija_1", "govornici", "nastupi", "rezija_2", "rezija_izmjena",
@@ -329,7 +329,7 @@ def test_izmjeri_parakeet_usporedba_whisper(tmp_path, monkeypatch):
 
     monkeypatch.setattr(ML, "pokreni", lazni)
     modeli = []
-    monkeypatch.setattr(ML, "pripremi_modele", lambda model, ispis, motori=("whisper",): modeli.append(motori) or [])
+    monkeypatch.setattr(ML, "pripremi_modele", lambda model, ispis, motori=("whisper",), **k: modeli.append(motori) or [])
     rez = ML.izmjeri(rad, ispis=lambda *a, **k: None, motor="parakeet", usporedi="whisper", do="nastupi")
     assert modeli == [("whisper", "parakeet")]
     assert (proj / "transcript_whisper.json").exists() and (proj / "transcript.json").exists()
@@ -570,3 +570,94 @@ def test_mreza_iz_transkripta(tmp_path):
     assert ML.mreza_iz(f) == {"dijelova": 2, "od": 9}
     f.write_text(json.dumps({"words": [], "obrada": {}}), encoding="utf-8")
     assert ML.mreza_iz(f) is None and ML.mreza_iz(tmp_path / "nema.json") is None
+
+
+def test_pripremi_modele_poluglas(monkeypatch):
+    """M18.1a: `--poluglas veliki` skine i veliki model poluglasa (kao `doctor.py --preuzmi poluglas`)."""
+    import sys
+    import types
+    pozvani = []
+    for ime, fn in (("govornici", "ensure_models"), ("nastupi", "ensure_model"), ("smijeh", "ensure_model")):
+        m = types.ModuleType(ime)
+        setattr(m, fn, lambda: None)
+        monkeypatch.setitem(sys.modules, ime, m)
+    fw = types.ModuleType("faster_whisper")
+    fw.download_model = lambda m: None
+    monkeypatch.setitem(sys.modules, "faster_whisper", fw)
+    pb = types.ModuleType("poluglas_bert")
+    pb.ensure_model = lambda ispis=print: pozvani.append("poluglas")
+    monkeypatch.setitem(sys.modules, "poluglas_bert", pb)
+    tiho = lambda *a, **k: None  # noqa: E731
+    assert ML.pripremi_modele("small", tiho) == [] and pozvani == []
+    assert ML.pripremi_modele("small", tiho, poluglas="veliki") == [] and pozvani == ["poluglas"]
+    pozvani.clear()
+    assert ML.main(["--samo-modeli", "--model", "small", "--poluglas", "veliki"]) == 0 and pozvani == ["poluglas"]
+
+
+@pytest.mark.parametrize("poluglas", ["mali", "veliki"])
+def test_izmjeri_do_prvog_prijedloga_i_poluglasovi(tmp_path, monkeypatch, poluglas):
+    """M18.1a: sažetak „do prvog prijedloga montaže" = karta + plan; poluglasovi iz edit.json (model, vrijeme
+    kaskade, dio snimke, rezovi u minuti) u tablici; okolina koraka bira mali / auto (kaskada)."""
+    rad = tmp_path / "ep"
+    (rad / "snimke").mkdir(parents=True)
+    ref = _ref(600.0)
+    (rad / "referenca.json").write_text(json.dumps(ref), encoding="utf-8")
+    okoline = []
+
+    def lazni(ime, args, log, ispis=print):
+        okoline.append(dict(ML.ENV_KORAKA))
+        proj = rad / "projekt"
+        proj.mkdir(exist_ok=True)
+        if ime == "rezija_1":
+            (proj / "rezija.json").write_text(json.dumps({"pocetak": 0.0}), encoding="utf-8")
+        if ime == "plan":
+            e = {"poluglasovi": [{"od": 1.0, "do": 1.3}, {"od": 5.0, "do": 5.2, "zadrzi": True},
+                                 {"od": 9.0, "do": 9.4}]}
+            if poluglas == "veliki":
+                e.update(poluglasovi_model="kaskada", poluglasovi_s=75.0, poluglasovi_udio=0.32)
+            else:
+                e["poluglasovi_model"] = "mali"
+            (proj / "edit.json").write_text(json.dumps(e), encoding="utf-8")
+        return {"korak": ime, "sekundi": 30.0 if ime == "plan" else 60.0, "ram_gb": 0.4, "kod": 0, "ok": True,
+                "kraj_ispisa": []}
+
+    monkeypatch.setattr(ML, "pokreni", lazni)
+    monkeypatch.setattr(ML, "provjera_sinkro", lambda proj, ref=None: [])
+    modeli = []
+    monkeypatch.setattr(ML, "pripremi_modele", lambda *a, **k: modeli.append(k.get("poluglas")) or [])
+    rez = ML.izmjeri(rad, model="referenca", ispis=lambda *a, **k: None, do="plan", poluglas=poluglas)
+    assert modeli == [poluglas] and rez["poluglas"] == poluglas
+    assert all(o["SHOFE_POLUGLAS_VELIKI"] == ("0" if poluglas == "mali" else "auto") for o in okoline)
+    s = rez["sazetak"]
+    # govornici + nastupi + analiza = 3 × 60 s, + plan 30 s; epizoda 10 min → × 6
+    assert s["karta_60"] == pytest.approx(3 * 60 * 6) and s["prijedlog_60"] == pytest.approx((3 * 60 + 30) * 6)
+    assert not s["prijedlog_potpun"]                      # transkripcija preskočena (referenca)
+    pg = rez["poluglasovi"]
+    assert pg["rezova"] == 2 and pg["rezova_min"] == pytest.approx(0.2)
+    t = ML.tablica(rez)
+    assert "**Do prvog prijedloga montaže** (karta + plan) za 60 min: **21.0 min** (nepotpuno)" in t
+    assert f"poluglas: {poluglas}" in t and "izrezano 2 (0,2 u minuti)" in t
+    if poluglas == "veliki":
+        assert pg["model"] == "kaskada" and pg["s_po_min"] == pytest.approx(7.5)
+        assert "veliki model 75 s (7,5 s po minuti zvuka, 32 % snimke; za 60 min 7.5 min)" in t
+    else:
+        assert pg["model"] == "mali" and "s_po_min" not in pg and "model mali;" in t
+
+
+def test_poluglasovi_proracun_i_bez_edita(tmp_path):
+    assert ML.poluglasovi_iz(tmp_path / "nema.json", 600) is None and ML.opis_poluglasova(None, 600) is None
+    (tmp_path / "edit.json").write_text(json.dumps({"poluglasovi_model": "mali", "poluglasovi": [],
+                                                    "poluglasovi_proracun": {"procjena_s": 1500, "granica_s": 1200}}),
+                                        encoding="utf-8")
+    p = ML.poluglasovi_iz(tmp_path / "edit.json", 3600)
+    t = ML.opis_poluglasova(p, 3600)
+    assert p["rezova"] == 0 and "kaskada preskočena — procjena 25.0 min > granica 20.0 min" in t
+
+
+def test_lanac_yml_poluglas():
+    """M18.1a: PR vrti lanac s velikim modelom poluglasa (svoja predmemorija), mjesečno bez; edit.json u artefaktu."""
+    from pathlib import Path
+    yml = (Path(ML.__file__).resolve().parent.parent / ".github" / "workflows" / "lanac.yml").read_text(encoding="utf-8")
+    assert "POLUGLAS: ${{ inputs.poluglas || (github.event_name == 'pull_request' && 'veliki' || 'mali') }}" in yml
+    assert yml.count("--poluglas ${{ env.POLUGLAS }}") == 2
+    assert "shofe-modeli/poluglas-w2vbert-v1" in yml and "ep/projekt/edit.json" in yml

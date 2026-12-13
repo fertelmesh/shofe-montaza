@@ -45,6 +45,10 @@ PJESMA_PREKLOP = 0.9
 MOTORI = ("whisper", "parakeet")
 USPOREDBA = "transkripcija_"   # + motor: transkripcija drugim motorom na istom stroju (dodatno, M7.5b4c3)
 UBRZANJE_CILJ = 2.0            # ODLUKE M7.5b4a: Parakeet zadan samo ako je ≥ 2× brži od whispera
+# M18.1a: do prvog prijedloga montaže Marko čeka kartu + plan.py (plan od M17 traži poluglasove iz zvuka; s
+# preuzetim velikim modelom duga snimka ide kaskadom, 5–13 s po minuti zvuka) — mjeri se uz kartu
+PRIJEDLOG = KARTA + ("plan",)
+POLUGLAS = ("mali", "veliki")  # veliki = `doctor.py --preuzmi poluglas` (M17), plan.py sam bira kaskadu
 # M7.5b4c3c: na pravom govoru (FLEURS) „glas" je spol, a ne jedna osoba (FLEURS nema oznaku govornika) — provjere
 # govornika i kamera po glasu se zapišu, ali ne ruše posao (Marko i Ivan su dvije osobe, ovdje je glas 10+ ljudi)
 NAPOMENA_FLEURS = "FLEURS: glas = spol, više ljudi po glasu — ne ruši posao"
@@ -92,13 +96,16 @@ def koraci(snim, proj, model, motor="whisper", usporedi=None):
     ]
 
 
+# varijable okoline za svaki korak lanca (izmjeri ih postavi; M18.1a)
+ENV_KORAKA = {}
+
 # koraci čiji izlazni kod nije 0 iako su napravili posao (analyze.py: „Claude, napiši teme")
 DOPUSTEN_KOD = {"analiza": {0, 1}}
 
 
 def pokreni(ime, args, log, ispis=print):
     t0 = time.perf_counter()
-    env = dict(os.environ, PYTHONUTF8="1")
+    env = dict(os.environ, PYTHONUTF8="1", **ENV_KORAKA)
     with open(log, "w", encoding="utf-8") as f:
         p = subprocess.Popen([sys.executable, str(SCRIPTS / args[0]), *args[1:]], stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env)
@@ -701,6 +708,12 @@ def tablica(rez):
                   f"(cilj {fmt_min(CILJ_KARTA)}{'' if s['karta_potpuna'] else ', bez transkripcije'}). "
                   f"**Cijeli lanac** za 60 min (bez dodatnih): {fmt_min(s['ukupno_60'])}. Najveći RAM: {s['ram_vrh']} GB "
                   f"({s['ram_korak']}).", ""]
+    if s.get("prijedlog_60") is not None:
+        redci[-1:-1] = ["", f"**Do prvog prijedloga montaže** (karta + plan) za 60 min: **{fmt_min(s['prijedlog_60'])}**"
+                        f"{'' if s.get('prijedlog_potpun') else ' (nepotpuno)'} — poluglas: {rez.get('poluglas', 'mali')}."]
+    pg = opis_poluglasova(rez.get("poluglasovi"), ep)
+    if pg:
+        redci[-1:-1] = ["", pg]
     redci += tablica_motora(rez)
     redci += ["| provjera točnosti | | |", "|---|---|---|"]
     redci += [f"| {p['provjera']} | {'✅' if p['ok'] else '⚠️' if p.get('informativno') else '❌'} | {p['opis']}"
@@ -741,7 +754,7 @@ def tablica_motora(rez):
     return ["#### Usporedba motora (isti stroj)", ""] + redci + [""]
 
 
-def pripremi_modele(model="large-v3-turbo", ispis=print, motori=("whisper",)):
+def pripremi_modele(model="large-v3-turbo", ispis=print, motori=("whisper",), poluglas="mali"):
     """Svi modeli lanca skinu se na početku, izvan mjerenja (M7.3d1): u lanac.yml se model govornika skidao
     tek nakon ~45 min posla i GitHub je vratio „HTTP 618 jwt:expired". Vrati popis grešaka (prazan = sve tu)."""
     greske = []
@@ -752,7 +765,9 @@ def pripremi_modele(model="large-v3-turbo", ispis=print, motori=("whisper",)):
                     ("whisper", lambda: None if model == "referenca" or "whisper" not in motori
                      else __import__("faster_whisper").download_model(model)),
                     ("parakeet", lambda: __import__("parakeet").ensure_model(kvant="fp32", ispis=ispis)
-                     if "parakeet" in motori else None)):
+                     if "parakeet" in motori else None),
+                    ("poluglas", lambda: __import__("poluglas_bert").ensure_model(ispis=ispis)
+                     if poluglas == "veliki" else None)):
         t0 = time.perf_counter()
         try:
             fn()
@@ -763,8 +778,12 @@ def pripremi_modele(model="large-v3-turbo", ispis=print, motori=("whisper",)):
     return greske
 
 
-def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", usporedi=None):
+def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", usporedi=None, poluglas="mali"):
     rad = Path(rad)
+    # M18.1a: „mali" = kao bez preuzetog velikog modela, i kad je slučajno u predmemoriji modela; „veliki" = zadano
+    # ponašanje proizvoda (auto: kaskada uz granicu vremena)
+    ENV_KORAKA.clear()
+    ENV_KORAKA["SHOFE_POLUGLAS_VELIKI"] = "0" if poluglas == "mali" else "auto"
     ref = _load(rad / "referenca.json")
     snim, proj = rad / "snimke", rad / "projekt"
     (rad / "logovi").mkdir(exist_ok=True)
@@ -775,11 +794,11 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
     t_opis = next(o for i, _, o in koraci_ if i == "transkripcija")
     rez = {"sustav": f"{platform.system()} {platform.release()}", "jezgre": os.cpu_count(), "model": model,
            "govor": "fleurs" if je_fleurs(ref) else "espeak", "motor": motor, "motor_opis": t_opis, "usporedi": usporedi,
-           "procesor": procesor.podaci().get("naziv"),
+           "procesor": procesor.podaci().get("naziv"), "poluglas": poluglas,
            "trajanje_epizode": ref["trajanje"], "koraci": [], "provjere": []}
     ispis("== modeli (ne broji se u vrijeme)", flush=True)
     motori = tuple(m for m in MOTORI if m in (motor, usporedi))
-    pripremi_modele(model, ispis, motori)   # greška se ovdje samo ispiše; korak koji treba model javi je sam
+    pripremi_modele(model, ispis, motori, poluglas=poluglas)   # greška se ovdje samo ispiše; korak koji treba model javi je sam
     for ime, args, opis in koraci_:
         ispis(f"== {ime}: {opis}", flush=True)
         if args is None:
@@ -794,6 +813,8 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
         if ime == "plan" and k["ok"] and ref.get("oznake"):
             ispis(f"   ponovljeni pokušaji provjereni prema referenci: vraćeno {potvrdi_pokusaje(proj)} (kao Claude u "
                   "koraku 7)", flush=True)
+        if ime == "plan" and k["ok"]:
+            rez["poluglasovi"] = poluglasovi_iz(proj / "edit.json", ref["trajanje"])
         if ime.startswith(USPOREDBA):
             # transkript drugog motora sačuvaj za ocjenu; glavni korak napiše svoj transcript.json
             t = proj / "transcript.json"
@@ -847,14 +868,52 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
     ep = ref["trajanje"]
     karta = [k for k in mj if k["korak"] in KARTA]
     vrh = max(mj, key=lambda k: k["ram_gb"] or 0, default={"ram_gb": None, "korak": "–"})
+    prijedlog = [k for k in mj if k["korak"] in PRIJEDLOG]
     rez["sazetak"] = {"karta_60": round(sum(k["sekundi"] for k in karta) * 3600 / ep, 1),
                       "karta_potpuna": len(karta) == len(KARTA),
+                      "prijedlog_60": round(sum(k["sekundi"] for k in prijedlog) * 3600 / ep, 1),
+                      "prijedlog_potpun": len(prijedlog) == len(PRIJEDLOG),
                       "ukupno_60": round(sum(k["sekundi"] for k in mj if not je_dodatno(k["korak"])) * 3600 / ep, 1),
                       "ram_vrh": vrh["ram_gb"], "ram_korak": vrh["korak"]}
     rez["sazetak"].update(usporedba_motora(rez, ocjene, motor, ep))
     rez["ok"] = all(k["ok"] for k in rez["koraci"]) and all(p["ok"] for p in rez["provjere"] if not p.get("informativno"))
     (rad / "lanac.json").write_text(json.dumps(rez, ensure_ascii=False, indent=1), encoding="utf-8")
     return rez
+
+
+def poluglasovi_iz(path, trajanje):
+    """Što je plan.py napravio s poluglasovima (edit.json, M17): model, koliko je trajao veliki / kaskada, dio
+    posla, granica vremena, broj rezova i rezova u minuti (na FLEURS-u — čitani govor, gotovo bez „eee” — rez je
+    skoro uvijek lažan, M17.2a). None bez edit.json."""
+    try:
+        e = _load(path)
+    except (OSError, ValueError):
+        return None
+    pg = e.get("poluglasovi") or []
+    rez = sum(1 for z in pg if isinstance(z, dict) and z.get("zadrzi") is not True)
+    out = {"model": e.get("poluglasovi_model"), "rezova": rez,
+           "rezova_min": round(rez * 60 / trajanje, 2) if trajanje else None,
+           "sekundi": e.get("poluglasovi_s"), "udio": e.get("poluglasovi_udio"),
+           "proracun": e.get("poluglasovi_proracun")}
+    if out["sekundi"] is not None and trajanje:
+        out["s_po_min"] = round(out["sekundi"] * 60 / trajanje, 1)
+    return out
+
+
+def opis_poluglasova(p, ep):
+    """Redak za tablicu: model, vrijeme velikog modela za 60 min, rezovi."""
+    if not p:
+        return None
+    t = f"**Poluglasovi u plan.py**: model {p.get('model') or 'nijedan'}"
+    if p.get("sekundi") is not None:
+        t += (f", veliki model {fmt_min(p['sekundi'])} ({str(p.get('s_po_min')).replace('.', ',')} s po minuti zvuka"
+              + (f", {100 * p['udio']:.0f} % snimke" if p.get("udio") is not None else "")
+              + f"; za 60 min {fmt_min(p['sekundi'] * 3600 / ep)})")
+    if p.get("proracun"):
+        t += (f", kaskada preskočena — procjena {fmt_min(p['proracun'].get('procjena_s'))} > granica "
+              f"{fmt_min(p['proracun'].get('granica_s'))}")
+    t += f"; izrezano {p['rezova']} ({str(p.get('rezova_min')).replace('.', ',')} u minuti)."
+    return t
 
 
 def mreza_iz(path):
@@ -894,16 +953,20 @@ def main(argv=None):
     ap.add_argument("--motor", default="whisper", choices=MOTORI, help="motor transkripcije u lancu")
     ap.add_argument("--usporedi", default=None, choices=(*MOTORI, "nista"),
                     help="prije transkripcije izmjeri i ovaj motor na istom stroju (dodatno, ne broji se u lanac)")
+    ap.add_argument("--poluglas", default="mali", choices=POLUGLAS,
+                    help="veliki = skini veliki model poluglasa (kao `doctor.py --preuzmi poluglas`): plan.py ide "
+                         "kaskadom; mali = bez njega (M18.1a)")
     ap.add_argument("--do", help="stani nakon ovog koraka (npr. rezija_2)")
     ap.add_argument("--samo-modeli", action="store_true",
                     help="samo skini modele (prvi korak posla u CI-ju, dok je veza svježa) i izađi")
     a = ap.parse_args(argv)
     usporedi = None if a.usporedi in (None, "nista", a.motor) else a.usporedi
     if a.samo_modeli:
-        return 1 if pripremi_modele(a.model, motori=tuple(m for m in MOTORI if m in (a.motor, usporedi))) else 0
+        return 1 if pripremi_modele(a.model, motori=tuple(m for m in MOTORI if m in (a.motor, usporedi)),
+                                    poluglas=a.poluglas) else 0
     if not a.rad:
         ap.error("treba mapa RAD")
-    rez = izmjeri(a.rad, a.model, a.do, motor=a.motor, usporedi=usporedi)
+    rez = izmjeri(a.rad, a.model, a.do, motor=a.motor, usporedi=usporedi, poluglas=a.poluglas)
     t = tablica(rez)
     print("\n" + t)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
