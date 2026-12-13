@@ -2,6 +2,28 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-13 — M18.4b3b: gornja granica titla po govorniku — segmentacija nije uzrok, nego riječi u preklopu
+
+- **Pitanje (M18.4b3b):** nakon #225 titl po govorniku na AMI-ju i dalje miješa govornike u 9–32 % titlova. Koliko od toga ide na segmentaciju (govornici.json), koliko na pripisivanje riječi odsječcima (`govornici.assign_words`), a koliko na samo pravilo upadice (kratka potvrda drugoga ostaje u titlu onoga tko nije završio rečenicu)?
+- **Mjerenje (proizvod za Marka isti, 0.99.46):** `mjerenje_govornika.titl_po_govorniku` isti titl računa i sa **savršenim odsječcima** (`odsjecci_reference`: riječi istog govornika iz oznaka AMI-ja spojene preko pauza < 0,5 s, kao `MIN_PAUZA`; odsječci različitih govornika se preklapaju) i sa **savršenim riječima** (svaka riječ svoj pravi govornik). Uzroci riječi u tuđem titlu (`statistika_titla`): riječ dobila krivog govornika (G → pravi po većini riječi), od toga u preklopu (riječ se u vremenu preklapa s riječju drugoga, `rijeci_u_preklopu`), i riječ pravog govornika u tuđem titlu po pravilu. Varijante: titl bez pravila upadice (`UPADICA_RIJECI = 0`) i riječ u preklopu odsječaka → govornik kraćeg odsječka (`assign_words(preklop="kraci")`, mjerni prekidač `SHOFE_GOVORNICI_PREKLOP=kraci`; riječ „znatno” u odsječku kad ga pokriva ≥ 50 %). Računa se iz istih govornici.json, bez novog pokretanja modela.
+- **Rezultat (CI, PR #226, posao `ami`; auto i `--broj` isto):**
+
+  | snimka | miješanih titlova: govornici.json → savršeni odsječci → savršene riječi | tuđe riječi: krivog govornika (u preklopu) / po pravilu | bez pravila upadice (govornici.json / savršene riječi) · titlova savršene | kraći odsječak (govornici.json / savršeni odsječci) |
+  |---|---|---|---|---|
+  | EN2002a | 32 → 31 → **23 %** | 705 (695) / 239 | 32 / **0 %** · 1404 → 1600 | 30 / 26 % |
+  | ES2002a | 21 → 20 → **17 %** | 103 (103) / 38 | 21 / 0 % · 417 → 444 | 19 / 17 % |
+  | IS1009a | 30 → 28 → **24 %** | 159 (153) / 36 | 30 / 0 % · 324 → 358 | 29 / 23 % |
+  | TS3003a | 9 → 10 → **8 %** | 53 (49) / 8 | 9 / 0 % · 417 → 423 | 9 / 7 % |
+  | EN2002a + buka 10 / 5 dB | 32 / 34 → 31 → 23 % | 603 (587) / 359 | 32–34 / 0 % | 31–34 / 26 % |
+
+- **Zaključak:**
+  1. **Segmentacija nije usko grlo** — savršeni odsječci spuste miješanje samo 0–3 boda (i u buci). Popravak u govornici.py (model, grupiranje) titlu ne bi pomogao.
+  2. **Najveći dio je pripisivanje riječi u preklopu:** 92–100 % riječi krivog govornika u tuđem titlu preklapa se s riječju drugoga. I sa savršenim odsječcima `assign_words` takvu riječ ne zna pripisati (dva odsječka je pokrivaju jednako; izglađivanje otoka vrati potvrdu onome tko govori). Kraći odsječak pomaže sa savršenim odsječcima (31 → 26 %), sa stvarnima malo (32 → 30 %, ES2002a 21 → 19 %) — stvarni odsječci nemaju točne granice kratke potvrde.
+  3. **Ostatak (8–24 %) je pravilo upadice samo po sebi:** sa savršenim riječima bez pravila miješanja nema, ali titlova je do 14 % više (EN2002a 1404 → 1600), sve kratke potvrde same na ekranu.
+  4. **Ograda:** „savršen transkript” AMI-ja ima i riječi u preklopu koje stvarno prepoznavanje govora (Parakeet / Whisper na zvuku svih mikrofona) često ne napiše — kratka potvrda preko tuđe rečenice obično nestane iz transkripta. Dio miješanja na AMI-ju zato kod Marka ni ne postoji.
+- **Odluka:** proizvod ostaje isti (prekidač `kraci` samo za mjerenje). Sljedeće (M18.4b3c): pripisivanje riječi u preklopu po tome koliko riječ stane u kraći odsječak (cijela riječ unutar kratkog odsječka → njegov govornik, riječ koja viri van → duži), mjereno sa stvarnim i savršenim odsječcima; i provjera koliko riječi u preklopu stvarno prepoznavanje uopće napiše. Pitanje treba li kratka potvrda drugoga uopće biti u titlu (izostaviti je, kao u titlovima za čujuće) — odluka o izgledu, nakon M18.4b3c.
+- **Izvori:** AMI Meeting Corpus, ručne oznake riječi (CC BY 4.0) — https://groups.inf.ed.ac.uk/ami/corpus/ ; posao `ami` u PR #226.
+
 ## 2026-12-13 — M18.4b3a: titl po govorniku — novi govornik = novi titl, kratka izmjena s crticom (0.99.46)
 
 - **Pitanje (M18.4b3 „kratke potvrde preko tuđeg govora u titlu po govorniku”):** pregledom koda — titl po govorniku nije postojao. `titlovi.py` (SRT) i `render.chunk_words` (upisani titl) lomili su samo na kraju rečenice, stanci i duljini; govornik (`g` iz `govornici.load_words`) nije ni stizao do njih (render i `cues_for` čitali su sirovi transcript.json). U epizodi su se kraj jedne i početak tuđe rečenice znali naći u istom titlu.

@@ -2318,3 +2318,11 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo. Ako u epizodi titl s crticom („- … / - …”) ne voliš, ili bi radije ime govornika u titlu, reci.
 - PR #225. Sljedeće: M18.4b3b (gornja granica titla sa savršenim govornicima na AMI-ju).
 
+
+## 2026-12-13 22:10 — M18.4b3b Gornja granica titla po govorniku (mjerenje, proizvod isti 0.99.46)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov); #225 bio je spojen. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212 bez Markova odgovora. M7.5b5 preskočen kao i dosad (uvjetan), M18.4b1c blokiran.
+- Novo (mjerenje): `mjerenje_govornika.py` isti titl i sa **savršenim odsječcima** (iz oznaka riječi AMI-ja, pauze < 0,5 s spojene) i sa **savršenim riječima**; uzroci riječi u tuđem titlu (krivi govornik riječi / od toga u preklopu / pravilo upadice); titl bez pravila upadice; nova tablica „Gornja granica titla po govorniku” u poslu `ami`. Mjerni prekidač `SHOFE_GOVORNICI_PREKLOP=kraci` (`assign_words(preklop=…)`: riječ u preklopu dvaju odsječaka → govornik kraćeg), zadano isključen. SKILL.md.
+- **Rezultat (AMI, CI):** miješanih titlova govornici.json → savršeni odsječci → savršene riječi: **EN2002a 32 → 31 → 23 %, ES2002a 21 → 20 → 17 %, IS1009a 30 → 28 → 24 %, TS3003a 9 → 10 → 8 %** (u buci isto). Segmentacija nije uzrok (0–3 boda). Od tuđih riječi s krivim govornikom 92–100 % je u preklopu — `assign_words` ne zna komu dati riječ koju pokrivaju dva odsječka (ni sa savršenima). Ostatak je pravilo upadice (bez njega 0 %, ali EN2002a 1404 → 1600 titlova). Kraći odsječak: savršeni 31 → 26 %, stvarni 32 → 30 %. Ograda: AMI ima i riječi u preklopu koje stvarno prepoznavanje često ne napiše. ODLUKE.md.
+- Testovi: `test_titl_govornik.py` +3 (savršeni odsječci i riječi u preklopu, kraći odsječak i prekidač, gornja granica s uzrocima i tablicom). Lokalno titl_govornik, govornici_ami, grupiranje, titlovi, titlovi_lice, govornici, verzija: 84 zelenih; CI ami, mjeri, transkripcija zeleni.
+- Za Marka: ništa novo.
+- PR #226. Sljedeće: M18.4b3c (riječ u preklopu po tome stane li cijela u kraći odsječak), pa M18.4b3d (treba li kratka potvrda drugoga uopće u titl).
