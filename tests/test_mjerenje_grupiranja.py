@@ -218,3 +218,115 @@ def test_zamjena_ne_dira_gosta_ni_bez_broja():
     i2 = {}
     govornici.grupiraj(raw, embs, n=None, info=i2)
     assert "zamjene" not in i2
+
+
+# ---------------------------------------------------------------- M19.1c2: centriranje glasova (mjerni prekidač)
+
+def _bucni_s_zajednickim_smjerom(seed=7, dim=48, buka=2.2):
+    """Tri govornika kao sinteticki(), ali svakom glasu dodan isti smjer (buka): sirove sličnosti različitih
+    ljudi ~0,8, pa grupiranje s --broj spaja krive; bez zajedničkog smjera glasovi su jasno različiti."""
+    rng = np.random.default_rng(seed)
+    gl = {g: govornici._unit(rng.normal(size=dim)) for g in "ABC"}
+    n = govornici._unit(rng.normal(size=dim))
+    raw, embs, rec = [], [], []
+    t = 0.0
+    for i in range(60):
+        g = "ABC"[i % 3]
+        k = "ABC".index(g) * 2 + (i // 3) % 2
+        embs.append(govornici._unit(gl[g] + buka * n + 0.3 * rng.normal(size=dim)))
+        raw.append((t, t + 3.0, k))
+        rec.append({"s": t, "e": t + 3.0, "govornik": g})
+        t += 3.2
+    return raw, embs, {"recenice": rec, "trajanje": t}, n
+
+
+def test_centriraj_bez_prekidaca_isti_glasovi(monkeypatch):
+    raw, embs, _ = sinteticki()
+    monkeypatch.delenv(govornici.CENTAR_ENV, raising=False)
+    assert govornici.nacin_centra() == ""
+    assert govornici.centriraj(raw, embs, n=3) is embs                 # Markov Shofe: isti popis
+    monkeypatch.setenv(govornici.CENTAR_ENV, "nešto")
+    assert govornici.nacin_centra() == "" and govornici.centriraj(raw, embs) is embs
+    for v in ("svi", "SITNI", " grupe "):
+        monkeypatch.setenv(govornici.CENTAR_ENV, v)
+        assert govornici.nacin_centra() == v.strip().lower()
+
+
+def test_centriraj_makne_zajednicki_smjer():
+    raw, embs, _, n = _bucni_s_zajednickim_smjerom()
+    embs[4] = None
+    assert np.mean([float(v @ n) for v in embs if v is not None]) > 0.6
+    for nacin in govornici.CENTRI:
+        info = {}
+        c = govornici.centriraj(raw, embs, nacin=nacin, n=3, info=info)
+        assert c[4] is None and len(c) == len(embs)
+        assert all(abs(float(np.linalg.norm(v)) - 1.0) < 1e-5 for v in c if v is not None)
+        assert abs(np.mean([float(v @ n) for v in c if v is not None])) < 0.3, nacin   # bilo ~0,7
+        assert info["centar"]["nacin"] == nacin and info["centar"]["duljina"] > 0.6
+
+
+def test_centar_sitni_i_grupe_ne_vuce_prema_glavnom_govorniku():
+    """Glavni govornik s 10× više govora: prosjek `svi` mu je blizu, `sitni` / `grupe` jednako daleko od svih."""
+    rng = np.random.default_rng(11)
+    gl = [govornici._unit(rng.normal(size=40)) for _ in range(3)]
+    raw, embs, t = [], [], 0.0
+    for g, n in ((0, 40), (1, 4), (2, 4)):
+        for i in range(n):
+            raw.append((t, t + 3.0, g * 2 + i % 2))
+            embs.append(govornici._unit(gl[g] + 0.1 * rng.normal(size=40)))
+            t += 3.2
+    m_svi = govornici.prosjecni_glas(raw, embs, "svi")
+    blizina = lambda m: [float(govornici._unit(m) @ x) for x in gl]
+    assert blizina(m_svi)[0] > 0.9
+    for nacin in ("sitni", "grupe"):
+        b = blizina(govornici.prosjecni_glas(raw, embs, nacin, n=3))
+        assert max(b) - min(b) < 0.15, (nacin, b)
+    assert govornici.prosjecni_glas(raw, [None] * len(raw), "svi") is None
+
+
+def test_usporedi_centar_vrati_izgubljenog_govornika(tmp_path, monkeypatch):
+    raw, embs, ref, _ = _bucni_s_zajednickim_smjerom(buka=4.0)
+    dump = govornici.spremi_glasove(raw, embs, 3, put=str(tmp_path / "d.npz"))
+    p = mgr.spremi_paket(tmp_path / "paket_b_savrseni.npz", dump, ref, "b", "savrseni")
+    monkeypatch.setenv(govornici.CENTAR_ENV, "svi")                     # ocijeni_paket ga mora ignorirati …
+    _, zapisi = mgr.usporedi([p], ["zadano", "centar_svi", "centar_sitni", "centar_grupe"])
+    assert govornici.os.environ[govornici.CENTAR_ENV] == "svi"           # … i vratiti kako je bilo
+    r = {z["nacin"]: z for z in zapisi}
+    for nacin in ("centar_svi", "centar_sitni", "centar_grupe"):
+        assert r[nacin]["grupirano"] == 1.0 and r[nacin]["govornika"] == 3, nacin
+    tab, gz = mgr.granice([p], "centar_sitni")
+    assert gz[0]["prosjek_odsjecak"] == 1.0 and "| b · savrseni |" in tab
+
+
+def test_prekidaci_nacina():
+    assert mgr._prekidaci(None) == {} and mgr._prekidaci("zadano") == {}
+    assert mgr._prekidaci("staro") == {govornici.GRUPIRANJE_ENV: "staro"}
+    assert mgr._prekidaci("centar_grupe") == {govornici.CENTAR_ENV: "grupe"}
+    assert mgr._prekidaci("nesto") == {govornici.GRUPIRANJE_ENV: "nesto"}   # kao do M19.1c1
+    assert mgr._prekidaci({"A": "1"}) == {"A": "1"}
+
+
+def test_workflow_centar_i_predmemorija():
+    wf = (ROOT / ".github" / "workflows" / "grupiranje.yml").read_text(encoding="utf-8")
+    assert "centar_svi,centar_sitni,centar_grupe" in wf
+    assert "actions/cache/save@v5" in wf and "matrix.glas" in wf.split("actions/cache/save@v5")[1].split("- name")[0]
+    skill = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
+    assert "SHOFE_GOVORNICI_CENTAR" in skill
+    src = (ROOT / "shofe-montaza" / "scripts" / "govornici.py").read_text(encoding="utf-8")
+    assert "embs = centriraj(raw, embs" in src.split("def diarize")[1].split("def ")[0]
+
+
+def test_centar_uvjetno_samo_kad_su_govornici_slicni(monkeypatch):
+    bucni, eb, _, _ = _bucni_s_zajednickim_smjerom(buka=4.0)
+    cisti, ec, _ = sinteticki()
+    assert govornici.slicnost_govornika(bucni, eb, n=3) > 0.45 > govornici.slicnost_govornika(cisti, ec, n=3)
+    ib, ic = {}, {}
+    assert govornici.centriraj(bucni, eb, nacin="svi", n=3, prag=0.45, info=ib) is not eb
+    assert govornici.centriraj(cisti, ec, nacin="svi", n=3, prag=0.45, info=ic) is ec
+    assert ib["centar"]["centrirano"] and not ic["centar"]["centrirano"] and ic["centar"]["prag"] == 0.45
+    monkeypatch.setenv(govornici.CENTAR_PRAG_ENV, "0,45")
+    assert govornici.prag_centra() == 0.45
+    monkeypatch.setenv(govornici.CENTAR_PRAG_ENV, "x")
+    assert govornici.prag_centra() is None
+    assert govornici.slicnost_govornika([(0, 3, 0)], [ec[0]]) is None
+    assert mgr._prekidaci("uvjet_sitni")[govornici.CENTAR_PRAG_ENV] == "0.45"
