@@ -829,8 +829,9 @@ def redak_potvrda(t):
 
 def tablica_potvrda(zapisi):
     """M18.4b3d: potvrda slušatelja („yeah”, „mm-hmm”, „aha”) preko tuđe nedovršene rečenice — u titlu onoga tko
-    govori (do 0.99.47) ili izostavljena (zadano od 0.99.48). Uvjet za zadano (ROADMAP): miješanih ≥ 2 boda manje
-    gdje ima preklopa, a izgubljenih riječi onoga tko govori ≤ 10 % izostavljenih."""
+    govori (do 0.99.47) ili izostavljena (zadano od 0.99.48, praksa titlova). Uvjet za zadano: titl nigdje ne miješa
+    više (≤ 0,2 boda), a izgubljenih riječi onoga tko govori ≤ 10 % izostavljenih. AMI (#228): stvarni govornici
+    0–1,1 boda manje, izgubljeno 3 / 48; savršene riječi 7–8 bodova manje, izgubljeno 4 / 360."""
     redci = []
     for z in zapisi:
         for o in z["rezultati"]:

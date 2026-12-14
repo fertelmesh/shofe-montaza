@@ -2,6 +2,26 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-14 — M18.4b3d: potvrda slušatelja preko tuđe nedovršene rečenice izostavlja se iz titla (0.99.48, zadano)
+
+- **Pitanje (M18.4b3d):** #226 je pokazao da pravilo upadice (kratka upadica drugoga ≤ 2 riječi, ≤ 1 s usred nedovršene rečenice ostaje u titlu onoga tko govori, da ga ne lomi) drži 8–24 % miješanih titlova i sa savršenim riječima. Tri mogućnosti: potvrda ostaje u titlu (do 0.99.47: „Mislim da je aha to bitno.”), zaseban titl (lomi rečenicu: bez pravila upadice do 14 % više titlova, kratki titlovi < 1 s), ili se izostavi.
+- **Praksa:** titlovi za čujuće (Marko: reelovi, YouTube, mreže — gleda se i bez zvuka) ne prenose svaki glas: BBC smjernice — oklijevanja („ums and ers”) samo ako su bitna za lik ili radnju; usporedba titlova (OpenSubtitles) i spontanih razgovora (Pilán i sur. 2023) — komunikacijska povratna informacija (potvrde slušatelja) u titlovima je **znatno rjeđa** nego u spontanom govoru, a niječne reakcije razmjerno češće ostaju. Titlovi za gluhe (SDH) bilježe više, ali Shofe nije SDH alat. Shofe već reže poluglasove iz montaže (M10, M17).
+- **Odluka:** `titlovi.bez_potvrda` u SRT-u (`group_words`) i upisanom titlu (`render.komadi_titla`): upadica iz pravila upadice izostavi se kad su sve njene riječi **potvrda slušatelja** (`je_potvrda`): glasovi koji nisu riječ rečenice (`aha`, `mhm`, `mm`, `hm`, `mm-hmm`, `uh-huh`…) uvijek; riječi koje mogu biti i dio rečenice (`da`, `je`, `tako`, `točno`, `dobro`, `ok`, `yeah`, `right`, `okay`…) samo kad imaju svoju interpunkciju (`Da.`, `Yeah,` — ASR ih tad čuje kao zaseban iskaz); upitnik (`Da?`) i niječno (`Ne.`) nikad. Iza završene rečenice to je odgovor i ostaje (crtica). `govornici.assign_words` sad pamti izvorni glas izglađenog otoka (`g0`), pa se izostavi i „aha” koji je segmentacija našla kao zaseban kratak odsječak, a izglađivanje ga dalo onome tko govori; `render.out_words` nosi `g0`. Reel jednog čovjeka isti. `SHOFE_TITL_POTVRDE=zadrzi` = do 0.99.47. Riječi ostaju u transkriptu i zvuku.
+- **Alternative:** zaseban titl (odbijeno: lomi rečenicu govornika, više kratkih titlova, gledatelj čita „Da.” od 0,3 s); izostaviti svaku upadicu (odbijeno: krivo pripisan veznik „da” usred rečenice bi nestao — zato riječi koje mogu biti dio rečenice samo s interpunkcijom); izostaviti potvrde i iz transkripta (odbijeno: transkript je karta videa, Claude treba znati da je gost reagirao).
+- **Rezultat (CI, PR #228, posao `ami`; miješanih titlova potvrda u titlu → izostavljena):**
+
+  | snimka | stvarni govornici (govornici.json) | izostavljenih / od toga izgubljenih (riječ onoga tko govori) | savršene riječi | izostavljenih / izgubljenih |
+  |---|---|---|---|---|
+  | EN2002a | 29 → 29 % (−0,4 boda) | 17 / 0 | 23 → 16 % | 214 / 1 |
+  | ES2002a | 18 → 17 % (−1,0) | 13 / 0 | 17 → 10 % | 52 / 0 |
+  | IS1009a | 28 → 27 % (−1,1) | 6 / 0 | 24 → 16 % | 63 / 2 |
+  | TS3003a | 9 → 9 % (0,0) | 2 / 1 | 8 → 4 % | 31 / 0 |
+  | EN2002a + buka 10 / 5 dB | 32 → 32 % / 34 → 34 % (±0,1) | 4 / 1, 6 / 1 | 23 → 16 % | 214 / 1 |
+
+  Sa savršenim riječima (gdje govornik riječi stoji kako treba) izostavljanje skida **7–8 bodova** miješanja uz ~1 % izgubljenih riječi; sa stvarnim govornicima danas samo 0–1,1 boda, jer CAM++/segmentacija većinu potvrda uopće ne odvoji od onoga tko govori (to je „kriv govornik”, M18.4b3b). Nigdje gore (≤ 0,1 boda), izgubljeno 3 / 48 izostavljenih (6 %) → **zadano**: ispravno po praksi titlova, bez štete, a dobitak raste kad Markov podcast ima zasebne mikrofone ili bolju segmentaciju.
+- CI usput: runner ubuntu-latest (26.04) vraća 403 za packages.microsoft.com pa `apt-get update` pada — u svim workflowima `sudo apt-get update || true; sudo apt-get install …` (instalacija i dalje pada ako paket nije dostupan).
+- Izvori: BBC Subtitle Guidelines (https://clevercast.com/bbc-subtitling-guidelines), Pilán, Prévot, Buschmeier, Lison: „Conversational Feedback in Scripted versus Spontaneous Dialogues: A Comparative Analysis” (SIGDIAL 2024, https://arxiv.org/abs/2309.15656), Netflix Croatian Timed Text Style Guide (https://backlothelp.netflix.com/hc/en-us/articles/115002790368 — crtica za dva govornika u titlu, već u 0.99.46).
+
 ## 2026-12-14 — M18.4b3c: riječ u preklopu odsječaka → najkraći odsječak u koji stane cijela (0.99.47, zadano)
 
 - **Pitanje (M18.4b3c):** #226 je pokazao da je 92–100 % riječi s krivim govornikom u tuđem titlu u preklopu — `assign_words` riječ koju pokrivaju odsječci dvaju govornika daje onome s najvećim preklapanjem (u praksi: tko govori dulje), a kratki otok onda još izgladi natrag. „Kraći odsječak” (#226) pomaže malo (32 → 30 %), jer ne razlikuje kratku upadicu od riječi dugog govornika koja samo dira rub tuđeg odsječka.
