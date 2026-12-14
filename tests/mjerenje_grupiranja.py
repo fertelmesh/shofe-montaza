@@ -40,8 +40,10 @@ NACINI = {"zadano": {}, "staro": {"SHOFE_GOVORNICI_GRUPIRANJE": "staro"},
           "centar_grupe": {"SHOFE_GOVORNICI_CENTAR": "grupe"},
           # uvjetno: samo kad su govornici prvog grupiranja međusobno slični (buka), vidi govornici.CENTAR_PRAG_ENV
           "uvjet_svi": {"SHOFE_GOVORNICI_CENTAR": "svi", "SHOFE_GOVORNICI_CENTAR_PRAG": "0.45"},
-          "uvjet_sitni": {"SHOFE_GOVORNICI_CENTAR": "sitni", "SHOFE_GOVORNICI_CENTAR_PRAG": "0.45"}}
-ZADANI_NACINI = ("zadano", "staro")
+          "uvjet_sitni": {"SHOFE_GOVORNICI_CENTAR": "sitni", "SHOFE_GOVORNICI_CENTAR_PRAG": "0.45"},
+          # M19.1b3: druga provjera (refine) s pragom prema pouzdanosti glasa (zadano je prag 0,05)
+          "refine_pouzdanost": {"SHOFE_GOVORNICI_REFINE": "pouzdanost"}}
+ZADANI_NACINI = ("zadano", "refine_pouzdanost")
 
 
 def _prekidaci(nacin):
@@ -155,7 +157,8 @@ def ocijeni_paket(meta, raw, embs, broj, nacin=None):
     import mjerenje_govornika as mg
     import govornici
     prek = _prekidaci(nacin)
-    imena = (govornici.GRUPIRANJE_ENV, govornici.CENTAR_ENV, govornici.CENTAR_PRAG_ENV, *prek)
+    imena = (govornici.GRUPIRANJE_ENV, govornici.CENTAR_ENV, govornici.CENTAR_PRAG_ENV, govornici.REFINE_ENV,
+             *prek)
     stari = {k: os.environ.get(k) for k in imena}
     for k in imena:
         os.environ.pop(k, None)
@@ -165,6 +168,8 @@ def ocijeni_paket(meta, raw, embs, broj, nacin=None):
         eg = govornici.centriraj(raw, embs, n=broj)   # kao diarize(): prije grupiraj() i refine()
         gr = govornici.grupiraj(raw, eg, n=broj, info=info)
         ko = govornici.refine(None, gr, None, embs=eg)
+        savrsene = savrsene_skupine(meta, raw)
+        ko_sav = govornici.refine(None, savrsene, None, embs=eg)
     finally:
         for k, v in stari.items():
             if v is None:
@@ -174,7 +179,8 @@ def ocijeni_paket(meta, raw, embs, broj, nacin=None):
     rb = meta["ref"]
     ods = lambda xs: [{"od": s, "do": e, "govornik": str(k)} for s, e, k in xs]
     out = {"grupirano": mg._sazetak_razine(rb, ods(gr)), "konacno": mg._sazetak_razine(rb, ods(ko)),
-           "govornika": len({k for *_, k in ko})}
+           "govornika": len({k for *_, k in ko}),
+           "savrsene": mg._sazetak_razine(rb, ods(savrsene)), "savrsene_refine": mg._sazetak_razine(rb, ods(ko_sav))}
     # sitno (gornja granica grupiranja): svaki sitni grozd s govornikom po većini
     refs = [tuple(x) for x in meta.get("odsjecci") or
             sorted((float(r["s"]), float(r["e"]), r["govornik"]) for r in rb["recenice"])]
@@ -191,6 +197,22 @@ def ocijeni_paket(meta, raw, embs, broj, nacin=None):
 
 
 SUSJEDI_K = 10
+
+
+def savrsene_skupine(meta, raw):
+    """M19.1b3: svaki sitni odsječak dobije svog pravog govornika (oznake AMI-ja; bez oznake: većina njegovog
+    sitnog grozda) — „savršeno grupiranje”, na koje se pusti refine(): koliko druga provjera sama pokvari."""
+    import mjerenje_govornika as mg
+    refs = [tuple(x) for x in meta.get("odsjecci") or
+            sorted((float(r["s"]), float(r["e"]), r["govornik"]) for r in meta["ref"]["recenice"])]
+    glas = mg.glas_odsjecka(raw, refs)
+    po = {}
+    for (s, e, k), g in zip(raw, glas):
+        if g is not None:
+            po.setdefault(k, {}).setdefault(g, 0.0)
+            po[k][g] += e - s
+    vecina = {k: max(sorted(d, key=str), key=d.get) for k, d in po.items()}
+    return [(s, e, str(g if g is not None else vecina.get(k, "?"))) for (s, e, k), g in zip(raw, glas)]
 
 
 def _cilj_f(raw, embs, oznake):
@@ -317,18 +339,21 @@ def usporedi(pakete, nacini=None):
             if prvi is None:
                 prvi = r
                 redovi.append(f"| {meta['ime']} · {meta['lanac']} | sitno | {_pc(r['sitno']['tocno_duge_bez_preklopa'])}"
-                              f" | | {_najlosiji(r['sitno'])} | |")
+                              f" | | {_najlosiji(r['sitno'])} | | |")
             redovi.append(f"| | {ime} | {_pc(r['grupirano']['tocno_duge_bez_preklopa'])} | "
                           f"{_pc(r['konacno']['tocno_duge_bez_preklopa'])} | {_najlosiji(r['grupirano'])} | "
-                          f"{_najlosiji(r['konacno'])} |")
+                          f"{_najlosiji(r['konacno'])} | {_pc(r['savrsene']['tocno_duge_bez_preklopa'])} → "
+                          f"{_pc(r['savrsene_refine']['tocno_duge_bez_preklopa'])} |")
             zapisi.append({"paket": Path(p).name, "ime": meta["ime"], "lanac": meta["lanac"], "nacin": ime,
                            "sitno": r["sitno"]["tocno_duge_bez_preklopa"],
                            "grupirano": r["grupirano"]["tocno_duge_bez_preklopa"],
                            "konacno": r["konacno"]["tocno_duge_bez_preklopa"],
                            "po_glasu_grupirano": r["grupirano"]["po_glasu"],
-                           "po_glasu_konacno": r["konacno"]["po_glasu"], "govornika": r["govornika"]})
-    zag = ("| snimka · lanac | način | grupirano | konačno (refine) | najlošiji govornik grupirano | konačno |\n"
-           "|---|---|---|---|---|---|")
+                           "po_glasu_konacno": r["konacno"]["po_glasu"], "govornika": r["govornika"],
+                           "savrsene": r["savrsene"]["tocno_duge_bez_preklopa"],
+                           "savrsene_refine": r["savrsene_refine"]["tocno_duge_bez_preklopa"]})
+    zag = ("| snimka · lanac | način | grupirano | konačno (refine) | najlošiji govornik grupirano | konačno | "
+           "savršene skupine → refine |\n|---|---|---|---|---|---|---|")
     return zag + "\n" + "\n".join(redovi), zapisi
 
 

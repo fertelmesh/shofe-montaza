@@ -387,7 +387,7 @@ def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None,
     raw = grupiraj(raw, embs, n=n_speakers, spoji=spoji, info=info)
     if info is not None and os.environ.get("SHOFE_GOVORNICI_DIJAG"):  # M19.1b: razina „grupirano” (prije refine)
         info["grupirani_odsjecci"] = [[round(s, 2), round(e, 2), k] for s, e, k in raw]
-    return refine(samples, raw, emb, threads, embs=embs)
+    return refine(samples, raw, emb, threads, embs=embs, info=info)
 
 
 ODSJECCI_ENV = "SHOFE_GOVORNICI_ODSJECCI"
@@ -1058,40 +1058,105 @@ def _embed(ex, samples, od, do, max_len=12.0):
     return e / n if n > 0 else e
 
 
-def refine(samples, raw, emb_model, threads=2, min_len=1.0, margin=0.05, rounds=2, embs=None):
+REFINE_ENV = "SHOFE_GOVORNICI_REFINE"
+REFINE_ZADANO = False   # M19.1b3: mjerni prekidač — na stvarnom lancu u buci −1 do −2 boda (vidi ODLUKE.md)
+REFINE_TIHO = 0.8       # M19.1b3: medijan sličnosti dugih odsječaka svom govorniku u tišini (AMI 0,80–0,87)
+REFINE_BUKA_K = 2.0     # toliko puta manjak ispod REFINE_TIHO dodaje se pragu prebacivanja (buka auta: +0,2–0,3)
+REFINE_TRAJANJE = 0.2   # + 0,2 / trajanje (s): glas kratkog odsječka je nesiguraniji (1 s: +0,2, 4 s: +0,05)
+REFINE_DUGI_S = 3.0     # „dugi” odsječak za procjenu buke
+REFINE_MIN_DUGIH = 5    # manje dugih odsječaka → bez procjene buke
+
+
+def _refine_postavke():
+    """M19.1b3: SHOFE_GOVORNICI_REFINE = pouzdanost / 1 (prag prema pouzdanosti glasa) ili „tiho,k,trajanje”;
+    staro / 0 / prazno = prag 0,05 (zadano, REFINE_ZADANO). Vrati rječnik ili None (stari prag)."""
+    v = os.environ.get(REFINE_ENV, "").strip().lower()
+    if not v:
+        if not REFINE_ZADANO:
+            return None
+    elif v in ("0", "ne", "no", "false", "off", "staro"):
+        return None
+    out = {"tiho": REFINE_TIHO, "k": REFINE_BUKA_K, "trajanje": REFINE_TRAJANJE}
+    for kljuc, x in zip(("tiho", "k", "trajanje"), v.replace(";", ",").split(",") if "," in v or ";" in v else []):
+        try:
+            out[kljuc] = float(x)
+        except ValueError:
+            pass
+    return out
+
+
+def slicnost_dugih(raw, embs, min_s=REFINE_DUGI_S, min_broj=REFINE_MIN_DUGIH):
+    """Medijan sličnosti glasa dugih odsječaka (≥ min_s) prosjeku svog govornika (bez sebe). Mjera koliko je glas
+    pouzdan na ovoj snimci: u tišini 0,80–0,87, u buci auta 10 / 5 dB 0,64–0,80 (AMI, M19.1b3). None: premalo."""
+    import numpy as np
+    sums = {}
+    for (s, e, k), v in zip(raw, embs):
+        if v is not None:
+            sums[k] = sums.get(k, 0) + v * (e - s)
+    o = []
+    for (s, e, k), v in zip(raw, embs):
+        if v is None or e - s < min_s:
+            continue
+        rest = sums[k] - v * (e - s)
+        n = float(np.linalg.norm(rest))
+        if n < 1e-6:
+            continue
+        o.append(float(rest @ v) / n / (float(np.linalg.norm(v)) or 1.0))
+    return float(np.median(o)) if len(o) >= min_broj else None
+
+
+def refine(samples, raw, emb_model, threads=2, min_len=1.0, margin=0.05, rounds=2, embs=None, info=None):
     """Druga provjera nakon brzog grupiranja sherpa-onnxa (vidi ODLUKE.md): svaki odsječak (≥ 1 s)
     uspoređuje se s prosječnim glasom svakog govornika (bez sebe samog) i prebacuje kad mu je drugi
-    govornik jasno bliži. Tako kratko pitanje ne ostane pripisano prethodnom govorniku."""
+    govornik jasno bliži. Tako kratko pitanje ne ostane pripisano prethodnom govorniku.
+    M19.1b3 (mjerni prekidač SHOFE_GOVORNICI_REFINE=pouzdanost): „jasno bliži” ovisi o pouzdanosti glasa —
+    prag = margin + 0,2 / trajanje odsječka + 2 × (0,8 − medijan sličnosti dugih odsječaka svom govorniku).
+    U buci auta glas pojedinog odsječka pogodi pravi prosjek tek ~85 % puta, pa prag 0,05 savršeno grupirane
+    govornike kvari (100 → 85 %); na današnjem stvarnom grupiranju prekidač je 1–2 boda lošiji, pa nije zadan."""
     import numpy as np
     if len(set(k for *_, k in raw)) < 2:
         return raw
     segs = [list(x) for x in raw]
     if embs is None:
         embs = _segment_embeddings(_embedder(emb_model, threads), samples, raw, min_len)
+    post = _refine_postavke()
+    dodatak, sl = 0.0, None
+    if post:
+        sl = slicnost_dugih(raw, embs)
+        if sl is not None:
+            dodatak = post["k"] * max(0.0, post["tiho"] - sl)
     sums = {}  # zbroj glasova po govorniku, težina = trajanje
     for (s, e, k), v in zip(segs, embs):
         if v is not None:
             sums[k] = sums.get(k, 0) + v * (e - s)
     unit = lambda x: x / (np.linalg.norm(x) or 1.0)
+    ukupno = 0
     for _ in range(rounds):
         moved = 0
         for seg, v in zip(segs, embs):
             if v is None:
                 continue
             own = seg[2]
-            w = v * (seg[1] - seg[0])
+            d = seg[1] - seg[0]
+            w = v * d
             rest = sums[own] - w
             if np.linalg.norm(rest) < 1e-6:  # jedini odsječak tog govornika s glasom
                 continue
             sims = {k: float(unit(rest if k == own else c) @ v) for k, c in sums.items()}
             best = max(sims, key=sims.get)
-            if best != own and sims[best] - sims[own] > margin:
+            prag = margin + dodatak + (post["trajanje"] / max(d, 0.1) if post else 0.0)
+            if best != own and sims[best] - sims[own] > prag:
                 sums[own] = rest
                 sums[best] = sums[best] + w
                 seg[2] = best
                 moved += 1
+        ukupno += moved
         if not moved:
             break
+    if info is not None:
+        info["refine"] = {"nacin": "pouzdanost" if post else "staro",
+                          "slicnost_dugih": None if sl is None else round(sl, 3),
+                          "buka_dodatak": round(dodatak, 3), "prebaceno": ukupno}
     return [tuple(x) for x in segs]
 
 
@@ -1346,6 +1411,11 @@ def main():
                                             f"jednog glasa → svoj govornik"
                                             + (f" (umjesto dva skoro ista glasa, {t['umjesto_para']:.2f})"
                                                if "umjesto_para" in t else "") for t in info["tihi"]))
+    rf = info.get("refine") or {}
+    if rf.get("buka_dodatak"):
+        print(f"Glas u buci manje pouzdan (sličnost dugih odsječaka svom govorniku {rf['slicnost_dugih']:.2f}) → "
+              f"druga provjera prebacuje odsječak tek kad je drugi glas bliži za još +{rf['buka_dodatak']:.2f}"
+              f" (prebačeno {rf['prebaceno']}).")
     old = {}
     if gp.exists():
         try:
