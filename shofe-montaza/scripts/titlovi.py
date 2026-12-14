@@ -71,10 +71,11 @@ def _text(ws):
 
 
 # ---------------------------------------------------------------- titl po govorniku (M18.4b3)
-def _upadice(ws, tekst="t"):
+def _upadice(ws, tekst="t", izvorni=False):
     """(govornik po riječi ili None, [(i, j)] kratkih upadica): otok drugoga od ≤ UPADICA_RIJECI riječi i
-    ≤ UPADICA_S između riječi istog govornika koji nije završio rečenicu. None kad nema barem dva govornika."""
-    gs = [w.get("g") for w in ws]
+    ≤ UPADICA_S između riječi istog govornika koji nije završio rečenicu. None kad nema barem dva govornika.
+    `izvorni`: govornik prije izglađivanja u govornici.assign_words ('g0'), inače 'g'."""
+    gs = [(w.get("g0") if izvorni else None) or w.get("g") for w in ws]
     if len({g for g in gs if g}) < 2:
         return None, []
     for k in range(1, len(gs)):   # riječ bez govornika (ispravak teksta) = govornik prije nje
@@ -128,8 +129,10 @@ def nacin_potvrda(potvrde=None):
 
 
 def potvrde_preko(ws, tekst="t"):
-    """Indeksi riječi koje su kratka upadica drugoga preko nedovršene rečenice i pritom samo potvrda (M18.4b3d)."""
-    _, runs = _upadice(ws, tekst)
+    """Indeksi riječi koje su kratka upadica drugoga preko nedovršene rečenice i pritom samo potvrda (M18.4b3d).
+    Gleda i izvorni glas riječi koju je govornici.assign_words izgladio onome tko govori ('g0'): kratak odsječak
+    drugoga s „aha” usred tuđe rečenice izgladi se kao promašena granica, ali to je i dalje potvrda drugoga."""
+    _, runs = _upadice(ws, tekst, izvorni=True)
     return {k for i, j in runs if all(je_potvrda(ws[x].get(tekst, "")) for x in range(i, j + 1))
             for k in range(i, j + 1)}
 

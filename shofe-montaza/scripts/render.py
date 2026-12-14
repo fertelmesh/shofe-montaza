@@ -534,6 +534,8 @@ def out_words(words, kept, cuts, highlights):
             res.append({"t": t, "s": s, "e": max(e, s + 0.05), "hl": norm_word(t) in highlights})
             if words[i].get("g"):
                 res[-1]["g"] = words[i]["g"]
+            if words[i].get("g0"):
+                res[-1]["g0"] = words[i]["g0"]   # M18.4b3d: izvorni glas izglađene riječi
             src.append(i)
     order = sorted(range(len(res)), key=lambda k: res[k]["s"])
     res, src = [res[k] for k in order], [src[k] for k in order]

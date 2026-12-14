@@ -400,3 +400,32 @@ def test_mjerenje_potvrda(tmp_path):
                        capture_output=True, text=True, encoding="utf-8")
     assert p.returncode == 0, p.stderr
     assert "potvrda slušatelja: miješanih" in p.stdout
+
+
+def test_izgladeni_otok_potvrde(monkeypatch):
+    """Odsječak drugoga samo s „aha” usred tuđe rečenice (bez preklopa): assign_words ga izgladi onome tko govori
+    (promašena granica), ali zapamti izvorni glas ('g0') — titl ga izostavi; veznik „da” bez točke ostaje."""
+    import govornici
+    monkeypatch.delenv("SHOFE_TITL_POTVRDE", raising=False)
+    words = [{"w": "Mislim", "s": 0.0, "e": 0.4}, {"w": "da", "s": 0.4, "e": 0.6}, {"w": "je", "s": 0.6, "e": 0.8},
+             {"w": "aha", "s": 0.9, "e": 1.1}, {"w": "to", "s": 1.2, "e": 1.4}, {"w": "bitno.", "s": 1.4, "e": 1.9}]
+    seg = [{"od": 0.0, "do": 0.85, "govornik": "G1"}, {"od": 0.88, "do": 1.12, "govornik": "G2"},
+           {"od": 1.15, "do": 1.95, "govornik": "G1"}, {"od": 3.0, "do": 6.0, "govornik": "G2"}]
+    ws = govornici.assign_words(words, seg)
+    assert [w["g"] for w in ws] == ["G1"] * 6 and ws[3]["g0"] == "G2"
+    assert all("g0" not in w for k, w in enumerate(ws) if k != 3)
+    # render.out_words nosi g0 do titla
+    cuts = [{"a": 0.0, "b": 2.0, "o": 0.0}]
+    out = render.out_words(ws, [(k, w["w"]) for k, w in enumerate(ws)], cuts, set())
+    assert out[3].get("g0") == "G2"
+    out += [{"t": "Da.", "s": 3.0, "e": 3.3, "g": "G2"}]
+    assert [c["retci"] for c in titlovi.make_cues(out, 4.0)][0] == ["Mislim da je to bitno."]
+    monkeypatch.setenv("SHOFE_TITL_POTVRDE", "zadrzi")
+    assert [c["retci"] for c in titlovi.make_cues(out, 4.0)][0] == ["Mislim da je aha to bitno."]
+    monkeypatch.delenv("SHOFE_TITL_POTVRDE")
+    # izglađen veznik „da” (bez svoje interpunkcije) ostaje
+    words[3]["w"] = "da"
+    ws = govornici.assign_words(words, seg)
+    out = render.out_words(ws, [(k, w["w"]) for k, w in enumerate(ws)], cuts, set()) + [
+        {"t": "Da.", "s": 3.0, "e": 3.3, "g": "G2"}]
+    assert [c["retci"] for c in titlovi.make_cues(out, 4.0)][0] == ["Mislim da je da to bitno."]

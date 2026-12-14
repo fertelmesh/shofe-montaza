@@ -791,9 +791,11 @@ def assign_words(words, segs, min_run=2, min_dur=0.5, odgovor=True, preklop=None
                     labs[k] = labs[i - 1]
         i = j + 1
     out = []
-    for w, g in zip(words, labs):
+    for w, g, g0 in zip(words, labs, (g for g, _ in par)):
         w = dict(w)
         w["g"] = g
+        if g0 and g0 != g:
+            w["g0"] = g0   # M18.4b3d: izglađen otok — titl zna da je to bio drugi glas (potvrda „aha” se izostavi)
         out.append(w)
     return out
 
