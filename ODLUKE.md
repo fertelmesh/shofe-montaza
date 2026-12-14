@@ -2,6 +2,23 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-14 — M19.1b1: u buci auta gube segmentacija, grupiraj i refine — popravak ide redom grupiraj → refine → segmentacija
+- **Pitanje (iz M19.1a):** s točnim odsječcima i prosjekom pravog govornika CAM++ u buci 10 dB pogodi 93 % dugih rečenica, a cijeli govornici.py 64 %. Gdje se gubi razlika?
+- **Odluka (mjerenje, proizvod isti 0.99.48):** (1) **razine lanca** iz istog govornici.json (dijagnostika `SHOFE_GOVORNICI_DIJAG` sad bilježi i `grupirani_odsjecci`): *segmentacija* = svaki nađeni odsječak dobije svog pravog govornika (gornja granica segmentacije), *sitno* = svaki sitni grozd sherpa-onnxa govornika po većini (čistoća sitnog grupiranja), *grupirano* = oznake nakon `grupiraj()`, *konačno* = nakon `refine()`. (2) **savršeni odsječci** — mjerni prekidač `SHOFE_GOVORNICI_ODSJECCI` (JSON s odsječcima iz oznaka riječi AMI-ja, pauze < 0,5 s spojene) umjesto segmentacije: grozdovi `sherpa` = isto brzo grupiranje (`FastClustering`, prag 0,5) nad glasom svakog odsječka ≥ 1 s, kraći najbližem prosjeku; `savrseni` = oznaka je sitni grozd. Samo s `--broj` (manje CI minuta), bučne snimke i EN2002a u tišini.
+- **Zašto ovako:** razlaže gubitak bez novog modela i bez Markove snimke, na istim podacima kao M18.4 (usporedivo s brojkama iz #219–#231). Ograda: sitno grupiranje sa savršenim odsječcima grupira glas cijelog odsječka, sherpa-onnx glas govornika po prozoru od 10 s — slično, ne isto.
+- **Rezultat (posao `ami`, PR #232), duge rečenice bez preklopa, `--broj 4`:**
+  | snimka | segmentacija | sitno | grupirano | konačno | sav. odsječci → sitno → grupiraj → refine | sav. odsječci i grozdovi → refine |
+  |---|---|---|---|---|---|---|
+  | EN2002a (tišina) | 99 % | 96 % | 98 % | 98 % | 100 → 99 → 98 → 99 % | 100 → 100 % |
+  | **EN2002a + 10 dB** | **69 %** (326 bez govornika) | 66 % | 63 % | 64 % | 100 → **93 → 67** → 66 % (B 0 %) | 100 → **85 %** |
+  | EN2002a + 5 dB | 39 % (635) | 36 % | 34 % | 34 % | 100 → 76 → **30** → 44 % | 100 → 72 % |
+  | ES2002a + 10 dB | 97 % | 96 % | 93 % | 97 % | 100 → 97 → 87 → 87 % | 100 → 99 % |
+  | TS3003a (tišina) | 100 % | 100 % | **84 %** | 82 % (B 0 %) | — | — |
+  ES2002a, IS1009a u tišini ≥ 95 % na svim razinama; VoxPopuli (`mjeri`, 7 snimki) 100 % na svim razinama.
+- **Zaključak:** u buci auta gube **tri koraka**: segmentacija (−31 bod: četvrtina rečenica bez govornika), `grupiraj` (sa savršenim odsječcima −26 bodova: sitni grozdovi su još 93 % čisti, ali se spoje tako da cijeli govornik nestane — isto kao TS3003a B u tišini, M18.4b2b) i `refine` u buci (−15 bodova i kad je sve ostalo savršeno: prebacuje odsječke čim je drugi prosjek bliži za 0,05, a u buci je glas kratkog odsječka nesiguran). Zato su popravci zvuka u M18.4b1a/b vratili govor, ali točnost pala — nađeni govor je išao kroz grupiranje koje u buci gubi. **Redoslijed popravka:** M19.1b2 `grupiraj` (mjeri se sa savršenim odsječcima, cilj ≥ 90 %), M19.1b3 `refine` (sa savršenim grozdovima, cilj ≥ 95 %), M19.1b4 segmentacija ponovno (čišćenje / filtar) s popravljenim grupiranjem. M19.1c (drugi model glasa, +4 boda na izrezima) ostaje iza.
+- **Alternative:** odmah ponovno popravljati segmentaciju (već dvaput bez napretka, M18.4b1c — sad je jasno zašto); zamijeniti cijeli lanac pyannote 3.1 (PyTorch, sporije na CPU-u, MIT kod ali modeli iza HF prijave); spektralno grupiranje umjesto aglomerativnog (moguće u M19.1b2 ako popravak praga ne bude dovoljan).
+- **Nova ovisnost:** nema. Izvori: [sherpa-onnx (FastClustering, diarizacija)](https://github.com/k2-fsa/sherpa-onnx), [AMI Meeting Corpus, CC BY 4.0](https://groups.inf.ed.ac.uk/ami/corpus/license.shtml), [DEMAND, CC BY 4.0](https://zenodo.org/records/1227121).
+
 ## 2026-12-14 — M19: plan nakon M18; najveća rupa je govornik u buci auta — drugi modeli glasa izmjereni: glas nije glavni gubitak (M19.0, M19.1a)
 - **Usporedba (M19.0)** — tablica M18.3 osvježena izmjerenim u M18.4–5:
   | modul | „Gotovo kad" / „Radi" | izmjereno (bez Marka) | što fali |
