@@ -101,9 +101,8 @@ def test_zvuk_govora(tmp_path):
 
 
 def test_demo_datoteke():
+    # M18.5: demo M17 zamijenjen demom M18; ostaje u povijesti (link u demo/README.md)
     import make_demo_m2 as M2
-    for ime in ("M17_poluglasovi.mp4", "M17_poluglasovi.png"):
-        p = M2.DEMO / ime
-        assert p.exists() and p.stat().st_size / 1e6 <= M2.MAX_MB, ime
     readme = (M2.DEMO / "README.md").read_text(encoding="utf-8")
-    assert "M17_poluglasovi.mp4" in readme and "make_demo_m17.py" in readme and "CC BY-SA 4.0" in readme
+    assert "make_demo_m17.py" in readme and "#212" in readme and "d571bc6" in readme
+    assert not list(M2.DEMO.glob("M17_*"))
