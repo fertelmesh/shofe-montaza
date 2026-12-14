@@ -256,6 +256,13 @@ def titl_po_govorniku(rijeci, odsjecci):
             out[k] = statistika_titla(govornici.assign_words(ws, odsjecci, preklop="stane", tol=tol), preklop)
         out["savrseni_" + k] = statistika_titla(govornici.assign_words(ws, ref_seg, preklop="stane", tol=tol),
                                                 preklop)
+    # M18.4b3d: potvrda slušatelja preko tuđe nedovršene rečenice zadržana u titlu (kao do 0.99.47) — zadano je
+    # izostavlja; „sa” / „savrsene_rijeci” su proizvod (zadano ili SHOFE_TITL_POTVRDE)
+    if odsjecci:
+        out["sa_zadrzi"] = statistika_titla(sa, preklop, potvrde="zadrzi")
+        out["sa_izostavi"] = statistika_titla(sa, preklop, potvrde="izostavi")
+    out["savrsene_zadrzi"] = statistika_titla(savrsene, preklop, potvrde="zadrzi")
+    out["savrsene_izostavi"] = statistika_titla(savrsene, preklop, potvrde="izostavi")
     staro_up = titlovi.UPADICA_RIJECI
     try:
         titlovi.UPADICA_RIJECI = 0   # svaka riječ drugoga lomi titl (ili ide u titl s crticom)
@@ -307,13 +314,13 @@ def promjena_preklopa(odsjecci, korak=0.1, duljina=0.3):
             "preklop_odsjecaka_s": round(preklop_s, 1), "udio_preklopa_odsjecaka": _udio(preklop_s, govor_s)}
 
 
-def statistika_titla(niz, preklop=None):
+def statistika_titla(niz, preklop=None, potvrde=None):
     """Riječi s `_ref` (pravi govornik) i možda `g` (govornik iz odsječaka) → titlovi.group_words → mjere titla.
     S `preklop` (po riječi: govori li tad netko drugi) i `g`: uzroci riječi u tuđem titlu — `kriv_govornik` (riječ
     je dobila krivog govornika; G → pravi govornik po većini riječi), od toga `kriv_u_preklopu`, i `pravilo` (riječ
     ima pravog govornika, ali je u tuđem titlu po pravilu upadice ili spajanju)."""
     import titlovi
-    skupine = titlovi.group_words(niz)
+    skupine = titlovi.group_words(niz, potvrde)
     mapa = {}
     if any(w.get("g") for w in niz):
         po = {}
@@ -349,6 +356,19 @@ def statistika_titla(niz, preklop=None):
            "mijesanih": mijesane, "udio_mijesanih": _udio(mijesane, len(jedinice)),
            "rijeci_tudih": krive, "udio_tudih_rijeci": _udio(krive, len(niz)),
            "kratkih_titlova": sum(g[-1]["e"] - g[0]["s"] < 1.0 for g in skupine)}
+    # M18.4b3d: izostavljene riječi (potvrde slušatelja) i od njih „izgubljene” — pravi govornik je isti kao
+    # govornik riječi prije nje, tj. izostavljena je riječ rečenice onoga tko govori, a ne tuđa potvrda
+    zadrzane = {w.get("_i", id(w)) for g in skupine for w in g}
+    izost = izgub = 0
+    prije = None
+    for w in niz:
+        if w.get("_i", id(w)) in zadrzane:
+            prije = w
+            continue
+        izost += 1
+        izgub += bool(prije is not None and prije.get("_ref") == w.get("_ref"))
+    out["izostavljenih"] = izost
+    out["izgubljenih"] = izgub
     if mapa:
         out["uzroci"] = {"kriv_govornik": kriv_g, "kriv_u_preklopu": kriv_p, "pravilo": pravilo,
                          "krivih_rijeci": sum(mapa.get(w.get("g")) != w["_ref"] for w in niz)}
@@ -795,6 +815,43 @@ def tablica_stane(zapisi):
                       "|---|---|---|---|---|---|---|---|---|"] + redci)
 
 
+def redak_potvrda(t):
+    """M18.4b3d: jedan redak — potvrda slušatelja preko tuđe nedovršene rečenice zadržana → izostavljena."""
+    if not t or "savrsene_izostavi" not in t:
+        return ""
+    sz, si = t.get("sa_izostavi") or {}, t["savrsene_izostavi"]
+    return (f"miješanih {_mj(t, 'sa_zadrzi')} → {_mj(t, 'sa_izostavi')} ({_bod(t, 'sa_zadrzi', 'sa_izostavi')} "
+            f"boda manje); savršene riječi {_mj(t, 'savrsene_zadrzi')} → {_mj(t, 'savrsene_izostavi')}; "
+            f"izostavljenih riječi {sz.get('izostavljenih', '—')} od {t.get('rijeci', '—')}, od toga riječi onoga "
+            f"tko govori {sz.get('izgubljenih', '—')} (savršene riječi {si.get('izostavljenih')} / "
+            f"{si.get('izgubljenih')})")
+
+
+def tablica_potvrda(zapisi):
+    """M18.4b3d: potvrda slušatelja („yeah”, „mm-hmm”, „aha”) preko tuđe nedovršene rečenice — u titlu onoga tko
+    govori (do 0.99.47) ili izostavljena (zadano od 0.99.48). Uvjet za zadano (ROADMAP): miješanih ≥ 2 boda manje
+    gdje ima preklopa, a izgubljenih riječi onoga tko govori ≤ 10 % izostavljenih."""
+    redci = []
+    for z in zapisi:
+        for o in z["rezultati"]:
+            t = o.get("titl")
+            if not t or "savrsene_izostavi" not in t:
+                continue
+            sz, si = t.get("sa_izostavi") or {}, t["savrsene_izostavi"]
+            szd = t.get("sa_zadrzi") or {}
+            redci.append(f"| {_ime(z)} | {o['broj']} | {_mj(t, 'sa_zadrzi')} → {_mj(t, 'sa_izostavi')} | "
+                         f"{_bod(t, 'sa_zadrzi', 'sa_izostavi')} | {_mj(t, 'savrsene_zadrzi')} → "
+                         f"{_mj(t, 'savrsene_izostavi')} | {sz.get('izostavljenih', '—')} / {t.get('rijeci', '—')} | "
+                         f"{sz.get('izgubljenih', '—')} | {si.get('izostavljenih')} / {si.get('izgubljenih')} | "
+                         f"{szd.get('titlova', '—')} → {sz.get('titlova', '—')} |")
+    if not redci:
+        return ""
+    return "\n".join(["| snimka | broj | miješanih titlova: potvrda u titlu → izostavljena | boda manje | savršene "
+                      "riječi: u titlu → izostavljena | izostavljenih riječi / riječi | od toga riječi onoga tko "
+                      "govori (izgubljene) | savršene riječi: izostavljenih / izgubljenih | titlova |",
+                      "|---|---|---|---|---|---|---|---|---|"] + redci)
+
+
 def tablica_titla(zapisi):
     """M18.4b3: titl po govorniku na pravom razgovoru (snimke s riječima reference)."""
     redci = []
@@ -947,6 +1004,7 @@ def main(argv=None):
         t = titl_po_govorniku(ref.get("rijeci") or [], gov.get("odsjecci", []))
         print("gornja granica titla: " + granica_titla(t))
         print("riječ u preklopu → stane: " + redak_stane(t, promjena_preklopa(gov.get("odsjecci"))))
+        print("potvrda slušatelja: " + redak_potvrda(t))
         return 0
     zapisi = [_load(Path(p) / "govornici_mjerenje.json") for p in a.mape
               if (Path(p) / "govornici_mjerenje.json").exists()]
@@ -971,6 +1029,11 @@ def main(argv=None):
         print("\n**Riječ u preklopu odsječaka → najkraći odsječak u koji stane cijela (M18.4b3c; zadano od 0.99.47; "
               "do 0.99.46 = najveće preklapanje):**\n")
         print(tst)
+    tpo = tablica_potvrda(zapisi)
+    if tpo:
+        print("\n**Potvrda slušatelja preko tuđe nedovršene rečenice (M18.4b3d; „yeah”, „mm-hmm”, „aha”): u titlu "
+              "onoga tko govori (do 0.99.47) → izostavljena (zadano od 0.99.48):**\n")
+        print(tpo)
     tg = tablica_po_glasu(zapisi)
     if tg:
         print("\n**Po govorniku (od najtišeg):**\n")

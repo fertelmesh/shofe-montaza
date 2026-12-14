@@ -703,7 +703,7 @@ def mjere_titla(st, W, H):
 
 def komadi_titla(ws, st, total):
     """Riječi → komadi titla [(od, do, [riječi])] (vrijeme gotovog videa prije `brzina`)."""
-    chunks = chunk_words(ws, st)
+    chunks = chunk_words(titlovi.bez_potvrda(ws), st)  # M18.4b3d: „aha” preko tuđe rečenice nije u titlu
     out = []
     for n, ch in enumerate(chunks):
         start = ch[0]["s"]
