@@ -99,7 +99,7 @@ jobs:
           key: hf-whisper-large-v3-turbo-${{ runner.os }}
       - name: ffmpeg (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
       - name: ffmpeg (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

@@ -73,7 +73,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
       # pyarrow samo ako je skup na HuggingFaceu dostupan još jedino kao parquet
       - run: python -m pip install -r requirements-dev.txt pyarrow
       - uses: actions/cache@v5
@@ -134,7 +134,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
       - run: python -m pip install -r requirements-dev.txt pyarrow
       - uses: actions/cache@v5
         with:
@@ -187,7 +187,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
       - run: python -m pip install -r requirements-dev.txt
       # ključ predmemorije ne smije imati zarez
       - run: echo "AMI_KLJUC=$(echo "$SASTANCI" | tr ',' '-')" >> "$GITHUB_ENV"
