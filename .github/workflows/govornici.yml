@@ -25,6 +25,9 @@ name: govornici na pravim glasovima
 # uzroci riječi u tuđem titlu (krivi govornik riječi / pravilo upadice), titl bez pravila upadice i riječ u
 # preklopu → govornik kraćeg odsječka (mjerni prekidač SHOFE_GOVORNICI_PREKLOP=kraci). Računa se iz istih
 # govornici.json, bez dodatnog pokretanja modela.
+# M19.1b: gdje se u buci gubi točnost — razine lanca iz istog govornici.json (segmentacija → sitni grozdovi →
+# grupiraj → refine) i govornici.py sa savršenim odsječcima iz oznaka (SHOFE_GOVORNICI_ODSJECCI, samo s --broj):
+# bučne snimke i prvi sastanak u tišini.
 
 on:
   schedule:
@@ -233,8 +236,12 @@ jobs:
           echo "AMI_BUCNI=$BUCNI" >> "$GITHUB_ENV"
       - name: govornici.py bez i sa --broj
         run: |
+          PRVI=$(echo $AMI_IMENA | cut -d' ' -f1)
           for v in $AMI_IMENA; do
-            python tests/mjerenje_govornika.py mjeri ami/$v rad/$v
+            # M19.1b: bučne snimke i prvi sastanak u tišini (usporedba) i sa savršenim odsječcima iz oznaka
+            SAV=""
+            case " $AMI_BUCNI $PRVI " in *" $v "*) SAV="--savrseni" ;; esac
+            python tests/mjerenje_govornika.py mjeri ami/$v rad/$v $SAV
           done
       # M18.4b3c: artefakt nosi i referenca.json (riječi AMI-ja) — titl i preklop se mogu ponovno izmjeriti iz
       # artefakta bez modela i bez skidanja: `mjerenje_govornika.py titl ami/X/referenca.json rad/X/govornici_auto.json`.

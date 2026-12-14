@@ -332,10 +332,14 @@ def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None,
     if len(samples) < SR:  # kraće od 1 s: nema se što dijeliti
         return []
     zseg = samples if samples_seg is None else samples_seg
-    if not do_refine:
+    zadani = zadani_odsjecci()   # M19.1b: samo mjerenje (savršeni odsječci iz oznaka), inače None
+    if zadani is not None:
+        raw = sitno_iz_odsjecaka(samples, zadani, emb, threads, n_speakers, threshold, info)
+    elif not do_refine:
         return _sherpa(zseg, seg, emb, threads, korak, n_speakers or -1, threshold)
-    raw = _sherpa(zseg, seg, emb, threads, korak, -1, threshold)
-    if n_speakers and len(set(k for *_, k in raw)) < n_speakers:
+    else:
+        raw = _sherpa(zseg, seg, emb, threads, korak, -1, threshold)
+    if zadani is None and n_speakers and len(set(k for *_, k in raw)) < n_speakers:
         # sitno grupiranje dalo manje grozdova nego ljudi (vrlo slični glasovi): sherpa-onnx s brojem
         raw = _sherpa(zseg, seg, emb, threads, korak, n_speakers, threshold)
         if info is not None:
@@ -348,7 +352,64 @@ def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None,
         info["sitni_odsjecci"] = [[round(s, 2), round(e, 2), k] for s, e, k in raw]
         info["slicnosti"] = slicnosti_grozdova(raw, embs)
     raw = grupiraj(raw, embs, n=n_speakers, spoji=spoji, info=info)
+    if info is not None and os.environ.get("SHOFE_GOVORNICI_DIJAG"):  # M19.1b: razina „grupirano” (prije refine)
+        info["grupirani_odsjecci"] = [[round(s, 2), round(e, 2), k] for s, e, k in raw]
     return refine(samples, raw, emb, threads, embs=embs)
+
+
+ODSJECCI_ENV = "SHOFE_GOVORNICI_ODSJECCI"
+
+
+def zadani_odsjecci():
+    """M19.1b (samo mjerenje, tests/mjerenje_govornika.py): SHOFE_GOVORNICI_ODSJECCI = put do JSON-a
+    {"odsjecci": [[od, do, oznaka], …], "grozdovi": "sherpa" | "savrseni"} — odsječci umjesto segmentacije
+    sherpa-onnxa (npr. savršeni iz oznaka riječi). None kad prekidač nije zadan (Markov Shofe)."""
+    p = os.environ.get(ODSJECCI_ENV, "").strip()
+    if not p:
+        return None
+    d = load_json(Path(p))
+    ods = [(float(x[0]), float(x[1]), (x[2] if len(x) > 2 else None)) for x in d["odsjecci"]]
+    return {"odsjecci": sorted(ods, key=lambda x: (x[0], x[1])), "grozdovi": d.get("grozdovi", "sherpa")}
+
+
+def sitno_iz_odsjecaka(samples, zadani, emb_model, threads, n_speakers=None, threshold=PRAG, info=None):
+    """M19.1b: sitni grozdovi za zadane odsječke, umjesto segmentacije i sitnog grupiranja sherpa-onnxa.
+    grozdovi="savrseni": oznaka odsječka je grozd (savršeno sitno grupiranje → mjeri se samo grupiraj/refine);
+    "sherpa": isto brzo grupiranje (FastClustering, isti prag) nad glasom svakog odsječka ≥ 1 s, kraći
+    odsječci idu najbližem prosječnom glasu grozda. Prekratki (< MIN_GOVOR) se zanemaruju kao u sherpa-onnxu."""
+    import numpy as np
+    ods = [(s, e, g) for s, e, g in zadani["odsjecci"] if e - s >= MIN_GOVOR and e * SR <= len(samples) + SR]
+    if not ods:
+        return []
+    if zadani.get("grozdovi") == "savrseni":
+        ime = {g: i for i, g in enumerate(sorted({str(g) for *_, g in ods}))}
+        raw = [(s, e, ime[str(g)]) for s, e, g in ods]
+    else:
+        import sherpa_onnx as so
+        ex = _embedder(emb_model, threads)
+        E = np.stack([_embed(ex, samples, s, e) for s, e, _ in ods])
+        dugi = [i for i, (s, e, _) in enumerate(ods) if e - s >= 1.0] or list(range(len(ods)))
+
+        def grupiraj_brzo(n):
+            fc = so.FastClustering(so.FastClusteringConfig(num_clusters=n, threshold=threshold))
+            return [int(x) for x in fc(np.ascontiguousarray(E[dugi], dtype=np.float32))]
+
+        lab = grupiraj_brzo(-1) if len(dugi) > 1 else [0] * len(dugi)
+        if n_speakers and len(set(lab)) < n_speakers <= len(dugi):
+            lab = grupiraj_brzo(n_speakers)
+        oznaka = dict(zip(dugi, lab))
+        cent = {}
+        for i, k in oznaka.items():
+            cent[k] = cent.get(k, 0) + E[i] * (ods[i][1] - ods[i][0])
+        cent = {k: _unit(v) for k, v in cent.items()}
+        for i in range(len(ods)):
+            if i not in oznaka:
+                oznaka[i] = max(sorted(cent), key=lambda k: float(cent[k] @ E[i]))
+        raw = [(s, e, oznaka[i]) for i, (s, e, _) in enumerate(ods)]
+    if info is not None:
+        info["zadani_odsjecci"] = {"broj": len(raw), "grozdovi": zadani.get("grozdovi", "sherpa"),
+                                   "sitnih": len({k for *_, k in raw})}
+    return sorted(raw)
 
 
 def _segment_embeddings(ex, samples, raw, min_len=1.0):

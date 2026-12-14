@@ -13,6 +13,8 @@ M9.2 (sat razgovora): i točnost po trećinama snimke (kvari li se kroz sat?), k
 
   python tests/mjerenje_govornika.py mjeri GOVOR_DIR RAD [--broj auto|zadan|oba]   → RAD/govornici_mjerenje.json
   python tests/mjerenje_govornika.py tablica RAD [RAD ...] [--json IZLAZ]          → markdown tablica
+M19.1b: razine lanca (segmentacija → sitno → grupirano → konačno) iz istog govornici.json, i `mjeri --savrseni`
+(govornici.py sa savršenim odsječcima iz oznaka riječi, mjerni prekidač SHOFE_GOVORNICI_ODSJECCI).
 """
 import argparse
 import itertools
@@ -412,6 +414,150 @@ def odsjecci_reference(rijeci, pauza=None):
     return sorted(out, key=lambda x: (x["od"], x["govornik"]))
 
 
+# ---------------------------------------------------------------- M19.1b: gdje se gubi točnost (razine lanca)
+
+RAZINE = ("segmentacija", "sitno", "grupirano", "konacno")
+RAZINE_OPIS = {"segmentacija": "nađeni odsječci, svaki sa svojim pravim govornikom",
+               "sitno": "sitni grozdovi, svaki s govornikom po većini",
+               "grupirano": "nakon grupiraj() (prije refine)",
+               "konacno": "govornici.json"}
+
+
+def _referentni_odsjecci(ref):
+    """Savršeni odsječci s govornikom: iz riječi (AMI) ili iz rečenica (VoxPopuli)."""
+    if ref.get("rijeci"):
+        return [(x["od"], x["do"], x["govornik"]) for x in odsjecci_reference(ref["rijeci"])]
+    return sorted((float(r["s"]), float(r["e"]), r["govornik"]) for r in ref["recenice"])
+
+
+def glas_odsjecka(odsjecci, refs):
+    """Za svaki (od, do, …) pravi govornik s najviše zajedničkog vremena u `refs` [(od, do, glas)] (None: nitko)."""
+    import bisect
+    refs = sorted(refs, key=lambda x: x[0])
+    starts = [r[0] for r in refs]
+    najdulji = max((r[1] - r[0] for r in refs), default=0.0)
+    out = []
+    for s0, s1, *_ in odsjecci:
+        ov = {}
+        i = bisect.bisect_left(starts, s0 - najdulji)
+        while i < len(refs) and refs[i][0] < s1:
+            x = min(s1, refs[i][1]) - max(s0, refs[i][0])
+            if x > 0:
+                ov[refs[i][2]] = ov.get(refs[i][2], 0.0) + x
+            i += 1
+        out.append(max(sorted(ov, key=str), key=ov.get) if ov else None)
+    return out
+
+
+def _sazetak_razine(ref_bez_rijeci, odsjecci):
+    o = ocijeni(ref_bez_rijeci, {"odsjecci": odsjecci})
+    return {"tocno": o["tocno"], "tocno_duge": o["tocno_duge"],
+            "tocno_duge_bez_preklopa": o.get("tocno_duge_bez_preklopa", o["tocno_duge"]),
+            "bez_govornika": o["bez_govornika"],
+            "po_glasu": {g: v["tocno_duge_bez_preklopa"] for g, v in o["po_glasu"].items()}}
+
+
+def razine_lanca(ref, gov):
+    """M19.1b: točnost na svakoj razini lanca govornici.py, iz istog govornici.json (SHOFE_GOVORNICI_DIJAG):
+    segmentacija (svaki sitni odsječak dobije svog pravog govornika — gornja granica segmentacije),
+    sitno (svaki sitni grozd sherpa-onnxa dobije govornika po većini — čistoća sitnog grupiranja),
+    grupirano (oznake nakon grupiraj(), prije refine), konacno. Pad između dviju razina = gubitak tog koraka."""
+    g = gov.get("grupiranje") or {}
+    sitni = g.get("sitni_odsjecci")
+    if not sitni:
+        return None
+    refs = _referentni_odsjecci(ref)
+    rb = {k: v for k, v in ref.items() if k != "rijeci"}   # bez titla: samo rečenice
+    glas = glas_odsjecka(sitni, refs)
+    ods = lambda xs, lab: [{"od": s, "do": e, "govornik": str(l)} for (s, e, *_), l in zip(xs, lab) if l is not None]
+    po = {}
+    for (s, e, k), v in zip(sitni, glas):
+        if v is not None:
+            d = po.setdefault(k, {})
+            d[v] = d.get(v, 0.0) + (e - s)
+    vecina = {k: max(sorted(d, key=str), key=d.get) for k, d in po.items()}
+    out = {"segmentacija": _sazetak_razine(rb, ods(sitni, glas)),
+           "sitno": _sazetak_razine(rb, ods(sitni, [vecina.get(k) for *_, k in sitni]))}
+    if g.get("grupirani_odsjecci"):
+        gr = g["grupirani_odsjecci"]
+        out["grupirano"] = _sazetak_razine(rb, ods(gr, [k for *_, k in gr]))
+    out["konacno"] = _sazetak_razine(rb, gov.get("odsjecci", []))
+    # koliko govora (s) nađeni odsječci uopće pokrivaju — „bez govornika” u segmentaciji
+    ukupno = sum(e - s for s, e, _ in refs)
+    out["sitnih_grozdova"] = len({k for *_, k in sitni})
+    out["sitnih_odsjecaka"] = len(sitni)
+    out["govora_s"] = round(ukupno, 1)
+    return out
+
+
+GROZDOVI_SAVRSENI = ("sherpa", "savrseni")
+
+
+def mjeri_savrsene(ref, proj, rad, nacini, env=None):
+    """M19.1b: govornici.py sa savršenim odsječcima (granice iz oznaka riječi, mjerni prekidač
+    SHOFE_GOVORNICI_ODSJECCI): grozdovi „sherpa” = pravo sitno grupiranje → grupiraj → refine (gubi li
+    grupiranje i kad je segmentacija savršena), „savrseni” = oznaka je sitni grozd (gubi li samo grupiraj/refine)."""
+    rad = Path(rad)
+    refs = _referentni_odsjecci(ref)
+    out = []
+    for grozdovi in GROZDOVI_SAVRSENI:
+        put = rad / f"savrseni_odsjecci_{grozdovi}.json"
+        put.write_text(json.dumps({"grozdovi": grozdovi, "odsjecci": [[s, e, g] for s, e, g in refs]},
+                                  ensure_ascii=False), encoding="utf-8")
+        for b in nacini:
+            gov, sek, _ = pokreni(proj, b, {**(env or {}), "SHOFE_GOVORNICI_ODSJECCI": str(put.resolve())})
+            (rad / f"govornici_savrseni_{grozdovi}_{'zadan' if b else 'auto'}.json").write_text(
+                json.dumps(gov, ensure_ascii=False, indent=1), encoding="utf-8")
+            o = {"grozdovi": grozdovi, "broj": "zadan" if b else "auto", "sekundi": round(sek, 1),
+                 "pronadeno": len(gov.get("govornici", [])), "razine": razine_lanca(ref, gov)}
+            out.append(o)
+            r = o["razine"] or {}
+            print(f"   savršeni odsječci, grozdovi {grozdovi} [{o['broj']}]: {o['pronadeno']} govornika, duge bez "
+                  "preklopa " + " → ".join(f"{k} {_pc(r[k]['tocno_duge_bez_preklopa'])}" for k in RAZINE if k in r)
+                  + f" ({sek:.0f} s)", flush=True)
+    return out
+
+
+def _po_glasu_kratko(r):
+    pg = (r or {}).get("po_glasu") or {}
+    return " ".join(f"{g}{_pc(v).replace(' %', '')}" for g, v in sorted(pg.items()))
+
+
+def tablica_razina(zapisi):
+    """M19.1b: duge rečenice bez preklopa na svakoj razini lanca (stvarna segmentacija) i sa savršenim
+    odsječcima; u zagradi rečenice bez govornika. Pad između stupaca = gubitak tog koraka."""
+    redci = []
+    for z in zapisi:
+        sav = {(x["grozdovi"], x["broj"]): x for x in z.get("savrseni", [])}
+        for o in z["rezultati"]:
+            r = o.get("razine")
+            if not r:
+                continue
+            c = [f"{_pc(r[k]['tocno_duge_bez_preklopa'])} ({r[k]['bez_govornika']})" if k in r else "—"
+                 for k in RAZINE]
+            s = []
+            for gz in GROZDOVI_SAVRSENI:
+                x = sav.get((gz, o["broj"]))
+                rr = (x or {}).get("razine") or {}
+                s.append(_pc(rr["konacno"]["tocno_duge_bez_preklopa"]) if "konacno" in rr else "—")
+            ps = (sav.get(("sherpa", o["broj"])) or {}).get("razine") or {}
+            redci.append(f"| {_ime(z)} | {o['broj']} | {' | '.join(c)} | {' | '.join(s)} | "
+                         f"{_po_glasu_kratko(r.get('konacno'))} | {_po_glasu_kratko(ps.get('konacno')) or '—'} | "
+                         f"{r['sitnih_grozdova']} |")
+    if not redci:
+        return ""
+    return "\n".join(["| snimka | broj | segmentacija | sitno | grupirano | konačno | savršeni odsječci → "
+                      "grupiranje | savršeni odsječci i sitni grozdovi | po glasu (konačno) | po glasu (savršeni "
+                      "odsječci) | sitnih grozdova |",
+                      "|---|---|---|---|---|---|---|---|---|---|---|"] + redci)
+
+
+def ispis_razina(r):
+    return ("   razine lanca (duge bez preklopa · bez govornika): " + " → ".join(
+        f"{k} {_pc(r[k]['tocno_duge_bez_preklopa'])} · {r[k]['bez_govornika']}" for k in RAZINE if k in r)
+        + f"; {r['sitnih_grozdova']} sitnih grozdova, {r['sitnih_odsjecaka']} odsječaka")
+
+
 def po_trecinama(rec, tocne, trajanje=None):
     """Točnost u prvoj, drugoj i trećoj trećini snimke (po početku rečenice) — kvari li se kroz sat."""
     kraj = float(trajanje or max((r["e"] for r in rec), default=0.0))
@@ -540,8 +686,9 @@ def razine_po_glasu(govor_dir, ref):
 
 
 def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None, ciscenje=None, tihi=None, tihi_prag=None,
-          tihi_min_s=None):
-    """priprema (M18.4b1): vrijednost SHOFE_GOVORNICI_PRIPREMA (0 = bez filtra niskih, broj = granica u Hz).
+          tihi_min_s=None, savrseni=False):
+    """savrseni (M19.1b): još i govornici.py sa savršenim odsječcima iz oznaka riječi (mjeri_savrsene).
+priprema (M18.4b1): vrijednost SHOFE_GOVORNICI_PRIPREMA (0 = bez filtra niskih, broj = granica u Hz).
     ciscenje (M18.4b1b): vrijednost SHOFE_GOVORNICI_CISCENJE (spektar, afftdn, …+glas; prazno = bez).
     tihi (M18.4b2): vrijednost SHOFE_GOVORNICI_TIHI (0 = bez skupina tihih komadića, kao do 0.99.43).
     tihi_prag, tihi_min_s (M18.4b2b): SHOFE_GOVORNICI_TIHI_PRAG / _MIN_S (skupina komadića)."""
@@ -595,6 +742,10 @@ def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None, ciscenje=None, ti
         if "spajanja" in gr:
             print(f"   spajanja: {[s['slicnost'] for s in gr['spajanja']]}; najsličniji preostali: "
                   f"{gr.get('slicnost_preostalih')}", flush=True)
+        rl = razine_lanca(ref, gov)   # M19.1b
+        if rl:
+            o["razine"] = rl
+            print(ispis_razina(rl), flush=True)
         o.update({"broj": "zadan" if b else "auto", "sekundi": round(sek, 1), "ram_mb": ram,
                   "brzina": round(ref["trajanje"] / max(sek, 0.01), 1), "korak": gov.get("postavke", {}).get("korak"),
                   "priprema": gov.get("postavke", {}).get("priprema"),
@@ -643,6 +794,8 @@ def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None, ciscenje=None, ti
              "tihi": tihi, "tihi_prag": tihi_prag, "tihi_min_s": tihi_min_s,
              "razine_po_glasu": razine,
              "rezultati": rezultati}
+    if savrseni and ref.get("rijeci"):
+        zapis["savrseni"] = mjeri_savrsene(ref, proj, rad, [n], env)   # samo s --broj (manje CI minuta)
     rad.mkdir(parents=True, exist_ok=True)
     (rad / "govornici_mjerenje.json").write_text(json.dumps(zapis, ensure_ascii=False, indent=1), encoding="utf-8")
     return zapis
@@ -987,6 +1140,9 @@ def main(argv=None):
     m.add_argument("--tihi-min-s", default=None,
                    help="SHOFE_GOVORNICI_TIHI_MIN_S: koliko govora treba skupini bez --broj (M18.4b2b); "
                         "grozd = granica pravog grozda kao do 0.99.44 (M18.4b2c)")
+    m.add_argument("--savrseni", action="store_true",
+                   help="M19.1b: i govornici.py sa savršenim odsječcima iz oznaka riječi (AMI; mjerni prekidač "
+                        "SHOFE_GOVORNICI_ODSJECCI)")
     ti = sub.add_parser("titl", help="M18.4b3c: titl po govorniku iz spremljenih datoteka (referenca.json + "
                                      "govornici_*.json iz artefakta), bez modela i bez skidanja")
     ti.add_argument("referenca")
@@ -998,7 +1154,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd == "mjeri":
         mjeri(a.govor, a.rad, a.broj, priprema=a.priprema, ciscenje=a.ciscenje, tihi=a.tihi, tihi_prag=a.tihi_prag,
-              tihi_min_s=a.tihi_min_s)
+              tihi_min_s=a.tihi_min_s, savrseni=a.savrseni)
         return 0
     if a.cmd == "titl":
         ref, gov = _load(Path(a.referenca)), _load(Path(a.govornici))
@@ -1035,6 +1191,13 @@ def main(argv=None):
         print("\n**Potvrda slušatelja preko tuđe nedovršene rečenice (M18.4b3d; „yeah”, „mm-hmm”, „aha”): u titlu "
               "onoga tko govori (do 0.99.47) → izostavljena (zadano od 0.99.48):**\n")
         print(tpo)
+    tr = tablica_razina(zapisi)
+    if tr:
+        print("\n**Gdje se gubi točnost govornika (M19.1b; duge rečenice bez preklopa, u zagradi rečenice bez "
+              "govornika): segmentacija = nađeni odsječci sa svojim pravim govornikom, sitno = sitni grozd sherpa-onnxa "
+              "s govornikom po većini, grupirano = nakon grupiraj(), konačno = govornici.json; savršeni odsječci = "
+              "granice iz oznaka AMI-ja, pa pravo grupiranje (ili savršeni grozdovi):**\n")
+        print(tr)
     tg = tablica_po_glasu(zapisi)
     if tg:
         print("\n**Po govorniku (od najtišeg):**\n")
