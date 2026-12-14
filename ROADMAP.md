@@ -373,4 +373,9 @@ M10.2 je mjerio samo alat („savršeni čitatelj" zna cilj i citira ga). Naredb
 
 ## M19 Sljedeća rupa prema „Gotovo kad” (bez Marka)
 
-- [ ] M19.0 Plan: tablica „Gotovo kad” / „Radi” osvježena nakon M18 → najveća rupa bez Marka (kandidat iz demoa M18: govornik riječi u preklopu — titl sa stvarnim govornicima 17–29 % miješanih, sa savršenim 4–16 %)
+- [x] M19.0 Plan: tablica „Gotovo kad” / „Radi” osvježena nakon M18 (ODLUKE.md 2026-12-14) → najveća rupa bez Marka: **govornik u buci auta** (AMI EN2002a + 10 dB: duge bez preklopa 64 %, najtiši 17 %; cilj 90 %) — M18.4b1c blokiran nakon dva popravka zvuka, a oba puta glas CAM++ pripiše nađeni govor krivo; drugi model glasa nije isproban. Manja: govornik riječi u preklopu u titlu (#231)
+- M19.1 Govornik u buci auta drugim modelom glasa (cilj iz M18.4b1c: duge bez preklopa ≥ 90 % u buci 10 dB) (podijeljeno):
+  - [x] M19.1a Mjerenje bez praga: `tests/mjerenje_glasa.py` + `glas.yml` — 8 modela iz sherpa-onnxa (CAM++ ×2, ERes2Net, ERes2NetV2, ResNet34-LM, ResNet293-LM, TitaNet-S / L) na rečenicama AMI-ja bez preklopa u tišini i buci auta 10 / 5 dB: točnost prema prosječnom glasu po duljini, EER, najtiši, brzina. **Nijedan ne prolazi kriterij** (+5 u buci 10 dB): najbolji CAM++ zh+en 93,0 → 97,1 % (5 dB 74,7 → 81,3 %), ista brzina, Apache-2.0. **Glas nije glavni gubitak:** s točnim odsječcima današnji CAM++ u buci 10 dB pogodi 93 % dugih (EN2002a 90 %, najtiši 100 %), cijeli govornici.py 64 % (najtiši 17 %) → gubi se u segmentaciji i grupiranju (#231)
+  - [ ] M19.1b Gdje se gubi ~26 bodova u buci: AMI u buci kroz govornici.py sa **savršenim odsječcima** (granice iz reference, govornik nepoznat → pravo grupiranje `grupiraj` / `refine`) naspram stvarne segmentacije; po govorniku i po duljini odsječka; mjerni prekidač (proizvod isti) → popravak tamo gdje se gubi
+  - [ ] M19.1c CAM++ zh+en (Apache-2.0, ista brzina) u cijelom lancu kao mjerni prekidač `SHOFE_GOVORNICI_GLAS` (sličnosti parova kao CAM++ VoxCeleb: 0,67 / 0,16) — zadano samo ako AMI u buci bolje, a VoxPopuli i AMI u tišini isti
+- [ ] M19.2 (ako M19.1 ne prođe) Govornik riječi u preklopu u titlu (stvarni 9–29 % miješanih, savršeni 4–16 %)

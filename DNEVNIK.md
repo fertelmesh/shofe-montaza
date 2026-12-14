@@ -2357,3 +2357,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Kraj M18.** Issue **#230** „Pregled M18” za Marka: titl epizode s gostom (jedan čovjek po titlu, crtica, fali li „aha”), `doctor.py --brzina` (#81), snimka iz auta s gostom.
 - Sljedeće: M19.0 (plan nakon M18; kandidat: govornik riječi u preklopu).
 
+
+## 2026-12-14 06:10 — M19.0 Plan nakon M18 + M19.1a Koji model glasa razlikuje ljude u buci auta (mjerenje, proizvod isti 0.99.48)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov); #229 bio je spojen. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212, #230 bez Markova odgovora. M7.5b5 preskočen kao i dosad (uvjetan), M18.4b1c blokiran.
+- **M19.0 (ODLUKE.md):** tablica „Gotovo kad” nakon M18 → najveća rupa bez Marka je **govornik u buci auta** (AMI EN2002a + 10 dB: duge bez preklopa 64 %, najtiši 17 %, cilj 90 %). Kandidat iz ROADMAP-a (riječ u preklopu u titlu) je manja šteta → M19.2 ako M19.1 ne uspije.
+- **M19.1a (novo, samo mjerenje):** `tests/mjerenje_glasa.py` + `.github/workflows/glas.yml` — 8 modela glasa iz sherpa-onnxa (bez nove ovisnosti) na rečenicama AMI-ja bez preklopa, isti izrez kao `govornici._embed`; točnost prema prosječnom glasu govornika po duljini, EER, najtiši govornik, sličnosti parova, brzina.
+- **Rezultat (CI, PR #231), dugi ≥ 2 s tišina / buka 10 dB / 5 dB:** CAM++ VoxCeleb (danas) 99,4 / **93,0** / 74,7 %; **CAM++ zh+en 99,6 / 97,1 / 81,3 %** (ista brzina, Apache-2.0); ERes2NetV2 99,0 / 96,7 / 80,1 % (3,5× sporiji); ERes2Net 99,2 / 96,3 / 81,3 % (najmanji EER); ResNet34-LM 94,1 %, TitaNet-L 93,8 %, ResNet293-LM 93,0 % (10× sporiji), TitaNet-S 87,1 % u buci 10 dB. Nijedan ne prolazi kriterij (+5 bodova).
+- **Glavni nalaz:** s točnim odsječcima i današnjim CAM++ u buci 10 dB pogodi se 93 % dugih rečenica (EN2002a 90 %, najtiši govornik 100 %), a cijeli govornici.py na istom zvuku 64 % (najtiši 17 %). Gubitak je u **segmentaciji i grupiranju u buci**, ne u glasu — sljedeći korak to razdvaja.
+- Testovi: novi `tests/test_mjerenje_glasa.py` (9); lokalno i 3 modela na 40 s AMI-ja iz demoa M18 (put kroz sherpa-onnx radi). CI: glas (8 modela), transkripcija zeleni.
+- Za Marka: ništa novo.
+- PR #231. Sljedeće: M19.1b (AMI u buci kroz govornici.py sa savršenim odsječcima naspram stvarnih — gubi li segmentacija ili grupiranje).
