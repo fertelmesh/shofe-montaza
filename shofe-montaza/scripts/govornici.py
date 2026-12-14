@@ -694,11 +694,42 @@ def speaker_stats(segs, imena=None):
 # ---------------------------------------------------------------- riječi
 
 PREKLOP_ZNATNO = 0.5   # M18.4b3b: riječ „u preklopu” odsječaka kad ih oba pokrivaju barem pola riječi
+PREKLOP_TOL = 0.1      # M18.4b3c: riječ „stane” u odsječak i kad viri van najviše toliko s (granice odsječaka)
+PREKLOP_NACINI = ("", "kraci", "stane")
+PREKLOP_ZADANO = "stane"   # M18.4b3c (0.99.47): AMI miješanih titlova 2,1–2,8 boda manje, rečenice iste
+PREKLOP_STARO = ("0", "najvece", "staro", "ne")   # SHOFE_GOVORNICI_PREKLOP=najvece = do 0.99.46
 
 
-def _overlap_speaker(w, segs, kraci=False):
-    """Govornik riječi: odsječak s najvećim preklapanjem. M18.4b3b (`kraci`, samo na zahtjev): kad riječ znatno
-    pokrivaju odsječci dvaju govornika (upadica, potvrda preko tuđe rečenice), govornik kraćeg odsječka."""
+def _nacin_preklopa(preklop):
+    """Kako se govornik riječi bira u preklopu odsječaka dvaju govornika: '' (najveće preklapanje, do 0.99.46),
+    'kraci' (M18.4b3b, mjerno) ili 'stane' (M18.4b3c, zadano od 0.99.47). `preklop=None` → SHOFE_GOVORNICI_PREKLOP
+    ili zadano; '' / 'najvece' → staro."""
+    if preklop is None:
+        preklop = os.environ.get("SHOFE_GOVORNICI_PREKLOP", "") or PREKLOP_ZADANO
+    if preklop is True:
+        return "kraci"
+    preklop = (preklop or "").strip().lower()
+    if preklop in PREKLOP_STARO:
+        return ""
+    return preklop if preklop in PREKLOP_NACINI else PREKLOP_ZADANO
+
+
+def _tol_preklopa(tol=None):
+    if tol is not None:
+        return float(tol)
+    try:
+        return float(os.environ.get("SHOFE_GOVORNICI_PREKLOP_TOL", "") or PREKLOP_TOL)
+    except ValueError:
+        return PREKLOP_TOL
+
+
+def _govornik_preklopa(w, segs, nacin="", tol=PREKLOP_TOL):
+    """(govornik, siguran). Govornik riječi: odsječak s najvećim preklapanjem.
+    M18.4b3b `kraci` (samo na zahtjev): kad riječ znatno pokrivaju odsječci dvaju govornika (upadica, potvrda preko
+    tuđe rečenice), govornik kraćeg odsječka.
+    M18.4b3c `stane`: u takvom preklopu riječ dobije govornika najkraćeg odsječka u koji stane cijela (uz `tol` s);
+    viri li van svih osim najdužeg — govornika najdužeg. Riječ koja cijela stane u kraći tuđi odsječak je `siguran`:
+    izglađivanje otoka u assign_words je ne vraća onome preko čijeg govora je izgovorena."""
     best, bo = None, 0.0
     znatni = []
     for s in segs:
@@ -707,31 +738,45 @@ def _overlap_speaker(w, segs, kraci=False):
         o = min(s["do"], w["e"]) - max(s["od"], w["s"])
         if o > bo:
             best, bo = s["govornik"], o
-        if kraci and o > 0 and o >= PREKLOP_ZNATNO * max(w["e"] - w["s"], 1e-3):
+        if nacin and o > 0 and o >= PREKLOP_ZNATNO * max(w["e"] - w["s"], 1e-3):
             znatni.append(s)
-    if kraci and len({s["govornik"] for s in znatni}) > 1:
-        return min(znatni, key=lambda s: (s["do"] - s["od"], s["od"]))["govornik"]
+    if nacin and len({s["govornik"] for s in znatni}) > 1:
+        po_duljini = sorted(znatni, key=lambda s: (s["do"] - s["od"], s["od"]))
+        if nacin == "kraci":
+            return po_duljini[0]["govornik"], False
+        for s in po_duljini[:-1]:
+            if s["od"] - tol <= w["s"] and w["e"] <= s["do"] + tol:
+                return s["govornik"], True
+        return po_duljini[-1]["govornik"], False
     if best:
-        return best
+        return best, False
     # riječ u rupi između odsječaka: najbliži odsječak
     mid = (w["s"] + w["e"]) / 2
     near = min(segs, key=lambda s: 0 if s["od"] <= mid <= s["do"] else min(abs(s["od"] - mid), abs(s["do"] - mid)))
-    return near["govornik"]
+    return near["govornik"], False
 
 
-def assign_words(words, segs, min_run=2, min_dur=0.5, odgovor=True, preklop=None):
+def _overlap_speaker(w, segs, kraci=False, nacin=None, tol=PREKLOP_TOL):
+    """Govornik riječi (vidi _govornik_preklopa); `kraci=True` = M18.4b3b, `nacin` 'kraci' | 'stane'."""
+    return _govornik_preklopa(w, segs, nacin if nacin is not None else ("kraci" if kraci else ""), tol)[0]
+
+
+def assign_words(words, segs, min_run=2, min_dur=0.5, odgovor=True, preklop=None, tol=None):
     """Svakoj riječi dodaj 'g'. Kratki otoci (manje od min_run riječi i kraći od min_dur s)
     unutar govora istog govornika pripisuju se tom govorniku: model zna promašiti granicu za riječ.
     M18.4b3: osim kad govornik prije otoka završi rečenicu — „Je li to istina?” „Je.” je odgovor drugoga.
     M18.4b3b: `preklop="kraci"` (ili SHOFE_GOVORNICI_PREKLOP=kraci; mjerni prekidač) — riječ u preklopu
-    odsječaka dvaju govornika dobije govornika kraćeg odsječka."""
+    odsječaka dvaju govornika dobije govornika kraćeg odsječka.
+    M18.4b3c (zadano od 0.99.47, `preklop=None`): `stane` — govornika najkraćeg odsječka u koji stane cijela (viri
+    van → duži); otok od takvih riječi se ne izglađuje. `preklop=""` ili SHOFE_GOVORNICI_PREKLOP=najvece = do 0.99.46."""
     if not segs:
         return [dict(w) for w in words]
-    if preklop is None:
-        preklop = os.environ.get("SHOFE_GOVORNICI_PREKLOP", "")
-    kraci = preklop.strip().lower() == "kraci"
+    nacin = _nacin_preklopa(preklop)
+    tol = _tol_preklopa(tol)
     segs = sorted(segs, key=lambda s: s["od"])
-    labs = [_overlap_speaker(w, segs, kraci) for w in words]
+    par = [_govornik_preklopa(w, segs, nacin, tol) for w in words]
+    labs = [g for g, _ in par]
+    sigurni = [x for _, x in par]
     # izgladi otoke
     i = 0
     while i < len(labs):
@@ -741,7 +786,7 @@ def assign_words(words, segs, min_run=2, min_dur=0.5, odgovor=True, preklop=None
         if 0 < i and j < len(labs) - 1 and labs[i - 1] == labs[j + 1] != labs[i]:
             dur = words[j]["e"] - words[i]["s"]
             if j - i + 1 < min_run and dur < min_dur and not (odgovor and je_kraj_recenice(
-                    words[i - 1].get("w") or words[i - 1].get("t") or "")):
+                    words[i - 1].get("w") or words[i - 1].get("t") or "")) and not any(sigurni[i:j + 1]):
                 for k in range(i, j + 1):
                     labs[k] = labs[i - 1]
         i = j + 1

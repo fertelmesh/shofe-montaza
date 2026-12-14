@@ -236,6 +236,8 @@ jobs:
           for v in $AMI_IMENA; do
             python tests/mjerenje_govornika.py mjeri ami/$v rad/$v
           done
+      # M18.4b3c: artefakt nosi i referenca.json (riječi AMI-ja) — titl i preklop se mogu ponovno izmjeriti iz
+      # artefakta bez modela i bez skidanja: `mjerenje_govornika.py titl ami/X/referenca.json rad/X/govornici_auto.json`.
       # (Usporedbe M18.4b1–M18.4b2c više se ne vrte: odluke su u ODLUKE.md, prekidači `--tihi-min-s`, `--tihi-prag`,
       # `--tihi`, `--priprema`, `--ciscenje` ostaju.)
       - name: Tablica
@@ -252,4 +254,5 @@ jobs:
             rad/tablica_ami.json
             rad/*/govornici_mjerenje.json
             rad/*/govornici_*.json
+            ami/*/referenca.json
           retention-days: 90

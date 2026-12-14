@@ -162,7 +162,7 @@ def test_kraci_odsjecak_u_preklopu(monkeypatch):
     assert govornici._overlap_speaker(yeah, seg) == "G1"             # zadano: prvi s najvećim preklapanjem
     assert govornici._overlap_speaker(yeah, seg, kraci=True) == "G2"  # mjerni prekidač: kraći odsječak
     ws = [{"t": "a", "s": 2.0, "e": 2.6}, yeah, {"t": "b", "s": 3.4, "e": 3.8}]
-    assert [w["g"] for w in govornici.assign_words(ws, seg)] == ["G1", "G1", "G1"]
+    assert [w["g"] for w in govornici.assign_words(ws, seg, preklop="")] == ["G1", "G1", "G1"]   # do 0.99.46
     monkeypatch.setenv("SHOFE_GOVORNICI_PREKLOP", "kraci")
     # otok od jedne riječi kraći od 0,5 s ipak izglađen → kraći odsječak ne mijenja titl ni bez pravila upadice
     assert [w["g"] for w in govornici.assign_words(ws, seg)] == ["G1", "G1", "G1"]
@@ -176,8 +176,10 @@ def test_gornja_granica_titla_i_uzroci():
            {"od": 5.3, "do": 7.1, "govornik": "G2"}]
     t = mjerenje_govornika.titl_po_govorniku(r, seg)
     assert t["u_preklopu_rijeci"] == 2 and t["odsjecaka_reference"] == 3
-    # govornici.json: „yeah” dobije A (izglađen otok) → tuđa riječ zbog krivog govornika, u preklopu
-    assert t["sa"]["uzroci"] == {"kriv_govornik": 1, "kriv_u_preklopu": 1, "pravilo": 0, "krivih_rijeci": 1}
+    # do 0.99.46: „yeah” dobije A (izglađen otok) → tuđa riječ zbog krivog govornika, u preklopu
+    assert t["najvece"]["uzroci"] == {"kriv_govornik": 1, "kriv_u_preklopu": 1, "pravilo": 0, "krivih_rijeci": 1}
+    # od 0.99.47 (stane): „yeah” je B, ali ga pravilo upadice drži u A-ovu titlu
+    assert t["sa"]["uzroci"] == {"kriv_govornik": 0, "kriv_u_preklopu": 0, "pravilo": 1, "krivih_rijeci": 0}
     # savršene riječi: „yeah” je B, ali pravilo upadice ga drži u A-ovu titlu
     assert t["savrsene_rijeci"]["mijesanih"] == 1 and t["savrsene_rijeci"]["uzroci"]["pravilo"] == 1
     # bez pravila upadice sa savršenim riječima nema miješanja, ali titl se lomi na tri
@@ -232,3 +234,76 @@ def test_srt_projekta_po_govorniku(tmp_path):
     assert any(t.startswith("- Je li to istina?") and "- Je." in t for t in tekst), tekst
     assert not any("klimi A" in t for t in tekst), tekst
     assert any("- A ja mislim da nije tako." in t for t in tekst), tekst
+
+
+def test_stane_u_kraci_odsjecak(monkeypatch):
+    """M18.4b3c: riječ u preklopu → najkraći odsječak u koji stane cijela; viri van → duži; takav otok se ne izglađuje."""
+    import govornici
+    seg = [{"od": 0.0, "do": 4.9, "govornik": "G1"}, {"od": 2.7, "do": 3.0, "govornik": "G2"}]
+    yeah = {"t": "yeah", "s": 2.72, "e": 2.98}
+    assert govornici._govornik_preklopa(yeah, seg, "stane") == ("G2", True)
+    viri = {"t": "friday", "s": 2.65, "e": 3.2}          # pokriva G2 znatno, ali viri van 0,2 s
+    assert govornici._overlap_speaker(viri, seg, nacin="kraci") == "G2"
+    assert govornici._govornik_preklopa(viri, seg, "stane") == ("G1", False)
+    assert govornici._govornik_preklopa(viri, seg, "stane", tol=0.25) == ("G2", True)
+    assert govornici._govornik_preklopa(yeah, seg, "") == ("G1", False)
+    ws = [{"t": "a", "s": 2.0, "e": 2.6}, yeah, {"t": "b", "s": 3.4, "e": 3.8}]
+    monkeypatch.delenv("SHOFE_GOVORNICI_PREKLOP", raising=False)
+    assert [w["g"] for w in govornici.assign_words(ws, seg)] == ["G1", "G2", "G1"]               # zadano 0.99.47
+    assert [w["g"] for w in govornici.assign_words(ws, seg, preklop="stane")] == ["G1", "G2", "G1"]
+    assert [w["g"] for w in govornici.assign_words(ws, seg, preklop="")] == ["G1", "G1", "G1"]   # do 0.99.46
+    for staro in ("najvece", "0", "staro"):
+        monkeypatch.setenv("SHOFE_GOVORNICI_PREKLOP", staro)
+        assert [w["g"] for w in govornici.assign_words(ws, seg)] == ["G1", "G1", "G1"]
+    monkeypatch.setenv("SHOFE_GOVORNICI_PREKLOP", "nesto")       # nepoznato = zadano
+    assert [w["g"] for w in govornici.assign_words(ws, seg)] == ["G1", "G2", "G1"]
+    monkeypatch.setenv("SHOFE_GOVORNICI_PREKLOP", "stane")
+    monkeypatch.setenv("SHOFE_GOVORNICI_PREKLOP_TOL", "0.25")
+    assert [w["g"] for w in govornici.assign_words([viri], seg)] == ["G2"]
+    # tri govornika: najkraći u koji riječ stane, a ne najkraći uopće
+    seg3 = seg + [{"od": 2.9, "do": 3.05, "govornik": "G3"}]
+    assert govornici._govornik_preklopa({"s": 2.75, "e": 2.95}, seg3, "stane") == ("G2", True)
+    # bez preklopa ništa novo
+    jedan = [{"od": 0.0, "do": 2.0, "govornik": "G1"}, {"od": 2.5, "do": 4.0, "govornik": "G2"}]
+    for w in ({"s": 0.5, "e": 0.8}, {"s": 1.9, "e": 2.6}, {"s": 3.0, "e": 3.3}):
+        assert govornici._govornik_preklopa(w, jedan, "stane") == govornici._govornik_preklopa(w, jedan, "")
+
+
+def test_promjena_preklopa():
+    assert mjerenje_govornika.promjena_preklopa([]) is None
+    bez = mjerenje_govornika.promjena_preklopa([{"od": 0.0, "do": 5.0, "govornik": "G1"},
+                                                {"od": 5.0, "do": 9.0, "govornik": "G2"}])
+    assert bez["promijenjenih"] == 0 and bez["preklop_odsjecaka_s"] == 0.0 and bez["rijeci"] > 50
+    sa = mjerenje_govornika.promjena_preklopa([{"od": 0.0, "do": 10.0, "govornik": "G1"},
+                                               {"od": 4.0, "do": 5.0, "govornik": "G2"}])
+    assert sa["preklop_odsjecaka_s"] == 1.0 and sa["udio_preklopa_odsjecaka"] == round(1 / 11, 4)
+    assert 0 < sa["promijenjenih"] < sa["rijeci"]
+
+
+def test_stane_u_mjerenju_i_tablici(tmp_path):
+    r = _potvrda_preko_recenice()
+    seg = [{"od": 0.0, "do": 4.9, "govornik": "G1"}, {"od": 2.7, "do": 3.0, "govornik": "G2"},
+           {"od": 5.3, "do": 7.1, "govornik": "G2"}]
+    t = mjerenje_govornika.titl_po_govorniku(r, seg)
+    for k in ("stane", "stane_05", "stane_20", "savrseni_stane", "savrseni_stane_05", "savrseni_stane_20"):
+        assert k in t, k
+    # „yeah” sad dobije B (stane cijela u B-ov odsječak): nije više kriv govornik, nego pravilo upadice
+    assert t["stane"]["uzroci"]["kriv_govornik"] == 0 and t["stane"]["uzroci"]["pravilo"] == 1
+    assert mjerenje_govornika._bod(t, "najvece", "stane") == 0.0     # titl isti: upadicu drži pravilo
+    pp = mjerenje_govornika.promjena_preklopa(seg)
+    red = mjerenje_govornika.redak_stane(t, pp)
+    assert "stane" in red and "preklop odsječaka" in red and "boda manje" in red
+    zap = [{"ime": "AMI_X", "rezultati": [{"broj": "auto", "titl": t, "promjena_preklopa": pp}]},
+           {"ime": "VP", "rezultati": [{"broj": "auto", "promjena_preklopa": pp}]},
+           {"ime": "PRAZNO", "rezultati": [{"broj": "auto"}]}]
+    tab = mjerenje_govornika.tablica_stane(zap)
+    assert "AMI_X" in tab and "VP" in tab and "PRAZNO" not in tab and tab.count("\n") == 3
+    assert mjerenje_govornika.tablica_stane([{"ime": "P", "rezultati": [{"broj": "auto"}]}]) == ""
+    # podnaredba titl: iz spremljenih datoteka (artefakt posla ami), bez modela
+    (tmp_path / "referenca.json").write_text(json.dumps({"rijeci": r}), encoding="utf-8")
+    (tmp_path / "govornici_auto.json").write_text(json.dumps({"odsjecci": seg}), encoding="utf-8")
+    p = subprocess.run([sys.executable, str(Path(mjerenje_govornika.__file__)), "titl",
+                        str(tmp_path / "referenca.json"), str(tmp_path / "govornici_auto.json")],
+                       capture_output=True, text=True, encoding="utf-8")
+    assert p.returncode == 0, p.stderr
+    assert "gornja granica titla" in p.stdout and "riječ u preklopu → stane" in p.stdout
