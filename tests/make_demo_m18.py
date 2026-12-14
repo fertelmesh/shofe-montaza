@@ -50,7 +50,7 @@ ZVUK = FIX / "razgovor.opus"
 PODACI = FIX / "razgovor.json.gz"
 
 SR = 48000
-DULJINA = 50.0                  # s isječka (otprilike: početak i kraj su u stanci)
+DULJINA = 35.0                  # s isječka (otprilike: početak i kraj su u stanci)
 RUB_PRIJE, RUB_POSLIJE = 0.3, 0.6
 STANKA = 0.6                    # nitko ne govori barem toliko = granica isječka
 IZVOR = ("AMI Meeting Corpus (University of Edinburgh i partneri; https://groups.inf.ed.ac.uk/ami/corpus/), "
@@ -73,9 +73,15 @@ def s_govornicima(rijeci, odsjecci):
 
 
 def skupine(rijeci, odsjecci, verzija):
-    """Skupine riječi titla: 'prije' = bez govornika (do 0.99.45), 'sada' = 0.99.48 (zadano)."""
+    """Skupine riječi titla: 'prije' = bez govornika (do 0.99.45), 'sada' = 0.99.48 (zadano, govornici iz
+    govornici.py), 'savrseno' = isti kod 0.99.48 kad bi govornik svake riječi bio točan (ručne oznake)."""
     import titlovi
-    ws = _rijeci(rijeci) if verzija == "prije" else s_govornicima(rijeci, odsjecci)
+    if verzija == "prije":
+        ws = _rijeci(rijeci)
+    elif verzija == "savrseno":
+        ws = [dict(w, g=w["_ref"]) for w in _rijeci(rijeci)]
+    else:
+        ws = s_govornicima(rijeci, odsjecci)
     return titlovi.group_words(ws, "izostavi")
 
 
@@ -174,10 +180,10 @@ def izrezi_podatke(rijeci, odsjecci, od, do):
 
 
 def izaberi(rijeci, odsjecci, duljina=DULJINA, korak=1):
-    """Isječak (od, do) od ~duljina s, početak i kraj u tišini, u kojem je razlika titla prije → sada najveća, a Shofe
-    pritom čuje prave govornike. Bodovi: miješanih prije − miješanih sada (×2) + titlovi s crticom + izostavljene
-    potvrde (×2) − riječi krivog govornika (po mapi cijelog sastanka, ×0,5) − miješanih sada (×2). Uz ≥ 3 stvarna
-    govornika i barem 2 miješana titla prije."""
+    """Isječak (od, do) od ~duljina s (± 5 s), početak i kraj u tišini, ≥ 3 stvarna govornika i ≥ 25 riječi, u kojem
+    se titl po govorniku najbolje vidi. Bodovi: miješanih titlova prije − savršeno (×2) + prije − sada + titlovi s
+    crticom i izostavljene potvrde (savršeno). Na ES2002a sa stvarnim govornicima razlika prije → sada nigdje nije
+    veća od 2 titla (CI, #229) — zato demo pokazuje i „savršeno”, a bodovi gledaju oboje."""
     mapa = mapa_govornika(rijeci, odsjecci)
     gr = granice(rijeci)
     poceci = [a for a, _ in gr]
@@ -185,19 +191,19 @@ def izaberi(rijeci, odsjecci, duljina=DULJINA, korak=1):
     naj = None
     for i in range(0, len(poceci), korak):
         od = poceci[i]
-        kandidati = [k for k in krajevi if duljina - 8 <= k - od <= duljina + 8]
+        kandidati = [k for k in krajevi if duljina - 5 <= k - od <= duljina + 5]
         if not kandidati:
             continue
         do = min(kandidati, key=lambda k: abs(k - od - duljina))
         rw, ods = izrezi_podatke(rijeci, odsjecci, od, do)
-        if len(rw) < 40 or len({r["govornik"] for r in rw}) < 3:
+        if len(rw) < 25 or len({r["govornik"] for r in rw}) < 3:
             continue
-        pr, sa = ocjena(rw, ods, "prije"), ocjena(rw, ods, "sada")
+        pr, sa, sv = (ocjena(rw, ods, v) for v in ("prije", "sada", "savrseno"))
         if pr["mijesanih"] < 2:
             continue
         krivih = sum(mapa.get(w.get("g")) != w["_ref"] for w in s_govornicima(rw, ods))
-        bod = (2 * (pr["mijesanih"] - sa["mijesanih"]) + sa["s_crticom"] + 2 * len(sa["izostavljeno"])
-               - 0.5 * krivih - 2 * sa["mijesanih"])
+        bod = (2 * (pr["mijesanih"] - sv["mijesanih"]) + pr["mijesanih"] - sa["mijesanih"] + sv["s_crticom"]
+               + len(sv["izostavljeno"]))
         if naj is None or bod > naj[0]:
             naj = (bod, od, do, pr, sa, krivih)
     if naj is None:
@@ -301,6 +307,7 @@ AMI = [  # sastanak, min, govora u preklopu, duge bez preklopa, kratke, rečenic
     ("TS3003a", 25.1, 5, 99, 49, 31, 10, 9, 8, 4),
 ]
 AMI_BUKA = {"EN2002a_buka10": 64, "ES2002a_buka10": 94}   # duge bez preklopa u buci auta 10 dB (M18.4b1 blokiran)
+REPRODUKCIJE = ("prije", "sada", "savrseno")
 BRZINA = {"najsporiji": 19.9, "linux": 16.7, "windows": 12.5, "cilj": 20, "prije": 22.0, "lazni_poluglas": 0.02}
 
 
@@ -484,20 +491,25 @@ def kartice(rad, d, oc):
         "(ES2002a i TS3003a 3 → 4 govornika).<br>• <b>U buci auta (10 dB) duge padnu na "
         f"{AMI_BUKA['EN2002a_buka10']} %</b> — dva pokušaja nisu pomogla; treba tvoja snimka iz auta s gostom "
         "(#212).</div>"), top=TOP))
-    # 4, 5 reprodukcije
-    for v in ("prije", "sada"):
+    # 4, 5, 6 reprodukcije
+    for v in REPRODUKCIJE:
         o = oc[v]
+        nasl = f"{o['mijesanih']} od {o['jedinica']} titlova miješa ljude"
+        izo = ", ".join(sorted({f"„{x['t'].strip('.,')}”" for x in o["izostavljeno"]}))
         if v == "prije":
-            korak = "ISTI RAZGOVOR · PRIJE (DO 0.99.45)"
-            nasl = f"{o['mijesanih']} od {o['jedinica']} titlova miješa ljude"
-            txt = ("Titl nije gledao tko govori: rečenica jednoga i odgovor drugoga u istom titlu"
-                   + (", potvrda drugoga usred tuđe rečenice." if oc["sada"]["izostavljeno"] else "."))
+            korak = "ISTI RAZGOVOR · 1 / 3 · PRIJE (DO 0.99.45)"
+            txt = ("Titl ne gleda tko govori: rečenice dvoje ljudi i tuđe potvrde („Mm”, „Yeah”) završe u istom "
+                   "titlu. Boja riječi = tko ju je stvarno rekao.")
+        elif v == "sada":
+            korak = "ISTI RAZGOVOR · 2 / 3 · SADA (0.99.48)"
+            txt = (f"Novi govornik = novi titl, kratka izmjena s crticom ({o['s_crticom']}×)"
+                   + (f", izostavljeno {izo}" if izo else "") + ". Ali gdje dvoje govore u isti glas, Shofe "
+                   "riječ često pripiše krivom (trake dolje se razlikuju od gornjih).")
         else:
-            izo = ", ".join(f"„{x['t'].strip('.,')}” ({x['govornik']})" for x in o["izostavljeno"])
-            korak = "ISTI RAZGOVOR · SADA (0.99.48)"
-            nasl = f"{o['mijesanih']} od {o['jedinica']} titlova miješa ljude"
-            txt = (f"Novi govornik = novi titl; kratka izmjena = titl s crticom ({o['s_crticom']}×)"
-                   + (f"; izostavljeno: {izo}" if izo else "") + ".")
+            korak = "ISTI RAZGOVOR · 3 / 3 · KAD BI SHOFE SAVRŠENO ČUO TKO GOVORI"
+            txt = (f"Isti kod titla, govornik svake riječi iz ručnih oznaka: crtica {o['s_crticom']}×"
+                   + (f", izostavljeno {izo}" if izo else "") + ". Ovo je cilj — fali bolje razdvajanje glasova "
+                   "u preklopu.")
         k.append(M4.kartica(korak, nasl, [f"<span style='font-size:21px'>{e(txt)}</span>"],
                             extra=traka + f"<div style='position:absolute;right:64px;top:250px'>{leg}</div>", top=TOP))
     # 6 brojke titla
@@ -509,7 +521,7 @@ def kartice(rad, d, oc):
     tab6 = (f"<div class='tab'><div class='th' style='grid-template-columns:{kol6}'><span>SASTANAK</span>"
             "<span>MIJEŠANIH TITLOVA: PRIJE → SADA</span><span>KAD BI SHOFE SAVRŠENO ČUO TKO GOVORI</span></div>"
             + "".join(red6(x) for x in AMI) + "</div>")
-    k.append(M4.kartica("TITL PO GOVORNIKU NA SVA ČETIRI SASTANKA", "Bolje, ali ne čudo — isječak je najbolji dio",
+    k.append(M4.kartica("TITL PO GOVORNIKU NA SVA ČETIRI SASTANKA", "Sada malo bolje; cilj je razdvajanje glasova",
                         extra=(tab6 + "<div class='kut' style='margin-top:8px'>• Prosjek se pomakne 1–6 bodova. "
                                "Ostatak je u govornici.py: riječ izgovorenu dok drugi još priča često pripiše krivom "
                                "čovjeku. Kad bi to bilo savršeno, titl bi miješao 4–16 %.<br>• Potvrde („aha”, "
@@ -568,10 +580,10 @@ def napravi_demo(rad, d=None):
     import make_demo_m4 as M4
     d = d or ucitaj()
     x = dekodiraj(ZVUK)
-    oc = {v: ocjena(d["rijeci"], d["odsjecci"], v) for v in ("prije", "sada")}
+    oc = {v: ocjena(d["rijeci"], d["odsjecci"], v) for v in REPRODUKCIJE}
     png, kraj = kartice(rad, d, oc)
     dijelovi = {}
-    for i, v in enumerate(("prije", "sada")):
+    for i, v in enumerate(REPRODUKCIJE):
         _, dijelovi[v] = reprodukcija(rad, d, x, v, png[4 + i], kraj)
     DEMO = M2.DEMO
     DEMO.mkdir(exist_ok=True)
@@ -584,14 +596,16 @@ def napravi_demo(rad, d=None):
     tmp = rad / "kadar_sada.mp4"
     dijelovi["sada"](tmp)
     M2.ff("-ss", f"{t:.2f}", "-i", tmp.resolve(), "-frames:v", "1", kadar.resolve())
-    M2.ff("-i", kadar.resolve(), "-i", png[6].resolve(), "-filter_complex", "vstack=inputs=2",
+    M2.ff("-i", kadar.resolve(), "-i", png[7].resolve(), "-filter_complex", "vstack=inputs=2",
           (DEMO / "M18_govornici.png").resolve())
-    plan = [("k", png[0], 9.0), ("k", png[1], 12.0), ("k", png[2], 12.0), ("k", png[3], 14.0),
-            ("k", png[4], 5.0), ("f", dijelovi["prije"]), ("k", png[5], 5.0), ("f", dijelovi["sada"]),
-            ("k", png[6], 15.0), ("k", png[7], 11.0)]
+    plan = [("k", png[0], 9.0), ("k", png[1], 12.0), ("k", png[2], 12.0), ("k", png[3], 14.0)]
+    for i, v in enumerate(REPRODUKCIJE):
+        plan += [("k", png[4 + i], 6.0), ("f", dijelovi[v])]
+    plan += [("k", png[7], 15.0), ("k", png[8], 11.0)]
     M4.slozi(plan, DEMO / "M18_govornici.mp4", rad, (M4.EW, M4.EH))
-    return {"isjecak": {"sastanak": d["sastanak"], "od": d["od"], "do": d["do"]}, "prije": oc["prije"],
-            "sada": oc["sada"], "trajanje_zvuka": round(len(x) / SR, 2)}
+    return {"isjecak": {"sastanak": d["sastanak"], "od": d["od"], "do": d["do"]},
+            **{v: {k: o[k] for k in o if k != "izostavljeno"} | {"izostavljeno": len(o["izostavljeno"])}
+               for v, o in oc.items()}, "trajanje_zvuka": round(len(x) / SR, 2)}
 
 
 def main():
