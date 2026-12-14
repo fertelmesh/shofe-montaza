@@ -2,6 +2,30 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-14 — M18.4b3c: riječ u preklopu odsječaka → najkraći odsječak u koji stane cijela (0.99.47, zadano)
+
+- **Pitanje (M18.4b3c):** #226 je pokazao da je 92–100 % riječi s krivim govornikom u tuđem titlu u preklopu — `assign_words` riječ koju pokrivaju odsječci dvaju govornika daje onome s najvećim preklapanjem (u praksi: tko govori dulje), a kratki otok onda još izgladi natrag. „Kraći odsječak” (#226) pomaže malo (32 → 30 %), jer ne razlikuje kratku upadicu od riječi dugog govornika koja samo dira rub tuđeg odsječka.
+- **Odluka:** `govornici._govornik_preklopa(nacin="stane")` — kad riječ znatno (≥ 50 % riječi) pokrivaju odsječci dvaju ili više govornika, riječ dobije govornika **najkraćeg odsječka u koji stane cijela** (uz toleranciju 0,1 s, `PREKLOP_TOL`, `SHOFE_GOVORNICI_PREKLOP_TOL`); ako viri van svih kraćih — govornika najdužeg. Riječ koja tako stane u tuđi kratki odsječak je „sigurna”: izglađivanje otoka (min_run 2, 0,5 s) je ne vraća onome preko čijeg govora je izgovorena. **Zadano od 0.99.47**; `SHOFE_GOVORNICI_PREKLOP=najvece` = do 0.99.46, `kraci` ostaje mjerni.
+- **Zašto ovo pravilo:** u preklopu segmentacija (pyannote/segmentation-3.0 kroz sherpa-onnx, powerset do 2 govornika po okviru) daje dugi odsječak onome tko drži riječ i kratki onome tko upada; upadica cijela leži u kratkom, a riječ glavnog govornika na rubu upadice viri iz nje. Isti princip koriste alati koji riječi pripisuju diarizaciji (WhisperX `assign_word_speakers` uzima najveći presjek, pa ima istu slabost u preklopu; pyannote community-1 uvodi „exclusive” diarizaciju upravo za poravnanje s vremenima riječi transkripta) — ovo je jeftin lokalni popravak bez novog modela.
+- **Rezultat (CI, PR #227, posao `ami`, isti govornici.json; miješanih titlova do 0.99.46 → kraći → stane tol 0,05 / 0,1 / 0,2 s):**
+
+  | snimka | preklop odsječaka · riječ drugog govornika | miješanih titlova | boda manje (0,1 s) | savršeni odsječci do 0.99.46 → stane | tuđe riječi krivog govornika / po pravilu |
+  |---|---|---|---|---|---|
+  | EN2002a | 12 % · 15 % | 32 → 30 → 30 / **29** / 30 % | 2,6 | 31 → 26 % | 705 / 239 → 621 / 287 |
+  | ES2002a | 4 % · 5 % | 21 → 19 → 18 / **18** / 19 % | 2,8 | 20 → 16 % | 103 / 38 → 99 / 30 |
+  | IS1009a | 5 % · 6 % | 30 → 29 → 29 / **28** / 28 % | 2,1 | 28 → 24 % | 159 / 36 → 131 / 56 |
+  | TS3003a | 1 % · 1 % | 9 → 9 → 9 / 9 / 9 % | 0,1 | 10 → 7 % | 53 / 8 → 53 / 9 |
+  | EN2002a + buka 10 dB | 5 % · 7 % | 32 → 31 → 32 % | 0,2 | 31 → 26 % | 603 / 359 → 592 / 368 |
+  | EN2002a + buka 5 dB | 4 % · 6 % | 34 → 34 → 34 % | 0,4 | 31 → 26 % | 643 / 345 → 647 / 336 |
+  | ES2002a + buka 10 dB | 2 % · 4 % | 21 → 20 → 20 % | 1,1 | 20 → 16 % | 97 / 47 → 92 / 47 |
+
+  Uvjet iz ROADMAP-a: **≥ 2 boda manje na svim čistim sastancima s preklopom odsječaka ≥ 4 % (EN2002a, ES2002a, IS1009a)**; TS3003a gotovo nema preklopa odsječaka (1 %), pa nema što popraviti; u buci segmentacija vidi manje preklopa (2–5 %) i dobitak je mali, ali nigdje nije gore. Tolerancija 0,1 s najbolja ili jednaka najboljoj na svim snimkama. Riječi u tuđem titlu 13 → 12 % (EN2002a), 10 → 9 % (IS1009a). Dio krivih riječi postao je „po pravilu upadice” (riječ ima pravog govornika, ali je kratka potvrda u tuđem titlu) — to je M18.4b3d.
+- **Rečenice isto:** točnost rečenica (`oznake`) ne ovisi o pripisivanju riječi — tablica „Pravi razgovor” u #227 identična #226 (EN2002a duge bez preklopa 98 %, ES2002a 100 / 96 %…). VoxPopuli `mjeri` (10 min × 7, u buci): preklop odsječaka 0 %, zamišljene riječi s drugim govornikom 0–1 % (`promjena_preklopa`: riječi od 0,3 s svakih 0,1 s preko odsječaka, zadano ↔ stane) — rečenice po govorniku iste.
+- **Mjerenje:** `mjerenje_govornika.titl_po_govorniku` računa `najvece` (do 0.99.46), `kraci`, `stane` uz tri tolerancije, sve i sa savršenim odsječcima; `promjena_preklopa` na svakoj snimci (i bez riječi reference); tablica „Riječ u preklopu odsječaka…”. Artefakt posla `ami` nosi i `ami/*/referenca.json`, a `mjerenje_govornika.py titl referenca.json govornici_auto.json` ponovi titl bez modela i bez skidanja AMI-ja.
+- **Alternative:** kraći odsječak (M18.4b3b; manje dobitka, ne razlikuje rub); „exclusive” diarizacija pyannote community-1 (svaki okvir jedan govornik; model CC BY 4.0, ali traži pyannote.audio 4 i novi model — gubi upadicu u potpunosti, a sherpa-onnx je nema); pripisivanje riječi po glasu riječi (CAM++ na 0,3 s govora nepouzdan, vidi M18.4b2b: komadići tihog glasa međusobno samo 0,38).
+- **Licence:** ništa novo.
+- **Izvori:** https://github.com/m-bain/whisperx (assign_word_speakers: najveći presjek), https://huggingface.co/spaces/jhj0517/Whisper-WebUI/blob/9b00dd7208c2f7c9e7d9bd4694170d8e7781fc4d/modules/diarize/diarize_pipeline.py (ista logika), https://pyannote.ai/blog/community-1 i https://huggingface.co/pyannote/speaker-diarization-community-1 (exclusive diarization za poravnanje s transkriptom), https://docs.pyannote.ai/tutorials/diarization-asr-merge.md , AMI Meeting Corpus https://groups.inf.ed.ac.uk/ami/corpus/ (CC BY 4.0).
+
 ## 2026-12-13 — M18.4b3b: gornja granica titla po govorniku — segmentacija nije uzrok, nego riječi u preklopu
 
 - **Pitanje (M18.4b3b):** nakon #225 titl po govorniku na AMI-ju i dalje miješa govornike u 9–32 % titlova. Koliko od toga ide na segmentaciju (govornici.json), koliko na pripisivanje riječi odsječcima (`govornici.assign_words`), a koliko na samo pravilo upadice (kratka potvrda drugoga ostaje u titlu onoga tko nije završio rečenicu)?

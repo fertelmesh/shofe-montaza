@@ -229,7 +229,8 @@ def titl_po_govorniku(rijeci, odsjecci):
           for i, r in enumerate(rijeci)]
     if not ws:
         return None
-    sa = govornici.assign_words(ws, odsjecci, preklop="") if odsjecci else [dict(w) for w in ws]
+    # „sa” = kako radi proizvod (zadano, ili SHOFE_GOVORNICI_PREKLOP); „najvece” = riječ u preklopu kao do 0.99.46
+    sa = govornici.assign_words(ws, odsjecci) if odsjecci else [dict(w) for w in ws]
     staro = govornici.assign_words(ws, odsjecci, odgovor=False, preklop="") if odsjecci else [dict(w) for w in ws]
     out = {}
     for ime, niz in (("bez", [{k: v for k, v in w.items() if k != "g"} for w in sa]), ("staro", staro), ("sa", sa)):
@@ -238,13 +239,15 @@ def titl_po_govorniku(rijeci, odsjecci):
     # M18.4b3b: gornja granica i uzroci
     preklop = rijeci_u_preklopu(ws)
     ref_seg = odsjecci_reference(rijeci)
-    savrseni = govornici.assign_words(ws, ref_seg, preklop="")
+    savrseni = govornici.assign_words(ws, ref_seg)
     savrsene = [dict(w, g=w["_ref"]) for w in ws]
     out["savrseni_odsjecci"] = statistika_titla(savrseni, preklop)
     out["savrsene_rijeci"] = statistika_titla(savrsene, preklop)
     if odsjecci:
         out["sa"] = statistika_titla(sa, preklop)
+        out["najvece"] = statistika_titla(govornici.assign_words(ws, odsjecci, preklop=""), preklop)
         out["kraci"] = statistika_titla(govornici.assign_words(ws, odsjecci, preklop="kraci"), preklop)
+    out["savrseni_najvece"] = statistika_titla(govornici.assign_words(ws, ref_seg, preklop=""), preklop)
     out["savrseni_kraci"] = statistika_titla(govornici.assign_words(ws, ref_seg, preklop="kraci"), preklop)
     # M18.4b3c: riječ u preklopu → najkraći odsječak u koji stane cijela (viri van → duži), uz nekoliko tolerancija
     for tol in TOLERANCIJE_STANE:
@@ -742,7 +745,7 @@ def _bod(t, a, b):
 
 
 def redak_stane(t, pp=None):
-    """M18.4b3c: jedan redak — miješani titlovi zadano → kraći → stane (tolerancije), stvarni i savršeni odsječci;
+    """M18.4b3c: jedan redak — miješani titlovi do 0.99.46 (najveće preklapanje) → kraći → stane (tolerancije), stvarni i savršeni odsječci;
     koliko govora mijenja govornika riječi."""
     dijelovi = []
     if pp:
@@ -751,16 +754,16 @@ def redak_stane(t, pp=None):
     if t and "stane" in t:
         tol = " / ".join(_mj(t, _kljuc_stane(x)) for x in TOLERANCIJE_STANE)
         u = (t.get("stane") or {}).get("uzroci") or {}
-        dijelovi.append(f"miješanih {_mj(t, 'sa')} → kraći {_mj(t, 'kraci')} → stane {tol} (tol "
-                        f"{' / '.join(f'{x:g}' for x in TOLERANCIJE_STANE)} s), {_bod(t, 'sa', 'stane')} boda manje; "
-                        f"savršeni {_mj(t, 'savrseni_odsjecci')} → {_mj(t, 'savrseni_kraci')} → "
+        dijelovi.append(f"miješanih {_mj(t, 'najvece')} → kraći {_mj(t, 'kraci')} → stane {tol} (tol "
+                        f"{' / '.join(f'{x:g}' for x in TOLERANCIJE_STANE)} s), {_bod(t, 'najvece', 'stane')} boda manje; "
+                        f"savršeni {_mj(t, 'savrseni_najvece')} → {_mj(t, 'savrseni_kraci')} → "
                         f"{_mj(t, 'savrseni_stane')}; tuđe riječi krivog govornika {u.get('kriv_govornik', '—')} / "
                         f"po pravilu {u.get('pravilo', '—')}")
     return "; ".join(dijelovi)
 
 
 def tablica_stane(zapisi):
-    """M18.4b3c: riječ u preklopu odsječaka → najkraći odsječak u koji stane cijela. Uvjet za zadano (ROADMAP):
+    """M18.4b3c: riječ u preklopu odsječaka → najkraći odsječak u koji stane cijela. Zadano od 0.99.47 (uvjet iz ROADMAP-a ispunjen u #227):
     stvarni odsječci miješaju ≥ 2 boda manje, a rečenice (VoxPopuli, AMI duge) ostaju iste — rečenice ne ovise o
     pripisivanju riječi; `promjena_preklopa` pokaže koliko govora bi uopće dobilo drugog govornika riječi."""
     redci = []
@@ -772,22 +775,22 @@ def tablica_stane(zapisi):
             pr = (f"{_pc(pp['udio_preklopa_odsjecaka'])} · {_pc(pp['udio_promijenjenih'])}" if pp else "—")
             if t and "stane" in t:
                 tol = " / ".join(_mj(t, _kljuc_stane(x)) for x in TOLERANCIJE_STANE)
-                u0 = (t.get("sa") or {}).get("uzroci") or {}
+                u0 = (t.get("najvece") or {}).get("uzroci") or {}
                 u1 = (t.get("stane") or {}).get("uzroci") or {}
-                redci.append(f"| {_ime(z)} | {o['broj']} | {pr} | {_mj(t, 'sa')} → {_mj(t, 'kraci')} → {tol} | "
-                             f"{_bod(t, 'sa', 'stane')} | {_mj(t, 'savrseni_odsjecci')} → {_mj(t, 'savrseni_kraci')} "
-                             f"→ {_mj(t, 'savrseni_stane')} | {_pc((t.get('sa') or {}).get('udio_tudih_rijeci'))} → "
+                redci.append(f"| {_ime(z)} | {o['broj']} | {pr} | {_mj(t, 'najvece')} → {_mj(t, 'kraci')} → {tol} | "
+                             f"{_bod(t, 'najvece', 'stane')} | {_mj(t, 'savrseni_najvece')} → {_mj(t, 'savrseni_kraci')} "
+                             f"→ {_mj(t, 'savrseni_stane')} | {_pc((t.get('najvece') or {}).get('udio_tudih_rijeci'))} → "
                              f"{_pc((t.get('stane') or {}).get('udio_tudih_rijeci'))} | "
                              f"{u0.get('kriv_govornik', '—')} / {u0.get('pravilo', '—')} → "
                              f"{u1.get('kriv_govornik', '—')} / {u1.get('pravilo', '—')} | "
-                             f"{(t.get('sa') or {}).get('titlova', '—')} → {(t.get('stane') or {}).get('titlova', '—')} |")
+                             f"{(t.get('najvece') or {}).get('titlova', '—')} → {(t.get('stane') or {}).get('titlova', '—')} |")
             else:
                 redci.append(f"| {_ime(z)} | {o['broj']} | {pr} | — | — | — | — | — | — |")
     if not redci:
         return ""
     tol = " / ".join(f"{x:g}" for x in TOLERANCIJE_STANE)
-    return "\n".join([f"| snimka | broj | preklop odsječaka · govornik riječi drugi | miješanih titlova: zadano → "
-                      f"kraći → stane (tol {tol} s) | boda manje (stane 0,1 s) | savršeni odsječci: zadano → kraći → "
+    return "\n".join([f"| snimka | broj | preklop odsječaka · govornik riječi drugi | miješanih titlova: do 0.99.46 → "
+                      f"kraći → stane (tol {tol} s) | boda manje (stane 0,1 s) | savršeni odsječci: do 0.99.46 → kraći → "
                       f"stane | riječi u tuđem titlu | tuđe riječi krivog govornika / po pravilu upadice | titlova |",
                       "|---|---|---|---|---|---|---|---|---|"] + redci)
 
@@ -965,8 +968,8 @@ def main(argv=None):
         print(tgr)
     tst = tablica_stane(zapisi)
     if tst:
-        print("\n**Riječ u preklopu odsječaka → najkraći odsječak u koji stane cijela (M18.4b3c; zadano tek uz ≥ 2 "
-              "boda manje miješanih na stvarnim odsječcima):**\n")
+        print("\n**Riječ u preklopu odsječaka → najkraći odsječak u koji stane cijela (M18.4b3c; zadano od 0.99.47; "
+              "do 0.99.46 = najveće preklapanje):**\n")
         print(tst)
     tg = tablica_po_glasu(zapisi)
     if tg:

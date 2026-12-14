@@ -696,16 +696,22 @@ def speaker_stats(segs, imena=None):
 PREKLOP_ZNATNO = 0.5   # M18.4b3b: riječ „u preklopu” odsječaka kad ih oba pokrivaju barem pola riječi
 PREKLOP_TOL = 0.1      # M18.4b3c: riječ „stane” u odsječak i kad viri van najviše toliko s (granice odsječaka)
 PREKLOP_NACINI = ("", "kraci", "stane")
+PREKLOP_ZADANO = "stane"   # M18.4b3c (0.99.47): AMI miješanih titlova 2,1–2,8 boda manje, rečenice iste
+PREKLOP_STARO = ("0", "najvece", "staro", "ne")   # SHOFE_GOVORNICI_PREKLOP=najvece = do 0.99.46
 
 
 def _nacin_preklopa(preklop):
-    """'' (zadano: najveće preklapanje), 'kraci' (M18.4b3b) ili 'stane' (M18.4b3c); iz SHOFE_GOVORNICI_PREKLOP."""
+    """Kako se govornik riječi bira u preklopu odsječaka dvaju govornika: '' (najveće preklapanje, do 0.99.46),
+    'kraci' (M18.4b3b, mjerno) ili 'stane' (M18.4b3c, zadano od 0.99.47). `preklop=None` → SHOFE_GOVORNICI_PREKLOP
+    ili zadano; '' / 'najvece' → staro."""
     if preklop is None:
-        preklop = os.environ.get("SHOFE_GOVORNICI_PREKLOP", "")
+        preklop = os.environ.get("SHOFE_GOVORNICI_PREKLOP", "") or PREKLOP_ZADANO
     if preklop is True:
         return "kraci"
     preklop = (preklop or "").strip().lower()
-    return preklop if preklop in PREKLOP_NACINI else ""
+    if preklop in PREKLOP_STARO:
+        return ""
+    return preklop if preklop in PREKLOP_NACINI else PREKLOP_ZADANO
 
 
 def _tol_preklopa(tol=None):
@@ -761,8 +767,8 @@ def assign_words(words, segs, min_run=2, min_dur=0.5, odgovor=True, preklop=None
     M18.4b3: osim kad govornik prije otoka završi rečenicu — „Je li to istina?” „Je.” je odgovor drugoga.
     M18.4b3b: `preklop="kraci"` (ili SHOFE_GOVORNICI_PREKLOP=kraci; mjerni prekidač) — riječ u preklopu
     odsječaka dvaju govornika dobije govornika kraćeg odsječka.
-    M18.4b3c: `preklop="stane"` — govornika najkraćeg odsječka u koji stane cijela (viri van → duži); otok od
-    takvih riječi se ne izglađuje."""
+    M18.4b3c (zadano od 0.99.47, `preklop=None`): `stane` — govornika najkraćeg odsječka u koji stane cijela (viri
+    van → duži); otok od takvih riječi se ne izglađuje. `preklop=""` ili SHOFE_GOVORNICI_PREKLOP=najvece = do 0.99.46."""
     if not segs:
         return [dict(w) for w in words]
     nacin = _nacin_preklopa(preklop)
