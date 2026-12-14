@@ -1,0 +1,170 @@
+"""M19.1b2: paketi grupiranja (ulaz u grupiraj() bez zvuka i modela) i lokalna usporedba načina."""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "shofe-montaza" / "scripts"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+import govornici  # noqa: E402
+import mjerenje_grupiranja as mgr  # noqa: E402
+
+
+def _glasovi(seed=0, dim=32):
+    rng = np.random.default_rng(seed)
+    return {g: govornici._unit(rng.normal(size=dim)) for g in "ABC"}
+
+
+def sinteticki(seed=0, sum_=0.35):
+    """Tri govornika, svaki u dva sitna grozda; odsječci od 3 s jedan za drugim; rečenice = odsječci."""
+    rng = np.random.default_rng(seed + 1)
+    gl = _glasovi(seed)
+    raw, embs, rec = [], [], []
+    t = 0.0
+    for i in range(60):
+        g = "ABC"[i % 3]
+        k = "ABC".index(g) * 2 + (i // 3) % 2
+        v = govornici._unit(gl[g] + sum_ * rng.normal(size=len(gl[g])))
+        raw.append((t, t + 3.0, k))
+        embs.append(v)
+        rec.append({"s": t, "e": t + 3.0, "govornik": g})
+        t += 3.2
+    ref = {"recenice": rec, "trajanje": t}
+    return raw, embs, ref
+
+
+def _paket(tmp_path, seed=0):
+    raw, embs, ref = sinteticki(seed)
+    dump = govornici.spremi_glasove(raw, embs, 3, put=str(tmp_path / "d.npz"))
+    return mgr.spremi_paket(tmp_path / "paket_x_savrseni.npz", dump, ref, "x", "savrseni")
+
+
+def test_spremi_i_ucitaj_glasove(tmp_path, monkeypatch):
+    raw, embs, _ = sinteticki()
+    embs[3] = None
+    monkeypatch.delenv(govornici.GLASOVI_ENV, raising=False)
+    assert govornici.spremi_glasove(raw, embs, 3) is None          # bez prekidača ništa (Markov Shofe)
+    monkeypatch.setenv(govornici.GLASOVI_ENV, str(tmp_path / "g.npz"))
+    assert govornici.spremi_glasove(raw, embs, 3)
+    r2, e2, n = govornici.ucitaj_glasove(tmp_path / "g.npz")
+    assert n == 3 and len(r2) == len(raw) and r2[5] == raw[5]
+    assert e2[3] is None and float(e2[0] @ embs[0]) > 0.999
+
+
+def test_paket_ispis_uvoz(tmp_path):
+    p = _paket(tmp_path)
+    redovi = []
+    mgr.ispis([p], pisi=redovi.append)
+    assert all(r.startswith(mgr.OZNAKA + "|paket_x_savrseni.npz|") for r in redovi)
+    log = "\n".join(f"2026-12-14T10:00:00.0000000Z {r}" for r in redovi)   # vremenske oznake loga
+    out = mgr.uvoz(log + "\nnešto drugo\n", tmp_path / "uvoz")
+    assert len(out) == 1 and out[0].read_bytes() == p.read_bytes()
+    meta, raw, embs, broj = mgr.ucitaj_paket(out[0])
+    assert meta["ime"] == "x" and meta["lanac"] == "savrseni" and broj == 3 and len(meta["ref"]["recenice"]) == 60
+    assert "rijeci" not in meta["ref"]
+
+
+def test_uvoz_nepotpun_paket_preskoci(tmp_path):
+    p = _paket(tmp_path)
+    redovi = []
+    mgr.ispis([p], pisi=redovi.append)
+    if len(redovi) > 1:
+        assert mgr.uvoz("\n".join(redovi[:-1]), tmp_path / "u") == []
+
+
+def test_usporedi_tablica(tmp_path):
+    p = _paket(tmp_path)
+    tab, zapisi = mgr.usporedi([p], ["zadano", "staro"])
+    assert "| x · savrseni | sitno | 100 % |" in tab
+    assert {z["nacin"] for z in zapisi} == {"zadano", "staro"}
+    for z in zapisi:
+        assert z["sitno"] == 1.0 and z["grupirano"] == 1.0 and z["govornika"] == 3
+    (tmp_path / "u.json").write_text(json.dumps(zapisi), encoding="utf-8")
+
+
+def test_workflow_i_skripta():
+    wf = (ROOT / ".github" / "workflows" / "grupiranje.yml").read_text(encoding="utf-8")
+    assert "mjerenje_grupiranja.py skupi" in wf and "mjerenje_grupiranja.py ispis" in wf
+    assert "mjerenje_grupiranja.py usporedi" in wf
+
+
+# ---------------------------------------------------------------- M19.1b2: zamjena skupina (govornici.zamijeni_skupine)
+
+def _baza(dim=64, seed=3):
+    q, _ = np.linalg.qr(np.random.default_rng(seed).normal(size=(dim, 8)))
+    return q.T
+
+
+def _par(q0, q1, sim):
+    """Dva jedinična vektora međusobne sličnosti `sim`."""
+    t = np.arccos(sim) / 2
+    return np.cos(t) * q0 + np.sin(t) * q1, np.cos(t) * q0 - np.sin(t) * q1
+
+
+def _odsjecci(grozdovi, seed=5, sum_=0.05):
+    """grozdovi: [(sitni grozd, glas, vektor, sekundi)] → raw, embs, pravi glas po odsječku (odsječci od 5 s)."""
+    rng = np.random.default_rng(seed)
+    raw, embs, glas, t = [], [], [], 0.0
+    for k, g, v, sek in grozdovi:
+        for _ in range(int(sek // 5)):
+            raw.append((t, t + 5.0, k))
+            embs.append(govornici._unit(v + sum_ * rng.normal(size=len(v))))
+            glas.append(g)
+            t += 5.5
+    return raw, embs, glas
+
+
+def _tocno(out, glas):
+    """Udio odsječaka s pravim govornikom uz najbolje pridruživanje skupina (većina) — i koliko govornika ima svoju."""
+    po = {}
+    for (_, _, k), g in zip(out, glas):
+        po.setdefault(k, []).append(g)
+    vecina = {k: max(set(v), key=v.count) for k, v in po.items()}
+    return sum(vecina[k] == g for (_, _, k), g in zip(out, glas)) / len(glas), len(set(vecina.values()))
+
+
+def test_zamjena_vrati_izgubljenog_govornika(monkeypatch):
+    """Kao AMI EN2002a u buci: mali grozd (10 s) drugačijeg glasa ostane svoja skupina, pa pohlepno spajanje do 3
+    spoji B i C (0,60) — B izgubljen; zamjena ga vrati, a mali grozd ode najbližem."""
+    q = _baza()
+    b, c = _par(q[0], q[1], 0.60)
+    a1, a2 = _par(q[2], q[3], 0.66)
+    raw, embs, glas = _odsjecci([(0, "A", a1, 100), (1, "A", a2, 100), (2, "B", b, 100), (3, "C", c, 100),
+                                 (4, "A", 0.3 * q[2] + q[4], 10)])
+    monkeypatch.setenv(govornici.GRUPIRANJE_ENV, "staro")
+    staro = govornici.grupiraj(raw, embs, n=3, tihi=False)
+    assert _tocno(staro, glas)[1] == 2                      # B i C u istoj skupini
+    monkeypatch.delenv(govornici.GRUPIRANJE_ENV)
+    info = {}
+    novo = govornici.grupiraj(raw, embs, n=3, tihi=False, info=info)
+    tocno, ima = _tocno(novo, glas)
+    assert ima == 3 and tocno > 0.98 and len({k for *_, k in novo}) == 3
+    assert info["zamjene"] and info["zamjene"][0]["dobitak"] > info["zamjene"][0]["gubitak"]
+
+
+def test_zamjena_tihi_raspršen_govornik():
+    """Kao TS3003a: glavni govornik u dvije skupine (0,93), tihi sudionik raspršen u komadiće unutar njih."""
+    q = _baza(seed=7)
+    a1, a2 = _par(q[0], q[1], 0.93)
+    t = govornici._unit(0.45 * q[0] + q[2])
+    raw, embs, glas = _odsjecci([(0, "A", a1, 300), (1, "A", a2, 60), (2, "D", q[3], 60), (5, "B", t, 10),
+                                 (6, "B", t, 10)])
+    # komadići tihoga su svoji sitni grozdovi, ali ih je grupiranje dalo skupinama glavnog govornika
+    out = govornici.zamijeni_skupine(raw, embs, [(s, e, {5: 0, 6: 1}.get(k, k)) for s, e, k in raw], 3)[0]
+    assert _tocno(out, glas) == (1.0, 3)
+
+
+def test_zamjena_ne_dira_gosta_ni_bez_broja():
+    """Gost od 30 s jasno drugačijeg glasa ostaje govornik; isti čovjek se ne cijepa; bez --broj ništa."""
+    q = _baza(seed=11)
+    a1, a2 = _par(q[0], q[1], 0.9)
+    raw, embs, glas = _odsjecci([(0, "A", a1, 300), (1, "A", a2, 300), (2, "B", q[2], 300), (3, "G", q[3], 30)])
+    info = {}
+    out = govornici.grupiraj(raw, embs, n=3, tihi=False, info=info)
+    assert _tocno(out, glas) == (1.0, 3) and not info.get("zamjene")
+    i2 = {}
+    govornici.grupiraj(raw, embs, n=None, info=i2)
+    assert "zamjene" not in i2
