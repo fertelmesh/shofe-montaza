@@ -2398,3 +2398,15 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `test_mjerenje_grupiranja.py` +5 (granice na čistim i bučnim glasovima, odsječak bez glasa i miješani sitni grozd, cilj F, naredba i JSON, workflow).
 - Za Marka: ništa novo.
 - PR #234. Sljedeće: M19.1c (CAM++ zh+en u cijelom lancu kao mjerni prekidač, paketi s njegovim glasom).
+
+## 2026-12-14 14:10 — M19.1c1 CAM++ zh+en u cijelom lancu kao mjerni prekidač (mjerenje; 0.99.50 samo popravak pada ffmpega na zamahu)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov); #234 bio je spojen. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212, #230 bez Markova odgovora. M7.5b5 preskočen kao i dosad (uvjetan), M18.4b1c blokiran.
+- M19.1c podijeljen: c1 prekidač i mjerenje (ovaj krug), c2 grupiranje za zh+en u buci.
+- **Novo (mjerni prekidač):** `SHOFE_GOVORNICI_GLAS=zhen` u `govornici.py` (`model_glasa`, `GLASOVI`, `ensure_models(glas=…)` — model zh+en (Apache-2.0, ~28 MB) skida se tek s prekidačem; `postavke.glas` u govornici.json, ispis „Model glasa: …”). `grupiranje.yml`: matrica po modelu glasa (PR samo zhen; paketi VoxCeleba iz PR-a #234). `govornici.yml`: ručno s `glas` i `poslovi` (ovdje `mjeri,ami` sa zhen, bez sata; PR-ov posao sa zadanim glasom otkazan — proizvod isti). SKILL.md (prekidač samo za mjerenje).
+- **CI:** poslužitelj AMI-ja vraćao je 503 → paketi zh+en samo za EN2002a (tišina, 10 dB, 5 dB), cijeli lanac AMI samo IS1009a. Predmemorija AMI-ja iz drugog PR-a nije vidljiva (vezana uz ref PR-a).
+- **Rezultat (EN2002a, duge bez preklopa, VoxCeleb → zh+en):** granica glasa (pravi prosjek) + 10 dB **85 → 90 %**, + 5 dB **75 → 83 %**; ali grupirano s istim pragovima **81 → 53 %** i **67 → 29 %** (govornik nestane; F grupiranja > F istine); stvarni lanac 63 → 62 %; tišina 98–99 % ista. VoxPopuli: duge 100 % svugdje, kratke u buci gore (2m + 10 dB 100 → 60 %, + 5 dB 80 → 40 %); IS1009a u tišini duge bez preklopa 97 → 96 %. → **zadano ostaje VoxCeleb**.
+- Probno lokalno na paketima: centriranje glasova (oduzmi prosječni glas snimke) zh+en u buci 53 → 67 % (10 dB), 29 → 82 % (5 dB); s VoxCelebom u tišini ruši (TS3003a stvarni 100 → 43 %) → M19.1c2. ODLUKE.md.
+- Testovi: `test_govornici.py` +3 (prekidač i imena, `ensure_models` skine samo zh+en uz postojeće, workflowi). Lokalno govornici, mjerenje_grupiranja, razine_govornika, grupiranje_glasova, mjerenje_glasa, brzina: 95 zelenih; govornici.py s oba modela na 40 s AMI-ja iz demoa M18 radi.
+- **CI (popravak, 0.99.50):** `pipeline (ubuntu-latest)` pao dvaput zaredom na `test_vrata_rolete_zamah_i_izmjene` — ffmpeg 8.0.1 (runner 26.04) SIGSEGV (−11) pri pripremi zamaha (tmix + avgblur), i u ponovljenom pokušaju s istom naredbom; isto kao jednom u M5.2c1, glavna grana prije 2 h zelena (povremeno). Lokalno (ffmpeg 6.1) prolazi. Popravak u `prijelazi.py`: drugi pokušaj nakon pada je `_sigurno()` — `-cpuflags 0` i filteri u jednoj niti (sporije, prijelaz je par sličica). Test `test_prijelazi.py` +1.
+- Za Marka: ništa novo.
+- PR #235. Sljedeće: M19.1c2 (grupiranje za zh+en u buci na punim paketima).
