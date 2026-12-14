@@ -351,6 +351,7 @@ def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None,
     if info is not None and os.environ.get("SHOFE_GOVORNICI_DIJAG"):  # za mjerenje (tests/mjerenje_govornika.py)
         info["sitni_odsjecci"] = [[round(s, 2), round(e, 2), k] for s, e, k in raw]
         info["slicnosti"] = slicnosti_grozdova(raw, embs)
+    spremi_glasove(raw, embs, n_speakers)   # M19.1b2: samo mjerenje (SHOFE_GOVORNICI_GLASOVI), inače ništa
     raw = grupiraj(raw, embs, n=n_speakers, spoji=spoji, info=info)
     if info is not None and os.environ.get("SHOFE_GOVORNICI_DIJAG"):  # M19.1b: razina „grupirano” (prije refine)
         info["grupirani_odsjecci"] = [[round(s, 2), round(e, 2), k] for s, e, k in raw]
@@ -358,6 +359,41 @@ def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None,
 
 
 ODSJECCI_ENV = "SHOFE_GOVORNICI_ODSJECCI"
+GLASOVI_ENV = "SHOFE_GOVORNICI_GLASOVI"
+GRUPIRANJE_ENV = "SHOFE_GOVORNICI_GRUPIRANJE"
+
+
+def nacin_grupiranja():
+    """M19.1b2: SHOFE_GOVORNICI_GRUPIRANJE (mjerenje / povratak): `staro` = grupiraj do 0.99.48."""
+    return os.environ.get(GRUPIRANJE_ENV, "").strip().lower()
+
+
+def spremi_glasove(raw, embs, n_speakers=None, put=None):
+    """M19.1b2 (samo mjerenje, tests/mjerenje_grupiranja.py): ulaz u grupiraj() — sitni odsječci i glas svakog
+    (float16) — u .npz na putu SHOFE_GOVORNICI_GLASOVI, da se grupiranje i refine mogu mjeriti bez zvuka i modela.
+    Bez prekidača ne radi ništa (Markov Shofe)."""
+    put = put or os.environ.get(GLASOVI_ENV, "").strip()
+    if not put:
+        return None
+    import numpy as np
+    dim = next((len(v) for v in embs if v is not None), 1)
+    E = np.zeros((len(raw), dim), dtype=np.float16)
+    ima = np.zeros(len(raw), dtype=bool)
+    for i, v in enumerate(embs):
+        if v is not None:
+            E[i], ima[i] = v, True
+    R = np.array([[s, e, k] for s, e, k in raw], dtype=np.float64).reshape(-1, 3)
+    np.savez_compressed(put, raw=R, emb=E, ima=ima, broj=np.int64(n_speakers or 0))
+    return put
+
+
+def ucitaj_glasove(put):
+    """Obrat od spremi_glasove: (raw [(od, do, k)], embs [vektor float32 ili None], broj ili None)."""
+    import numpy as np
+    d = np.load(put)
+    raw = [(float(s), float(e), int(k)) for s, e, k in d["raw"]]
+    embs = [(_unit(v.astype(np.float32)) if m else None) for v, m in zip(d["emb"], d["ima"])]
+    return raw, embs, (int(d["broj"]) or None)
 
 
 def zadani_odsjecci():

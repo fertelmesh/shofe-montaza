@@ -1,0 +1,97 @@
+name: grupiranje glasova (paketi)
+
+# M19.1b2: grupiraj() s --broj gubi cijelog govornika (AMI EN2002a + 10 dB sa savršenim odsječcima: sitno 93 % →
+# grupirano 67 %; TS3003a u tišini 100 → 84 %). Ovdje se govornici.py pusti jednom s --broj na sastancima AMI-ja
+# (CC BY 4.0, ne sprema se) uz mjerni prekidač SHOFE_GOVORNICI_GLASOVI: ulaz u grupiraj() (sitni odsječci + glas
+# svakog) i rečenice reference idu u „pakete” (tests/mjerenje_grupiranja.py), ispisane u log kao base64.
+# Grupiranje se zatim mjeri lokalno, bez zvuka i modela (`mjerenje_grupiranja.py uvoz` + `usporedi`).
+# Usporedba načina grupiranja na paketima je u sažetku posla. Točnost ne ovisi o sustavu → samo Linux.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ami_sastanci:
+        description: "AMI sastanci (zarezom)"
+        default: "EN2002a,ES2002a,IS1009a,TS3003a"
+  pull_request:
+    paths:
+      - tests/mjerenje_grupiranja.py
+      - .github/workflows/grupiranje.yml
+
+concurrency:
+  group: grupiranje-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  paketi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      PYTHONUTF8: "1"
+      SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
+      SASTANCI: ${{ inputs.ami_sastanci || 'EN2002a,ES2002a,IS1009a,TS3003a' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt
+      - run: echo "AMI_KLJUC=$(echo "$SASTANCI" | tr ',' '-')" >> "$GITHUB_ENV"
+      # ista predmemorija kao govornici.yml (poslužitelj AMI-ja zna vraćati 503)
+      - uses: actions/cache/restore@v5
+        with:
+          path: ami_izvor
+          key: ami-govornici-${{ env.AMI_KLJUC }}-v2-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ami-govornici-${{ env.AMI_KLJUC }}-v2-
+            ami-govornici-${{ env.AMI_KLJUC }}-v1
+      - uses: actions/cache@v5
+        with:
+          path: demand_izvor
+          key: demand-tcar-16k-v1
+      - name: AMI zvuk i oznake
+        run: python tests/mjerenje_smijeha.py skini --izvor ami_izvor --sastanci "$SASTANCI" --najmanje 1
+      - name: Razgovori (+ prvi sastanak u buci auta 10 i 5 dB, drugi 10 dB)
+        run: |
+          IMENA=""
+          for m in $(echo "$SASTANCI" | tr ',' ' '); do
+            if [ -f "ami_izvor/$m.Mix-Headset.wav" ]; then
+              python tests/make_ami_razgovor.py ami/$m --sastanak $m --izvor ami_izvor
+              IMENA="$IMENA $m"
+            fi
+          done
+          PRVI=$(echo $IMENA | cut -d' ' -f1)
+          DRUGI=$(echo $IMENA | cut -d' ' -f2)
+          BUCNI="${PRVI}_buka10 ${PRVI}_buka5"
+          python tests/make_buka_auta.py napravi ami/$PRVI ami/${PRVI}_buka10 --snr 10 --buka demand --izvor demand_izvor
+          python tests/make_buka_auta.py napravi ami/$PRVI ami/${PRVI}_buka5 --snr 5 --buka demand --izvor demand_izvor
+          if [ -n "$DRUGI" ] && [ "$DRUGI" != "$PRVI" ]; then
+            python tests/make_buka_auta.py napravi ami/$DRUGI ami/${DRUGI}_buka10 --snr 10 --buka demand --izvor demand_izvor
+            BUCNI="$BUCNI ${DRUGI}_buka10"
+          fi
+          echo "AMI_IMENA=$IMENA $BUCNI" >> "$GITHUB_ENV"
+      - name: Paketi (govornici.py s --broj, stvarni lanac i savršeni odsječci)
+        run: |
+          for v in $AMI_IMENA; do
+            python tests/mjerenje_grupiranja.py skupi ami/$v rad/$v
+          done
+      - name: Usporedba načina grupiranja
+        if: always()
+        run: |
+          {
+            echo "### Grupiranje glasova na paketima (M19.1b2; duge rečenice bez preklopa, --broj)"
+            echo
+            python tests/mjerenje_grupiranja.py usporedi rad/*/paket_*.npz --json rad/usporedba.json
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Paketi u log (base64, za lokalno mjerenje)
+        if: always()
+        run: python tests/mjerenje_grupiranja.py ispis rad/*/paket_*.npz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: grupiranje-paketi
+          path: |
+            rad/*/paket_*.npz
+            rad/usporedba.json
+          retention-days: 90
