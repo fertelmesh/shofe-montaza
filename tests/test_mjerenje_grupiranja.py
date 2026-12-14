@@ -36,8 +36,8 @@ def sinteticki(seed=0, sum_=0.35):
     return raw, embs, ref
 
 
-def _paket(tmp_path, seed=0):
-    raw, embs, ref = sinteticki(seed)
+def _paket(tmp_path, seed=0, sum_=0.35):
+    raw, embs, ref = sinteticki(seed, sum_)
     dump = govornici.spremi_glasove(raw, embs, 3, put=str(tmp_path / "d.npz"))
     return mgr.spremi_paket(tmp_path / "paket_x_savrseni.npz", dump, ref, "x", "savrseni")
 
@@ -88,7 +88,57 @@ def test_usporedi_tablica(tmp_path):
 def test_workflow_i_skripta():
     wf = (ROOT / ".github" / "workflows" / "grupiranje.yml").read_text(encoding="utf-8")
     assert "mjerenje_grupiranja.py skupi" in wf and "mjerenje_grupiranja.py ispis" in wf
-    assert "mjerenje_grupiranja.py usporedi" in wf
+    assert "mjerenje_grupiranja.py usporedi" in wf and "mjerenje_grupiranja.py granice" in wf
+
+
+# ---------------------------------------------------------------- M19.1b2b: granice glasa
+
+def test_granice_glasa_cisto(tmp_path):
+    """Jasni glasovi: prosjek pravog glasa i susjedi pogode sve, cilj F istine = cilj grupiranja."""
+    p = _paket(tmp_path, sum_=0.05)
+    meta, raw, embs, broj = mgr.ucitaj_paket(p)
+    gg = mgr.granice_glasa(meta, raw, embs)
+    assert gg["prosjek_odsjecak"] == 1.0 and gg["prosjek_sitni"] == 1.0 and gg["susjedi"] == 1.0
+    assert set(gg["prosjek_odsjecak_po_glasu"]) == {"A", "B", "C"}
+    tab, zapisi = mgr.granice([p])
+    assert "| x · savrseni | 100 % | 100 % | 100 % | 100 % | 100 % | 100 % |" in tab
+    z = zapisi[0]
+    assert abs(z["cilj_istina"] - z["cilj_grupirano"]) < 0.5
+
+
+def test_granice_glasa_odsjecak_bez_glasa_i_mijesani_sitni(tmp_path):
+    """Odsječak bez glasa dobije glas svog sitnog grozda; miješani sitni grozd: prosjek po odsječku pogodi,
+    prosjek po sitnom grozdu ne (zato se mjere oba)."""
+    raw, embs, ref = sinteticki(sum_=0.05)
+    raw = [(s, e, 2 if i in (0, 3) else k) for i, (s, e, k) in enumerate(raw)]   # dva A-odsječka u B-ov grozd 2
+    assert raw[1][2] == 2
+    embs[1] = None                                   # B bez glasa: glas grozda 2 (većinom B)
+    meta = {"ref": ref}
+    gg = mgr.granice_glasa(meta, raw, embs)
+    assert gg["prosjek_odsjecak"] == 1.0
+    assert gg["prosjek_sitni"] < 1.0
+
+
+def test_granice_glasa_bucni_glasovi(tmp_path):
+    """Bučni glasovi (kao AMI u buci): pojedini odsječak promaši prosjek, sitni grozd ne — granice < 100 %."""
+    p = _paket(tmp_path)
+    meta, raw, embs, _ = mgr.ucitaj_paket(p)
+    gg = mgr.granice_glasa(meta, raw, embs)
+    assert gg["prosjek_sitni"] == 1.0 and 0.9 <= gg["prosjek_odsjecak"] < 1.0 and gg["susjedi"] < 1.0
+
+
+def test_granice_cilj_f():
+    raw = [(0, 2, 0), (2, 4, 0), (4, 6, 1)]
+    e = [np.array([1.0, 0.0]), np.array([1.0, 0.0]), np.array([0.0, 1.0])]
+    assert mgr._cilj_f(raw, e, ["a", "a", "b"]) == 6.0
+    assert abs(mgr._cilj_f(raw, e, ["a", "a", "a"]) - np.hypot(4, 2)) < 1e-9
+
+
+def test_granice_cli(tmp_path, capsys):
+    p = _paket(tmp_path)
+    assert mgr.main(["granice", str(p), "--json", str(tmp_path / "g.json")]) == 0
+    assert "10 susjeda" in capsys.readouterr().out
+    assert json.loads((tmp_path / "g.json").read_text(encoding="utf-8"))[0]["ime"] == "x"
 
 
 # ---------------------------------------------------------------- M19.1b2: zamjena skupina (govornici.zamijeni_skupine)

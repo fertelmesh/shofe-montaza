@@ -10,6 +10,7 @@ reference, ispiše u log kao base64, a grupiranje se zatim mjeri lokalno za sve 
   python tests/mjerenje_grupiranja.py ispis PAKET [PAKET ...]                          (CI: base64 u log)
   python tests/mjerenje_grupiranja.py uvoz LOG MAPA                                     (lokalno: iz loga posla)
   python tests/mjerenje_grupiranja.py usporedi PAKET [PAKET ...] [--nacini a,b] [--json IZLAZ]
+  python tests/mjerenje_grupiranja.py granice PAKET [PAKET ...] [--json IZLAZ]           (M19.1b2b: granice glasa)
 
 Paket (.npz): raw (od, do, sitni grozd), emb (float16), ima (ima li odsječak glas), broj (--broj), ref (JSON
 rečenica reference bez riječi). Lanac `stvarni` = segmentacija i sitno grupiranje sherpa-onnxa, `savrseni` =
@@ -166,6 +167,105 @@ def ocijeni_paket(meta, raw, embs, broj, nacin=None):
     return out
 
 
+SUSJEDI_K = 10
+
+
+def _cilj_f(raw, embs, oznake):
+    """Cilj sfernog k-meansa F = Σ |zbroj glasova skupine × trajanje| (isti kao u govornici.zamijeni_skupine)."""
+    import numpy as np
+    z = {}
+    for (s, e, *_), v, g in zip(raw, embs, oznake):
+        if v is not None and g is not None:
+            z[g] = z.get(g, 0) + v * (e - s)
+    return float(sum(np.linalg.norm(x) for x in z.values()))
+
+
+def granice_glasa(meta, raw, embs, k=SUSJEDI_K):
+    """M19.1b2b: koliko grupiranje uopće može postići s ovim glasovima. Za razliku od `sitno` (većina oznaka unutar
+    sitnog grozda — gornja granica raste s brojem sitnih grozdova, pa nije granica grupiranja u N skupina):
+    - prosjek_odsjecak: svaki odsječak ide govorniku čiji je PRAVI prosječni glas (iz oznaka) najbliži
+      (odsječak bez glasa: glas svog sitnog grozda) — najbolje što može refine / bilo koje grupiranje po prosjeku;
+    - prosjek_sitni: isto, ali cijeli sitni grozd zajedno (jedinica grupiraj());
+    - susjedi: oznaka po k najbližih odsječaka s glasom (bez sebe; glas × trajanje) — grupiranje koje gleda
+      susjedstvo, a ne prosjek (spektralno, aglomerativno s prosjekom parova);
+    - cilj_istina / cilj_grupirano: F za podjelu po oznakama i za grupiraj(): ako je F grupiranja već veći,
+      bolja optimizacija istog cilja ne može vratiti pravu podjelu.
+    Vrati {ime: točnost duge bez preklopa ili broj}, uz po_glasu za prve tri."""
+    import numpy as np
+    import mjerenje_govornika as mg
+    import govornici
+    rb = meta["ref"]
+    refs = [tuple(x) for x in meta.get("odsjecci") or
+            sorted((float(r["s"]), float(r["e"]), r["govornik"]) for r in rb["recenice"])]
+    glas = mg.glas_odsjecka(raw, refs)
+    zg, zs = {}, {}
+    for (s, e, ks), v, g in zip(raw, embs, glas):
+        if v is not None:
+            zs[ks] = zs.get(ks, 0) + v * (e - s)
+            if g is not None:
+                zg[g] = zg.get(g, 0) + v * (e - s)
+    if not zg:
+        return {}
+    imena = sorted(zg, key=str)
+    C = np.stack([govornici._unit(zg[g]) for g in imena])
+
+    def najblizi(x):
+        return imena[int(np.argmax(C @ govornici._unit(x)))]
+
+    def razina(oznake):
+        return mg._sazetak_razine(rb, [{"od": s, "do": e, "govornik": str(o)}
+                                       for (s, e, *_), o in zip(raw, oznake) if o is not None])
+
+    po_odsjecku = [najblizi(v if v is not None else zs[ks]) if (v is not None or ks in zs) else None
+                   for (s, e, ks), v in zip(raw, embs)]
+    po_sitnom = [najblizi(zs[ks]) if ks in zs else None for s, e, ks in raw]
+    idx = [i for i, v in enumerate(embs) if v is not None]
+    X = np.stack([govornici._unit(embs[i]) for i in idx])
+    sim = X @ X.T
+    np.fill_diagonal(sim, -np.inf)
+    traj = np.array([raw[i][1] - raw[i][0] for i in idx])
+    susjedi = [None] * len(raw)
+    for a, i in enumerate(idx):
+        glasovi = {}
+        for b in np.argsort(-sim[a])[:k]:
+            g = glas[idx[b]]
+            if g is not None:
+                glasovi[g] = glasovi.get(g, 0.0) + max(float(sim[a, b]), 0.0) * traj[b]
+        susjedi[i] = max(sorted(glasovi, key=str), key=glasovi.get) if glasovi else None
+    out = {}
+    for ime, oz in (("prosjek_odsjecak", po_odsjecku), ("prosjek_sitni", po_sitnom), ("susjedi", susjedi)):
+        r = razina(oz)
+        out[ime] = r["tocno_duge_bez_preklopa"]
+        out[ime + "_po_glasu"] = r["po_glasu"]
+    out["cilj_istina"] = round(_cilj_f(raw, embs, glas), 1)
+    return out
+
+
+def granice(pakete):
+    """Tablica granica glasa po paketu (vidi granice_glasa) uz sitno / grupirano / konačno zadanog načina."""
+    import govornici
+    redovi, zapisi = [], []
+    for p in pakete:
+        meta, raw, embs, broj = ucitaj_paket(p)
+        r = ocijeni_paket(meta, raw, embs, broj)
+        gg = granice_glasa(meta, raw, embs)
+        if not gg:
+            continue
+        gr = govornici.grupiraj(raw, embs, n=broj)
+        f_gr = round(_cilj_f(raw, embs, [g for *_, g in gr]), 1)
+        redovi.append(f"| {meta['ime']} · {meta['lanac']} | {_pc(r['sitno']['tocno_duge_bez_preklopa'])} | "
+                      f"{_pc(gg['prosjek_odsjecak'])} | {_pc(gg['prosjek_sitni'])} | {_pc(gg['susjedi'])} | "
+                      f"{_pc(r['grupirano']['tocno_duge_bez_preklopa'])} | "
+                      f"{_pc(r['konacno']['tocno_duge_bez_preklopa'])} | {gg['cilj_istina']:.0f} / {f_gr:.0f} |")
+        zapisi.append({"paket": Path(p).name, "ime": meta["ime"], "lanac": meta["lanac"],
+                       "sitno": r["sitno"]["tocno_duge_bez_preklopa"],
+                       "grupirano": r["grupirano"]["tocno_duge_bez_preklopa"],
+                       "konacno": r["konacno"]["tocno_duge_bez_preklopa"], "cilj_grupirano": f_gr, **gg})
+    zag = ("| snimka · lanac | sitno (većina u sitnom grozdu) | pravi prosjek glasa: odsječak | sitni grozd | "
+           f"{SUSJEDI_K} susjeda | grupirano | konačno | cilj F istina / grupirano |\n|---|---|---|---|---|---|---|---|")
+    return zag + "\n" + "\n".join(redovi), zapisi
+
+
 def _pc(x):
     return "—" if x is None else f"{x * 100:.0f} %"
 
@@ -221,6 +321,9 @@ def main(argv=None):
     c.add_argument("pakete", nargs="+")
     c.add_argument("--nacini", default=None)
     c.add_argument("--json", default=None)
+    g = sub.add_parser("granice")
+    g.add_argument("pakete", nargs="+")
+    g.add_argument("--json", default=None)
     a = ap.parse_args(argv)
     if a.cmd == "skupi":
         skupi(a.govor, a.rad, [x for x in a.lanac.split(",") if x])
@@ -229,6 +332,11 @@ def main(argv=None):
     elif a.cmd == "uvoz":
         for p in uvoz(Path(a.log).read_text(encoding="utf-8", errors="replace"), a.mapa):
             print(p)
+    elif a.cmd == "granice":
+        tab, zapisi = granice(a.pakete)
+        print(tab)
+        if a.json:
+            Path(a.json).write_text(json.dumps(zapisi, ensure_ascii=False, indent=1), encoding="utf-8")
     else:
         tab, zapisi = usporedi(a.pakete, a.nacini.split(",") if a.nacini else None)
         print(tab)

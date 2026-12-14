@@ -83,6 +83,10 @@ jobs:
             echo "### Grupiranje glasova na paketima (M19.1b2; duge rečenice bez preklopa, --broj)"
             echo
             python tests/mjerenje_grupiranja.py usporedi rad/*/paket_*.npz --json rad/usporedba.json
+            echo
+            echo "### Granice glasa (M19.1b2b): koliko grupiranje može s ovim glasovima"
+            echo
+            python tests/mjerenje_grupiranja.py granice rad/*/paket_*.npz --json rad/granice.json
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Paketi u log (base64, za lokalno mjerenje)
         if: always()
@@ -94,4 +98,5 @@ jobs:
           path: |
             rad/*/paket_*.npz
             rad/usporedba.json
+            rad/granice.json
           retention-days: 90
