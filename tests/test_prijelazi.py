@@ -292,3 +292,17 @@ def test_pripremljeni_komadi_jedan_ulaz_i_predmemorija(projekt):
     novi = {k.name for k in tmp.glob("prijelaz_*.mp4")}
     assert len(novi) == 2 and len(novi & set(mt)) == 1        # stari komad brisanja je maknut
     run("efekti.py", projekt, "makni", "sve")
+
+
+def test_drugi_pokusaj_bez_simd_i_u_jednoj_niti(tmp_path):
+    """ffmpeg 8.0.1 na Linuxu zna pasti (SIGSEGV) na zamahu dvaput zaredom → drugi pokušaj: -cpuflags 0 i filteri
+    u jednoj niti, globalne opcije ispred ulaza; isti lanac zamaha (tmix + avgblur s enable) tako radi."""
+    cmd = ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:d=0.4:r=25",
+           "-filter_complex", "[0:v]tmix=frames=3,avgblur=sizeX=8:sizeY=1:enable='between(t,0.05,0.3)'[o]",
+           "-map", "[o]", "-c:v", "libx264", "-preset", "ultrafast", str(tmp_path / "z.mp4")]
+    s = prijelazi._sigurno(cmd)
+    assert s[0] == cmd[0] and s[1:7] == ["-cpuflags", "0", "-filter_complex_threads", "1", "-filter_threads", "1"]
+    assert s[7:] == cmd[1:]
+    r = subprocess.run(s, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / "z.mp4").stat().st_size > 0

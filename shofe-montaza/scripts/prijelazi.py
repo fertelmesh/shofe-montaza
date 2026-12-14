@@ -184,6 +184,12 @@ def _komad(lab, x, grade, zoom, fmt):
     return chain + f",settb=AVTB,format={fmt}"
 
 
+def _sigurno(cmd):
+    """Isti ffmpeg za drugi pokušaj nakon pada: filteri u jednoj niti i bez SIMD-a (ffmpeg 8.0.1 na Linuxu zna pasti
+    sa SIGSEGV na zamahu — tmix + avgblur — i dvaput zaredom isto). Sporije, ali prijelaz ima samo par sličica."""
+    return [cmd[0], "-cpuflags", "0", "-filter_complex_threads", "1", "-filter_threads", "1", *cmd[1:]]
+
+
 def _spoj(x, ia, ib, im, fps, grade, za, zb, i, W):
     """Filteri jednog prijelaza → [pxi] (n sličica, vrijeme od 0)."""
     name = xfade_name(x)
@@ -251,8 +257,9 @@ def pripremi(px, src, off, W, H, fps, grade, zoom_a, zoom_b, proj, ispis=False):
         pripremi_maske([x], proj, W, H)
         tmp = d / ("_" + name)
         cmd = [str(c) for c in [ffmpeg(), "-y", "-v", "error", "-nostdin", *body, f"_tmp/{tmp.name}"]]
-        for pokusaj in range(2):  # ffmpeg koji jednom padne (rijetko, ovisno o niti) dobije još jednu priliku
-            r = subprocess.run(cmd, cwd=proj, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        for pokusaj in range(2):  # ffmpeg koji padne (rijetko, ovisno o niti) dobije još jednu priliku
+            r = subprocess.run(cmd if pokusaj == 0 else _sigurno(cmd), cwd=proj, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace")
             if r.returncode == 0 and tmp.exists():
                 break
         else:
