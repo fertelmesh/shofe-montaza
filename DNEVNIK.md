@@ -2430,4 +2430,5 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Rezultat (20 paketa, duge bez preklopa, konačno):** **TS3003a + 10 dB savršeni 95 → 99 %** (B 0 → 100 %), **stvarni 88 → 96 %** (B dobije svoju skupinu, ali njegove 3 duge rečenice još idu drugima), ES2002a + 10 dB stvarni grupirano 96 → 97 %; ostalih 17 isto (tišina 97–100 %). IS1009a + 5 dB (86 %) i ES2002a + 10 dB (87 %) ostaju → M19.1b3. ODLUKE.md.
 - Testovi: `test_grupiranje_glasova.py` +3 (mali govornik zamijeni par istog čovjeka i zamjena ga ne vrati; ne bez para, ne bez `--broj`, ne ispod 5 s; postavke prekidača), test praga skupine tihih dopunjen (8,6 s komadić jasno drugačijeg glasa sad dobije slobodno mjesto; staro uz prekidač). Lokalno govornici, grupiranje_glasova, mjerenje_grupiranja, razine_govornika, titl_govornik, govornici_ami, govornici_pravi, verzija: zeleni. CI: u PR-u.
 - Za Marka: ništa novo. Ako se s `--broj` pojavi „govornik” koji je zapravo buka, reci — staro je `SHOFE_GOVORNICI_RAZLICITI=0`.
+- PR #237.
 - Sljedeće: M19.1b3 (refine u buci po odsječku; i IS1009a + 5 dB / ES2002a + 10 dB).
