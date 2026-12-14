@@ -10,7 +10,7 @@ reference, ispiše u log kao base64, a grupiranje se zatim mjeri lokalno za sve 
   python tests/mjerenje_grupiranja.py ispis PAKET [PAKET ...]                          (CI: base64 u log)
   python tests/mjerenje_grupiranja.py uvoz LOG MAPA                                     (lokalno: iz loga posla)
   python tests/mjerenje_grupiranja.py usporedi PAKET [PAKET ...] [--nacini a,b] [--json IZLAZ]
-  python tests/mjerenje_grupiranja.py granice PAKET [PAKET ...] [--json IZLAZ]           (M19.1b2b: granice glasa)
+  python tests/mjerenje_grupiranja.py granice PAKET [PAKET ...] [--nacin N] [--json IZLAZ] (M19.1b2b: granice glasa)
 
 Paket (.npz): raw (od, do, sitni grozd), emb (float16), ima (ima li odsječak glas), broj (--broj), ref (JSON
 rečenica reference bez riječi). Lanac `stvarni` = segmentacija i sitno grupiranje sherpa-onnxa, `savrseni` =
@@ -32,8 +32,28 @@ sys.path.insert(0, str(ROOT / "tests"))
 OZNAKA = "SHOFE_PAKET"
 KOMAD = 3000
 LANCI = ("stvarni", "savrseni")
-# Načini grupiranja koji se uspoređuju: ime → SHOFE_GOVORNICI_GRUPIRANJE (prazno = zadano u govornici.py)
-NACINI = {"zadano": None, "staro": "staro"}
+# Načini grupiranja koji se uspoređuju: ime → mjerni prekidači govornici.py (prazno = zadano). Niz umjesto
+# rječnika = SHOFE_GOVORNICI_GRUPIRANJE (kao do M19.1c1). M19.1c2: centar_* = SHOFE_GOVORNICI_CENTAR.
+NACINI = {"zadano": {}, "staro": {"SHOFE_GOVORNICI_GRUPIRANJE": "staro"},
+          "centar_svi": {"SHOFE_GOVORNICI_CENTAR": "svi"},
+          "centar_sitni": {"SHOFE_GOVORNICI_CENTAR": "sitni"},
+          "centar_grupe": {"SHOFE_GOVORNICI_CENTAR": "grupe"},
+          # uvjetno: samo kad su govornici prvog grupiranja međusobno slični (buka), vidi govornici.CENTAR_PRAG_ENV
+          "uvjet_svi": {"SHOFE_GOVORNICI_CENTAR": "svi", "SHOFE_GOVORNICI_CENTAR_PRAG": "0.45"},
+          "uvjet_sitni": {"SHOFE_GOVORNICI_CENTAR": "sitni", "SHOFE_GOVORNICI_CENTAR_PRAG": "0.45"}}
+ZADANI_NACINI = ("zadano", "staro")
+
+
+def _prekidaci(nacin):
+    """Način (None, ime iz NACINI, niz za SHOFE_GOVORNICI_GRUPIRANJE ili rječnik) → rječnik prekidača."""
+    import govornici
+    if not nacin:
+        return {}
+    if isinstance(nacin, dict):
+        return dict(nacin)
+    if nacin in NACINI:
+        return dict(NACINI[nacin])
+    return {govornici.GRUPIRANJE_ENV: nacin}
 
 
 def _ref_bez_rijeci(ref):
@@ -134,20 +154,23 @@ def ocijeni_paket(meta, raw, embs, broj, nacin=None):
     """Grupiranje i refine na paketu za jedan način; vrati razine grupirano / konacno kao mjerenje_govornika."""
     import mjerenje_govornika as mg
     import govornici
-    stari = os.environ.get(govornici.GRUPIRANJE_ENV)
-    if nacin:
-        os.environ[govornici.GRUPIRANJE_ENV] = nacin
-    else:
-        os.environ.pop(govornici.GRUPIRANJE_ENV, None)
+    prek = _prekidaci(nacin)
+    imena = (govornici.GRUPIRANJE_ENV, govornici.CENTAR_ENV, govornici.CENTAR_PRAG_ENV, *prek)
+    stari = {k: os.environ.get(k) for k in imena}
+    for k in imena:
+        os.environ.pop(k, None)
+    os.environ.update({k: str(v) for k, v in prek.items()})
     try:
         info = {}
-        gr = govornici.grupiraj(raw, embs, n=broj, info=info)
-        ko = govornici.refine(None, gr, None, embs=embs)
+        eg = govornici.centriraj(raw, embs, n=broj)   # kao diarize(): prije grupiraj() i refine()
+        gr = govornici.grupiraj(raw, eg, n=broj, info=info)
+        ko = govornici.refine(None, gr, None, embs=eg)
     finally:
-        if stari is None:
-            os.environ.pop(govornici.GRUPIRANJE_ENV, None)
-        else:
-            os.environ[govornici.GRUPIRANJE_ENV] = stari
+        for k, v in stari.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
     rb = meta["ref"]
     ods = lambda xs: [{"od": s, "do": e, "govornik": str(k)} for s, e, k in xs]
     out = {"grupirano": mg._sazetak_razine(rb, ods(gr)), "konacno": mg._sazetak_razine(rb, ods(ko)),
@@ -241,13 +264,17 @@ def granice_glasa(meta, raw, embs, k=SUSJEDI_K):
     return out
 
 
-def granice(pakete):
-    """Tablica granica glasa po paketu (vidi granice_glasa) uz sitno / grupirano / konačno zadanog načina."""
+def granice(pakete, nacin=None):
+    """Tablica granica glasa po paketu (vidi granice_glasa) uz sitno / grupirano / konačno načina `nacin`
+    (None = zadano; M19.1c2: s centar_* granice se računaju na centriranim glasovima)."""
     import govornici
     redovi, zapisi = [], []
+    prek = _prekidaci(nacin)
+    centar, prag = prek.get(govornici.CENTAR_ENV, ""), prek.get(govornici.CENTAR_PRAG_ENV)
     for p in pakete:
-        meta, raw, embs, broj = ucitaj_paket(p)
-        r = ocijeni_paket(meta, raw, embs, broj)
+        meta, raw, embs0, broj = ucitaj_paket(p)
+        r = ocijeni_paket(meta, raw, embs0, broj, nacin)
+        embs = govornici.centriraj(raw, embs0, nacin=centar, n=broj, prag=None if prag is None else float(prag))
         gg = granice_glasa(meta, raw, embs)
         if not gg:
             continue
@@ -280,13 +307,13 @@ def _najlosiji(r):
 
 def usporedi(pakete, nacini=None):
     """Tablica: za svaki paket i način grupirano / konačno (duge bez preklopa) i najlošiji govornik."""
-    nacini = nacini or list(NACINI)
+    nacini = nacini or list(ZADANI_NACINI)
     redovi, zapisi = [], []
     for p in pakete:
         meta, raw, embs, broj = ucitaj_paket(p)
         prvi = None
         for ime in nacini:
-            r = ocijeni_paket(meta, raw, embs, broj, NACINI.get(ime, ime))
+            r = ocijeni_paket(meta, raw, embs, broj, ime)
             if prvi is None:
                 prvi = r
                 redovi.append(f"| {meta['ime']} · {meta['lanac']} | sitno | {_pc(r['sitno']['tocno_duge_bez_preklopa'])}"
@@ -323,6 +350,7 @@ def main(argv=None):
     c.add_argument("--json", default=None)
     g = sub.add_parser("granice")
     g.add_argument("pakete", nargs="+")
+    g.add_argument("--nacin", default=None)
     g.add_argument("--json", default=None)
     a = ap.parse_args(argv)
     if a.cmd == "skupi":
@@ -333,7 +361,7 @@ def main(argv=None):
         for p in uvoz(Path(a.log).read_text(encoding="utf-8", errors="replace"), a.mapa):
             print(p)
     elif a.cmd == "granice":
-        tab, zapisi = granice(a.pakete)
+        tab, zapisi = granice(a.pakete, a.nacin)
         print(tab)
         if a.json:
             Path(a.json).write_text(json.dumps(zapisi, ensure_ascii=False, indent=1), encoding="utf-8")

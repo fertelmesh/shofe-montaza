@@ -383,6 +383,7 @@ def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None,
         info["sitni_odsjecci"] = [[round(s, 2), round(e, 2), k] for s, e, k in raw]
         info["slicnosti"] = slicnosti_grozdova(raw, embs)
     spremi_glasove(raw, embs, n_speakers)   # M19.1b2: samo mjerenje (SHOFE_GOVORNICI_GLASOVI), inače ništa
+    embs = centriraj(raw, embs, n=n_speakers, spoji=spoji, info=info)  # M19.1c2: samo mjerenje, inače isti
     raw = grupiraj(raw, embs, n=n_speakers, spoji=spoji, info=info)
     if info is not None and os.environ.get("SHOFE_GOVORNICI_DIJAG"):  # M19.1b: razina „grupirano” (prije refine)
         info["grupirani_odsjecci"] = [[round(s, 2), round(e, 2), k] for s, e, k in raw]
@@ -397,6 +398,98 @@ GRUPIRANJE_ENV = "SHOFE_GOVORNICI_GRUPIRANJE"
 def nacin_grupiranja():
     """M19.1b2: SHOFE_GOVORNICI_GRUPIRANJE (mjerenje / povratak): `staro` = grupiraj do 0.99.48."""
     return os.environ.get(GRUPIRANJE_ENV, "").strip().lower()
+
+
+# M19.1c2 (ODLUKE.md, samo mjerenje): u buci model glasa svim glasovima doda zajednički smjer (buka), pa kosinusne
+# sličnosti različitih ljudi narastu (CAM++ zh+en, EN2002a + 5 dB: grupirano 29 %). Centriranje (oduzmi prosječni
+# glas snimke, kao VBx prije LDA / PLDA) to makne. Koji prosjek: `svi` = sav govor (težina trajanje; u tišini
+# prevlada glavni govornik pa se oduzme dio njegova glasa), `sitni` = sitni grozdovi jednako, `grupe` = govornici
+# prvog grupiranja jednako (dva prolaza). Bez prekidača glasovi su isti (Markov Shofe).
+CENTAR_ENV = "SHOFE_GOVORNICI_CENTAR"
+CENTRI = ("svi", "sitni", "grupe")
+# Uvjetno (SHOFE_GOVORNICI_CENTAR_PRAG): centrira se samo kad su prosječni glasovi govornika prvog grupiranja
+# međusobno slični u prosjeku barem toliko (paketi M19.1c1: buka auta 0,52–0,59, tišina 0,17–0,38).
+CENTAR_PRAG_ENV = "SHOFE_GOVORNICI_CENTAR_PRAG"
+
+
+def nacin_centra():
+    """SHOFE_GOVORNICI_CENTAR: '' (zadano, bez centriranja) ili jedan od CENTRI; nepoznato → '' uz napomenu."""
+    v = os.environ.get(CENTAR_ENV, "").strip().lower()
+    if v in ("", "0", "ne", "no", "off"):
+        return ""
+    if v not in CENTRI:
+        print(f"Napomena: {CENTAR_ENV}={v} nije poznat ({', '.join(CENTRI)}); glasovi se ne centriraju.")
+        return ""
+    return v
+
+
+def prosjecni_glas(raw, embs, nacin, n=None, spoji=SPOJI):
+    """Prosječni glas snimke za centriranje (jedinični vektori odsječaka; vidi CENTRI). None kad nema glasova."""
+    import numpy as np
+    if not any(v is not None for v in embs):
+        return None
+    if nacin == "svi":
+        z, t = 0, 0.0
+        for (s, e, _), v in zip(raw, embs):
+            if v is not None:
+                z, t = z + _unit(v) * (e - s), t + (e - s)
+        return z / t if t > 0 else None
+    oznake = [k for *_, k in raw] if nacin == "sitni" else [k for *_, k in grupiraj(raw, embs, n=n, spoji=spoji)]
+    z = {}
+    for (s, e, *_), v, k in zip(raw, embs, oznake):
+        if v is not None:
+            z[k] = z.get(k, 0) + _unit(v) * (e - s)
+    return np.mean([_unit(x) for x in z.values()], axis=0) if z else None
+
+
+def prag_centra():
+    """SHOFE_GOVORNICI_CENTAR_PRAG kao broj ili None (centrira se uvijek)."""
+    v = os.environ.get(CENTAR_PRAG_ENV, "").strip().replace(",", ".")
+    try:
+        return float(v) if v else None
+    except ValueError:
+        return None
+
+
+def slicnost_govornika(raw, embs, n=None, spoji=SPOJI):
+    """Prosječna kosinusna sličnost prosječnih glasova govornika prvog grupiranja (None: manje od dva)."""
+    import numpy as np
+    z = {}
+    for (s, e, k), v in zip(grupiraj(raw, embs, n=n, spoji=spoji), embs):
+        if v is not None:
+            z[k] = z.get(k, 0) + v * (e - s)
+    if len(z) < 2:
+        return None
+    C = np.stack([_unit(x) for x in z.values()])
+    S = C @ C.T
+    return float(S[np.triu_indices(len(C), 1)].mean())
+
+
+def centriraj(raw, embs, nacin=None, n=None, spoji=SPOJI, info=None, prag=None):
+    """M19.1c2 (samo mjerenje): glasovi minus prosječni glas snimke, ponovno jedinični. nacin=None:
+    SHOFE_GOVORNICI_CENTAR; '' → isti popis glasova. prag=None: SHOFE_GOVORNICI_CENTAR_PRAG — ako je zadan,
+    centrira se samo kad je slicnost_govornika ≥ prag. info: `centar` {nacin, duljina prosjeka, slicnost}."""
+    import numpy as np
+    nacin = nacin_centra() if nacin is None else nacin
+    if not nacin:
+        return embs
+    prag = prag_centra() if prag is None else prag
+    zapis = {"nacin": nacin}
+    if prag is not None:
+        sl = slicnost_govornika(raw, embs, n=n, spoji=spoji)
+        zapis.update({"prag": prag, "slicnost": None if sl is None else round(sl, 3)})
+        if sl is None or sl < prag:
+            zapis["centrirano"] = False
+            if info is not None:
+                info["centar"] = zapis
+            return embs
+    m = prosjecni_glas(raw, embs, nacin, n=n, spoji=spoji)
+    if m is None:
+        return embs
+    zapis.update({"duljina": round(float(np.linalg.norm(m)), 3), "centrirano": True})
+    if info is not None:
+        info["centar"] = zapis
+    return [None if v is None else _unit(_unit(v) - m) for v in embs]
 
 
 def spremi_glasove(raw, embs, n_speakers=None, put=None):
@@ -1175,6 +1268,9 @@ def main():
     models = ensure_models(glas=glas)
     if glas != GLAS_ZADANI:
         print(f"Model glasa: {GLASOVI[glas][0]} ({GLAS_ENV}={glas}; mjerenje).")
+    centar = nacin_centra()
+    if centar:
+        print(f"Glasovi centrirani: prosjek '{centar}' ({CENTAR_ENV}; mjerenje).")
     samples = load_audio(src, SR)
     dur = len(samples) / SR
     samples, priprema = pripremi_zvuk(src, samples)
@@ -1215,7 +1311,8 @@ def main():
                      "ciscenje": ciscenje,
                      "modeli": {"segmentacija.onnx": MODELS["segmentacija.onnx"][2],
                                 GLASOVI[glas][0]: GLASOVI[glas][3]},
-                     "glas": glas},
+                     "glas": glas,
+                     "centar": centar or None},
         "trajanje_s": round(took, 1),
         "ukupno_s": round(od_pocetka(), 1),   # M18.1c: cijeli korak s učitavanjem (plan.py: koliko je karta trajala)
         "govornici": speaker_stats(segs, imena),

@@ -62,6 +62,13 @@ jobs:
           key: demand-tcar-16k-v1
       - name: AMI zvuk i oznake
         run: python tests/mjerenje_smijeha.py skini --izvor ami_izvor --sastanci "$SASTANCI" --najmanje 1
+      # M19.1c2: i ovdje se sprema (kao govornici.yml): pokretanje na main (workflow_dispatch) ostavi AMI svim
+      # granama — predmemorija iz PR-a vidi se samo u tom PR-u, a poslužitelj AMI-ja zna satima vraćati 503.
+      - uses: actions/cache/save@v5
+        if: always()
+        with:
+          path: ami_izvor
+          key: ami-govornici-${{ env.AMI_KLJUC }}-v2-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.glas }}
       - name: Razgovori (+ prvi sastanak u buci auta 10 i 5 dB, drugi 10 dB)
         run: |
           IMENA=""
@@ -92,7 +99,7 @@ jobs:
           {
             echo "### Grupiranje glasova na paketima (M19.1b2; duge rečenice bez preklopa, --broj; glas $SHOFE_GOVORNICI_GLAS)"
             echo
-            python tests/mjerenje_grupiranja.py usporedi rad/*/paket_*.npz --json rad/usporedba.json
+            python tests/mjerenje_grupiranja.py usporedi rad/*/paket_*.npz --nacini zadano,staro,centar_svi,centar_sitni,centar_grupe,uvjet_svi,uvjet_sitni --json rad/usporedba.json
             echo
             echo "### Granice glasa (M19.1b2b): koliko grupiranje može s ovim glasovima ($SHOFE_GOVORNICI_GLAS)"
             echo
