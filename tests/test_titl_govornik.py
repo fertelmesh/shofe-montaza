@@ -52,7 +52,7 @@ def test_titl_lomi_na_govorniku_i_crtica_za_izmjenu():
     ws = razgovor()
     cues = titlovi.make_cues(ws, 10.0)
     retci = [c["retci"] for c in cues]
-    assert ["Mislim da je aha to bitno."] in retci
+    assert ["Mislim da je to bitno."] in retci                         # M18.4b3d: „aha” izostavljen
     assert ["- Je li to istina?", "- Je."] in retci                       # izmjena dvojice = jedan titl
     assert ["Onda idemo dalje i pričamo o klimi"] in retci              # G2 ne ulazi u G1-ov titl
     assert all(not any("klimi A" in r for r in x) for x in retci)
@@ -307,3 +307,125 @@ def test_stane_u_mjerenju_i_tablici(tmp_path):
                        capture_output=True, text=True, encoding="utf-8")
     assert p.returncode == 0, p.stderr
     assert "gornja granica titla" in p.stdout and "riječ u preklopu → stane" in p.stdout
+
+
+# ---------------------------------------------------------------- M18.4b3d potvrda slušatelja
+def test_je_potvrda():
+    for t in ("aha", "Aha.", "mhm", "Mm-hmm.", "Uh-huh", "hmm,", "Da.", "da,", "Je.", "Točno!", "Yeah.", "Okay,",
+              "Right."):
+        assert titlovi.je_potvrda(t), t
+    # riječ koja može biti dio rečenice bez svoje interpunkcije, pitanje, niječno, prava riječ
+    for t in ("da", "je", "tako", "yeah", "okej", "Da?", "Stvarno?", "Mhm?", "Ne.", "No.", "Nije.", "klima.", ""):
+        assert not titlovi.je_potvrda(t), t
+
+
+def test_potvrda_izostavljena_iz_titla(monkeypatch):
+    monkeypatch.delenv("SHOFE_TITL_POTVRDE", raising=False)
+    ws = razgovor()
+    assert titlovi.potvrde_preko(ws) == {3}
+    assert [w["t"] for w in titlovi.bez_potvrda(ws)][:5] == ["Mislim", "da", "je", "to", "bitno."]
+    # „Je.” iza pitanja je odgovor, ostaje (s crticom)
+    assert ["- Je li to istina?", "- Je."] in [c["retci"] for c in titlovi.make_cues(ws, 10.0)]
+    # staro na zahtjev
+    for v in ("zadrzi", "zadrži", "0", "staro"):
+        monkeypatch.setenv("SHOFE_TITL_POTVRDE", v)
+        assert ["Mislim da je aha to bitno."] in [c["retci"] for c in titlovi.make_cues(ws, 10.0)], v
+    monkeypatch.delenv("SHOFE_TITL_POTVRDE")
+    assert titlovi.group_words(ws, "zadrzi")[0][3]["t"] == "aha"
+    # reel jednog čovjeka: „aha” je njegova riječ i ostaje
+    solo = [dict(w, g="G1") for w in ws]
+    assert ["Mislim da je aha to bitno."] in [c["retci"] for c in titlovi.make_cues(solo, 10.0)]
+    bez_g = [{k: v for k, v in w.items() if k != "g"} for w in ws]
+    assert titlovi.bez_potvrda(bez_g) == bez_g
+
+
+def test_potvrda_samo_preko_nedovrsene_recenice():
+    # krivo pripisan veznik „da” (bez interpunkcije) usred G1-ove rečenice ostaje u njegovu titlu
+    ws = [W("Mislim", 0, 0.4, "G1"), W("da", 0.4, 0.6, "G2"), W("je", 0.6, 0.8, "G1"), W("to", 0.8, 1.0, "G1"),
+          W("bitno.", 1.0, 1.5, "G1")]
+    assert titlovi.potvrde_preko(ws) == set()
+    assert [c["retci"] for c in titlovi.make_cues(ws, 3.0)] == [["Mislim da je to bitno."]]
+    # „Da.” s točkom preko nedovršene rečenice = potvrda; „Da?” = pitanje, ostaje; „Ne.” ostaje
+    for t, izost in (("Da.", True), ("Da?", False), ("Ne.", False), ("Mhm", True)):
+        ws2 = [dict(w) for w in ws]
+        ws2[1]["t"] = t
+        assert (titlovi.potvrde_preko(ws2) == {1}) is izost, t
+    # dvije potvrde zaredom („Da, da.”) izostave se obje; potvrda + prava riječ ne
+    ws3 = ws[:1] + [W("Da,", 0.4, 0.5, "G2"), W("da.", 0.5, 0.6, "G2")] + ws[2:]
+    assert titlovi.potvrde_preko(ws3) == {1, 2}
+    ws4 = ws[:1] + [W("Da,", 0.4, 0.5, "G2"), W("klima.", 0.5, 0.6, "G2")] + ws[2:]
+    assert titlovi.potvrde_preko(ws4) == set()
+    # iza završene rečenice („bitno.” „Aha.” „Onda…”) to je odgovor, ne izostavlja se
+    ws5 = ws + [W("Aha.", 1.6, 1.8, "G2"), W("Onda", 2.0, 2.2, "G1"), W("dalje.", 2.2, 2.5, "G1")]
+    assert titlovi.potvrde_preko(ws5) == set()
+
+
+def test_upisani_titl_bez_potvrde(monkeypatch):
+    monkeypatch.delenv("SHOFE_TITL_POTVRDE", raising=False)
+    st = {"max_rijeci": 6, "max_znakova": 60}
+    ws = razgovor()[:6]
+    kom = render.komadi_titla(ws, st, 3.0)
+    assert [w["t"] for _, _, ch in kom for w in ch] == ["Mislim", "da", "je", "to", "bitno."]
+    monkeypatch.setenv("SHOFE_TITL_POTVRDE", "zadrzi")
+    assert "aha" in [w["t"] for _, _, ch in render.komadi_titla(ws, st, 3.0) for w in ch]
+
+
+def test_mjerenje_potvrda(tmp_path):
+    """Savršene riječi: B-ov „Yeah.” preko A-ove rečenice izostavljen → titl više ne miješa; izgubljenih 0. Krivo
+    pripisana A-ova riječ „Right,” koju odsječci daju B-u: izostavljena i izgubljena."""
+    a = [("I", 0.0, 0.3), ("think", 0.35, 0.7), ("we", 0.75, 0.9), ("should", 0.95, 1.2), ("move", 1.35, 1.7),
+         ("it.", 1.75, 2.1), ("So", 3.0, 3.2), ("right,", 3.25, 3.5), ("friday", 3.55, 4.0), ("then.", 4.05, 4.5)]
+    b = [("Yeah.", 1.22, 1.33)]
+    r = sorted([{"t": t, "s": s, "e": e, "govornik": "A"} for t, s, e in a]
+               + [{"t": t, "s": s, "e": e, "govornik": "B"} for t, s, e in b], key=lambda x: x["s"])
+    seg = [{"od": 0.0, "do": 2.1, "govornik": "G1"}, {"od": 1.21, "do": 1.34, "govornik": "G2"},
+           {"od": 3.0, "do": 4.5, "govornik": "G1"}, {"od": 3.24, "do": 3.51, "govornik": "G2"},
+           {"od": 6.0, "do": 9.0, "govornik": "G2"}]
+    t = mjerenje_govornika.titl_po_govorniku(r, seg)
+    assert t["savrsene_zadrzi"]["mijesanih"] == 1 and t["savrsene_izostavi"]["mijesanih"] == 0
+    assert t["savrsene_izostavi"]["izostavljenih"] == 1 and t["savrsene_izostavi"]["izgubljenih"] == 0
+    assert t["savrsene_zadrzi"]["izostavljenih"] == 0
+    assert t["sa_izostavi"]["izostavljenih"] == 2 and t["sa_izostavi"]["izgubljenih"] == 1   # „right,” izgubljen
+    assert t["sa"] == t["sa_izostavi"]                                                     # zadano = izostavi
+    red = mjerenje_govornika.redak_potvrda(t)
+    assert "izostavljenih riječi 2" in red and "boda manje" in red
+    tab = mjerenje_govornika.tablica_potvrda([{"ime": "AMI_X", "rezultati": [{"broj": "auto", "titl": t}]},
+                                              {"ime": "VP", "rezultati": [{"broj": "auto"}]}])
+    assert "AMI_X" in tab and "VP" not in tab and tab.count("\n") == 2
+    assert mjerenje_govornika.tablica_potvrda([{"ime": "VP", "rezultati": [{"broj": "auto"}]}]) == ""
+    (tmp_path / "referenca.json").write_text(json.dumps({"rijeci": r}), encoding="utf-8")
+    (tmp_path / "govornici_auto.json").write_text(json.dumps({"odsjecci": seg}), encoding="utf-8")
+    p = subprocess.run([sys.executable, str(Path(mjerenje_govornika.__file__)), "titl",
+                        str(tmp_path / "referenca.json"), str(tmp_path / "govornici_auto.json")],
+                       capture_output=True, text=True, encoding="utf-8")
+    assert p.returncode == 0, p.stderr
+    assert "potvrda slušatelja: miješanih" in p.stdout
+
+
+def test_izgladeni_otok_potvrde(monkeypatch):
+    """Odsječak drugoga samo s „aha” usred tuđe rečenice (bez preklopa): assign_words ga izgladi onome tko govori
+    (promašena granica), ali zapamti izvorni glas ('g0') — titl ga izostavi; veznik „da” bez točke ostaje."""
+    import govornici
+    monkeypatch.delenv("SHOFE_TITL_POTVRDE", raising=False)
+    words = [{"w": "Mislim", "s": 0.0, "e": 0.4}, {"w": "da", "s": 0.4, "e": 0.6}, {"w": "je", "s": 0.6, "e": 0.8},
+             {"w": "aha", "s": 0.9, "e": 1.1}, {"w": "to", "s": 1.2, "e": 1.4}, {"w": "bitno.", "s": 1.4, "e": 1.9}]
+    seg = [{"od": 0.0, "do": 0.85, "govornik": "G1"}, {"od": 0.88, "do": 1.12, "govornik": "G2"},
+           {"od": 1.15, "do": 1.95, "govornik": "G1"}, {"od": 3.0, "do": 6.0, "govornik": "G2"}]
+    ws = govornici.assign_words(words, seg)
+    assert [w["g"] for w in ws] == ["G1"] * 6 and ws[3]["g0"] == "G2"
+    assert all("g0" not in w for k, w in enumerate(ws) if k != 3)
+    # render.out_words nosi g0 do titla
+    cuts = [{"a": 0.0, "b": 2.0, "o": 0.0}]
+    out = render.out_words(ws, [(k, w["w"]) for k, w in enumerate(ws)], cuts, set())
+    assert out[3].get("g0") == "G2"
+    out += [{"t": "Da.", "s": 3.0, "e": 3.3, "g": "G2"}]
+    assert [c["retci"] for c in titlovi.make_cues(out, 4.0)][0] == ["Mislim da je to bitno."]
+    monkeypatch.setenv("SHOFE_TITL_POTVRDE", "zadrzi")
+    assert [c["retci"] for c in titlovi.make_cues(out, 4.0)][0] == ["Mislim da je aha to bitno."]
+    monkeypatch.delenv("SHOFE_TITL_POTVRDE")
+    # izglađen veznik „da” (bez svoje interpunkcije) ostaje
+    words[3]["w"] = "da"
+    ws = govornici.assign_words(words, seg)
+    out = render.out_words(ws, [(k, w["w"]) for k, w in enumerate(ws)], cuts, set()) + [
+        {"t": "Da.", "s": 3.0, "e": 3.3, "g": "G2"}]
+    assert [c["retci"] for c in titlovi.make_cues(out, 4.0)][0] == ["Mislim da je da to bitno."]

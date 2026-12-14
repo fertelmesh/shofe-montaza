@@ -534,6 +534,8 @@ def out_words(words, kept, cuts, highlights):
             res.append({"t": t, "s": s, "e": max(e, s + 0.05), "hl": norm_word(t) in highlights})
             if words[i].get("g"):
                 res[-1]["g"] = words[i]["g"]
+            if words[i].get("g0"):
+                res[-1]["g0"] = words[i]["g0"]   # M18.4b3d: izvorni glas izglađene riječi
             src.append(i)
     order = sorted(range(len(res)), key=lambda k: res[k]["s"])
     res, src = [res[k] for k in order], [src[k] for k in order]
@@ -703,7 +705,7 @@ def mjere_titla(st, W, H):
 
 def komadi_titla(ws, st, total):
     """Riječi → komadi titla [(od, do, [riječi])] (vrijeme gotovog videa prije `brzina`)."""
-    chunks = chunk_words(ws, st)
+    chunks = chunk_words(titlovi.bez_potvrda(ws), st)  # M18.4b3d: „aha” preko tuđe rečenice nije u titlu
     out = []
     for n, ch in enumerate(chunks):
         start = ch[0]["s"]

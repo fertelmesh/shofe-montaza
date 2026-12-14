@@ -44,7 +44,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
       - run: python -m pip install -r requirements-dev.txt pyarrow
       # torch (BSD-3) + transformers (Apache-2.0) + onnxscript (MIT) samo za izvoz i referencu; proizvod ih ne treba
       - run: |

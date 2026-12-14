@@ -94,7 +94,7 @@ jobs:
         with:
           path: demand_izvor
           key: demand-tcar-16k-v1
-      - run: sudo apt-get update && sudo apt-get install -y espeak-ng ffmpeg
+      - run: sudo apt-get update || true; sudo apt-get install -y espeak-ng ffmpeg
       - run: python -m pip install numpy
       - name: Diktafon i referenca (+ zvuk kamera u autu)
         run: >
@@ -145,7 +145,7 @@ jobs:
           key: shofe-poluglas-w2vbert-v1-${{ runner.os }}
       - name: ffmpeg (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
       - name: ffmpeg (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

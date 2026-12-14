@@ -17,6 +17,7 @@ tekst onakav kakav je ispravljen u edit.json (pravopis, imena), velika/mala slov
 Vremena su vremena gotovog videa (nakon rezova i brzine).
 """
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
@@ -36,6 +37,17 @@ PAUSE_BREAK = 0.7      # stanka u govoru koja uvijek počinje novi titl
 UPADICA_RIJECI = 2
 UPADICA_S = 1.0
 CRTICA = "- "
+# M18.4b3d: takva upadica koja je samo potvrda slušatelja („aha”, „mhm”, „Da.”, „Yeah.”) izostavi se iz titla
+# (praksa titlova za čujuće: BBC — „ums/ers samo ako su bitni”, OpenSubtitles ima znatno manje potvrda od
+# spontanog govora; ODLUKE.md 2026-12-14). Uvijek potvrda: glasovi koji nisu riječ rečenice. Riječi koje mogu biti
+# i dio rečenice („da”, „je”, „tako”, „yeah”) samo kad nose svoju interpunkciju (ASR ih tad čuje kao zaseban
+# iskaz). Upitnik („Da?”, „Stvarno?”) i niječno („Ne.”) nisu potvrda — to je reakcija sa značenjem.
+# SHOFE_TITL_POTVRDE=zadrzi = kao do 0.99.47 (potvrda ostaje u titlu onoga tko govori).
+POTVRDE_UVIJEK = {"aha", "ahaa", "aham", "mhm", "mhmm", "mmhm", "mmhmm", "mm", "mmm", "hm", "hmm", "hmmm",
+                  "uhu", "uhuh", "uhhuh", "umhum", "uhhum", "mhmhm"}
+POTVRDE_S_INTERPUNKCIJOM = {"da", "dada", "je", "tako", "točno", "dobro", "ok", "okej", "jasno", "naravno",
+                            "super", "sigurno", "yeah", "yes", "yep", "yup", "yea", "okay", "right", "sure",
+                            "exactly", "true", "oh", "ah", "uh", "um", "wow", "cool"}
 
 SENT_END = re.compile(r"[.!?…]+[\"'”»)]*$")
 CLAUSE_END = re.compile(r"[,;:–—]+[\"'”»)]*$")
@@ -59,19 +71,17 @@ def _text(ws):
 
 
 # ---------------------------------------------------------------- titl po govorniku (M18.4b3)
-def govornici_titla(ws, tekst="t"):
-    """Govornik svake riječi za titl: [G-id ili None]. Svi None kad riječi nemaju barem dva govornika ('g' iz
-    govornici.load_words) — reel jednog čovjeka ostaje točno kakav je bio. Kratka upadica drugoga (≤ UPADICA_RIJECI
-    riječi, ≤ UPADICA_S) između riječi istog govornika koji nije završio rečenicu pripada njemu: potvrda preko tuđe
-    rečenice („mislim da je — aha — to bitno”) ne lomi titl. Ako je prvi završio rečenicu, to je odgovor („Je li to
-    istina?” „Je.”) i ostaje drugome."""
-    gs = [w.get("g") for w in ws]
+def _upadice(ws, tekst="t", izvorni=False):
+    """(govornik po riječi ili None, [(i, j)] kratkih upadica): otok drugoga od ≤ UPADICA_RIJECI riječi i
+    ≤ UPADICA_S između riječi istog govornika koji nije završio rečenicu. None kad nema barem dva govornika.
+    `izvorni`: govornik prije izglađivanja u govornici.assign_words ('g0'), inače 'g'."""
+    gs = [(w.get("g0") if izvorni else None) or w.get("g") for w in ws]
     if len({g for g in gs if g}) < 2:
-        return [None] * len(ws)
+        return None, []
     for k in range(1, len(gs)):   # riječ bez govornika (ispravak teksta) = govornik prije nje
         if gs[k] is None:
             gs[k] = gs[k - 1]
-    out = list(gs)
+    runs = []
     n, i = len(gs), 0
     while i < n:
         j = i
@@ -80,10 +90,60 @@ def govornici_titla(ws, tekst="t"):
         if (0 < i and j < n - 1 and gs[i - 1] and gs[i - 1] == gs[j + 1] != gs[i]
                 and j - i + 1 <= UPADICA_RIJECI and ws[j]["e"] - ws[i]["s"] <= UPADICA_S
                 and not je_kraj_recenice(ws[i - 1].get(tekst, ""))):
-            for k in range(i, j + 1):
-                out[k] = gs[i - 1]
+            runs.append((i, j))
         i = j + 1
+    return gs, runs
+
+
+def govornici_titla(ws, tekst="t"):
+    """Govornik svake riječi za titl: [G-id ili None]. Svi None kad riječi nemaju barem dva govornika ('g' iz
+    govornici.load_words) — reel jednog čovjeka ostaje točno kakav je bio. Kratka upadica drugoga (≤ UPADICA_RIJECI
+    riječi, ≤ UPADICA_S) između riječi istog govornika koji nije završio rečenicu pripada njemu: potvrda preko tuđe
+    rečenice („mislim da je — aha — to bitno”) ne lomi titl. Ako je prvi završio rečenicu, to je odgovor („Je li to
+    istina?” „Je.”) i ostaje drugome."""
+    gs, runs = _upadice(ws, tekst)
+    if gs is None:
+        return [None] * len(ws)
+    out = list(gs)
+    for i, j in runs:
+        for k in range(i, j + 1):
+            out[k] = gs[i - 1]
     return out
+
+
+def je_potvrda(tok):
+    """Je li riječ titla samo potvrda slušatelja („aha”, „mhm”, „Da.”, „Yeah,”) — vidi POTVRDE_*."""
+    t = (tok or "").strip()
+    if not t or "?" in t:
+        return False
+    p = _plain(t)
+    if p in POTVRDE_UVIJEK:
+        return True
+    return p in POTVRDE_S_INTERPUNKCIJOM and bool(re.search(r"[.,!…;]+[\"'”»)]*$", t))
+
+
+def nacin_potvrda(potvrde=None):
+    """'izostavi' (zadano od 0.99.48) ili 'zadrzi' (SHOFE_TITL_POTVRDE=zadrzi / 0 / staro = kao do 0.99.47)."""
+    v = (potvrde if potvrde is not None else os.environ.get("SHOFE_TITL_POTVRDE", "")).strip().lower()
+    return "zadrzi" if v in ("zadrzi", "zadrži", "0", "staro", "ne") else "izostavi"
+
+
+def potvrde_preko(ws, tekst="t"):
+    """Indeksi riječi koje su kratka upadica drugoga preko nedovršene rečenice i pritom samo potvrda (M18.4b3d).
+    Gleda i izvorni glas riječi koju je govornici.assign_words izgladio onome tko govori ('g0'): kratak odsječak
+    drugoga s „aha” usred tuđe rečenice izgladi se kao promašena granica, ali to je i dalje potvrda drugoga."""
+    _, runs = _upadice(ws, tekst, izvorni=True)
+    return {k for i, j in runs if all(je_potvrda(ws[x].get(tekst, "")) for x in range(i, j + 1))
+            for k in range(i, j + 1)}
+
+
+def bez_potvrda(ws, potvrde=None, tekst="t"):
+    """Riječi titla bez potvrda slušatelja preko tuđe nedovršene rečenice (M18.4b3d). Reel jednog čovjeka i
+    SHOFE_TITL_POTVRDE=zadrzi: iste riječi."""
+    if nacin_potvrda(potvrde) == "zadrzi":
+        return ws
+    izb = potvrde_preko(ws, tekst)
+    return [w for k, w in enumerate(ws) if k not in izb] if izb else ws
 
 
 def _govornik(g):
@@ -114,9 +174,11 @@ def retci_titla(g):
 
 
 # ---------------------------------------------------------------- titlovi iz riječi
-def group_words(ws):
+def group_words(ws, potvrde=None):
     """Riječi gotovog videa [{t, s, e, (g)}] → skupine riječi, svaka postaje jedan titl. S govornicima: novi
-    govornik = novi titl (riječi dobiju '_gt', govornika za titl), kratke izmjene spojene u titl s crticama."""
+    govornik = novi titl (riječi dobiju '_gt', govornika za titl), kratke izmjene spojene u titl s crticama,
+    potvrda slušatelja preko tuđe nedovršene rečenice izostavljena (M18.4b3d; `potvrde`='zadrzi' = do 0.99.47)."""
+    ws = bez_potvrda(ws, potvrde)
     gt = govornici_titla(ws)
     if any(gt):
         ws = [dict(w, _gt=g) for w, g in zip(ws, gt)]
