@@ -2367,3 +2367,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: novi `tests/test_mjerenje_glasa.py` (9); lokalno i 3 modela na 40 s AMI-ja iz demoa M18 (put kroz sherpa-onnx radi). CI: glas (8 modela), transkripcija zeleni.
 - Za Marka: ništa novo.
 - PR #231. Sljedeće: M19.1b (AMI u buci kroz govornici.py sa savršenim odsječcima naspram stvarnih — gubi li segmentacija ili grupiranje).
+
+## 2026-12-14 08:10 — M19.1b1 Gdje se u buci gubi točnost govornika (mjerenje, proizvod isti 0.99.48)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov); #231 bio je spojen. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212, #230 bez Markova odgovora. M7.5b5 preskočen kao i dosad (uvjetan), M18.4b1c blokiran.
+- M19.1b podijeljen: b1 mjerenje (ovaj krug), b2 `grupiraj`, b3 `refine`, b4 segmentacija ponovno.
+- **Novo (mjerenje):** `mjerenje_govornika.py` razine lanca iz istog govornici.json (segmentacija → sitni grozdovi → grupiraj → refine; `razine_lanca`, `glas_odsjecka`), `mjeri --savrseni` (govornici.py sa savršenim odsječcima iz oznaka AMI-ja, sa sherpa sitnim grupiranjem i sa savršenim grozdovima), tablica „Gdje se gubi točnost govornika”; `govornici.py` mjerni prekidač `SHOFE_GOVORNICI_ODSJECCI` (`zadani_odsjecci`, `sitno_iz_odsjecaka`) i `grupirani_odsjecci` u dijagnostici — Markov Shofe isti. `govornici.yml`: `--savrseni` za bučne snimke i EN2002a. SKILL.md (prekidač samo za mjerenje).
+- **Rezultat (AMI, CI, `--broj 4`, duge bez preklopa):** EN2002a + 10 dB stvarno: segmentacija **69 %** → sitno 66 → grupirano 63 → konačno 64 %; savršeni odsječci → sitno **93 %** → **grupiraj 67 %** (govornik B 0 %) → refine 66 %; savršeni odsječci i grozdovi → **refine 85 %**. 5 dB: 100 → 76 → 30 → 44 %. TS3003a u tišini: grupiraj 100 → 84 % (B 0 %). VoxPopuli 100 % na svim razinama. → gube segmentacija (31 bod), grupiraj (26) i refine u buci (15); zato su popravci zvuka u M18.4b1 vratili govor, a točnost pala. ODLUKE.md.
+- Testovi: novi `tests/test_razine_govornika.py` (7: glas odsječka i savršeni odsječci, razine lanca, tablica, prekidač, sitno iz odsječaka, diarize sa zadanim odsječcima bez segmentacije, workflow i SKILL.md). Lokalno govornici, govornici_ami, govornici_pravi, titl_govornik, grupiranje_glasova, razine: 114 + 7 zelenih; 40 s AMI-ja iz demoa M18 s modelima kroz `mjeri --savrseni` radi. CI: ami, mjeri, transkripcija, pipeline zeleni.
+- Za Marka: ništa novo.
+- PR #232. Sljedeće: M19.1b2 (`grupiraj` s `--broj` ne smije izgubiti govornika — mjeri se sa savršenim odsječcima).
+
