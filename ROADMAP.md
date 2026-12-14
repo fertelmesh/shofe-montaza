@@ -373,4 +373,9 @@ M10.2 je mjerio samo alat („savršeni čitatelj" zna cilj i citira ga). Naredb
 
 ## M19 Sljedeća rupa prema „Gotovo kad” (bez Marka)
 
-- [ ] M19.0 Plan: tablica „Gotovo kad” / „Radi” osvježena nakon M18 → najveća rupa bez Marka (kandidat iz demoa M18: govornik riječi u preklopu — titl sa stvarnim govornicima 17–29 % miješanih, sa savršenim 4–16 %)
+- [x] M19.0 Plan: tablica „Gotovo kad” / „Radi” osvježena nakon M18 (ODLUKE.md 2026-12-14) → najveća rupa bez Marka: **govornik u buci auta** (AMI EN2002a + 10 dB: duge bez preklopa 64 %, najtiši 17 %; cilj 90 %) — M18.4b1c blokiran nakon dva popravka zvuka, a oba puta glas CAM++ pripiše nađeni govor krivo; drugi model glasa nije isproban. Manja: govornik riječi u preklopu u titlu (#231)
+- M19.1 Govornik u buci auta drugim modelom glasa (cilj iz M18.4b1c: duge bez preklopa ≥ 90 % u buci 10 dB) (podijeljeno):
+  - [x] M19.1a Mjerenje bez praga: `tests/mjerenje_glasa.py` + `glas.yml` — 8 modela iz sherpa-onnxa (CAM++ ×2, ERes2Net, ERes2NetV2, ResNet34-LM, ResNet293-LM, TitaNet-S / L) na rečenicama AMI-ja bez preklopa u tišini i buci auta 10 / 5 dB: točnost prema prosječnom glasu po duljini, EER, najtiši, brzina (#231)
+  - [ ] M19.1b Ugradnja pobjednika (ako prođe kriterij iz ODLUKE M19.0: buka 10 dB dugi ≥ +5 bodova, tišina ≥ −1, ≤ 3× sporije): model glasa izborni u `govornici.py` (`SHOFE_GOVORNICI_GLAS`), kalibracija pragova (PRAG, SPOJI, SPOJI_MALI, SPOJI_SIGURNO, tihe skupine) iz parova isti / različiti, pa cijeli `govornici.yml` (AMI, VoxPopuli 10 min i sat) staro ↔ novo
+  - [ ] M19.1c Zadano samo ako AMI u buci bolje, a VoxPopuli i AMI u tišini isti; inače izborno i M18.4b1c ostaje blokiran
+- [ ] M19.2 (ako M19.1 ne prođe) Govornik riječi u preklopu u titlu (stvarni 9–29 % miješanih, savršeni 4–16 %)
