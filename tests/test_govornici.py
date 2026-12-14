@@ -442,3 +442,47 @@ def test_pravi_model_ciscenje(tmp_path):
     assert 2 <= len(gov["govornici"]) <= 4, r.stdout
     r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_CISCENJE": ""})
     assert json.loads((proj / "govornici.json").read_text(encoding="utf-8"))["postavke"]["ciscenje"] is None
+
+
+# ---------------------------------------------------------------- M19.1c: model glasa (mjerni prekidač)
+
+def test_model_glasa_iz_prekidaca(monkeypatch, capsys):
+    monkeypatch.delenv(G.GLAS_ENV, raising=False)
+    assert G.model_glasa() == G.GLAS_ZADANI == "vox"
+    for v, k in (("zhen", "zhen"), ("CAMPPLUS_ZHEN", "zhen"), ("zh+en", "zhen"), ("vox", "vox"), (" ", "vox")):
+        monkeypatch.setenv(G.GLAS_ENV, v)
+        assert G.model_glasa() == k, v
+    monkeypatch.setenv(G.GLAS_ENV, "titanet")
+    assert G.model_glasa() == "vox" and "nije poznat model glasa" in capsys.readouterr().out
+    # zadani model glasa je onaj iz MODELS (doctor / brzina skidaju isti), drugi je Apache-2.0
+    assert G.GLASOVI["vox"][0] in G.MODELS and G.GLASOVI["vox"][1:] == G.MODELS[G.GLASOVI["vox"][0]]
+    assert G.GLASOVI["zhen"][3].startswith("Apache-2.0") and len(G.GLASOVI["zhen"][2]) == 64
+
+
+def test_ensure_models_drugi_glas(tmp_path, monkeypatch):
+    """S glasom zhen skine se i njegov model (pored zadanih), vrati se njegov put; bez prekidača kao prije."""
+    skinuto = []
+
+    def lazni(url, dest):
+        skinuto.append(url.rsplit("/", 1)[-1])
+        dest.write_bytes(b"x")
+
+    monkeypatch.setattr(G, "_download", lazni)
+    monkeypatch.delenv(G.GLAS_ENV, raising=False)
+    for n in G.MODELS:      # zadani modeli već postoje
+        (tmp_path / n).write_bytes(b"m")
+    seg, glas = G.ensure_models(tmp_path)
+    assert glas == tmp_path / "glas_campplus.onnx" and not skinuto
+    monkeypatch.setenv(G.GLAS_ENV, "zhen")
+    seg, glas = G.ensure_models(tmp_path)
+    assert glas == tmp_path / "glas_campplus_zhen.onnx" and glas.exists()
+    assert skinuto == ["3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"]
+    assert G.ensure_models(tmp_path, glas="vox")[1] == tmp_path / "glas_campplus.onnx"
+
+
+def test_workflowi_s_glasom():
+    wf = (ROOT / ".github" / "workflows" / "grupiranje.yml").read_text(encoding="utf-8")
+    assert "SHOFE_GOVORNICI_GLAS: ${{ matrix.glas }}" in wf and "grupiranje-paketi-${{ matrix.glas }}" in wf
+    wf = (ROOT / ".github" / "workflows" / "govornici.yml").read_text(encoding="utf-8")
+    assert "SHOFE_GOVORNICI_GLAS: ${{ inputs.glas || '' }}" in wf
+    assert wf.count("inputs.poslovi || 'mjeri,sat,ami'") == 3

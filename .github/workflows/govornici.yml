@@ -28,6 +28,8 @@ name: govornici na pravim glasovima
 # M19.1b: gdje se u buci gubi točnost — razine lanca iz istog govornici.json (segmentacija → sitni grozdovi →
 # grupiraj → refine) i govornici.py sa savršenim odsječcima iz oznaka (SHOFE_GOVORNICI_ODSJECCI, samo s --broj):
 # bučne snimke i prvi sastanak u tišini.
+# M19.1c: ručno pokretanje s `glas` (SHOFE_GOVORNICI_GLAS: vox = zadano, zhen = CAM++ zh+en) i `poslovi` (koji
+# poslovi: mjeri, sat, ami) — cijeli lanac s drugim modelom glasa, bez sata od 120 min kad nije potreban.
 
 on:
   schedule:
@@ -49,6 +51,12 @@ on:
       ami_sastanci:
         description: "AMI sastanci za posao ami (zarezom)"
         default: "EN2002a,ES2002a,IS1009a,TS3003a"
+      glas:
+        description: "model glasa (SHOFE_GOVORNICI_GLAS: vox = zadano, zhen = CAM++ zh+en)"
+        default: ""
+      poslovi:
+        description: "koji poslovi (zarezom: mjeri, sat, ami)"
+        default: "mjeri,sat,ami"
   pull_request:
     paths:
       - shofe-montaza/scripts/govornici.py
@@ -62,8 +70,12 @@ concurrency:
   group: govornici-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  SHOFE_GOVORNICI_GLAS: ${{ inputs.glas || '' }}
+
 jobs:
   mjeri:
+    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami'), ',mjeri,')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -124,6 +136,7 @@ jobs:
           retention-days: 90
 
   sat:
+    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami'), ',sat,')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -179,6 +192,7 @@ jobs:
           retention-days: 90
 
   ami:
+    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami'), ',ami,')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:

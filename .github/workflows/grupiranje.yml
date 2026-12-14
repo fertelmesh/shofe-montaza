@@ -6,6 +6,8 @@ name: grupiranje glasova (paketi)
 # svakog) i rečenice reference idu u „pakete” (tests/mjerenje_grupiranja.py), ispisane u log kao base64.
 # Grupiranje se zatim mjeri lokalno, bez zvuka i modela (`mjerenje_grupiranja.py uvoz` + `usporedi`).
 # Usporedba načina grupiranja na paketima je u sažetku posla. Točnost ne ovisi o sustavu → samo Linux.
+# M19.1c: jedan posao po modelu glasa (SHOFE_GOVORNICI_GLAS; `glasovi` = JSON popis, npr. ["vox","zhen"]).
+# PR vrti samo zhen (CAM++ zh+en): paketi zadanog glasa (vox) su u artefaktu PR-a #234, proizvod je od tada isti.
 
 on:
   workflow_dispatch:
@@ -13,6 +15,9 @@ on:
       ami_sastanci:
         description: "AMI sastanci (zarezom)"
         default: "EN2002a,ES2002a,IS1009a,TS3003a"
+      glasovi:
+        description: 'modeli glasa, JSON popis (vox = zadano, zhen = CAM++ zh+en)'
+        default: '["vox","zhen"]'
   pull_request:
     paths:
       - tests/mjerenje_grupiranja.py
@@ -26,7 +31,12 @@ jobs:
   paketi:
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        glas: ${{ fromJSON(inputs.glasovi || '["zhen"]') }}
     env:
+      SHOFE_GOVORNICI_GLAS: ${{ matrix.glas }}
       PYTHONUTF8: "1"
       SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
       SASTANCI: ${{ inputs.ami_sastanci || 'EN2002a,ES2002a,IS1009a,TS3003a' }}
@@ -80,11 +90,11 @@ jobs:
         if: always()
         run: |
           {
-            echo "### Grupiranje glasova na paketima (M19.1b2; duge rečenice bez preklopa, --broj)"
+            echo "### Grupiranje glasova na paketima (M19.1b2; duge rečenice bez preklopa, --broj; glas $SHOFE_GOVORNICI_GLAS)"
             echo
             python tests/mjerenje_grupiranja.py usporedi rad/*/paket_*.npz --json rad/usporedba.json
             echo
-            echo "### Granice glasa (M19.1b2b): koliko grupiranje može s ovim glasovima"
+            echo "### Granice glasa (M19.1b2b): koliko grupiranje može s ovim glasovima ($SHOFE_GOVORNICI_GLAS)"
             echo
             python tests/mjerenje_grupiranja.py granice rad/*/paket_*.npz --json rad/granice.json
           } | tee -a "$GITHUB_STEP_SUMMARY"
@@ -94,7 +104,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: grupiranje-paketi
+          name: grupiranje-paketi-${{ matrix.glas }}
           path: |
             rad/*/paket_*.npz
             rad/usporedba.json

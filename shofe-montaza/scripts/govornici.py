@@ -35,6 +35,32 @@ MODELS = {
     "glas_campplus.onnx": (f"{REL}/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
                            "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5", "Apache-2.0 (3D-Speaker)"),
 }
+# M19.1c (ODLUKE.md): model glasa je mjerni prekidač SHOFE_GOVORNICI_GLAS — `vox` (zadano, CAM++ VoxCeleb) ili
+# `zhen` (CAM++ zh+en advanced, 3D-Speaker, Apache-2.0, ista arhitektura i brzina; na rečenicama AMI-ja u buci
+# auta 10 dB 93,0 → 97,1 %, M19.1a). Isti pragovi (sličnosti parova isti / različiti 0,67 / 0,16 naspram 0,67 /
+# 0,11). Drugi model se skida tek kad je prekidač zadan; Markov Shofe je isti.
+GLAS_ENV = "SHOFE_GOVORNICI_GLAS"
+GLASOVI = {
+    # ključ: (ime datoteke u mapi modela, url, sha256, licenca); "vox" je iz MODELS
+    "vox": ("glas_campplus.onnx",) + MODELS["glas_campplus.onnx"],
+    "zhen": ("glas_campplus_zhen.onnx",
+             f"{REL}/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
+             "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b", "Apache-2.0 (3D-Speaker)"),
+}
+GLAS_ZADANI = "vox"
+_GLAS_IMENA = {"vox": "vox", "campplus": "vox", "campplus_vox": "vox", "voxceleb": "vox",
+               "zhen": "zhen", "zh_en": "zhen", "zh+en": "zhen", "campplus_zhen": "zhen"}
+
+
+def model_glasa():
+    """Ključ modela glasa iz SHOFE_GOVORNICI_GLAS (prazno = zadano); nepoznato ime → napomena i zadani."""
+    v = os.environ.get(GLAS_ENV, "").strip().lower()
+    if not v:
+        return GLAS_ZADANI
+    if v not in _GLAS_IMENA:
+        print(f"Napomena: {GLAS_ENV}={v} nije poznat model glasa ({', '.join(GLASOVI)}); koristim {GLAS_ZADANI}.")
+        return GLAS_ZADANI
+    return _GLAS_IMENA[v]
 PRAG = 0.5          # prag prvog (sitnog) grupiranja sherpa-onnxa (veći → manje grozdova)
 # Grupiranje glasova (M9.1b, ODLUKE.md): sherpa-onnx s pragom 0,5 daje čiste, ali sitne grozdove (jedan čovjek
 # u 2–5 grozdova). Shofe ih zatim spaja po prosječnom glasu (težina = trajanje): do --broj N ili dok su
@@ -255,13 +281,18 @@ def _download(url, dest):
     tmp.replace(dest)
 
 
-def ensure_models(d=None):
+def ensure_models(d=None, glas=None):
     """Vrati (segmentacija, glas) putanje; skine što nedostaje. Kriva kontrolna suma → upozorenje
-    (autori su modele već jednom zamijenili novom verzijom), ne prekid."""
+    (autori su modele već jednom zamijenili novom verzijom), ne prekid. glas: ključ iz GLASOVI
+    (None = SHOFE_GOVORNICI_GLAS ili zadani); zadani model glasa se skida uvijek (doctor, brzina)."""
     d = Path(d or models_dir())
     d.mkdir(parents=True, exist_ok=True)
+    glas = glas or model_glasa()
+    potrebni = dict(MODELS)
+    ime_glasa, *podaci = GLASOVI[glas]
+    potrebni[ime_glasa] = tuple(podaci)
     out = {}
-    for name, (url, digest, _lic) in MODELS.items():
+    for name, (url, digest, _lic) in potrebni.items():
         dest = d / name
         if not dest.exists():
             print(f"Prvo pokretanje: skidam model za prepoznavanje govornika u {d}")
@@ -285,7 +316,7 @@ def ensure_models(d=None):
             else:
                 raw.replace(dest)
         out[name] = dest
-    return out["segmentacija.onnx"], out["glas_campplus.onnx"]
+    return out["segmentacija.onnx"], out[ime_glasa]
 
 
 # ---------------------------------------------------------------- diarizacija
@@ -1140,7 +1171,10 @@ def main():
     from transcribe import load_audio
 
     t0 = time.time()
-    models = ensure_models()
+    glas = model_glasa()
+    models = ensure_models(glas=glas)
+    if glas != GLAS_ZADANI:
+        print(f"Model glasa: {GLASOVI[glas][0]} ({GLAS_ENV}={glas}; mjerenje).")
     samples = load_audio(src, SR)
     dur = len(samples) / SR
     samples, priprema = pripremi_zvuk(src, samples)
@@ -1179,7 +1213,9 @@ def main():
                      "korak": korak,
                      "priprema": priprema,
                      "ciscenje": ciscenje,
-                     "modeli": {k: v[2] for k, v in MODELS.items()}},
+                     "modeli": {"segmentacija.onnx": MODELS["segmentacija.onnx"][2],
+                                GLASOVI[glas][0]: GLASOVI[glas][3]},
+                     "glas": glas},
         "trajanje_s": round(took, 1),
         "ukupno_s": round(od_pocetka(), 1),   # M18.1c: cijeli korak s učitavanjem (plan.py: koliko je karta trajala)
         "govornici": speaker_stats(segs, imena),
