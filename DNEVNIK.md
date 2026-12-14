@@ -2442,4 +2442,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Rezultat (duge bez preklopa, savršene skupine → refine, staro → novo):** **EN2002a + 10 dB 85 → 100 %, + 5 dB 72 → 100 %**, IS1009a + 10 / 5 dB 96 → 99 %, ES2002a + 10 dB 99 → 100 % (cilj ≥ 95 % ✅); tišina ista. Stvarni lanac: 17 / 20 isto, tri bučna −1 bod (refine je tu i prije bio ±1). ODLUKE.md.
 - Testovi: novi `tests/test_refine_buka.py` (7: sličnost dugih u tišini / buci, refine u buci ne kvari savršene skupine, u tišini i dalje vrati krivo pripisane, kratki odsječak treba jasniju razliku, postavke prekidača, savršene skupine i način u mjerenju, workflow / SKILL / diarize). Lokalno govornici, grupiranje, razine, titl_govornik, mjerenje_grupiranja, mjerenje_glasa, verzija, refine_buka: 160 zelenih, 2 preskočena. CI: u PR-u (i VoxPopuli / sat / AMI u `govornici.yml`).
 - Za Marka: ništa novo. Ako u bučnoj snimci kratak odgovor ostane onome tko je pitao, reci — staro je `SHOFE_GOVORNICI_REFINE=staro`.
-- Sljedeće: M19.1b4 (segmentacija u buci s popravljenim grupiranjem i refineom).
+- PR #238. Sljedeće: M19.1b4 (segmentacija u buci s popravljenim grupiranjem i refineom).
