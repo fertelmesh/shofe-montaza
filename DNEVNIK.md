@@ -2433,13 +2433,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #237.
 - Sljedeće: M19.1b3 (refine u buci po odsječku; i IS1009a + 5 dB / ES2002a + 10 dB).
 
-## 2026-12-14 20:10 — M19.1b3 Druga provjera govornika (refine) u buci: prag prema pouzdanosti glasa (0.99.52)
+## 2026-12-14 20:10 — M19.1b3 Druga provjera govornika (refine) u buci: prag prema pouzdanosti glasa (mjerni prekidač, proizvod isti 0.99.51)
 - Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov); #237 bio je spojen. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212, #230 bez Markova odgovora. M7.5b5 preskočen kao i dosad (uvjetan), M18.4b1c blokiran.
 - 20 paketa VoxCeleba iz logova runova 49357008533 (main) i 49337433554 (`uvoz`), sve mjereno lokalno.
 - **Uzrok:** na savršeno grupiranim govornicima refine napravi 770 prebacivanja i sva su kriva (u buci 2084 s govora); prag 0,05 ne zna da je u buci glas jednog odsječka nepouzdan. Razlika ni trajanje ne razdvajaju dobra i kriva prebacivanja; razdvaja pouzdanost glasa snimke — medijan sličnosti dugih odsječaka svom govorniku (tišina 0,80–0,87, buka 0,64–0,82).
-- **Novo (proizvod, 0.99.52, zadano):** prag = 0,05 + 2 × max(0, 0,8 − ta sličnost) + 0,2 / trajanje (`govornici.slicnost_dugih`, `_refine_postavke`); `grupiranje.refine` u govornici.json, ispis „Glas u buci manje pouzdan …”. `SHOFE_GOVORNICI_REFINE=staro` = do 0.99.51. SKILL.md, README.
-- **Novo (mjerenje):** `mjerenje_grupiranja.py` razina „savršene skupine → refine” i način `refine_staro`; `grupiranje.yml` na PR-u sad vrti zadani glas (vox) umjesto zh+en.
-- **Rezultat (duge bez preklopa, savršene skupine → refine, staro → novo):** **EN2002a + 10 dB 85 → 100 %, + 5 dB 72 → 100 %**, IS1009a + 10 / 5 dB 96 → 99 %, ES2002a + 10 dB 99 → 100 % (cilj ≥ 95 % ✅); tišina ista. Stvarni lanac: 17 / 20 isto, tri bučna −1 bod (refine je tu i prije bio ±1). ODLUKE.md.
-- Testovi: novi `tests/test_refine_buka.py` (7: sličnost dugih u tišini / buci, refine u buci ne kvari savršene skupine, u tišini i dalje vrati krivo pripisane, kratki odsječak treba jasniju razliku, postavke prekidača, savršene skupine i način u mjerenju, workflow / SKILL / diarize). Lokalno govornici, grupiranje, razine, titl_govornik, mjerenje_grupiranja, mjerenje_glasa, verzija, refine_buka: 160 zelenih, 2 preskočena. CI: u PR-u (i VoxPopuli / sat / AMI u `govornici.yml`).
-- Za Marka: ništa novo. Ako u bučnoj snimci kratak odgovor ostane onome tko je pitao, reci — staro je `SHOFE_GOVORNICI_REFINE=staro`.
-- PR #238. Sljedeće: M19.1b4 (segmentacija u buci s popravljenim grupiranjem i refineom).
+- **Novo (mjerni prekidač):** `SHOFE_GOVORNICI_REFINE=pouzdanost` — prag = 0,05 + 2 × max(0, 0,8 − ta sličnost) + 0,2 / trajanje (`govornici.slicnost_dugih`, `_refine_postavke`); `grupiranje.refine` u govornici.json, ispis „Glas u buci manje pouzdan …”. `mjerenje_grupiranja.py`: razina „savršene skupine → refine” i način `refine_pouzdanost`; `grupiranje.yml` na PR-u vrti zadani glas (vox) umjesto zh+en. SKILL.md (samo za mjerenje).
+- **Rezultat paketi (savršene skupine → refine, staro → prekidač):** **EN2002a + 10 dB 85 → 100 %, + 5 dB 72 → 100 %**, IS1009a + 10 / 5 dB 96 → 99 %, ES2002a + 10 dB 99 → 100 %; tišina ista (cilj ≥ 95 % ✅).
+- **Ali CI s cijelim lancem (prvi commit PR-a, prekidač kao zadano):** VoxPopuli 2m + 10 dB kratke 5 → 4 / 5 (sve 100 → 98 %), AMI EN2002a + 10 dB duge 57 → 55 %, + 5 dB 33 → 32 %; tišina ista. → **proizvod ostaje isti** (prekidač nije zadan); uključiti nakon M19.1b4 kad grupiranje u buci bude dobro. ODLUKE.md.
+- Testovi: novi `tests/test_refine_buka.py` (7: sličnost dugih u tišini / buci, prekidač u buci ne kvari savršene skupine, u tišini i dalje vrati krivo pripisane, kratki odsječak treba jasniju razliku, zadano isto, savršene skupine i način u mjerenju, workflow / SKILL / diarize). Lokalno testovi govornika, grupiranja i mjerenja: zeleni. CI: u PR-u.
+- Za Marka: ništa novo.
+- PR #238. Sljedeće: M19.1b4 (segmentacija u buci s popravljenim grupiranjem, pa ponovno `refine_pouzdanost`).

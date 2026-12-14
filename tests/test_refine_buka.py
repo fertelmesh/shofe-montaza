@@ -1,4 +1,5 @@
-"""M19.1b3: druga provjera (refine) u buci — prag prebacivanja ovisi o pouzdanosti glasa (0.99.52)."""
+"""M19.1b3: druga provjera (refine) u buci — prag prebacivanja prema pouzdanosti glasa (mjerni prekidač
+SHOFE_GOVORNICI_REFINE=pouzdanost; zadano ostaje prag 0,05)."""
 import sys
 from pathlib import Path
 
@@ -43,9 +44,9 @@ def test_slicnost_dugih_tisina_i_buka():
 
 def test_refine_u_buci_ne_kvari_savrseno_grupirane(monkeypatch):
     raw, embs = _razgovor(1.2, seed=2)
-    monkeypatch.setenv(govornici.REFINE_ENV, "staro")
-    staro = _krivo(raw, govornici.refine(None, raw, None, embs=embs))
-    monkeypatch.delenv(govornici.REFINE_ENV)
+    monkeypatch.delenv(govornici.REFINE_ENV, raising=False)
+    staro = _krivo(raw, govornici.refine(None, raw, None, embs=embs))      # zadano: prag 0,05
+    monkeypatch.setenv(govornici.REFINE_ENV, "pouzdanost")
     info = {}
     novo = _krivo(raw, govornici.refine(None, raw, None, embs=embs, info=info))
     assert staro >= 4 and novo <= staro // 3
@@ -54,7 +55,8 @@ def test_refine_u_buci_ne_kvari_savrseno_grupirane(monkeypatch):
     assert r["slicnost_dugih"] < 0.75
 
 
-def test_refine_u_tisini_i_dalje_vrati_krivo_grupirani_odsjecak():
+def test_refine_u_tisini_i_dalje_vrati_krivo_grupirani_odsjecak(monkeypatch):
+    monkeypatch.setenv(govornici.REFINE_ENV, "pouzdanost")
     raw, embs = _razgovor(0.4, seed=5)
     krivo = list(raw)
     for i in (10, 31, 52):                       # tri odsječka pripisana drugome
@@ -74,14 +76,18 @@ def test_refine_kratki_odsjecak_treba_jasniju_razliku(monkeypatch):
     embs = [a if i % 2 == 0 else b for i in range(10)]
     v = govornici._unit(np.array([0.66, 0.75, 0, 0, 0, 0, 0, 0]))
     embs.append(v)
+    monkeypatch.setenv(govornici.REFINE_ENV, "pouzdanost")
     assert govornici.refine(None, raw, None, embs=embs)[-1][2] == 0
-    monkeypatch.setenv(govornici.REFINE_ENV, "staro")
-    assert govornici.refine(None, raw, None, embs=embs)[-1][2] == 1
+    monkeypatch.delenv(govornici.REFINE_ENV)
+    assert govornici.refine(None, raw, None, embs=embs)[-1][2] == 1        # zadano: prag 0,05
 
 
 def test_refine_postavke(monkeypatch):
     monkeypatch.delenv(govornici.REFINE_ENV, raising=False)
-    assert govornici._refine_postavke() == {"tiho": 0.8, "k": 2.0, "trajanje": 0.2}
+    assert govornici._refine_postavke() is None                            # zadano: Markov Shofe isti
+    for v in ("1", "pouzdanost"):
+        monkeypatch.setenv(govornici.REFINE_ENV, v)
+        assert govornici._refine_postavke() == {"tiho": 0.8, "k": 2.0, "trajanje": 0.2}
     for v in ("0", "staro", "off"):
         monkeypatch.setenv(govornici.REFINE_ENV, v)
         assert govornici._refine_postavke() is None
@@ -103,17 +109,17 @@ def test_mjerenje_savrsene_skupine_i_nacin(tmp_path):
     assert [g for *_, g in sav] == ["ABCD"[g] for *_, g in raw]
     dump = govornici.spremi_glasove(raw, embs, 4, put=str(tmp_path / "d.npz"))
     p = mgr.spremi_paket(tmp_path / "paket_y_savrseni.npz", dump, {"recenice": rec}, "y", "savrseni")
-    tab, zapisi = mgr.usporedi([p], ["zadano", "refine_staro"])
+    tab, zapisi = mgr.usporedi([p], ["zadano", "refine_pouzdanost"])
     z = {x["nacin"]: x for x in zapisi}
     assert z["zadano"]["savrsene"] == 1.0
-    assert z["zadano"]["savrsene_refine"] > z["refine_staro"]["savrsene_refine"]
+    assert z["refine_pouzdanost"]["savrsene_refine"] > z["zadano"]["savrsene_refine"]
     assert "savršene skupine → refine" in tab
-    assert mgr._prekidaci("refine_staro") == {govornici.REFINE_ENV: "staro"}
+    assert mgr._prekidaci("refine_pouzdanost") == {govornici.REFINE_ENV: "pouzdanost"}
 
 
 def test_workflow_skill_i_diarize():
     wf = (ROOT / ".github" / "workflows" / "grupiranje.yml").read_text(encoding="utf-8")
-    assert "zadano,refine_staro" in wf and """'["vox"]'""" in wf
+    assert "zadano,refine_pouzdanost" in wf and """'["vox"]'""" in wf
     skill = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
     assert "SHOFE_GOVORNICI_REFINE" in skill
     src = (ROOT / "shofe-montaza" / "scripts" / "govornici.py").read_text(encoding="utf-8")

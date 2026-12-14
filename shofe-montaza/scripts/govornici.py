@@ -1059,6 +1059,7 @@ def _embed(ex, samples, od, do, max_len=12.0):
 
 
 REFINE_ENV = "SHOFE_GOVORNICI_REFINE"
+REFINE_ZADANO = False   # M19.1b3: mjerni prekidač — na stvarnom lancu u buci −1 do −2 boda (vidi ODLUKE.md)
 REFINE_TIHO = 0.8       # M19.1b3: medijan sličnosti dugih odsječaka svom govorniku u tišini (AMI 0,80–0,87)
 REFINE_BUKA_K = 2.0     # toliko puta manjak ispod REFINE_TIHO dodaje se pragu prebacivanja (buka auta: +0,2–0,3)
 REFINE_TRAJANJE = 0.2   # + 0,2 / trajanje (s): glas kratkog odsječka je nesiguraniji (1 s: +0,2, 4 s: +0,05)
@@ -1067,9 +1068,13 @@ REFINE_MIN_DUGIH = 5    # manje dugih odsječaka → bez procjene buke
 
 
 def _refine_postavke():
-    """M19.1b3: SHOFE_GOVORNICI_REFINE = staro / 0 (prag 0,05 kao do 0.99.51) ili „tiho,k,trajanje”."""
+    """M19.1b3: SHOFE_GOVORNICI_REFINE = pouzdanost / 1 (prag prema pouzdanosti glasa) ili „tiho,k,trajanje”;
+    staro / 0 / prazno = prag 0,05 (zadano, REFINE_ZADANO). Vrati rječnik ili None (stari prag)."""
     v = os.environ.get(REFINE_ENV, "").strip().lower()
-    if v in ("0", "ne", "no", "false", "off", "staro"):
+    if not v:
+        if not REFINE_ZADANO:
+            return None
+    elif v in ("0", "ne", "no", "false", "off", "staro"):
         return None
     out = {"tiho": REFINE_TIHO, "k": REFINE_BUKA_K, "trajanje": REFINE_TRAJANJE}
     for kljuc, x in zip(("tiho", "k", "trajanje"), v.replace(";", ",").split(",") if "," in v or ";" in v else []):
@@ -1104,9 +1109,10 @@ def refine(samples, raw, emb_model, threads=2, min_len=1.0, margin=0.05, rounds=
     """Druga provjera nakon brzog grupiranja sherpa-onnxa (vidi ODLUKE.md): svaki odsječak (≥ 1 s)
     uspoređuje se s prosječnim glasom svakog govornika (bez sebe samog) i prebacuje kad mu je drugi
     govornik jasno bliži. Tako kratko pitanje ne ostane pripisano prethodnom govorniku.
-    M19.1b3 (0.99.52): „jasno bliži” ovisi o pouzdanosti glasa — prag = margin + 0,2 / trajanje odsječka
-    + 2 × (0,8 − medijan sličnosti dugih odsječaka svom govorniku). U buci auta glas pojedinog odsječka pogodi
-    pravi prosjek tek ~85 % puta, pa je stari prag 0,05 i savršeno grupirane govornike kvario (100 → 85 %)."""
+    M19.1b3 (mjerni prekidač SHOFE_GOVORNICI_REFINE=pouzdanost): „jasno bliži” ovisi o pouzdanosti glasa —
+    prag = margin + 0,2 / trajanje odsječka + 2 × (0,8 − medijan sličnosti dugih odsječaka svom govorniku).
+    U buci auta glas pojedinog odsječka pogodi pravi prosjek tek ~85 % puta, pa prag 0,05 savršeno grupirane
+    govornike kvari (100 → 85 %); na današnjem stvarnom grupiranju prekidač je 1–2 boda lošiji, pa nije zadan."""
     import numpy as np
     if len(set(k for *_, k in raw)) < 2:
         return raw

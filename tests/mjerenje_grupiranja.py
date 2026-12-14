@@ -41,9 +41,9 @@ NACINI = {"zadano": {}, "staro": {"SHOFE_GOVORNICI_GRUPIRANJE": "staro"},
           # uvjetno: samo kad su govornici prvog grupiranja međusobno slični (buka), vidi govornici.CENTAR_PRAG_ENV
           "uvjet_svi": {"SHOFE_GOVORNICI_CENTAR": "svi", "SHOFE_GOVORNICI_CENTAR_PRAG": "0.45"},
           "uvjet_sitni": {"SHOFE_GOVORNICI_CENTAR": "sitni", "SHOFE_GOVORNICI_CENTAR_PRAG": "0.45"},
-          # M19.1b3: druga provjera (refine) s pragom 0,05 kao do 0.99.51
-          "refine_staro": {"SHOFE_GOVORNICI_REFINE": "staro"}}
-ZADANI_NACINI = ("zadano", "refine_staro")
+          # M19.1b3: druga provjera (refine) s pragom prema pouzdanosti glasa (zadano je prag 0,05)
+          "refine_pouzdanost": {"SHOFE_GOVORNICI_REFINE": "pouzdanost"}}
+ZADANI_NACINI = ("zadano", "refine_pouzdanost")
 
 
 def _prekidaci(nacin):
