@@ -30,6 +30,9 @@ name: govornici na pravim glasovima
 # bučne snimke i prvi sastanak u tišini.
 # M19.1c: ručno pokretanje s `glas` (SHOFE_GOVORNICI_GLAS: vox = zadano, zhen = CAM++ zh+en) i `poslovi` (koji
 # poslovi: mjeri, sat, ami) — cijeli lanac s drugim modelom glasa, bez sata od 120 min kad nije potreban.
+# M19.1b4: ručno s `varijante` („oznaka:KLJUC=V,KLJUC=V;oznaka2:…”, ključ bez SHOFE_ = SHOFE_GOVORNICI_…) — isti
+# razgovori još jednom sa svakim načinom (samo s --broj): AMI bučni + prvi u tišini, VoxPopuli 2m i 2m u buci.
+# Tablica „Usporedba načina” stavi svaki način uz zadano (npr. čišćenje za segmentaciju + refine prema pouzdanosti).
 
 on:
   schedule:
@@ -57,6 +60,9 @@ on:
       poslovi:
         description: "koji poslovi (zarezom: mjeri, sat, ami)"
         default: "mjeri,sat,ami"
+      varijante:
+        description: "mjerni načini (oznaka:KLJUC=V,KLJUC=V;oznaka2:…), npr. cist+refine:ciscenje=spektar,refine=pouzdanost"
+        default: ""
   pull_request:
     paths:
       - shofe-montaza/scripts/govornici.py
@@ -72,12 +78,13 @@ concurrency:
 
 env:
   SHOFE_GOVORNICI_GLAS: ${{ inputs.glas || '' }}
+  VARIJANTE: ${{ inputs.varijante || '' }}
 
 jobs:
   mjeri:
     if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami'), ',mjeri,')
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       PYTHONUTF8: "1"
       SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
@@ -118,11 +125,23 @@ jobs:
           for v in 2m mz 3 2m_dan mz_dan 2m_buka10 2m_buka5; do
             python tests/mjerenje_govornika.py mjeri glas/$v rad/$v
           done
+      - name: Mjerni načini (M19.1b4, samo s --broj)
+        if: env.VARIJANTE != ''
+        run: |
+          i=0
+          IFS=';' read -ra NACINI <<< "$VARIJANTE"
+          for n in "${NACINI[@]}"; do
+            i=$((i+1))
+            for v in 2m 2m_buka10 2m_buka5; do
+              python tests/mjerenje_govornika.py mjeri glas/$v rad/${v}__n$i --broj zadan --varijanta "$n"
+            done
+          done
       - name: Tablica
         if: always()
         run: |
           MAPE=""
           for v in 2m mz 3 2m_dan mz_dan 2m_buka10 2m_buka5; do MAPE="$MAPE rad/$v"; done
+          for d in rad/*__n*; do [ -d "$d" ] && MAPE="$MAPE $d"; done
           python tests/mjerenje_govornika.py tablica $MAPE --json rad/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -194,7 +213,7 @@ jobs:
   ami:
     if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami'), ',ami,')
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     env:
       PYTHONUTF8: "1"
       SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
@@ -257,6 +276,18 @@ jobs:
             case " $AMI_BUCNI $PRVI " in *" $v "*) SAV="--savrseni" ;; esac
             python tests/mjerenje_govornika.py mjeri ami/$v rad/$v $SAV
           done
+      - name: Mjerni načini (M19.1b4, samo s --broj)
+        if: env.VARIJANTE != ''
+        run: |
+          PRVI=$(echo $AMI_IMENA | cut -d' ' -f1)
+          i=0
+          IFS=';' read -ra NACINI <<< "$VARIJANTE"
+          for n in "${NACINI[@]}"; do
+            i=$((i+1))
+            for v in $AMI_BUCNI $PRVI; do
+              python tests/mjerenje_govornika.py mjeri ami/$v rad/${v}__n$i --broj zadan --varijanta "$n"
+            done
+          done
       # M18.4b3c: artefakt nosi i referenca.json (riječi AMI-ja) — titl i preklop se mogu ponovno izmjeriti iz
       # artefakta bez modela i bez skidanja: `mjerenje_govornika.py titl ami/X/referenca.json rad/X/govornici_auto.json`.
       # (Usporedbe M18.4b1–M18.4b2c više se ne vrte: odluke su u ODLUKE.md, prekidači `--tihi-min-s`, `--tihi-prag`,
@@ -266,6 +297,7 @@ jobs:
         run: |
           MAPE=""
           for v in $AMI_IMENA; do MAPE="$MAPE rad/$v"; done
+          for d in rad/*__n*; do [ -d "$d" ] && MAPE="$MAPE $d"; done
           python tests/mjerenje_govornika.py tablica $MAPE --json rad/tablica_ami.json --naslov "Govornici na pravom razgovoru (AMI, M18.4)" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
