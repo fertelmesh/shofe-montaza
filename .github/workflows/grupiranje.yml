@@ -7,7 +7,8 @@ name: grupiranje glasova (paketi)
 # Grupiranje se zatim mjeri lokalno, bez zvuka i modela (`mjerenje_grupiranja.py uvoz` + `usporedi`).
 # Usporedba načina grupiranja na paketima je u sažetku posla. Točnost ne ovisi o sustavu → samo Linux.
 # M19.1c: jedan posao po modelu glasa (SHOFE_GOVORNICI_GLAS; `glasovi` = JSON popis, npr. ["vox","zhen"]).
-# PR vrti samo zhen (CAM++ zh+en): paketi zadanog glasa (vox) su u artefaktu PR-a #234, proizvod je od tada isti.
+# PR vrti samo zadani glas (vox; do M19.1b3 zhen). M19.1b3: tablica ima i „savršene skupine → refine” (svaki odsječak
+# svom pravom govorniku, pa druga provjera) i način refine_staro (prag 0,05 kao do 0.99.51).
 
 on:
   workflow_dispatch:
@@ -34,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        glas: ${{ fromJSON(inputs.glasovi || '["zhen"]') }}
+        glas: ${{ fromJSON(inputs.glasovi || '["vox"]') }}
     env:
       SHOFE_GOVORNICI_GLAS: ${{ matrix.glas }}
       PYTHONUTF8: "1"
@@ -99,7 +100,7 @@ jobs:
           {
             echo "### Grupiranje glasova na paketima (M19.1b2; duge rečenice bez preklopa, --broj; glas $SHOFE_GOVORNICI_GLAS)"
             echo
-            python tests/mjerenje_grupiranja.py usporedi rad/*/paket_*.npz --nacini zadano,staro,centar_svi,centar_sitni,centar_grupe,uvjet_svi,uvjet_sitni --json rad/usporedba.json
+            python tests/mjerenje_grupiranja.py usporedi rad/*/paket_*.npz --nacini zadano,refine_staro,staro,centar_svi,centar_sitni,centar_grupe,uvjet_svi,uvjet_sitni --json rad/usporedba.json
             echo
             echo "### Granice glasa (M19.1b2b): koliko grupiranje može s ovim glasovima ($SHOFE_GOVORNICI_GLAS)"
             echo
