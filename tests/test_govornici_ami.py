@@ -157,7 +157,7 @@ def test_workflow_ami():
     for v in ("ami:", "tests/make_ami_razgovor.py", "EN2002a,ES2002a,IS1009a,TS3003a", "mjerenje_smijeha.py skini",
               "_buka10", "--naslov \"Govornici na pravom razgovoru (AMI, M18.4)\"", "ami-govornici-",
               "_buka5", "actions/cache/save@v5", "if: always()", "restore-keys", "--najmanje 1",
-              "shofe-montaza/scripts/titlovi.py"):
+              "shofe-montaza/scripts/titlovi.py", "ami/*/referenca.json"):
         assert v in w
     assert "--tihi-min-s grozd --broj auto" not in w   # M18.4b3: usporedba s 0.99.44 odlučena, više se ne vrti
 
