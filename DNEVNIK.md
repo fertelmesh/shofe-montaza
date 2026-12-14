@@ -2443,3 +2443,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: novi `tests/test_refine_buka.py` (7: sličnost dugih u tišini / buci, prekidač u buci ne kvari savršene skupine, u tišini i dalje vrati krivo pripisane, kratki odsječak treba jasniju razliku, zadano isto, savršene skupine i način u mjerenju, workflow / SKILL / diarize). Lokalno testovi govornika, grupiranja i mjerenja: zeleni. CI: u PR-u.
 - Za Marka: ništa novo.
 - PR #238. Sljedeće: M19.1b4 (segmentacija u buci s popravljenim grupiranjem, pa ponovno `refine_pouzdanost`).
+
+## 2026-12-14 22:10 — M19.1b4a Mjerni načini za govornike u buci: s popravljenim grupiranjem filtar niskih sad pomaže (mjerenje, proizvod isti 0.99.51)
+- Živa specifikacija: Claude Docs alati u ovom krugu nisu dostupni → SPEC.md vrijedi. Nema otvorenog PR-a agenta (#36 je Markov); #238 bio je spojen. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212, #230 bez Markova odgovora. M7.5b5 preskočen kao i dosad (uvjetan), M18.4b1c blokiran.
+- M19.1b4 podijeljen: a mjerni načini i mjerenje (ovaj krug), b filtar kao zadano?, c ostatak segmentacije.
+- **Novo (mjerni alat):** `mjerenje_govornika.py mjeri --varijanta "oznaka:KLJUC=V,…"`, tablica „Usporedba načina”, `govornici.yml` ručni ulaz `varijante` (AMI bučni + prvi u tišini, VoxPopuli 2m / 2m u buci, s `--broj`; posao `ami` sad do 180 min, `mjeri` do 90).
+- **Rezultat (ručno pokretanje 49406072791, duge bez preklopa):** **filtar niskih 80 Hz EN2002a + 10 dB 64 → 76 %** (bez govornika 326 → 222, najtiši A 17 → 47 %), **+ 5 dB 34 → 48 %**; čišćenje spektar 73 / 37 %; afftdn 61 / 30 %; refine_pouzdanost sam i uz čišćenje ±1; ES2002a + 10 dB i EN2002a u tišini isto. VoxPopuli duge 100 % svugdje; 2m + 5 dB s filtrom kratke 4 → 2 / 5. U M18.4b1a isti filtar bio je 64 → 60 % — razliku je donijelo novo grupiranje. ODLUKE.md.
+- Testovi: novi `tests/test_nacini_govornika.py` (6: varijanta → prekidači i oznaka, tablica uz zadano i razlika, VoxPopuli duge, ime, mjeri predaje prekidače govornici.py, workflow). Lokalno testovi govornika (94 zelena, 2 preskočena); CI testovi Linux + Windows zeleni.
+- Za Marka: ništa novo.
+- PR #239. Sljedeće: M19.1b4b (filtar + čišćenje, filtar + refine_pouzdanost, sat u buci; ako nigdje nije gore → filtar zadano u buci).
+

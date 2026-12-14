@@ -2,6 +2,20 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-14 — M19.1b4a: s popravljenim grupiranjem filtar niskih u buci sad pomaže (64 → 76 %) — mjerenje, proizvod još isti (0.99.51)
+- **Pitanje:** M18.4b1a (filtar niskih 80 Hz + glasnoća) i M18.4b1b (čišćenje buke za segmentaciju) vratili su govor u buci auta (bez govornika 326 → 222 / 230), ali tadašnje grupiranje ga je pripisalo krivo (duge bez preklopa 64 → 60 / 54 %), pa su ostali samo na zahtjev. Grupiranje je od tada popravljeno (zamjena skupina 0.99.49, pravilo različitih 0.99.51), a refine prema pouzdanosti (M19.1b3) čeka bolji lanac. Vrijedi li sad?
+- **Novo (mjerni alat):** `mjerenje_govornika.py mjeri --varijanta "oznaka:KLJUC=V,…"` (ključ bez `SHOFE_` = `SHOFE_GOVORNICI_…`), tablica „Usporedba načina” (svaki način uz zadano, razlika u bodovima, bez govornika, najlošiji govornik); `govornici.yml` ručni ulaz `varijante` — AMI bučni + prvi u tišini, VoxPopuli 2m / 2m u buci, s `--broj`.
+- **Mjerenje (ručno pokretanje 49406072791 na grani PR-a #239, sve u istom pokretanju; duge bez preklopa, `--broj 4`):**
+  | snimka | zadano | filtar 80 Hz | čišćenje spektar | čišćenje afftdn | refine_pouzdanost | spektar + refine | afftdn + refine |
+  |---|---|---|---|---|---|---|---|
+  | EN2002a + 10 dB | 64 % (326 bez gov.) | **76 %** (222) | 73 % (230) | 61 % (359) | 63 % | 73 % | 60 % |
+  | EN2002a + 5 dB | 34 % (635) | **48 %** (463) | 37 % (532) | 30 % (678) | 34 % | 36 % | 30 % |
+  | ES2002a + 10 dB | 97 % (28) | 97 % (21) | 97 % (17) | 96 % | 97 % | 97 % | 95 % |
+  | EN2002a tišina | 98 % (17) | 98 % | 98 % | 98 % | 98 % | 98 % | 98 % |
+  Najtiši A (EN2002a + 10 dB): 17 → **47 %** s filtrom, 50 % sa spektrom. Razine lanca s filtrom (+ 10 dB): segmentacija 84 % → sitno 80 → grupirano 73 → konačno 76 % (refine sa starim pragom tu još pomaže +3). VoxPopuli: duge 100 % u svim načinima; kratke (5 po snimci) se mijenjaju ±1: 2m + 10 dB svi načini 5 → 4 / 5, **2m + 5 dB filtar 4 → 2 / 5**, spektar 4 → 5 / 5.
+- **Zaključak:** uz današnje grupiranje filtar niskih je najbolji pojedinačni način u buci auta (+11 / +14 bodova, ništa gore na AMI-ju), čišćenje spektar drugo, afftdn i refine_pouzdanost ne pomažu. Filtar radi samo kad tutnjava nadjača govor (u tišini se ne uključi — EN2002a tišina isto). **Proizvod se ovim krugom ne mijenja:** prije zadanog treba još filtar + čišćenje i filtar + refine_pouzdanost, sat razgovora u buci (`sat`, 60 min) i provjera dvije kratke rečenice VoxPopulija na 5 dB → M19.1b4b. Cilj ≥ 90 % ni s filtrom nije blizu (76 %): ostatak je segmentacija (84 %) i grupiranje (−7) → M19.1b4c.
+- Bez nove ovisnosti. Izvori: mjerenja M18.4b1a / M18.4b1b / M19.1b1–M19.1d u ovom dokumentu; log posla `ami` (job 152068502715) i `mjeri` (job 152068503157).
+
 ## 2026-12-14 — M19.1b3: druga provjera (refine) s pragom prema pouzdanosti glasa — mjerni prekidač, proizvod isti (0.99.51)
 - **Pitanje:** sa savršeno grupiranim govornicima refine u buci auta kvari: EN2002a + 10 dB 100 → 85 %, + 5 dB 100 → 72 %, IS1009a + 10 / 5 dB i ES2002a + 10 dB 100 → 96–99 % (duge rečenice bez preklopa). Uzrok (M19.1b2b): odsječak se prebacuje čim mu je tuđi prosječni glas bliži za 0,05, a u buci glas jednog odsječka pogodi pravi prosjek tek ~85 % puta. Cilj: savršene skupine ≥ 95 %, tišina ista.
 - **Mjerenje (lokalno, 20 paketa VoxCeleba iz runova 49357008533 i 49337433554):** `mjerenje_grupiranja.py` dobiva razinu **„savršene skupine → refine”** (`savrsene_skupine`: svaki sitni odsječak svom pravom govorniku, bez oznake → većina sitnog grozda) i način `refine_staro`. Na savršenim skupinama refine napravi 770 prebacivanja i sva su kriva (2084 s govora u buci, 589 s u tišini); na stvarnom grupiranju 81 dobro / 35 krivo. Razlika prebacivanja (dobra medijan 0,18, kriva na savršenim 0,19) ni trajanje ne razdvajaju dobro i krivo — razdvaja **koliko je glas na toj snimci pouzdan**: medijan sličnosti dugih odsječaka (≥ 3 s) prosjeku svog govornika (bez sebe) je u tišini 0,80–0,87, u buci 0,64–0,82, i gotovo je isti za savršeno i stvarno grupiranje (± 0,03).
