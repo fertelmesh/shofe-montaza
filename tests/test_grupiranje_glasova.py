@@ -249,11 +249,16 @@ def ljudi(out, embs):
     return po
 
 
-def test_broj_ne_razbija_glavnog_nego_odvoji_tihe():
+def test_broj_ne_razbija_glavnog_nego_odvoji_tihe(monkeypatch):
     raw, embs = sastanak()
     assert float(A @ A3) > G.SPOJI_SIGURNO and float(A2 @ A3) > G.SPOJI_SIGURNO
+    monkeypatch.setenv(G.GRUPIRANJE_ENV, "staro")   # grupiranje do 0.99.48 (bez zamjene skupina, M19.1b2)
     staro = ljudi(G.grupiraj(raw, embs, n=4, tihi=False), embs)
     assert len(staro["A"]) >= 2 and staro["T"] <= staro["A"] | staro["D"]  # prije: glavni u dva, tihi nestao
+    monkeypatch.delenv(G.GRUPIRANJE_ENV)
+    # M19.1b2: i bez skupina tihih komadića zamjena skupina vrati tihoga (glavni u jednoj skupini)
+    bez_tihih = ljudi(G.grupiraj(raw, embs, n=4, tihi=False), embs)
+    assert len(bez_tihih["A"]) == 1 and bez_tihih["T"].isdisjoint(bez_tihih["A"] | bez_tihih["D"])
     info = {}
     po = ljudi(G.grupiraj(raw, embs, n=4, info=info), embs)
     assert all(len(v) == 1 for v in po.values()) and len(set.union(*po.values())) == 4

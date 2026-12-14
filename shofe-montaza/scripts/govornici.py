@@ -606,9 +606,161 @@ def grupiraj(raw, embs, n=None, spoji=SPOJI, info=None, spoji_mali=SPOJI_MALI, t
         i1 = i2
     if dijag:
         i1["tihi_dijag"] = dijag
+    if n and nacin_grupiranja() != "staro":
+        out, zamjene = zamijeni_skupine(raw, embs, out, n)
+        if zamjene:
+            i1["zamjene"] = zamjene
     if info is not None:
         info.update(i1)
     return out
+
+
+ZAMJENA_FAKTOR = 2.0   # M19.1b2: dobitak razdvajanja mora biti barem toliko puta veći od gubitka rasformirane skupine
+ZAMJENA_KORACI = 8
+
+
+def _dvije_polovice(kljucevi, S, koraka=10):
+    """Sferni 2-means nad jedinicama (zbroj glasova × trajanje): početak = dvije najmanje slične jedinice.
+    Vrati (lijevo, desno) skupove ključeva ili None ako se ne da podijeliti."""
+    import numpy as np
+    ks = [k for k in kljucevi if float(np.linalg.norm(S[k])) > 0]
+    if len(ks) < 2:
+        return None
+    c = {k: _unit(S[k]) for k in ks}
+    a, b = min(((a, b) for i, a in enumerate(ks) for b in ks[i + 1:]), key=lambda p: float(c[p[0]] @ c[p[1]]))
+    ca, cb = c[a], c[b]
+    lijevo, desno = set(), set()
+    for _ in range(koraka):
+        l2 = {k for k in kljucevi if k in c and float(ca @ c[k]) >= float(cb @ c[k])}
+        d2 = set(kljucevi) - l2
+        if not l2 or not d2:
+            return None
+        if l2 == lijevo:
+            break
+        lijevo, desno = l2, d2
+        ca = _unit(sum(S[k] for k in lijevo))
+        cb = _unit(sum((S[k] for k in desno if k in c), 0 * ca))
+    return lijevo, desno
+
+
+def _nove_skupine(grupe, Z, S, dg, cilj, norma, zbroj, min_norma=1.0):
+    """Kandidati za novu skupinu nakon što se dg spoji s `cilj`: (skup jedinica, dobitak cilja F).
+    (a) podjela svake skupine na dvije (sferni 2-means); (b) „novo središte” u svakoj jedinici u: skupina svih
+    jedinica kojima je glas jedinice u bliži od prosjeka vlastite skupine (bez njih samih), dvaput dorađeno.
+    (b) nalazi i govornika čiji su sitni grozdovi raspršeni po više skupina (tihi sudionik, M18.4b2)."""
+    import numpy as np
+    g2 = {g: set(ks) for g, ks in grupe.items() if g != dg}
+    g2[cilj] = g2[cilj] | grupe[dg]
+    Z2 = {g: zbroj(ks) for g, ks in g2.items()}
+    for c, ks in g2.items():
+        if len(ks) < 2:
+            continue
+        pol = _dvije_polovice(sorted(ks, key=str), S)
+        if pol:
+            l, d = pol
+            yield (d if norma(zbroj(d)) <= norma(zbroj(l)) else l), norma(zbroj(l)) + norma(zbroj(d)) - norma(Z2[c])
+    jed = sorted((j for ks in g2.values() for j in ks), key=str)
+    if len(jed) < 3:
+        return
+    gr_od = {j: g for g, ks in g2.items() for j in ks}
+    V = np.stack([S[j] for j in jed]).astype(np.float64)
+    nv = np.linalg.norm(V, axis=1)
+    ima = nv > 0
+    U = np.where(ima[:, None], V / np.where(ima, nv, 1.0)[:, None], 0.0)
+    ostatak = np.stack([Z2[gr_od[j]] for j in jed]).astype(np.float64) - V   # skupina bez same jedinice
+    no = np.linalg.norm(ostatak, axis=1)
+    vlastita = np.where(no > 0, np.einsum("ij,ij->i", U, ostatak) / np.where(no > 0, no, 1.0), -1.0)
+    zg = {g: Z2[g].astype(np.float64) for g in g2}
+    F0 = sum(np.linalg.norm(z) for z in zg.values())
+    gi = np.array([list(g2).index(gr_od[j]) for j in jed])
+    imena = list(g2)
+    vidjeno = set()
+    for u in np.flatnonzero(nv >= min_norma):
+        c = U[u]
+        m = None
+        for _ in range(2):
+            m2 = (U @ c > vlastita) & ima
+            m2[u] = m2[u] or m is None
+            if not m2.any():
+                break
+            m = m2
+            c = V[m].sum(axis=0)
+            c = c / (np.linalg.norm(c) or 1.0)
+        if m is None or not m.any():
+            continue
+        kljuc = m.tobytes()
+        if kljuc in vidjeno:
+            continue
+        vidjeno.add(kljuc)
+        F = np.linalg.norm(V[m].sum(axis=0))
+        for k, g in enumerate(imena):
+            F += np.linalg.norm(zg[g] - V[m & (gi == k)].sum(axis=0))
+        # skupina koja bi ostala prazna nije dopuštena (broj govornika ostaje N)
+        if any(not (~m & (gi == k)).any() for k in range(len(imena))):
+            continue
+        yield {jed[i] for i in np.flatnonzero(m)}, float(F - F0)
+
+
+def zamijeni_skupine(raw, embs, out, n, faktor=ZAMJENA_FAKTOR, koraka=ZAMJENA_KORACI):
+    """M19.1b2: s --broj N pohlepno spajanje (uvijek najsličniji par) zna ostaviti mali odlomljeni grozd kao
+    „govornika”, a spojiti dva stvarna čovjeka (AMI EN2002a u buci auta: grozd od 24 s ostane sam, govornici B
+    i C spojeni pri sličnosti 0,64 — u buci su glasovi svih bliži). Popravak po cilju sfernog k-meansa
+    F = Σ |zbroj glasova skupine × trajanje|: rasformiraj skupinu d (spoji je s najbližom) i podijeli skupinu c
+    na dvije (2-means po sitnim grozdovima unutar c), ako dobitak podjele ≥ faktor × gubitak spajanja.
+    Jedinica = sitni grozd sherpa-onnxa unutar svoje skupine. Vrati (novi out, popis zamjena)."""
+    import numpy as np
+    jed_od = {}          # indeks odsječka → jedinica (sitni grozd, skupina)
+    S, grupe = {}, {}
+    for i, ((s, e, k0), (_, _, g), v) in enumerate(zip(raw, out, embs)):
+        j = (k0, g)
+        jed_od[i] = j
+        S.setdefault(j, 0)
+        if v is not None:
+            S[j] = S[j] + v * (e - s)
+        grupe.setdefault(g, set()).add(j)
+    dim = next((len(v) for v in embs if v is not None), None)
+    if dim is None or len(grupe) < 2:
+        return out, []
+    S = {j: (np.zeros(dim, dtype=np.float32) if isinstance(v, int) else v) for j, v in S.items()}
+    norma = lambda x: float(np.linalg.norm(x))
+    zbroj = lambda ks: sum((S[k] for k in ks), np.zeros(dim, dtype=np.float32))
+    zamjene = []
+    for _ in range(koraka):
+        Z = {g: zbroj(ks) for g, ks in grupe.items()}
+        najbolje = None
+        for dg in grupe:
+            # rasformirana skupina dg ide najbližoj (najmanji gubitak cilja F)
+            gubitak, cilj = min(((norma(Z[dg]) + norma(Z[e]) - norma(Z[dg] + Z[e]), e) for e in grupe if e != dg),
+                                key=lambda t: t[0])
+            # dvije skupine istog čovjeka (sličnost ≥ SPOJI_SIGURNO, kao u _tihe_skupine) spajaju se bez dodatnog uvjeta
+            isti = float(_unit(Z[dg]) @ _unit(Z[cilj])) >= SPOJI_SIGURNO
+            f = 1.0 if isti else faktor
+            for nova, dobitak in _nove_skupine(grupe, Z, S, dg, cilj, norma, zbroj):
+                if dobitak < f * max(gubitak, 1e-9) or (najbolje is not None and dobitak - gubitak <= najbolje[0]):
+                    continue
+                # nova skupina ne smije biti samo odlomljen dio istog čovjeka (sličnost s ostatkom ≥ SPOJI_SIGURNO)
+                zn = _unit(zbroj(nova))
+                ostaci = [zbroj(ks - nova) for g, ks in grupe.items() if g != dg]
+                ostaci.append(zbroj((grupe[cilj] | grupe[dg]) - nova))
+                if max(float(zn @ _unit(o)) for o in ostaci if norma(o) > 0) >= SPOJI_SIGURNO:
+                    continue
+                najbolje = (dobitak - gubitak, dg, cilj, nova, dobitak, gubitak)
+        if najbolje is None:
+            break
+        _, dg, cilj, nova, dobitak, gubitak = najbolje
+        rasformirana = grupe.pop(dg)
+        grupe[cilj] |= rasformirana
+        for g in grupe:
+            grupe[g] -= nova
+        grupe[dg] = set(nova)       # nova skupina dobije oznaku rasformirane
+        grupe = {g: ks for g, ks in grupe.items() if ks}
+        zamjene.append({"rasformirana": int(dg), "u": int(cilj), "nova_s": round(sum(
+            (raw[i][1] - raw[i][0]) for i, j in jed_od.items() if j in nova), 1),
+            "dobitak": round(dobitak, 1), "gubitak": round(gubitak, 1)})
+    if not zamjene:
+        return out, []
+    skupina = {j: g for g, ks in grupe.items() for j in ks}
+    return [(s, e, skupina[jed_od[i]]) for i, (s, e, _) in enumerate(out)], zamjene
 
 
 def _grupiraj(raw, embs, n=None, spoji=SPOJI, info=None, spoji_mali=SPOJI_MALI, prisilni=()):
