@@ -12,17 +12,18 @@ Sve u demu je PRAVI razgovor i PRAVI rezultat alata, spremljen u tests/fixtures/
 - riječi s vremenom i pravim govornikom iz ručnih oznaka AMI-ja (kao „savršene riječi” u mjerenju M18.4b3b —
   titl ovdje ne ovisi o tome koliko dobro whisper čuje engleski);
 - govornici: govornici.py (Shofe 0.99.48, bez --broj) na cijelom sastanku, u CI-ju.
-Isječak bira `izaberi` (u CI-ju, na cijelom sastanku): ~50 s u kojem titl prije (0.99.45, bez govornika) miješa
-ljude, a sada (0.99.48) ne — i Shofe pritom čuje prave govornike. To je najbolji dio sastanka, ne prosjek: prosjek
-je na kartici s brojkama (mjerenje svih četiri sastanka, `govornici.yml` posao `ami`, run 49204218780).
+Isječak bira `izaberi` (u CI-ju, na cijelom sastanku): ~35–40 s u kojem titl prije (0.99.45, bez govornika) miješa
+ljude, a s govornikom manje (0.99.48 sa stvarnim govornicima i „savršeno”, s govornikom iz ručnih oznaka). To je
+najbolji dio sastanka, ne prosjek: prosjek je na kartici s brojkama (mjerenje sva četiri sastanka, `govornici.yml`
+posao `ami`, run 49204218780).
 
 Titl se računa ovdje istim kodom kao proizvod (`govornici.assign_words`, `titlovi.group_words`, `titlovi.retci_titla`,
 vrijeme kao `titlovi.make_cues`). „Prije” = iste riječi bez govornika (titl do 0.99.45 nije gledao govornika).
 
 Što nastaje:
-  demo/M18_govornici.mp4   kartice (brzina, isječci Sabora, govornik na AMI-ju) + isti isječak razgovora dvaput
-                           (prije / sada) s titlom obojenim po STVARNOM govorniku i trakama tko govori · brojke titla
-                           · što probati
+  demo/M18_govornici.mp4   kartice (brzina, isječci Sabora, govornik na AMI-ju) + isti isječak razgovora triput
+                           (prije / sada / savršeno) s titlom obojenim po STVARNOM govorniku i trakama tko govori ·
+                           brojke titla · što probati
   demo/M18_govornici.png   kartica „sada” s titlom i kartica s brojkama (za brzi pogled bez videa)
 """
 import argparse
@@ -314,7 +315,7 @@ BRZINA = {"najsporiji": 19.9, "linux": 16.7, "windows": 12.5, "cilj": 20, "prije
 # ============================================================================ kartice i video
 TOP = "PREGLED M18 · BRZINA, ISJEČCI, GOVORNIK I TITL NA PRAVOM RAZGOVORU"
 BOJE = ["#f4a259", "#5fb3f9", "#7bd389", "#e98fd0"]        # A, B, C, D (stvarni govornici)
-LX, LY, LW = 64, 286, 1152
+LX, LY, LW = 64, 322, 1152
 RED, RAZMAK = 15, 5
 
 
@@ -387,7 +388,6 @@ CSS18 = """
 .niz div{flex:1;background:#0b0f14;border-radius:10px;padding:10px 12px;font-size:16px;color:#9fb0bf;line-height:1.3}
 .niz b{display:block;font-size:34px;color:#e9eef3;font-weight:900}
 .niz .zad b{color:#4caf7a}.niz .los b{color:#e07a5f}
-.leg{display:flex;gap:18px;font-size:17px;font-weight:800}
 """
 
 
@@ -436,9 +436,7 @@ def kartice(rad, d, oc):
     import make_demo_m2 as M2
     import make_demo_m4 as M4
     e = M2.e
-    boje = boje_govornika(d)
     traka, kraj_trake = trake(d)
-    leg = "<div class='leg'>" + "".join(f"<span style='color:{b}'>■ {g}</span>" for g, b in boje.items()) + "</div>"
     k = []
     # 0 uvod
     k.append(M4.kartica("TRI STVARI IZ M18", "Brže do prijedloga, isječci napamet, titl po govorniku", [
@@ -488,7 +486,7 @@ def kartice(rad, d, oc):
         "<p style='font-size:20px'>AMI: sastanci četiri osobe, jedan mikrofon za sve, ručno označeno tko je rekao "
         "koju riječ (engleski — govornici.py ne sluša riječi nego glas). Kratke upadice i preklop: oko ⅓.</p>" + tab3 +
         "<div class='kut' style='margin-top:6px'>• Novo u M18: tihi sudionik s malo govora više se ne izgubi "
-        "(ES2002a i TS3003a 3 → 4 govornika).<br>• <b>U buci auta (10 dB) duge padnu na "
+        "(bez --broj ES2002a 3 → 4, TS3003a 2 → 3 govornika).<br>• <b>U buci auta (10 dB) duge padnu na "
         f"{AMI_BUKA['EN2002a_buka10']} %</b> — dva pokušaja nisu pomogla; treba tvoja snimka iz auta s gostom "
         "(#212).</div>"), top=TOP))
     # 4, 5, 6 reprodukcije
@@ -503,15 +501,15 @@ def kartice(rad, d, oc):
         elif v == "sada":
             korak = "ISTI RAZGOVOR · 2 / 3 · SADA (0.99.48)"
             txt = (f"Novi govornik = novi titl, kratka izmjena s crticom ({o['s_crticom']}×)"
-                   + (f", izostavljeno {izo}" if izo else "") + ". Ali gdje dvoje govore u isti glas, Shofe "
-                   "riječ često pripiše krivom (trake dolje se razlikuju od gornjih).")
+                   + (f", izostavljeno {izo}" if izo else "") + ". Ali kad dvoje govore istodobno, Shofe "
+                   "riječ često pripiše krivom (donje trake ≠ gornje).")
         else:
             korak = "ISTI RAZGOVOR · 3 / 3 · KAD BI SHOFE SAVRŠENO ČUO TKO GOVORI"
             txt = (f"Isti kod titla, govornik svake riječi iz ručnih oznaka: crtica {o['s_crticom']}×"
                    + (f", izostavljeno {izo}" if izo else "") + ". Ovo je cilj — fali bolje razdvajanje glasova "
                    "u preklopu.")
-        k.append(M4.kartica(korak, nasl, [f"<span style='font-size:21px'>{e(txt)}</span>"],
-                            extra=traka + f"<div style='position:absolute;right:64px;top:250px'>{leg}</div>", top=TOP))
+        k.append(M4.kartica(korak, nasl, [f"<span style='font-size:20px;line-height:1.3'>{e(txt)}</span>"],
+                            extra=traka, top=TOP))
     # 6 brojke titla
     def red6(x):
         ime, prije, sada, si = x[0], x[6], x[7], x[9]
@@ -526,7 +524,7 @@ def kartice(rad, d, oc):
                                "Ostatak je u govornici.py: riječ izgovorenu dok drugi još priča često pripiše krivom "
                                "čovjeku. Kad bi to bilo savršeno, titl bi miješao 4–16 %.<br>• Potvrde („aha”, "
                                "„mhm”, „yeah”) preko tuđe rečenice izostave se iz titla, kao na televiziji; "
-                               "„Da?” i „Ne.” ostaju. Od 14 620 riječi izgubljena je 1 riječ onoga tko govori.<br>"
+                               "„Da?” i „Ne.” ostaju. Od 14\u00a0620 riječi izgubljena je 1 riječ onoga tko govori.<br>"
                                "• Reel jednog čovjeka je isti kao prije.</div>"), top=TOP))
     # 7 probaj
     k.append(M4.kartica("PROBAJ", "Epizoda s gostom", [

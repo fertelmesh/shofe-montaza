@@ -2,6 +2,14 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-14 — M18.5: demo M18 na pravom razgovoru iz AMI-ja (CC BY 4.0), riječi iz ručnih oznaka
+
+- **Odluka:** demo pregleda M18 (`demo/M18_govornici.mp4`) pokazuje titl po govorniku na 40 s isječku AMI sastanka ES2002a (četiri osobe, Mix-Headset — isti zvuk kao posao `ami` u `govornici.yml`) triput: prije (0.99.45: bez govornika), sada (0.99.48) i „savršeno” (isti kod titla, govornik riječi iz ručnih oznaka). Prvi izbor (samo prije → sada) pokazao je da sa stvarnim govornicima razlika na ES2002a nigdje nije veća od 2 titla — pa demo pokazuje i gornju granicu, da se vidi gdje je preostali problem (razdvajanje glasova u preklopu). **Riječi su iz ručnih oznaka AMI-ja**, a govornici pravi rezultat `govornici.py` (zadano, bez `--broj`) na cijelom sastanku; svaka riječ titla obojena je bojom STVARNOG govornika, pa se miješanje vidi bez čitanja engleskog. Isječak bira `make_demo_m18.izaberi` u CI-ju (`demo_m18.yml`): granice u tišini, ≥ 3 govornika, barem 2 miješana titla prije, bodovi za razliku prije → savršeno (×2) i prije → sada, titl s crticom i izostavljenu potvrdu. Izabrano 882,8–923,1 s: miješanih 9 / 26 → 7 / 30 → 3 / 31. To je namjerno najbolji dio sastanka — prosjek na sva četiri sastanka (run 49204218780, 0.99.48) je na zasebnoj kartici i u demo/README.md, da demo ne obeća više nego što jest.
+- **Zašto ne whisperove riječi / hrvatski:** besplatnog hrvatskog razgovora s preklapanjem i ručnim oznakama govornika nema (M18.3); whisper na engleskom AMI-ju dodao bi pogreške riječi koje nisu tema M18. Mjerenje M18.4b3b koristi iste „savršene riječi”.
+- **Licenca:** AMI Meeting Corpus je CC BY 4.0 (zvuk i oznake) — isječak (176 kB Opus) u `tests/fixtures/demo_m18/` i demo video pod CC BY 4.0 s navedenim izvorom (demo/README.md). Nije dio proizvoda; nema nove ovisnosti.
+- **Alternative:** sintetski razgovor dvaju glasova (odbijeno: preklop i potvrde ne zvuče kao pravi razgovor — upravo to M18.4 mjeri); VoxPopuli razgovor (odbijeno: složen bez upadanja, titl po govorniku tamo nema što pokazati); cijeli sastanak u repozitoriju (odbijeno: 21 min, ~2,5 MB samo za demo).
+- Izvori: AMI Meeting Corpus (https://groups.inf.ed.ac.uk/ami/corpus/ , licenca https://groups.inf.ed.ac.uk/ami/corpus/license.shtml), Carletta i sur. 2005 „The AMI Meeting Corpus: A Pre-Announcement” (MLMI).
+
 ## 2026-12-14 — M18.4b3d: potvrda slušatelja preko tuđe nedovršene rečenice izostavlja se iz titla (0.99.48, zadano)
 
 - **Pitanje (M18.4b3d):** #226 je pokazao da pravilo upadice (kratka upadica drugoga ≤ 2 riječi, ≤ 1 s usred nedovršene rečenice ostaje u titlu onoga tko govori, da ga ne lomi) drži 8–24 % miješanih titlova i sa savršenim riječima. Tri mogućnosti: potvrda ostaje u titlu (do 0.99.47: „Mislim da je aha to bitno.”), zaseban titl (lomi rečenicu: bez pravila upadice do 14 % više titlova, kratki titlovi < 1 s), ili se izostavi.
