@@ -5,7 +5,7 @@ name: demo M18 (isječak pravog razgovora)
 # --broj) na cijelom sastanku, pa `make_demo_m18.py zvuk` izabere ~50 s isječak, izreže ga u Opus (~250 kB) i ispiše
 # zvuk + riječi + odsječke kao base64 u log — iz agentova okruženja poslužitelj AMI-ja i artefakti nisu dostupni, log
 # jest. Lokalno: `python tests/make_demo_m18.py uvoz LOG` → tests/fixtures/demo_m18/. Samo Linux. Ručno i PR koji
-# mijenja ovo.
+# mijenja ovo. Isječak: `--od` i `--do` u zadnjem koraku, inače izbor (`izaberi`).
 
 on:
   workflow_dispatch:

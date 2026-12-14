@@ -29,6 +29,7 @@ import argparse
 import base64
 import gzip
 import hashlib
+import html as _html
 import json
 import re
 import shutil
@@ -56,11 +57,12 @@ IZVOR = ("AMI Meeting Corpus (University of Edinburgh i partneri; https://groups
          "Mix-Headset i ručne oznake riječi 1.6.2, CC BY 4.0")
 OD, DO = "=== DEMO M18 ZVUK POCETAK ===", "=== DEMO M18 ZVUK KRAJ ==="
 POD_OD, POD_DO = "=== DEMO M18 PODACI POCETAK ===", "=== DEMO M18 PODACI KRAJ ==="
+SAV_OD, SAV_DO = "=== DEMO M18 SASTANAK POCETAK ===", "=== DEMO M18 SASTANAK KRAJ ==="
 
 
 # ============================================================================ titl prije / sada (kod proizvoda)
 def _rijeci(rijeci):
-    return [{"t": r["t"], "s": float(r["s"]), "e": float(r["e"]), "_ref": str(r["govornik"]), "_i": i}
+    return [{"t": _html.unescape(r["t"]), "s": float(r["s"]), "e": float(r["e"]), "_ref": str(r["govornik"]), "_i": i}
             for i, r in enumerate(rijeci)]
 
 
@@ -163,7 +165,8 @@ def granice(rijeci, stanka=STANKA):
 
 def izrezi_podatke(rijeci, odsjecci, od, do):
     """Riječi i odsječci u [od, do], pomaknuti na 0."""
-    rw = [dict(r, s=round(float(r["s"]) - od, 3), e=round(float(r["e"]) - od, 3)) for r in rijeci
+    rw = [dict(r, t=_html.unescape(r["t"]), s=round(float(r["s"]) - od, 3), e=round(float(r["e"]) - od, 3))
+          for r in rijeci
           if float(r["s"]) >= od - 1e-6 and float(r["e"]) <= do + 1e-6]
     ods = [{"od": round(max(o["od"], od) - od, 3), "do": round(min(o["do"], do) - od, 3), "govornik": o["govornik"]}
            for o in odsjecci if o["do"] > od and o["od"] < do]
@@ -173,7 +176,8 @@ def izrezi_podatke(rijeci, odsjecci, od, do):
 def izaberi(rijeci, odsjecci, duljina=DULJINA, korak=1):
     """Isječak (od, do) od ~duljina s, početak i kraj u tišini, u kojem je razlika titla prije → sada najveća, a Shofe
     pritom čuje prave govornike. Bodovi: miješanih prije − miješanih sada (×2) + titlovi s crticom + izostavljene
-    potvrde − riječi krivog govornika (po mapi cijelog sastanka) − miješanih sada (×2). Uz ≥ 3 stvarna govornika."""
+    potvrde (×2) − riječi krivog govornika (po mapi cijelog sastanka, ×0,5) − miješanih sada (×2). Uz ≥ 3 stvarna
+    govornika i barem 2 miješana titla prije."""
     mapa = mapa_govornika(rijeci, odsjecci)
     gr = granice(rijeci)
     poceci = [a for a, _ in gr]
@@ -189,13 +193,15 @@ def izaberi(rijeci, odsjecci, duljina=DULJINA, korak=1):
         if len(rw) < 40 or len({r["govornik"] for r in rw}) < 3:
             continue
         pr, sa = ocjena(rw, ods, "prije"), ocjena(rw, ods, "sada")
+        if pr["mijesanih"] < 2:
+            continue
         krivih = sum(mapa.get(w.get("g")) != w["_ref"] for w in s_govornicima(rw, ods))
-        bod = (2 * (pr["mijesanih"] - sa["mijesanih"]) + sa["s_crticom"] + len(sa["izostavljeno"])
-               - krivih - 2 * sa["mijesanih"])
+        bod = (2 * (pr["mijesanih"] - sa["mijesanih"]) + sa["s_crticom"] + 2 * len(sa["izostavljeno"])
+               - 0.5 * krivih - 2 * sa["mijesanih"])
         if naj is None or bod > naj[0]:
             naj = (bod, od, do, pr, sa, krivih)
     if naj is None:
-        raise SystemExit("nema isječka s barem 3 govornika")
+        raise SystemExit("nema isječka s barem 3 govornika i 2 miješana titla")
     bod, od, do, pr, sa, krivih = naj
     return {"od": round(od, 3), "do": round(do, 3), "bodova": bod, "prije": pr, "sada": sa, "krivih": krivih,
             "mapa": mapa}
@@ -210,15 +216,22 @@ def _ispisi_b64(b, a, z, ispis):
     ispis(z, flush=True)
 
 
-def zvuk(ami, gov, izlaz, sastanak="ES2002a", ispis=print):
-    """ami/<sastanak> (make_ami_razgovor.py) + govornici_auto.json (mjerenje_govornika.py) → izbor isječka,
-    izlaz/razgovor.opus + razgovor.json.gz, oboje base64 u ispis."""
+def zvuk(ami, gov, izlaz, sastanak="ES2002a", ispis=print, od_do=None):
+    """ami/<sastanak> (make_ami_razgovor.py) + govornici_auto.json (mjerenje_govornika.py) → izbor isječka (ili
+    zadani `od_do`), izlaz/razgovor.opus + razgovor.json.gz, oboje base64 u ispis; i riječi + odsječci cijelog
+    sastanka (za izbor lokalno: `sastanak_iz_loga`)."""
     ami, izlaz = Path(ami), Path(izlaz)
     izlaz.mkdir(parents=True, exist_ok=True)
     ref = json.loads((ami / "referenca.json").read_text(encoding="utf-8"))
     g = json.loads(Path(gov).read_text(encoding="utf-8"))
     rijeci, odsjecci = ref["rijeci"], g.get("odsjecci", [])
-    iz = izaberi(rijeci, odsjecci)
+    if od_do:
+        iz = {"od": od_do[0], "do": od_do[1], "bodova": None, "krivih": None,
+              "mapa": mapa_govornika(rijeci, odsjecci)}
+        rw0, ods0 = izrezi_podatke(rijeci, odsjecci, *od_do)
+        iz["prije"], iz["sada"] = ocjena(rw0, ods0, "prije"), ocjena(rw0, ods0, "sada")
+    else:
+        iz = izaberi(rijeci, odsjecci)
     od, do = max(0.0, iz["od"] - RUB_PRIJE), min(ref["trajanje"], iz["do"] + RUB_POSLIJE)
     rw, ods = izrezi_podatke(rijeci, odsjecci, od, do)
     out = izlaz / "razgovor.opus"
@@ -240,7 +253,16 @@ def zvuk(ami, gov, izlaz, sastanak="ES2002a", ispis=print):
           flush=True)
     _ispisi_b64(b, OD, DO, ispis)
     _ispisi_b64(pod.read_bytes(), POD_OD, POD_DO, ispis)
+    sav = gzip.compress(json.dumps({"trajanje": ref["trajanje"], "rijeci": rijeci, "odsjecci": odsjecci},
+                                   ensure_ascii=False).encode("utf-8"))
+    _ispisi_b64(sav, SAV_OD, SAV_DO, ispis)
     return d
+
+
+def sastanak_iz_loga(log):
+    """Riječi i odsječci cijelog sastanka iz loga posla (za lokalni izbor isječka, `izaberi`)."""
+    b = _iz_loga(Path(log).read_text(encoding="utf-8", errors="replace"), SAV_OD, SAV_DO)
+    return json.loads(gzip.decompress(b).decode("utf-8")) if b else None
 
 
 def _iz_loga(tekst, a, z):
@@ -422,7 +444,7 @@ def kartice(rad, d, oc):
     b = BRZINA
     k.append(M4.kartica("1 · BRZINA", "Sat epizode → prvi prijedlog montaže", [
         "Karta videa + plan.py (pauze, ponovljeni pokušaji, „eee” iz zvuka s velikim modelom). Cilj iz specifikacije: "
-        f"≤ {b['cilj']} min na običnom računalu s 4 jezgre."], extra=(
+        f"≤ {b['cilj']} min (mjereno na CI računalima s 4 jezgre)."], extra=(
         f"<div class='niz'><div class='los'><b>{broj(b['prije'], 1)} min</b>prije M18 na sporijem procesoru (kaskada "
         "„eee” bez granice)</div>"
         f"<div class='zad'><b>{broj(b['najsporiji'], 1)} min</b>sada, najsporiji CI procesor (EPYC 7763)</div>"
@@ -455,10 +477,9 @@ def kartice(rad, d, oc):
             "<span>REČENICE U PREKLOPU</span></div>"
             + "".join(red3(x).replace("class='trr'", f"class='trr' style='grid-template-columns:{kol3}'")
                       for x in AMI) + "</div>")
-    k.append(M4.kartica("3 · TKO GOVORI NA PRAVOM RAZGOVORU", "Duge rečenice 97–100 %, kratke upadice ⅓", extra=(
-        "<p style='font-size:20px'>AMI: snimljeni sastanci četiri osobe, jedan mikrofon za sve, ručno označeno tko "
-        "je rekao koju riječ (engleski, ali govornici.py ne sluša riječi nego glas). Do M18 mjereno samo na "
-        "razgovoru složenom bez upadanja.</p>" + tab3 +
+    k.append(M4.kartica("3 · TKO GOVORI NA PRAVOM RAZGOVORU", "Duge rečenice 97–100 % točno", extra=(
+        "<p style='font-size:20px'>AMI: sastanci četiri osobe, jedan mikrofon za sve, ručno označeno tko je rekao "
+        "koju riječ (engleski — govornici.py ne sluša riječi nego glas). Kratke upadice i preklop: oko ⅓.</p>" + tab3 +
         "<div class='kut' style='margin-top:6px'>• Novo u M18: tihi sudionik s malo govora više se ne izgubi "
         "(ES2002a i TS3003a 3 → 4 govornika).<br>• <b>U buci auta (10 dB) duge padnu na "
         f"{AMI_BUKA['EN2002a_buka10']} %</b> — dva pokušaja nisu pomogla; treba tvoja snimka iz auta s gostom "
@@ -467,30 +488,33 @@ def kartice(rad, d, oc):
     for v in ("prije", "sada"):
         o = oc[v]
         if v == "prije":
-            nasl = f"PRIJE (do 0.99.45): {o['mijesanih']} od {o['jedinica']} titlova miješa ljude"
-            txt = "Titl nije gledao tko govori: rečenica jednoga i odgovor drugoga u istom titlu, „yeah” usred tuđe rečenice."
+            korak = "ISTI RAZGOVOR · PRIJE (DO 0.99.45)"
+            nasl = f"{o['mijesanih']} od {o['jedinica']} titlova miješa ljude"
+            txt = ("Titl nije gledao tko govori: rečenica jednoga i odgovor drugoga u istom titlu"
+                   + (", potvrda drugoga usred tuđe rečenice." if oc["sada"]["izostavljeno"] else "."))
         else:
             izo = ", ".join(f"„{x['t'].strip('.,')}” ({x['govornik']})" for x in o["izostavljeno"])
-            nasl = f"SADA (0.99.48): {o['mijesanih']} od {o['jedinica']}"
+            korak = "ISTI RAZGOVOR · SADA (0.99.48)"
+            nasl = f"{o['mijesanih']} od {o['jedinica']} titlova miješa ljude"
             txt = (f"Novi govornik = novi titl; kratka izmjena = titl s crticom ({o['s_crticom']}×)"
                    + (f"; izostavljeno: {izo}" if izo else "") + ".")
-        k.append(M4.kartica(v.upper(), nasl, [f"<span style='font-size:21px'>{e(txt)}</span>"],
+        k.append(M4.kartica(korak, nasl, [f"<span style='font-size:21px'>{e(txt)}</span>"],
                             extra=traka + f"<div style='position:absolute;right:64px;top:250px'>{leg}</div>", top=TOP))
     # 6 brojke titla
     def red6(x):
-        ime, prije, sada, sp, si = x[0], x[6], x[7], x[8], x[9]
+        ime, prije, sada, si = x[0], x[6], x[7], x[9]
         return (f"<div class='trr' style='grid-template-columns:{kol6}'><span>{ime}</span><span>{prije} % → "
-                f"<b>{sada} %</b></span><span>{sp} % → <b class='ok'>{si} %</b></span></div>")
+                f"<b>{sada} %</b></span><span><b class='ok'>{si} %</b></span></div>")
     kol6 = "1.1fr 1.4fr 1.6fr"
     tab6 = (f"<div class='tab'><div class='th' style='grid-template-columns:{kol6}'><span>SASTANAK</span>"
-            "<span>MIJEŠANIH TITLOVA: PRIJE → SADA</span><span>DA SHOFE ČUJE SAVRŠENO TKO GOVORI</span></div>"
+            "<span>MIJEŠANIH TITLOVA: PRIJE → SADA</span><span>KAD BI SHOFE SAVRŠENO ČUO TKO GOVORI</span></div>"
             + "".join(red6(x) for x in AMI) + "</div>")
     k.append(M4.kartica("TITL PO GOVORNIKU NA SVA ČETIRI SASTANKA", "Bolje, ali ne čudo — isječak je najbolji dio",
                         extra=(tab6 + "<div class='kut' style='margin-top:8px'>• Prosjek se pomakne 1–6 bodova. "
                                "Ostatak je u govornici.py: riječ izgovorenu dok drugi još priča često pripiše krivom "
                                "čovjeku. Kad bi to bilo savršeno, titl bi miješao 4–16 %.<br>• Potvrde („aha”, "
                                "„mhm”, „yeah”) preko tuđe rečenice izostave se iz titla, kao na televiziji; "
-                               "„Da?” i „Ne.” ostaju. Izgubljena riječ onoga tko govori: 1 od 14 600.<br>"
+                               "„Da?” i „Ne.” ostaju. Od 14 620 riječi izgubljena je 1 riječ onoga tko govori.<br>"
                                "• Reel jednog čovjeka je isti kao prije.</div>"), top=TOP))
     # 7 probaj
     k.append(M4.kartica("PROBAJ", "Epizoda s gostom", [
@@ -578,8 +602,10 @@ def main():
         ap.add_argument("govornici", help="govornici_auto.json (mjerenje_govornika.py mjeri)")
         ap.add_argument("--izlaz", required=True)
         ap.add_argument("--sastanak", default="ES2002a")
+        ap.add_argument("--od", type=float, help="početak isječka (s) umjesto izbora")
+        ap.add_argument("--do", type=float, help="kraj isječka (s)")
         a = ap.parse_args()
-        zvuk(a.ami, a.govornici, a.izlaz, a.sastanak)
+        zvuk(a.ami, a.govornici, a.izlaz, a.sastanak, od_do=(a.od, a.do) if a.od is not None else None)
         return
     if len(sys.argv) > 1 and sys.argv[1] == "uvoz":
         print(uvoz(sys.argv[2]))
