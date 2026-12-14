@@ -628,6 +628,36 @@ def _tihi_postavke():
     return broj("SHOFE_GOVORNICI_TIHI_PRAG"), ("grozd" if min_s == "grozd" else broj("SHOFE_GOVORNICI_TIHI_MIN_S"))
 
 
+RAZLICITI_ENV = "SHOFE_GOVORNICI_RAZLICITI"
+RAZLICITI_PAR = 0.7      # par prirodnih govornika barem ovoliko sličan = vjerojatno isti čovjek
+RAZLICITI_RAZL = 0.4     # skupina komadića mora biti od svih govornika manje slična od ovoga …
+RAZLICITI_RAZMAK = 0.25  # … i barem toliko manje slična nego što je par sličan međusobno
+RAZLICITI_MIN_S = 5.0    # … i imati barem toliko govora
+RAZLICITI_ZADANO = True
+RAZLICITI_ODLOMLJEN_RAZMAK = 0.05  # nakon takve zamjene nova skupina zamjene ne smije biti sličnija od para − ovo
+
+
+def _razliciti_postavke():
+    """M19.1d: SHOFE_GOVORNICI_RAZLICITI = 0 / 1 ili „par,razl,razmak,min_s”. Vrati rječnik ili None (isključeno)."""
+    v = os.environ.get(RAZLICITI_ENV, "").strip().lower()
+    if not v:
+        on = RAZLICITI_ZADANO
+    elif v in ("0", "ne", "no", "false", "off", "staro"):
+        on = False
+    else:
+        on = True
+    if not on:
+        return None
+    out = {"par": RAZLICITI_PAR, "razl": RAZLICITI_RAZL, "razmak": RAZLICITI_RAZMAK, "min_s": RAZLICITI_MIN_S}
+    dijelovi = [x for x in v.replace(";", ",").split(",")] if "," in v or ";" in v else []
+    for kljuc, x in zip(("par", "razl", "razmak", "min_s"), dijelovi):
+        try:
+            out[kljuc] = float(x)
+        except ValueError:
+            pass
+    return out
+
+
 def skupina_bez_broja_s(granica_komadica_s, zadano=None):
     """M18.4b2c: koliko govora treba skupini tihih komadića bez --broj. granica_komadica_s: granica pravog grozda
     prvog prolaza; zadano: iz _tihi_postavke (broj, "grozd" ili None)."""
@@ -656,10 +686,18 @@ def _tihe_skupine(raw, embs, out, info, n, spoji, spoji_mali, dijag=None):
     if not zg:
         return []
     prag_skupine, min_s_zadan = _tihi_postavke()
+    razl = _razliciti_postavke() if n else None
+    parovi = []
     if n:
         prirodni = _pohlepno_spoji(zg, tg, SPOJI_SIGURNO)
         mjesta = n - len(prirodni)
-        if mjesta <= 0 and dijag is None:
+        if razl:
+            # M19.1d: parovi prirodnih govornika sličniji od RAZLICITI_PAR — vjerojatno isti čovjek (u buci glas
+            # jednog čovjeka ima dva „lica”); jasno drugačija skupina smije uzeti mjesto jednog od njih
+            cpr = [_unit(g[1]) for g in prirodni]
+            parovi = sorted(((float(cpr[i] @ cpr[j]), i, j) for i in range(len(cpr)) for j in range(i + 1, len(cpr))
+                             if float(cpr[i] @ cpr[j]) >= razl["par"]), reverse=True)
+        if mjesta <= 0 and not parovi and dijag is None:
             return []
         prag, min_s = spoji, SKUPINA_MIN_S
     else:
@@ -685,13 +723,21 @@ def _tihe_skupine(raw, embs, out, info, n, spoji, spoji_mali, dijag=None):
         sk = {"kljuc": int(min(clanovi)), "clanovi": sorted(int(k) for k in clanovi),
               "govori_s": round(g, 1), "slicnost": round(sim, 3), "_c": c}
         sve.append(sk)
-        if g >= min_s and sim < prag:
+        if (g >= min_s and sim < prag) or (razl and n and g >= razl["min_s"] and sim < razl["razl"]):
             kandidati.append(sk)
-    izabrani = []
-    for k in sorted(kandidati, key=lambda x: -x["govori_s"]):
-        if len(izabrani) >= mjesta:
-            break
-        if all(float(k["_c"] @ x["_c"]) < prag for x in izabrani):
+    izabrani, iskoristeni = [], set()
+    for k in sorted(kandidati, key=lambda x: (-(x["govori_s"] >= min_s and x["slicnost"] < prag), -x["govori_s"])):
+        if not all(float(k["_c"] @ x["_c"]) < prag for x in izabrani):
+            continue
+        if len(izabrani) < mjesta:   # slobodno mjesto (s M19.1d i manja, ali jasno drugačija skupina)
+            izabrani.append(k)
+            continue
+        # M19.1d: nema slobodnog mjesta → jasno drugačija skupina zamijeni jedan par sličnih prirodnih govornika
+        par = next((p for p in parovi if p[1] not in iskoristeni and p[2] not in iskoristeni
+                    and k["slicnost"] <= p[0] - razl["razmak"] and k["slicnost"] < razl["razl"]), None)
+        if par is not None:
+            iskoristeni.update(par[1:])
+            k["umjesto_para"] = round(par[0], 3)
             izabrani.append(k)
     if dijag is not None:
         ib = {id(k) for k in izabrani}
@@ -731,7 +777,10 @@ def grupiraj(raw, embs, n=None, spoji=SPOJI, info=None, spoji_mali=SPOJI_MALI, t
     if dijag:
         i1["tihi_dijag"] = dijag
     if n and nacin_grupiranja() != "staro":
-        out, zamjene = zamijeni_skupine(raw, embs, out, n)
+        # M19.1d: par koji je pravilo različitih proglasilo istim čovjekom zamjena ne smije opet razdvojiti
+        parovi = [s["umjesto_para"] for s in skupine if "umjesto_para" in s]
+        odlomljen = min(min(parovi) - RAZLICITI_ODLOMLJEN_RAZMAK, SPOJI_SIGURNO) if parovi else None
+        out, zamjene = zamijeni_skupine(raw, embs, out, n, odlomljen=odlomljen)
         if zamjene:
             i1["zamjene"] = zamjene
     if info is not None:
@@ -825,13 +874,15 @@ def _nove_skupine(grupe, Z, S, dg, cilj, norma, zbroj, min_norma=1.0):
         yield {jed[i] for i in np.flatnonzero(m)}, float(F - F0)
 
 
-def zamijeni_skupine(raw, embs, out, n, faktor=ZAMJENA_FAKTOR, koraka=ZAMJENA_KORACI):
+def zamijeni_skupine(raw, embs, out, n, faktor=ZAMJENA_FAKTOR, koraka=ZAMJENA_KORACI, odlomljen=None):
     """M19.1b2: s --broj N pohlepno spajanje (uvijek najsličniji par) zna ostaviti mali odlomljeni grozd kao
     „govornika”, a spojiti dva stvarna čovjeka (AMI EN2002a u buci auta: grozd od 24 s ostane sam, govornici B
     i C spojeni pri sličnosti 0,64 — u buci su glasovi svih bliži). Popravak po cilju sfernog k-meansa
     F = Σ |zbroj glasova skupine × trajanje|: rasformiraj skupinu d (spoji je s najbližom) i podijeli skupinu c
     na dvije (2-means po sitnim grozdovima unutar c), ako dobitak podjele ≥ faktor × gubitak spajanja.
-    Jedinica = sitni grozd sherpa-onnxa unutar svoje skupine. Vrati (novi out, popis zamjena)."""
+    Jedinica = sitni grozd sherpa-onnxa unutar svoje skupine. odlomljen: od koje sličnosti s ostatkom je nova
+    skupina „odlomljen dio istog čovjeka” (zadano SPOJI_SIGURNO; M19.1d: niže kad je par te sličnosti već proglašen
+    istim čovjekom, da zamjena ne razdvoji opet dva lica istog čovjeka). Vrati (novi out, popis zamjena)."""
     import numpy as np
     jed_od = {}          # indeks odsječka → jedinica (sitni grozd, skupina)
     S, grupe = {}, {}
@@ -849,6 +900,7 @@ def zamijeni_skupine(raw, embs, out, n, faktor=ZAMJENA_FAKTOR, koraka=ZAMJENA_KO
     norma = lambda x: float(np.linalg.norm(x))
     zbroj = lambda ks: sum((S[k] for k in ks), np.zeros(dim, dtype=np.float32))
     zamjene = []
+    odlomljen = SPOJI_SIGURNO if odlomljen is None else min(odlomljen, SPOJI_SIGURNO)
     for _ in range(koraka):
         Z = {g: zbroj(ks) for g, ks in grupe.items()}
         najbolje = None
@@ -866,7 +918,7 @@ def zamijeni_skupine(raw, embs, out, n, faktor=ZAMJENA_FAKTOR, koraka=ZAMJENA_KO
                 zn = _unit(zbroj(nova))
                 ostaci = [zbroj(ks - nova) for g, ks in grupe.items() if g != dg]
                 ostaci.append(zbroj((grupe[cilj] | grupe[dg]) - nova))
-                if max(float(zn @ _unit(o)) for o in ostaci if norma(o) > 0) >= SPOJI_SIGURNO:
+                if max(float(zn @ _unit(o)) for o in ostaci if norma(o) > 0) >= odlomljen:
                     continue
                 najbolje = (dobitak - gubitak, dg, cilj, nova, dobitak, gubitak)
         if najbolje is None:
@@ -1291,7 +1343,9 @@ def main():
     segs = relabel(raw)
     if info.get("tihi"):
         print("Tihi sudionik: " + "; ".join(f"{t['govori_s']:.0f} s govora u {len(t['clanovi'])} kratkih komada "
-                                            f"jednog glasa → svoj govornik" for t in info["tihi"]))
+                                            f"jednog glasa → svoj govornik"
+                                            + (f" (umjesto dva skoro ista glasa, {t['umjesto_para']:.2f})"
+                                               if "umjesto_para" in t else "") for t in info["tihi"]))
     old = {}
     if gp.exists():
         try:
