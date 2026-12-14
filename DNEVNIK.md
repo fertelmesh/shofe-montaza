@@ -2397,3 +2397,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - ROADMAP: M19.1b2b zatvoren mjerenjem; M19.1b3 (refine u buci 100 → 85 % = ista granica pravog prosjeka) ide nakon M19.1c; **sljedeće M19.1c** (CAM++ zh+en, na rečenicama u buci 93 → 97 %).
 - Testovi: `test_mjerenje_grupiranja.py` +5 (granice na čistim i bučnim glasovima, odsječak bez glasa i miješani sitni grozd, cilj F, naredba i JSON, workflow).
 - Za Marka: ništa novo.
+- PR #234. Sljedeće: M19.1c (CAM++ zh+en u cijelom lancu kao mjerni prekidač, paketi s njegovim glasom).
