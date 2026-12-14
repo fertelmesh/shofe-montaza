@@ -363,9 +363,15 @@ def test_tihi_prag_skupine_prekidac(monkeypatch):
     for i, dd in enumerate([2.3, 3.4, 4.6, 4.7, 5.2, 8.6]):
         raw.append((t, t + dd, 10 + i)); embs.append(tihi[i]); t += dd + 1
     monkeypatch.delenv("SHOFE_GOVORNICI_TIHI_PRAG", raising=False)
+    monkeypatch.setenv(G.RAZLICITI_ENV, "0")   # do 0.99.50: skupina < 10 s ne dobije slobodno mjesto
     info = {}
     G.grupiraj(raw, embs, n=3, info=info)
     assert "tihi" not in info
+    # M19.1d (zadano): najveći komadić (8,6 s) jasno drugačijeg glasa dobije slobodno mjesto
+    monkeypatch.delenv(G.RAZLICITI_ENV)
+    info = {}
+    G.grupiraj(raw, embs, n=3, info=info)
+    assert [s["clanovi"] for s in info["tihi"]] == [[15]]
     monkeypatch.setenv("SHOFE_GOVORNICI_TIHI_PRAG", "0,45")
     info = {}
     out = G.grupiraj(raw, embs, n=3, info=info)
@@ -420,3 +426,66 @@ def test_odlomljen_komad_15_do_20_s_nije_govornik():
     out = G.grupiraj(raw, embs, info=info)
     assert info["granica_komadica_s"] == 20.0
     assert len(set(oznake(out))) == 2 and "tihi" not in info
+
+
+# --- M19.1d: mali govornik u buci — jasno drugačija skupina umjesto para istog čovjeka -----------------------------
+def _e(*x, n=8):
+    v = np.zeros(n, dtype=np.float32)
+    v[:len(x)] = x
+    return v / np.linalg.norm(v)
+
+
+def buka_sastanak(mali_s=(6.9, 4.0)):
+    """Kao AMI TS3003a + buka auta 10 dB: glavni A u dva „lica” (0,73 — ispod SPOJI_SIGURNO), C i D svoji grozdovi,
+    tihi B samo u komadićima (jedan 6,9 s jasno drugačijeg glasa)."""
+    A_, A_LICE = _e(1, 0, 0, 0), _e(0.73, 0.683, 0, 0)
+    C_, D_ = _e(0.3, 0, 1, 0), _e(0, 0.2, 0.2, 1)
+    B_ = _e(0.05, 0, 0, 0, 1)
+    raw, embs, t = [], [], 0.0
+    for k, d, v in [(0, 600, A_), (1, 50, A_LICE), (2, 25, C_), (3, 70, D_), (0, 200, A_)]:
+        raw.append((t, t + d, k)); embs.append(v); t += d
+    for i, d in enumerate(mali_s):
+        raw.append((t, t + d, 10 + i)); embs.append(B_); t += d + 1
+    return raw, embs, {"A": A_, "A2": A_LICE, "B": B_}
+
+
+def test_razliciti_mali_govornik_zamijeni_par_istog_covjeka(monkeypatch):
+    raw, embs, gl = buka_sastanak((6.9,))
+    assert G.RAZLICITI_PAR <= float(gl["A"] @ gl["A2"]) < G.SPOJI_SIGURNO
+    monkeypatch.setenv(G.RAZLICITI_ENV, "0")
+    k = oznake(G.grupiraj(raw, embs, n=4))
+    assert k[0] != k[1] and k[5] in (k[0], k[1], k[2], k[3])   # staro: A u dvije skupine, B nestao
+    monkeypatch.delenv(G.RAZLICITI_ENV)
+    info = {}
+    k = oznake(G.grupiraj(raw, embs, n=4, info=info))
+    assert k[0] == k[1] == k[4] and len({k[0], k[2], k[3], k[5]}) == 4
+    assert info["tihi"][0]["clanovi"] == [10] and info["tihi"][0]["umjesto_para"] == pytest.approx(0.73, abs=0.01)
+
+
+def test_razliciti_ne_bez_para_ni_bez_broja_ni_slican():
+    # A2 jasno drugi čovjek (0,3): nema para istog čovjeka → B ostaje bez mjesta
+    raw, embs, gl = buka_sastanak((6.9,))
+    embs = [_e(0.3, 0, 0, 0, 0, 0, 1) if v is gl["A2"] else v for v in embs]
+    info = {}
+    G.grupiraj(raw, embs, n=4, info=info)
+    assert "tihi" not in info
+    # bez --broj ništa novo (komadić od 6,9 s nije govornik)
+    raw, embs, _ = buka_sastanak((6.9,))
+    info = {}
+    G.grupiraj(raw, embs, info=info)
+    assert not any(10 in s["clanovi"] for s in info.get("tihi", []))
+    # premalo govora (4 s < RAZLICITI_MIN_S)
+    raw, embs, _ = buka_sastanak((4.0,))
+    info = {}
+    G.grupiraj(raw, embs, n=4, info=info)
+    assert "tihi" not in info
+
+
+def test_razliciti_postavke(monkeypatch):
+    monkeypatch.delenv(G.RAZLICITI_ENV, raising=False)
+    assert G._razliciti_postavke() == {"par": G.RAZLICITI_PAR, "razl": G.RAZLICITI_RAZL,
+                                       "razmak": G.RAZLICITI_RAZMAK, "min_s": G.RAZLICITI_MIN_S}
+    monkeypatch.setenv(G.RAZLICITI_ENV, "staro")
+    assert G._razliciti_postavke() is None
+    monkeypatch.setenv(G.RAZLICITI_ENV, "0.65,0.45,0.2,8")
+    assert G._razliciti_postavke() == {"par": 0.65, "razl": 0.45, "razmak": 0.2, "min_s": 8.0}
