@@ -147,6 +147,23 @@ def uzroci_kratkih(ocjena, odsjecci):
     return broj, popis
 
 
+def podjela_kratkih(popis, kandidati):
+    """M19.1b4c2: od krivih kratkih „u tuđem odsječku” koliko ih je podjela uopće našla (kandidat pokriva ≥ pola
+    rečenice) i koliko je kandidata glas prihvatio → {u_tudjem, nadeno, prihvaceno}. Kandidati iz
+    grupiranje.podjela.kandidati ([od, do, njegov, najbliži, razlika, prihvaćen])."""
+    out = {"u_tudjem": 0, "nadeno": 0, "prihvaceno": 0}
+    for k in popis:
+        if k["uzrok"] != UZROCI_KRIVIH[1]:
+            continue
+        out["u_tudjem"] += 1
+        d = max(float(k["e"]) - float(k["s"]), 1e-3)
+        pok = [c for c in kandidati or [] if min(float(k["e"]), c[1]) - max(float(k["s"]), c[0]) >= 0.5 * d]
+        if pok:
+            out["nadeno"] += 1
+            out["prihvaceno"] += any(len(c) > 5 and c[5] for c in pok)
+    return out
+
+
 def ispis_kratkih(popis):
     """Jedan redak: krive kratke rečenice s uzrokom i odsječkom koji ih je pokrio."""
     dijelovi = []
@@ -232,6 +249,9 @@ def ocijeni(ref, gov):
     }
     out["kratke_uzroci"], kk = uzroci_kratkih({"krive": krive}, gov.get("odsjecci", []))   # M19.1b4b
     out["krive_kratke"] = kk[:20]
+    pj = (gov.get("grupiranje") or {}).get("podjela") or {}
+    if "kandidati" in pj:   # M19.1b4c2: je li podjela našla kratke spojene u tuđi odsječak
+        out["podjela_kratkih"] = podjela_kratkih(kk, pj["kandidati"])
     out["trecine"] = po_trecinama(rec, tocne, ref.get("trajanje"))
     if any("preklop" in r for r in rec):  # M18.4a: pravi razgovor (AMI) — rečenice preko kojih govori netko drugi
         prag = float(ref.get("preklop_prag", PREKLOP))
@@ -871,6 +891,9 @@ priprema (M18.4b1): vrijednost SHOFE_GOVORNICI_PRIPREMA (0 = bez filtra niskih, 
         if o.get("kratkih"):
             print(f"   krive kratke po uzroku: " + ", ".join(f"{u} {c}" for u, c in o["kratke_uzroci"].items()),
                   flush=True)
+            if o.get("podjela_kratkih"):
+                print("   podjela (M19.1b4c2): od {u_tudjem} krivih kratkih u tuđem odsječku segmentacija našla "
+                      "{nadeno}, glas prihvatio {prihvaceno}".format(**o["podjela_kratkih"]), flush=True)
             if o["krive_kratke"] and len(o["krive_kratke"]) <= 12:
                 print(ispis_kratkih(o["krive_kratke"]), flush=True)
         print("   rečenice po G-u (glas×broj): " + "; ".join(

@@ -1446,8 +1446,9 @@ def podijeli(samples, zseg, raw, cent, threads=2, post=None, info=None, sesija=N
         sesija = sesija or _sesija_segmentacije(seg_m, threads)
         ex = ex or _embedder(emb_m, threads)
     samo = set(samo if samo is not None else raw)
-    rezovi, dodano = {}, []
+    rezovi, dodano, dijag = {}, [], []
     pregledano, kandidata, odbijeno, preklop = 0.0, 0, 0, 0
+    dijag_on = bool(os.environ.get("SHOFE_GOVORNICI_DIJAG"))   # mjerenje: svaki kandidat u govornici.json
     for i, (s, e, k) in enumerate(raw):
         if (s, e, k) not in samo or e - s < PODJELA_MIN_ODSJECAK_S or k not in cent:
             continue
@@ -1465,6 +1466,9 @@ def podijeli(samples, zseg, raw, cent, threads=2, post=None, info=None, sesija=N
             v = _embed(ex, samples, gs, ge)
             sims = {kk: float(c @ v) for kk, c in cent.items()}
             best = max(sims, key=sims.get)
+            if dijag_on:
+                dijag.append([round(a, 2), round(b, 2), k, best, round(sims[best] - sims[k], 3),
+                              best != k and sims[best] - sims[k] >= post["razlika"]])
             if best == k or sims[best] - sims[k] < post["razlika"]:
                 odbijeno += 1
                 continue
@@ -1492,6 +1496,8 @@ def podijeli(samples, zseg, raw, cent, threads=2, post=None, info=None, sesija=N
                            "pregledano_s": round(pregledano, 1),
                            "kandidata": kandidata, "odbijeno": odbijeno, "komada": len(dodano),
                            "u_preklopu": preklop, "s": round(float(sum(b - a for a, b, _ in dodano)), 1)}
+        if dijag_on:
+            info["podjela"]["kandidati"] = dijag   # [od, do, njegov, najbliži glas, razlika sličnosti, prihvaćen]
     return sorted(out + dodano)
 
 
