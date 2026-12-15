@@ -354,11 +354,16 @@ def _db(x):
     return _br(x, 0 if x is not None and abs(x - round(x)) < 0.05 else 1)
 
 
+def _bez_varijanti(putovi, mapa):
+    return [p for p in putovi if VARIJANTE_MAPA not in p.relative_to(mapa).parts]
+
+
 def _ucitaj(mapa):
-    """mjerenje.json + buka.json iz mape artefakta (traži i u podmapama)."""
+    """mjerenje.json + buka.json iz mape artefakta (traži i u podmapama; mjerni načini M19.2b2b iz
+    `varijante/` se ne miješaju u zadano)."""
     mapa = Path(mapa)
-    m = next(iter(sorted(mapa.rglob("mjerenje.json"))), None)
-    b = next(iter(sorted(mapa.rglob("buka.json"))), None)
+    m = next(iter(sorted(_bez_varijanti(mapa.rglob("mjerenje.json"), mapa))), None)
+    b = next(iter(sorted(_bez_varijanti(mapa.rglob("buka.json"), mapa))), None)
     if not m:
         return None
     rez = json.loads(m.read_text(encoding="utf-8"))
@@ -448,9 +453,192 @@ def tablica(rezultati):
     return "\n".join(red), redci, z
 
 
+# --- M19.2b2b: mjerni načini prepoznavanja u buci (FLEURS hr, WER), na istom stroju kao zadano -------------------
+# Na AMI-ju (engleski razgovor, M19.2b2a) „čišćenje + VAD 0,3” i „VAD na očišćenom” napišu +6–7 % riječi u buci
+# auta, ali „krivo” raste. Prije nego postanu zadani uz jaku tutnjavu, isti načini na hrvatskom čitanom govoru u
+# buci: WER (ne samo napisano), izmišljene riječi u stankama, ispuštene rečenice, oba motora. Whisper u jakoj buci
+# koleba ±3–4 boda između CI strojeva (ODLUKE M7.5d3), zato se svaki način mjeri u istom poslu (istom stroju)
+# kao zadano, u `<rad>/varijante/<oznaka>/`. Oblik kao `govornici.yml` `asr_varijante`:
+#   "oznaka:KLJUC=V,KLJUC=V;oznaka2:…" — ključ bez „SHOFE_” dobije „SHOFE_” (vad_prag=0.3 → SHOFE_VAD_PRAG=0.3).
+VARIJANTE_MAPA = "varijante"
+ZADANE_VARIJANTE = ("cist03:priprema_ciscenje=spektar,vad_prag=0.3;vadcist:vad_zvuk=ciscenje;"
+                    "vadcist03:vad_zvuk=ciscenje,vad_prag=0.3;cist:priprema_ciscenje=spektar")
+VARIJANTA_TOLERANCIJA = 0.01   # način ne smije ni na jednoj razini buke biti > 1 bod WER-a lošiji od zadanog
+
+
+def varijanta(tekst):
+    """„oznaka:KLJUC=V,…” → (oznaka, env). Bez oznake: oznaka od ključeva. Prazno → (None, {})."""
+    tekst = (tekst or "").strip()
+    if not tekst:
+        return None, {}
+    oznaka, _, dio = tekst.partition(":")
+    if not dio and "=" in oznaka:
+        oznaka, dio = "", oznaka
+    env = {}
+    for par in dio.split(","):
+        if not par.strip():
+            continue
+        k, jednako, v = par.partition("=")
+        k, v = k.strip().upper(), v.strip()
+        if not jednako or not k:
+            raise ValueError(f"varijanta: „{par}” nije KLJUC=VRIJEDNOST")
+        env[k if k.startswith("SHOFE_") else "SHOFE_" + k] = v
+    oznaka = oznaka.strip() or "_".join(f"{k.removeprefix('SHOFE_').lower()}-{v}" for k, v in env.items())
+    oznaka = "".join(c if c.isalnum() or c in "_.-" else "_" for c in oznaka)
+    if not env:
+        raise ValueError(f"varijanta „{tekst}” nema nijedan KLJUC=VRIJEDNOST")
+    return oznaka, env
+
+
+def varijante(tekst):
+    """„a:…;b:…” → [(oznaka, env)], bez praznih; oznake jedinstvene."""
+    out = [v for v in (varijanta(d) for d in (tekst or "").split(";")) if v[0]]
+    oznake = [o for o, _ in out]
+    if len(set(oznake)) != len(oznake) or "zadano" in oznake:
+        raise ValueError(f"varijante: oznake moraju biti jedinstvene i ne „zadano” ({oznake})")
+    return out
+
+
+def _pokreni_mjerenje(rad, govor, nacini, env):
+    import subprocess
+    cmd = [sys.executable, str(Path(__file__).resolve().parent / "mjerenje_transkripcije.py"), str(rad),
+           "--govor", str(govor), "--nacini", nacini]
+    return subprocess.run(cmd, env=env).returncode
+
+
+def mjeri_varijante(govor, rad, tekst, nacini="skupno,parakeet", pokreni=_pokreni_mjerenje, ispis=print):
+    """Svaki način iz `tekst` → mjerenje_transkripcije u `rad/varijante/<oznaka>` s njegovim prekidačima (bez
+    sažetka u GITHUB_STEP_SUMMARY: zajednička tablica je `varijante`). → {oznaka: postoji li mjerenje.json}."""
+    gotovo = {}
+    for oznaka, env in varijante(tekst):
+        mapa = Path(rad) / VARIJANTE_MAPA / oznaka
+        mapa.mkdir(parents=True, exist_ok=True)
+        e = {k: v for k, v in os.environ.items() if k != "GITHUB_STEP_SUMMARY" and k not in MJERNI_KLJUCEVI}
+        e.update(env, PYTHONUTF8="1")
+        ispis(f"\n=== način {oznaka}: " + ", ".join(f"{k}={v}" for k, v in env.items()), flush=True)
+        pokreni(mapa, govor, nacini, e)
+        gotovo[oznaka] = (mapa / "mjerenje.json").exists()
+    return gotovo
+
+
+# prekidači koji se ne smiju naslijediti iz okoline posla (zadano mora ostati zadano, način samo svoje)
+MJERNI_KLJUCEVI = ("SHOFE_VAD_PRAG", "SHOFE_VAD", "SHOFE_PRIPREMA_FILTAR_HZ", "SHOFE_PRIPREMA_CISCENJE",
+                   "SHOFE_PRIPREMA_AF", "SHOFE_VAD_ZVUK", "SHOFE_VAD_ODSJECCI")
+
+
+def ucitaj_varijante(mapa):
+    """Mapa artefakta jedne razine → (zadano, {oznaka: rezultat}) — `varijante/<oznaka>/mjerenje.json`."""
+    mapa = Path(mapa)
+    zad = _ucitaj(mapa)
+    out = {}
+    for m in sorted(mapa.rglob("mjerenje.json")):
+        dijelovi = m.relative_to(mapa).parts
+        if VARIJANTE_MAPA in dijelovi[:-1]:
+            i = dijelovi.index(VARIJANTE_MAPA)
+            if i + 3 == len(dijelovi):          # varijante/<oznaka>/mjerenje.json
+                out[dijelovi[i + 1]] = json.loads(m.read_text(encoding="utf-8"))
+    return zad, out
+
+
+def _motor(rez, k):
+    return ((rez or {}).get("nacini") or {}).get(k) or {}
+
+
+def redak_varijante(zad, var, oznaka, motori=("skupno", "parakeet")):
+    """Jedna razina × jedan način: WER i razlika prema zadanom za svaki motor, ispuštene, izmišljene u stankama,
+    trajanje prema zadanom (isti stroj)."""
+    bk = (zad or {}).get("_buka", {})
+    r = {"snr_db": bk.get("snr_db"), "oznaka": oznaka}
+    for k in motori:
+        z, v = _motor(zad, k), _motor(var, k)
+        wz, wv = z.get("wer"), v.get("wer")
+        izm_z, izm_v = sum((z.get("izmisljene") or {}).values()), sum((v.get("izmisljene") or {}).values())
+        r[k] = {"wer": wv, "wer_zadano": wz,
+                "razlika": None if wz is None or wv is None else round(wv - wz, 4),
+                "ispustene": v.get("ispustene"), "ispustene_zadano": z.get("ispustene"),
+                "izmisljene": izm_v if v else None, "izmisljene_zadano": izm_z if z else None,
+                "trajanje": round(v["ukupno_s"] / z["ukupno_s"], 2) if v.get("ukupno_s") and z.get("ukupno_s")
+                else None,
+                "oba_ne": wz is not None and wz >= OBA_NE_WER}
+    return r
+
+
+def zakljucak_varijante(redci, motori=("skupno", "parakeet")):
+    """Za zadano uz jaku tutnjavu: na svakoj razini buke (bez „bez buke” i razina gdje zadano ne čuje) način
+    nijednim motorom nije > 1 bod gori, a barem jednim je u prosjeku bolji. → {oznaka: {...}}."""
+    out = {}
+    for oz in dict.fromkeys(r["oznaka"] for r in redci):
+        rr = [r for r in redci if r["oznaka"] == oz and r["snr_db"] is not None]
+        z = {"razine": sorted({r["snr_db"] for r in rr}, reverse=True)}
+        for k in motori:
+            d = [r[k]["razlika"] for r in rr if r[k]["razlika"] is not None and not r[k]["oba_ne"]]
+            z[k] = {"prosjek": round(sum(d) / len(d), 4) if d else None, "najgore": max(d) if d else None,
+                    "razina": len(d)}
+        bez = next((r for r in redci if r["oznaka"] == oz and r["snr_db"] is None), None)
+        z["bez_buke"] = {k: bez[k]["razlika"] for k in motori} if bez else None
+        mjereno = [k for k in motori if z[k]["razina"]]
+        z["ok"] = bool(mjereno) and all(z[k]["najgore"] <= VARIJANTA_TOLERANCIJA for k in mjereno) \
+            and any(z[k]["prosjek"] < 0 for k in mjereno)
+        out[oz] = z
+    return out
+
+
+def _d(x):
+    return "–" if x is None else ("+" if x >= 0 else "") + _br(x * 100)
+
+
+def tablica_varijanti(mape, motori=("skupno", "parakeet")):
+    redci = []
+    for m in mape:
+        zad, var = ucitaj_varijante(m)
+        if not zad:
+            continue
+        for oz, v in var.items():
+            r = redak_varijante(zad, v, oz, motori)
+            redci.append(r)
+    if not redci:
+        return "", redci, {}
+    redci.sort(key=lambda r: (r["oznaka"], -(r["snr_db"] if r["snr_db"] is not None else 1e9)))
+    z = zakljucak_varijante(redci, motori)
+    ime = {"skupno": "whisper", "parakeet": "Parakeet"}
+    red = ["### Mjerni načini prepoznavanja u buci auta (M19.2b2b): FLEURS hr, isti stroj kao zadano", "",
+           "WER načina (u zagradi razlika prema zadanom u bodovima; − = bolje). Izmišljene = riječi u stankama "
+           "bez govora. Trajanje = prema zadanom na istom stroju. Pravilo za zadano uz jaku tutnjavu: na svakoj "
+           f"razini buke nijednim motorom > {_br(VARIJANTA_TOLERANCIJA * 100, 0)} bod gore, a barem jednim u "
+           "prosjeku bolje (bez buke se način u proizvodu ne bi uključio).", "",
+           "| način | SNR | " + " | ".join(f"WER {ime.get(k, k)}" for k in motori)
+           + " | ispuštene (" + " / ".join(ime.get(k, k)[0] for k in motori) + ") | izmišljene | trajanje |",
+           "|---|---|" + "---|" * len(motori) + "---|---|---|"]
+    for r in redci:
+        snr = "bez buke" if r["snr_db"] is None else f"{_db(r['snr_db'])} dB"
+        red.append(f"| {r['oznaka']} | {snr} | "
+                   + " | ".join(f"{_pc(r[k]['wer'])} ({_d(r[k]['razlika'])})" for k in motori)
+                   + " | " + " / ".join(f"{_pc(r[k]['ispustene'])}" for k in motori)
+                   + " | " + " / ".join(f"{'–' if r[k]['izmisljene'] is None else r[k]['izmisljene']} "
+                                       f"({'–' if r[k]['izmisljene_zadano'] is None else r[k]['izmisljene_zadano']})"
+                                       for k in motori)
+                   + " | " + " / ".join(f"{_br(r[k]['trajanje'], 2)}×" for k in motori) + " |")
+    red += ["", "| način | " + " | ".join(f"{ime.get(k, k)}: prosjek / najgore" for k in motori)
+            + " | bez buke | zadano uz tutnjavu |", "|---|" + "---|" * len(motori) + "---|---|"]
+    for oz, zz in z.items():
+        bb = zz["bez_buke"]
+        red.append(f"| {oz} | " + " | ".join(f"{_d(zz[k]['prosjek'])} / {_d(zz[k]['najgore'])}" for k in motori)
+                   + " | " + (" / ".join(_d(bb[k]) for k in motori) if bb else "–")
+                   + f" | {'✅' if zz['ok'] else '❌'} |")
+    return "\n".join(red), redci, z
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
+    v = sub.add_parser("varijante-mjeri", help="M19.2b2b: mjerni načini na istoj razini, u RAD/varijante/")
+    v.add_argument("govor")
+    v.add_argument("rad")
+    v.add_argument("--varijante", default=ZADANE_VARIJANTE)
+    v.add_argument("--nacini", default="skupno,parakeet")
+    vt = sub.add_parser("varijante", help="M19.2b2b: tablica načina prema zadanom iz mapa artefakata razina")
+    vt.add_argument("mape", nargs="+")
+    vt.add_argument("--json")
     n = sub.add_parser("napravi")
     n.add_argument("govor")
     n.add_argument("izlaz")
@@ -470,6 +658,21 @@ def main(argv=None):
     t.add_argument("mape", nargs="+")
     t.add_argument("--json", help="spremi retke i zaključak")
     a = ap.parse_args(argv)
+    if a.cmd == "varijante-mjeri":
+        g = mjeri_varijante(a.govor, a.rad, a.varijante, a.nacini)
+        print("Načini: " + ", ".join(f"{k} {'✓' if ok else '✗'}" for k, ok in g.items()))
+        return 0
+    if a.cmd == "varijante":
+        tab, redci, z = tablica_varijanti(a.mape)
+        print(tab or "Nema mjernih načina.")
+        if a.json:
+            Path(a.json).parent.mkdir(parents=True, exist_ok=True)
+            Path(a.json).write_text(json.dumps({"redci": redci, "zakljucak": z}, ensure_ascii=False, indent=1),
+                                    encoding="utf-8")
+        if tab and os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+                f.write("\n" + tab + "\n")
+        return 0
     if a.cmd == "napravi":
         snr = None if a.snr.strip().lower() in ("bez", "none", "inf") else float(a.snr)
         napravi(a.govor, a.izlaz, snr, a.buka, a.izvor, a.sjeme, a.mjera)
@@ -484,6 +687,7 @@ def main(argv=None):
         tab, redci, z = tablica([_ucitaj(m) for m in a.mape])
     print(tab)
     if a.json:
+        Path(a.json).parent.mkdir(parents=True, exist_ok=True)   # prekinuto pokretanje: nema mape rezultata
         Path(a.json).write_text(json.dumps({"redci": redci, "zakljucak": z}, ensure_ascii=False, indent=1),
                                 encoding="utf-8")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
