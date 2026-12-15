@@ -109,6 +109,54 @@ def oznake(recenice, odsjecci):
     return out
 
 
+# M19.1b4b: zašto je kratka rečenica kriva — segmentacija ili glas. „bez odsječka” = nijedan odsječak je ne dira;
+# „u tuđem odsječku” = najveći dio rečenice pokriva odsječak koji se proteže barem RAZLIVENO_S izvan nje (segmentacija
+# ju je spojila s okolnim govorom — glas tu ne može pomoći); „svoj odsječak” = odsječak je uglavnom sama rečenica,
+# a dobio je krivog govornika (glas / grupiranje / refine).
+RAZLIVENO_S = 1.0
+UZROCI_KRIVIH = ("bez odsječka", "u tuđem odsječku", "svoj odsječak")
+
+
+def uzrok_krive(r, odsjecci, razliveno=RAZLIVENO_S):
+    """(uzrok, odsječak s najvećim preklapanjem ili None) za krivo označenu rečenicu r ({s, e})."""
+    a, b = float(r["s"]), float(r["e"])
+    najbolji, nx = None, 0.0
+    for s in odsjecci:
+        x = min(b, float(s["do"])) - max(a, float(s["od"]))
+        if x > nx:
+            najbolji, nx = s, x
+    if najbolji is None:
+        return UZROCI_KRIVIH[0], None
+    van = max(0.0, a - float(najbolji["od"])) + max(0.0, float(najbolji["do"]) - b)
+    return (UZROCI_KRIVIH[1] if van >= razliveno else UZROCI_KRIVIH[2]), najbolji
+
+
+def uzroci_kratkih(ocjena, odsjecci):
+    """M19.1b4b: krive kratke rečenice po uzroku → {uzrok: broj} i popis za ispis."""
+    broj = {u: 0 for u in UZROCI_KRIVIH}
+    popis = []
+    for k in ocjena.get("krive", []):
+        if not k.get("kratko"):
+            continue
+        u, seg = uzrok_krive(k, odsjecci)
+        broj[u] += 1
+        popis.append({"s": k["s"], "e": k["e"], "govornik": k["govornik"], "dobio": k.get("dobio"),
+                      "kao": k.get("kao"), "uzrok": u,
+                      "odsjecak": None if seg is None else {"od": float(seg["od"]), "do": float(seg["do"]),
+                                                             "govornik": seg["govornik"]}})
+    return broj, popis
+
+
+def ispis_kratkih(popis):
+    """Jedan redak: krive kratke rečenice s uzrokom i odsječkom koji ih je pokrio."""
+    dijelovi = []
+    for k in popis:
+        seg = k["odsjecak"]
+        dijelovi.append(f"{k['s']:.1f}–{k['e']:.1f} s glas {k['govornik']} → {k['kao'] or k['dobio'] or '—'} ({k['uzrok']}"
+                        + (f": {seg['od']:.1f}–{seg['do']:.1f} s {seg['govornik']}" if seg else "") + ")")
+    return "   krive kratke: " + ("; ".join(dijelovi) if dijelovi else "nema")
+
+
 def pridruzi(stvarni, nadjeni):
     """Najbolje jedan-na-jedan pridruživanje {G-id: glas} po broju točnih rečenica."""
     glasovi = sorted(set(stvarni), key=str)
@@ -182,6 +230,8 @@ def ocijeni(ref, gov):
         "matrica": {g: dict(sorted(r.items())) for g, r in sorted(matrica.items(), key=lambda kv: (len(kv[0]), kv[0]))},
         "krive": krive[:40],
     }
+    out["kratke_uzroci"], kk = uzroci_kratkih({"krive": krive}, gov.get("odsjecci", []))   # M19.1b4b
+    out["krive_kratke"] = kk[:20]
     out["trecine"] = po_trecinama(rec, tocne, ref.get("trajanje"))
     if any("preklop" in r for r in rec):  # M18.4a: pravi razgovor (AMI) — rečenice preko kojih govori netko drugi
         prag = float(ref.get("preklop_prag", PREKLOP))
@@ -815,6 +865,11 @@ priprema (M18.4b1): vrijednost SHOFE_GOVORNICI_PRIPREMA (0 = bez filtra niskih, 
                 print("   riječ u preklopu → stane: " + st, flush=True)
         elif o.get("promjena_preklopa"):
             print("   riječ u preklopu → stane: " + redak_stane(None, o["promjena_preklopa"]), flush=True)
+        if o.get("kratkih"):
+            print(f"   krive kratke po uzroku: " + ", ".join(f"{u} {c}" for u, c in o["kratke_uzroci"].items()),
+                  flush=True)
+            if o["krive_kratke"] and len(o["krive_kratke"]) <= 12:
+                print(ispis_kratkih(o["krive_kratke"]), flush=True)
         print("   rečenice po G-u (glas×broj): " + "; ".join(
             f"{g}: " + " ".join(f"{v}×{c}" for v, c in red.items()) for g, red in o["matrica"].items()), flush=True)
         rezultati.append(o)
@@ -897,14 +952,17 @@ def tablica_nacina(zapisi):
                 pg = o.get("po_glasu") or {}
                 najlosiji = min(((v.get("tocno_duge_bez_preklopa"), g) for g, v in pg.items()
                                  if v.get("tocno_duge_bez_preklopa") is not None), default=None)
+                ku = o.get("kratke_uzroci")
+                ku = " / ".join(str(ku.get(u, 0)) for u in UZROCI_KRIVIH) if ku else "—"
                 redci.append(f"| {_ime(z)} | {o['broj']} | {o['pronadeno']} / {o['govornika']} | {_pc(m)} | "
-                             f"{razlika} | {_pc(o.get('tocno_kratke'))} | {_pc(o.get('tocno'))} | "
+                             f"{razlika} | {_pc(o.get('tocno_kratke'))} | {ku} | {_pc(o.get('tocno'))} | "
                              f"{o.get('bez_govornika', '—')} | "
                              + (f"{najlosiji[1]} {_pc(najlosiji[0])}" if najlosiji else "—") + " |")
     if not redci:
         return None
     return "\n".join(["| snimka · način | broj | pronađeno | duge (bez preklopa) | prema zadanom (bodova) | kratke | "
-                      "točno | bez govornika | najlošiji govornik |", "|---|---|---|---|---|---|---|---|---|"] + redci)
+                      "krive kratke: bez odsječka / u tuđem odsječku / svoj odsječak | točno | bez govornika | "
+                      "najlošiji govornik |", "|---|---|---|---|---|---|---|---|---|---|"] + redci)
 
 
 def tablica(zapisi):
