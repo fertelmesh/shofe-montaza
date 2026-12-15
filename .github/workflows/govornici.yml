@@ -36,6 +36,9 @@ name: govornici na pravim glasovima
 # M19.1b4b: varijante i u poslu `sat` (2m_sat_buka10 i 2m_sat, 60 min).
 # M19.1b4c3: krive kratke „u tuđem odsječku” — koliko ih je u preklopu i (varijanta s `dijag=1` i `podjela=…`)
 # koliko ih je bez preklopa podjela uopće našla; stupac u „Usporedbi načina”, redak u logu.
+# M19.2a (posao `asr`): titl po govorniku iz PRAVOG prepoznavanja govora (transcribe.py, whisper kao kod Marka) na
+# prvih `asr_minuta` minuta svakog sastanka u tišini i prvog u buci auta 10 dB — riječi poravnate s oznakama AMI-ja.
+# Koliko riječi u preklopu prepoznavanje uopće napiše i koliko je titlova tada miješano (stvarni / savršeni govornici).
 
 on:
   schedule:
@@ -61,8 +64,11 @@ on:
         description: "model glasa (SHOFE_GOVORNICI_GLAS: vox = zadano, zhen = CAM++ zh+en)"
         default: ""
       poslovi:
-        description: "koji poslovi (zarezom: mjeri, sat, ami)"
-        default: "mjeri,sat,ami"
+        description: "koji poslovi (zarezom: mjeri, sat, ami, asr)"
+        default: "mjeri,sat,ami,asr"
+      asr_minuta:
+        description: "posao asr: koliko minuta svakog sastanka prepoznati (transcribe.py)"
+        default: "10"
       varijante:
         description: "mjerni načini (oznaka:KLJUC=V,KLJUC=V;oznaka2:…), npr. cist+refine:ciscenje=spektar,refine=pouzdanost"
         default: ""
@@ -85,7 +91,7 @@ env:
 
 jobs:
   mjeri:
-    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami'), ',mjeri,')
+    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami,asr'), ',mjeri,')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -158,7 +164,7 @@ jobs:
           retention-days: 90
 
   sat:
-    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami'), ',sat,')
+    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami,asr'), ',sat,')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -227,7 +233,7 @@ jobs:
           retention-days: 90
 
   ami:
-    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami'), ',ami,')
+    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami,asr'), ',ami,')
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -323,5 +329,81 @@ jobs:
             rad/tablica_ami.json
             rad/*/govornici_mjerenje.json
             rad/*/govornici_*.json
+            ami/*/referenca.json
+          retention-days: 90
+
+  # M19.2a: titl po govorniku s pravim prepoznavanjem govora (whisper large-v3-turbo, jezik en, bez rječnika)
+  asr:
+    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami,asr'), ',asr,')
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      PYTHONUTF8: "1"
+      HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+      SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
+      SASTANCI: ${{ inputs.ami_sastanci || 'EN2002a,ES2002a,IS1009a,TS3003a' }}
+      ASR_MINUTA: ${{ inputs.asr_minuta || '10' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt -r requirements.txt
+      - run: echo "AMI_KLJUC=$(echo "$SASTANCI" | tr ',' '-')" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v5
+        with:
+          path: ami_izvor
+          key: ami-govornici-${{ env.AMI_KLJUC }}-v2-${{ github.run_id }}-${{ github.run_attempt }}-asr
+          restore-keys: |
+            ami-govornici-${{ env.AMI_KLJUC }}-v2-
+            ami-govornici-${{ env.AMI_KLJUC }}-v1
+      - uses: actions/cache@v5
+        with:
+          path: demand_izvor
+          key: demand-tcar-16k-v1
+      # ista predmemorija whispera kao buka.yml / mjerenje.yml
+      - uses: actions/cache/restore@v5
+        with:
+          path: ~/.cache/huggingface
+          key: hf-whisper-large-v3-turbo-${{ runner.os }}
+      - name: AMI zvuk i oznake
+        run: python tests/mjerenje_smijeha.py skini --izvor ami_izvor --sastanci "$SASTANCI" --najmanje 1
+      - uses: actions/cache/save@v5
+        if: always()
+        with:
+          path: ami_izvor
+          key: ami-govornici-${{ env.AMI_KLJUC }}-v2-${{ github.run_id }}-${{ github.run_attempt }}-asr
+      - name: Razgovori (+ prvi sastanak u buci auta 10 dB)
+        run: |
+          IMENA=""
+          for m in $(echo "$SASTANCI" | tr ',' ' '); do
+            if [ -f "ami_izvor/$m.Mix-Headset.wav" ]; then
+              python tests/make_ami_razgovor.py ami/$m --sastanak $m --izvor ami_izvor
+              IMENA="$IMENA $m"
+            fi
+          done
+          PRVI=$(echo $IMENA | cut -d' ' -f1)
+          python tests/make_buka_auta.py napravi ami/$PRVI ami/${PRVI}_buka10 --snr 10 --buka demand --izvor demand_izvor
+          echo "AMI_IMENA=$IMENA ${PRVI}_buka10" >> "$GITHUB_ENV"
+      - name: govornici.py (zadano) i transcribe.py na prvih ASR_MINUTA minuta
+        run: |
+          for v in $AMI_IMENA; do
+            python tests/mjerenje_govornika.py asr ami/$v rad/$v --minuta "$ASR_MINUTA"
+          done
+      - name: Tablica
+        if: always()
+        run: |
+          MAPE=""
+          for v in $AMI_IMENA; do MAPE="$MAPE rad/$v"; done
+          python tests/mjerenje_govornika.py asr-tablica $MAPE | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: govornici-asr
+          path: |
+            rad/*/titl_asr.json
+            rad/*/govornici_auto.json
+            rad/*/asr/transcript.json
             ami/*/referenca.json
           retention-days: 90
