@@ -39,6 +39,10 @@ name: govornici na pravim glasovima
 # M19.2a (posao `asr`): titl po govorniku iz PRAVOG prepoznavanja govora (transcribe.py, whisper kao kod Marka) na
 # prvih `asr_minuta` minuta svakog sastanka u tišini i prvog u buci auta 10 dB — riječi poravnate s oznakama AMI-ja.
 # Koliko riječi u preklopu prepoznavanje uopće napiše i koliko je titlova tada miješano (stvarni / savršeni govornici).
+# M19.2b1: i gdje se gube riječi (VAD nije čuo / čuo, a ništa napisano / krivo napisano, po govorniku) — u buci auta
+# 10 dB na sastancima iz ASR_BUKA (ne samo prvom), a ručno s `asr_varijante` („oznaka:KLJUC=V,--arg=V;oznaka2:…”,
+# ključ bez SHOFE_ = SHOFE_…, npr. vad03:vad_prag=0.3;parakeet:--motor=parakeet) isti posao s mjernim prekidačima
+# transcribe.py na snimkama u buci i prvom sastanku u tišini; tablica „Gdje se gube riječi”.
 
 on:
   schedule:
@@ -71,6 +75,9 @@ on:
         default: "10"
       varijante:
         description: "mjerni načini (oznaka:KLJUC=V,KLJUC=V;oznaka2:…), npr. cist+refine:ciscenje=spektar,refine=pouzdanost"
+        default: ""
+      asr_varijante:
+        description: "posao asr: mjerni načini transcribe.py (oznaka:KLJUC=V,--arg=V;…), npr. vad03:vad_prag=0.3"
         default: ""
   pull_request:
     paths:
@@ -336,13 +343,15 @@ jobs:
   asr:
     if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami,asr'), ',asr,')
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 330
     env:
       PYTHONUTF8: "1"
       HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
       SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
       SASTANCI: ${{ inputs.ami_sastanci || 'EN2002a,ES2002a,IS1009a,TS3003a' }}
       ASR_MINUTA: ${{ inputs.asr_minuta || '10' }}
+      ASR_VARIJANTE: ${{ inputs.asr_varijante || '' }}
+      ASR_BUKA: "EN2002a,ES2002a"   # M19.2b1: ovi sastanci (ako su u SASTANCI) i u buci auta 10 dB
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -374,7 +383,7 @@ jobs:
         with:
           path: ami_izvor
           key: ami-govornici-${{ env.AMI_KLJUC }}-v2-${{ github.run_id }}-${{ github.run_attempt }}-asr
-      - name: Razgovori (+ prvi sastanak u buci auta 10 dB)
+      - name: Razgovori (+ sastanci iz ASR_BUKA, inače prvi, u buci auta 10 dB)
         run: |
           IMENA=""
           for m in $(echo "$SASTANCI" | tr ',' ' '); do
@@ -384,12 +393,29 @@ jobs:
             fi
           done
           PRVI=$(echo $IMENA | cut -d' ' -f1)
-          python tests/make_buka_auta.py napravi ami/$PRVI ami/${PRVI}_buka10 --snr 10 --buka demand --izvor demand_izvor
-          echo "AMI_IMENA=$IMENA ${PRVI}_buka10" >> "$GITHUB_ENV"
+          BUKA=""
+          for m in $IMENA; do
+            if [ "$m" = "$PRVI" ] || echo ",$ASR_BUKA," | grep -q ",$m,"; then
+              python tests/make_buka_auta.py napravi ami/$m ami/${m}_buka10 --snr 10 --buka demand --izvor demand_izvor
+              BUKA="$BUKA ${m}_buka10"
+            fi
+          done
+          echo "AMI_IMENA=$IMENA$BUKA" >> "$GITHUB_ENV"
+          echo "VAR_IMENA=$PRVI$BUKA" >> "$GITHUB_ENV"
       - name: govornici.py (zadano) i transcribe.py na prvih ASR_MINUTA minuta
         run: |
           for v in $AMI_IMENA; do
             python tests/mjerenje_govornika.py asr ami/$v rad/$v --minuta "$ASR_MINUTA"
+          done
+      - name: Mjerni načini prepoznavanja (asr_varijante) na snimkama u buci i prvoj u tišini
+        if: env.ASR_VARIJANTE != ''
+        run: |
+          IFS=';' read -ra NACINI <<< "$ASR_VARIJANTE"
+          for n in "${NACINI[@]}"; do
+            [ -z "$n" ] && continue
+            for v in $VAR_IMENA; do
+              python tests/mjerenje_govornika.py asr ami/$v rad/$v --minuta "$ASR_MINUTA" --varijanta "$n" || true
+            done
           done
       - name: Tablica
         if: always()
@@ -402,8 +428,8 @@ jobs:
         with:
           name: govornici-asr
           path: |
-            rad/*/titl_asr.json
+            rad/*/titl_asr*.json
             rad/*/govornici_auto.json
-            rad/*/asr/transcript.json
+            rad/*/asr*/transcript.json
             ami/*/referenca.json
           retention-days: 90

@@ -526,10 +526,14 @@ def asr_projekt(govor_dir, proj, minuta=None):
     return proj
 
 
-def mjeri_asr(govor_dir, rad, minuta=10, jezik="en", argumenti=()):
+def mjeri_asr(govor_dir, rad, minuta=10, jezik="en", argumenti=(), nacin=None):
     """M19.2a: govornici.py (zadano, bez --broj) na cijeloj snimci (ili govornici_auto.json iz `mjeri`), pa
     transcribe.py kao kod Marka na prvih `minuta` minuta (`--jezik en`; `--bez-rjecnika` isključi samo ispravak
-    imena, whisper i dalje dobije upit iz rječnika kao u proizvodu) i titl_asr."""
+    imena, whisper i dalje dobije upit iz rječnika kao u proizvodu) i titl_asr.
+    M19.2b1: i gdje se gube riječi (`gubitak_asr`: VAD nije čuo / čuo, a ništa napisano / krivo napisano, po
+    govorniku; transcribe.py sa SHOFE_ZAPISI_VAD=1); `nacin` = „oznaka:KLJUC=V,--arg=V” (`varijanta_asr`) →
+    isti posao s mjernim prekidačima u RAD/asr_<oznaka>/ i RAD/titl_asr_<oznaka>.json (zadano ostaje)."""
+    oznaka, env_nacina, arg_nacina = varijanta_asr(nacin)
     govor_dir, rad = Path(govor_dir), Path(rad)
     rad.mkdir(parents=True, exist_ok=True)
     ref = _load(govor_dir / "referenca.json")
@@ -539,22 +543,189 @@ def mjeri_asr(govor_dir, rad, minuta=10, jezik="en", argumenti=()):
     else:
         gov, _, _ = pokreni(napravi_projekt(govor_dir, rad / "projekt"))
         gp.write_text(json.dumps(gov, ensure_ascii=False, indent=1), encoding="utf-8")
-    proj = asr_projekt(govor_dir, rad / "asr", minuta)
+    nastavak = f"_{_slug(oznaka)}" if oznaka else ""
+    proj = asr_projekt(govor_dir, rad / f"asr{nastavak}", minuta)
     sek = None
     if not (proj / "transcript.json").exists():
         t0 = time.time()
         subprocess.run([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--jezik", jezik,
-                        "--bez-rjecnika"] + list(argumenti), check=True,
-                       env={**os.environ, "PYTHONUTF8": "1"})
+                        "--bez-rjecnika"] + list(argumenti) + arg_nacina, check=True,
+                       env={**os.environ, "PYTHONUTF8": "1", "SHOFE_ZAPISI_VAD": "1", **env_nacina})
         sek = round(time.time() - t0, 1)
     tr = _load(proj / "transcript.json")
-    t = titl_asr(ref.get("rijeci") or [], tr.get("words") or [], gov.get("odsjecci", []),
-                 float(minuta) * 60 if minuta else None)
-    zapis = {"ime": govor_dir.name, "minuta": minuta, "model": tr.get("model"), "sekunde_prepoznavanja": sek,
-             "titl": t}
-    (rad / "titl_asr.json").write_text(json.dumps(zapis, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"{govor_dir.name}: {redak_asr(t)}")
+    do_s = float(minuta) * 60 if minuta else None
+    t = titl_asr(ref.get("rijeci") or [], tr.get("words") or [], gov.get("odsjecci", []), do_s)
+    gub = gubitak_asr(ref.get("rijeci") or [], tr.get("words") or [], (tr.get("obrada") or {}).get("vad_govor"),
+                      do_s)
+    ob = tr.get("obrada") or {}
+    zapis = {"ime": govor_dir.name, "varijanta": oznaka, "env": env_nacina, "argumenti": arg_nacina,
+             "minuta": minuta, "model": tr.get("model"), "sekunde_prepoznavanja": sek,
+             "priprema": {k: (ob.get("priprema_zvuka") or {}).get(k) for k in ("tutnjava_db", "snr_db", "filtar_hz",
+                                                                                "pojacano_db")},
+             "titl": t, "gubitak": gub}
+    (rad / f"titl_asr{nastavak}.json").write_text(json.dumps(zapis, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"{govor_dir.name}{' [' + oznaka + ']' if oznaka else ''}: {redak_asr(t)}")
+    print(f"  gubitak: {redak_gubitka(gub)}")
     return zapis
+
+
+# --- M19.2b1: gdje se u buci gube riječi -------------------------------------------------------------------------
+POSTAPALICE = {"um", "uh", "hmm", "hm", "mm", "mmhmm", "mhm", "uhhuh", "uhuh", "mmm", "er", "erm", "ah"}
+
+
+def varijanta_asr(tekst):
+    """M19.2b1: „oznaka:KLJUC=V,--arg=V” → (oznaka, env, argumenti transcribe.py). Ključ bez „SHOFE_” dobije
+    „SHOFE_” (`vad_prag=0.3` = SHOFE_VAD_PRAG=0.3); ključ s „--” je argument (`--motor=parakeet`). Prazno →
+    (None, {}, [])."""
+    tekst = (tekst or "").strip()
+    if not tekst:
+        return None, {}, []
+    oznaka, _, dio = tekst.partition(":")
+    if not dio and "=" in oznaka:
+        oznaka, dio = "", oznaka
+    env, arg = {}, []
+    for par in dio.split(","):
+        if not par.strip():
+            continue
+        k, jednako, v = par.partition("=")
+        k, v = k.strip(), v.strip()
+        if k.startswith("--"):
+            arg += [k] + ([v] if jednako and v else [])
+            continue
+        if not jednako or not k:
+            raise ValueError(f"varijanta: „{par}” nije KLJUC=VRIJEDNOST ni --argument")
+        k = k.upper()
+        env[k if k.startswith("SHOFE_") else "SHOFE_" + k] = v
+    oznaka = oznaka.strip() or ",".join([f"{k.removeprefix('SHOFE_').lower()}={v}" for k, v in env.items()] + arg)
+    return oznaka, env, arg
+
+
+def _slug(t):
+    return re.sub(r"[^0-9A-Za-z_.-]+", "_", t or "").strip("_") or "x"
+
+
+def _u_intervalima(t, intervali, starts):
+    import bisect
+    k = bisect.bisect_right(starts, t) - 1
+    return k >= 0 and intervali[k][0] <= t <= intervali[k][1]
+
+
+def gubitak_asr(ref_rijeci, asr, vad_govor=None, do_s=None, rub=ASR_RUB):
+    """M19.2b1: gdje se gube riječi reference u prepoznavanju. Svaka riječ reference (do `do_s`): **napisana**
+    (`poravnaj_asr` našao istu riječ), **krivo** (nije, ali neka riječ prepoznavanja se s njom dodiruje ± `rub`),
+    **VAD čuo, ništa napisano** (sredina riječi u govoru po VAD-u, a u blizini nema riječi), **VAD nije čuo**
+    (izvan govora po VAD-u; bez zapisa VAD-a ova dva su „ništa napisano”). Poštapalice (um, uh, mm-hmm) whisper
+    namjerno ne piše → brojke su bez njih, a poštapalice posebno. Po govorniku: napisano i koliko je VAD čuo
+    (napisano + krivo + VAD čuo). Uz zapis VAD-a i koliko vremena govora reference VAD pokriva. → dict ili None."""
+    ref = sorted(({"t": r["t"], "s": float(r["s"]), "e": float(r["e"]), "govornik": str(r["govornik"])}
+                  for r in ref_rijeci if do_s is None or float(r["e"]) <= do_s), key=lambda r: (r["s"], r["e"]))
+    asr = [w for w in asr or [] if do_s is None or float(w["s"]) < do_s]
+    if not ref:
+        return None
+    _, pogodjene, _ = poravnaj_asr(asr, ref, rub=rub)
+    aw = sorted((float(w["s"]), float(w["e"])) for w in asr)
+    a_starts = [x[0] for x in aw]
+    vad = sorted((float(a), float(b)) for a, b in vad_govor) if vad_govor is not None else None
+    v_starts = [x[0] for x in vad] if vad is not None else None
+    import bisect
+
+    def dodiruje(r):
+        lo = bisect.bisect_left(a_starts, r["s"] - rub - 30.0)
+        hi = bisect.bisect_right(a_starts, r["e"] + rub)
+        return any(aw[k][1] >= r["s"] - rub for k in range(lo, hi))
+
+    KAT = ("napisana", "krivo", "vad_cuo", "vad_nije_cuo")
+    zbroj = {k: 0 for k in KAT}
+    post = {k: 0 for k in KAT}
+    po = {}
+    for i, r in enumerate(ref):
+        if i in pogodjene:
+            kat = "napisana"
+        elif dodiruje(r):
+            kat = "krivo"
+        elif vad is None or _u_intervalima((r["s"] + r["e"]) / 2, vad, v_starts):
+            kat = "vad_cuo"
+        else:
+            kat = "vad_nije_cuo"
+        if _norm_rijec(r["t"]) in POSTAPALICE:
+            post[kat] += 1
+            continue
+        zbroj[kat] += 1
+        g = po.setdefault(r["govornik"], {k: 0 for k in KAT})
+        g[kat] += 1
+    n = sum(zbroj.values())
+    out = {"rijeci": n, **zbroj, **{f"udio_{k}": _udio(zbroj[k], n) for k in KAT},
+           "postapalice": post, "vad_zapisan": vad is not None}
+    if vad is not None:
+        # vrijeme govora reference (spojene riječi) koje VAD pokriva
+        ivi, ref_s, pokriveno = [], 0.0, 0.0
+        for r in ref:
+            if ivi and r["s"] <= ivi[-1][1]:
+                ivi[-1][1] = max(ivi[-1][1], r["e"])
+            else:
+                ivi.append([r["s"], r["e"]])
+        for a, b in ivi:
+            ref_s += b - a
+            lo = bisect.bisect_left(v_starts, a - 600.0)
+            for k in range(max(0, lo), bisect.bisect_right(v_starts, b)):
+                pokriveno += max(0.0, min(b, vad[k][1]) - max(a, vad[k][0]))
+        out["govor_reference_s"] = round(ref_s, 1)
+        out["vad_s"] = round(sum(b - a for a, b in vad if do_s is None or a < do_s), 1)
+        out["vad_pokriva"] = _udio(pokriveno, ref_s)
+    out["po_govorniku"] = {g: {**v, "rijeci": sum(v.values()), "udio_napisanih": _udio(v["napisana"], sum(v.values())),
+                               "udio_vad": _udio(v["napisana"] + v["krivo"] + v["vad_cuo"], sum(v.values()))
+                               if vad is not None else None}
+                           for g, v in sorted(po.items())}
+    return out
+
+
+def redak_gubitka(g):
+    """Jedan redak: riječi bez poštapalica napisane · krivo · VAD čuo, ništa napisano · VAD nije čuo; po govorniku."""
+    if not g:
+        return "—"
+    vad = (f", VAD pokriva {_pc(g.get('vad_pokriva'))} govora reference ({g.get('vad_s')} s VAD-a naspram "
+           f"{g.get('govor_reference_s')} s)") if g.get("vad_zapisan") else " (bez zapisa VAD-a)"
+    pog = " · ".join(f"{k} {_pc(v['udio_napisanih'])}" for k, v in (g.get("po_govorniku") or {}).items())
+    return (f"{g['rijeci']} riječi bez poštapalica: napisano {_pc(g['udio_napisana'])} · krivo "
+            f"{_pc(g['udio_krivo'])} · VAD čuo, ništa {_pc(g['udio_vad_cuo'])} · VAD nije čuo "
+            f"{_pc(g['udio_vad_nije_cuo'])}{vad}; po govorniku napisano {pog}")
+
+
+def _osnovno_ime(ime):
+    """„EN2002a_buka10” → „EN2002a” (ista snimka u tišini)."""
+    return re.sub(r"_buka\d+$", "", ime or "")
+
+
+def tablica_gubitka(zapisi):
+    """M19.2b1: markdown tablica „Gdje se gube riječi” iz titl_asr*.json (zadano i varijante): po snimci i načinu
+    udjeli kategorija (bez poštapalica), najslabiji govornik, i — za snimku u buci — napisano prema istoj snimci u
+    tišini istim načinom (cilj M19.2b: ≥ 80 %), te prema zadanom u buci."""
+    zap = [z for z in zapisi if z.get("gubitak")]
+    if not zap:
+        return ""
+    po_kljucu = {(z.get("ime"), z.get("varijanta") or ""): z for z in zap}
+    red = ["| snimka | način | riječi | napisano | krivo | VAD čuo, ništa napisano | VAD nije čuo | VAD pokriva govor "
+           "| najslabiji govornik | u buci / u tišini | prema zadanom | prepoznavanje s |",
+           "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for z in sorted(zap, key=lambda z: (_osnovno_ime(z.get("ime")), z.get("ime"), z.get("varijanta") or "")):
+        g = z["gubitak"]
+        pog = g.get("po_govorniku") or {}
+        naj = min(pog.items(), key=lambda kv: kv[1].get("udio_napisanih") or 0) if pog else None
+        ime, var = z.get("ime"), z.get("varijanta") or ""
+        tisina = po_kljucu.get((_osnovno_ime(ime), var)) or po_kljucu.get((_osnovno_ime(ime), ""))
+        omjer = "—"
+        if ime != _osnovno_ime(ime) and tisina and tisina["gubitak"].get("udio_napisana"):
+            omjer = _pc(_udio(g["udio_napisana"] or 0, tisina["gubitak"]["udio_napisana"]))
+        zad = po_kljucu.get((ime, ""))
+        prema = "—"
+        if var and zad:
+            prema = f"{round(100 * ((g['udio_napisana'] or 0) - (zad['gubitak']['udio_napisana'] or 0))):+d}"
+        red.append(
+            f"| {ime} | {var or 'zadano'} | {g['rijeci']} | **{_pc(g['udio_napisana'])}** | {_pc(g['udio_krivo'])} | "
+            f"{_pc(g['udio_vad_cuo'])} | {_pc(g['udio_vad_nije_cuo'])} | {_pc(g.get('vad_pokriva'))} | "
+            f"{(naj[0] + ' ' + _pc(naj[1].get('udio_napisanih'))) if naj else '—'} | {omjer} | {prema} | "
+            f"{z.get('sekunde_prepoznavanja') or '—'} |")
+    return "\n".join(red)
 
 
 TOLERANCIJE_STANE = (0.05, 0.1, 0.2)   # M18.4b3c: koliko s riječ smije viriti iz kraćeg odsječka
@@ -1541,7 +1712,10 @@ def main(argv=None):
     asr.add_argument("--minuta", type=float, default=10.0, help="koliko minuta od početka prepoznati (0 = sve)")
     asr.add_argument("--jezik", default="en")
     asr.add_argument("--model", default=None, help="whisper model za transcribe.py (zadano kao kod Marka)")
-    at = sub.add_parser("asr-tablica", help="M19.2a: tablica iz RAD/titl_asr.json više snimki")
+    asr.add_argument("--varijanta", default=None,
+                     help="M19.2b1: mjerni način „oznaka:KLJUC=V,--arg=V” (ključ bez SHOFE_ = SHOFE_…), npr. "
+                          "„vad03:vad_prag=0.3” ili „parakeet:--motor=parakeet” → RAD/titl_asr_<oznaka>.json")
+    at = sub.add_parser("asr-tablica", help="M19.2a: tablica iz RAD/titl_asr*.json više snimki")
     at.add_argument("mape", nargs="+")
     t = sub.add_parser("tablica")
     t.add_argument("mape", nargs="+")
@@ -1553,15 +1727,22 @@ def main(argv=None):
               tihi_min_s=a.tihi_min_s, savrseni=a.savrseni, nacin=a.varijanta)
         return 0
     if a.cmd == "asr":
-        mjeri_asr(a.govor, a.rad, a.minuta or None, a.jezik, ["--model", a.model] if a.model else [])
+        mjeri_asr(a.govor, a.rad, a.minuta or None, a.jezik, ["--model", a.model] if a.model else [],
+                  nacin=a.varijanta)
         return 0
     if a.cmd == "asr-tablica":
-        zap = [_load(Path(p) / "titl_asr.json") for p in a.mape if (Path(p) / "titl_asr.json").exists()]
+        sve = [_load(f) for p in a.mape for f in sorted(Path(p).glob("titl_asr*.json"))]
+        zap = [z for z in sve if not z.get("varijanta")]
         print("### Titl po govorniku s pravim prepoznavanjem govora (AMI, M19.2a)\n")
         print(tablica_asr(zap) or "nema rezultata")
-        for z in zap:
-            print(f"\n- {z['ime']} ({z.get('model')}, prepoznavanje {z.get('sekunde_prepoznavanja')} s): "
-                  f"{redak_asr(z.get('titl'))}")
+        tg = tablica_gubitka(sve)
+        if tg:
+            print("\n### Gdje se gube riječi (M19.2b1; riječi reference bez poštapalica)\n")
+            print(tg)
+        for z in sve:
+            print(f"\n- {z['ime']}{' [' + z['varijanta'] + ']' if z.get('varijanta') else ''} ({z.get('model')}, "
+                  f"prepoznavanje {z.get('sekunde_prepoznavanja')} s, priprema {z.get('priprema')}): "
+                  f"{redak_asr(z.get('titl'))}\n  - gubitak: {redak_gubitka(z.get('gubitak'))}")
         return 0
     if a.cmd == "titl":
         ref, gov = _load(Path(a.referenca)), _load(Path(a.govornici))

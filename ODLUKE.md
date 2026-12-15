@@ -2,6 +2,32 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-15 — M19.2b1: u buci auta riječi gubi VAD i najtiši govornik — dijagnoza i mjerni prekidači (mjerenje, proizvod isti 0.99.53)
+- **Pitanje (M19.2a):** u buci auta 10 dB (AMI EN2002a + DEMAND TCAR) prepoznavanje napiše 24 % riječi reference, u tišini 63 %. Gdje se gube — VAD ne nađe govor, whisper ne napiše ono što VAD nađe, ili napiše krivo — i pomaže li neki jednostavan način (niži prag VAD-a, čišćenje buke, Parakeet)?
+- **Mjerenje:** `mjerenje_govornika.py asr` za svaku riječ reference bez poštapalica (um, uh, mm-hmm — whisper ih namjerno ne piše): **napisana** (poravnanje M19.2a) · **krivo** (dodiruje je riječ prepoznavanja drugog teksta) · **VAD čuo, ništa napisano** · **VAD nije čuo** (govor po VAD-u iz `obrada.vad_govor`, mjerni prekidač `SHOFE_ZAPISI_VAD=1`), po govorniku; posao `asr` sad i ES2002a u buci. Mjerni prekidači transcribe.py (bez njih proizvod isti): `SHOFE_VAD_PRAG`, `SHOFE_VAD=0`, `SHOFE_PRIPREMA_FILTAR_HZ`, `SHOFE_PRIPREMA_CISCENJE=spektar` (oduzimanje stalne buke iz govornici.py), `SHOFE_PRIPREMA_AF`. Ručno pokretanje 49517194728 (`asr`, 10 min po sastanku, varijante vad03 · bezvad · cisto · parakeet na bučnima i EN2002a u tišini):
+
+  | snimka | način | napisano | krivo | VAD čuo, ništa | VAD nije čuo | VAD pokriva govor | najslabiji | buka / tišina | s |
+  |---|---|---|---|---|---|---|---|---|---|
+  | EN2002a | zadano | 65 % | 33 % | 3 % | 0 % | 99 % | D 50 % | — | 373 |
+  | EN2002a | čišćenje · VAD 0,3 · Parakeet | 67 · 67 · 66 % | | | 0 % | 99 % | | — | 330 · 373 · 79 |
+  | **EN2002a + 10 dB** | zadano | **24 %** | 41 % | 3 % | **32 %** | **56 %** | **A 5 %** | **37 %** | 251 |
+  | EN2002a + 10 dB | čišćenje | 31 % | 44 % | 7 % | 19 % | 72 % | A 5 % | 46 % | 361 |
+  | EN2002a + 10 dB | VAD 0,3 | 29 % | 41 % | 3 % | 27 % | 63 % | A 5 % | 44 % | 306 |
+  | EN2002a + 10 dB | Parakeet (bez mreže) | 29 % | 32 % | 7 % | 32 % | 56 % | A 4 % | 44 % | 56 |
+  | ES2002a | zadano | 77 % | 22 % | 1 % | 0 % | 93 % | A 69 % | — | 310 |
+  | **ES2002a + 10 dB** | zadano | **66 %** | 24 % | 1 % | 9 % | 81 % | A 23 % | **87 % ✅** | 295 |
+  | ES2002a + 10 dB | čišćenje · VAD 0,3 · Parakeet | 67 · 68 · 71 % | | | 7 · 7 · 8 % | | A 27 · 25 · 27 % | 87 · 89 · 93 % | 292 · 361 · 55 |
+
+  Bez VAD-a (`SHOFE_VAD=0`) pao: skupna obrada (≥ 5 min) bez VAD-a traži `clip_timestamps` → sad prisilno serijski, mjeri se u M19.2b2. Dva pokretanja zadanog (PR i ručno) razlikuju se ≤ 1 bod.
+- **Zaključak:**
+  1. **ES2002a u buci već drži cilj** (87 % napisanog u tišini) — „24 %” iz M19.2a nije opće stanje buke, nego EN2002a.
+  2. **EN2002a u buci gubi najviše na VAD-u:** 32 % riječi je izvan govora po VAD-u (pokriva 56 % govora; u tišini 99 %), whisper ono što VAD čuje uglavnom napiše (VAD čuo, ništa 3 %). Ostatak je „krivo” (41 % naspram 33 % u tišini).
+  3. **Najtiši govornik A ostaje na 4–5 % u svim načinima** (u tišini 64 %). Shofeova procjena SNR-a za tu snimku je 4,2 dB (ES2002a 8,8 dB): „10 dB” iz `make_buka_auta` je prosjek govora, a tihi A je daleko ispod — snimka je ispod praga upozorenja (6 dB), pa korisnik već dobije „vrlo bučna”. Za A nijedan jednostavan način ne pomaže.
+  4. Čišćenje buke za prepoznavanje +7 / +0, VAD 0,3 +5 / +2, Parakeet +5 / +5 i 4,5× brži; u tišini nijedan nije gori (+2). Nijedan ni blizu cilja na EN2002a (najbolje 46 %) → **proizvod isti**, M19.2b2 mjeri kombinacije (bez VAD-a serijski, čišćenje + VAD 0,3, Parakeet + čišćenje, VAD na očišćenom a prepoznavanje na filtriranom — literatura: čišćenje ulaza često šteti modernom ASR-u, a VAD-u u buci pomaže) i postavlja najbolju samo uz jaku tutnjavu.
+- **Ograde:** 10 min po sastanku, dva sastanka u buci, buka DEMAND TCAR; „krivo” broji i riječ koju je prepoznavanje samo malo drugačije napisalo (AMI pravopis), u tišini je i to 18–33 %.
+- **Alternative:** drugi VAD (pyannote / segmentation-3.0 iz govornici.py za VAD prepoznavanja — već je učitan u govornicima, ali transcribe ide prije njih), jači model čišćenja (DeepFilterNet, MIT/Apache — nova ovisnost i ~sporije), whisper bez VAD-a s jačim filtrom izmišljotina.
+- **Nova ovisnost:** nema. Izvori: When De-noising Hurts (2025) https://arxiv.org/abs/2512.17562 , LibriVAD — VAD u buci (2025) https://arxiv.org/html/2512.17281v1 , faster-whisper VadOptions (threshold, MIT) https://github.com/SYSTRAN/faster-whisper , AMI (CC BY 4.0), DEMAND (CC BY 4.0).
+
 ## 2026-12-15 — M19.2a: titl po govorniku s pravim prepoznavanjem govora — većina miješanja kod Marka ne postoji; nova rupa je prepoznavanje u buci auta
 - **Pitanje:** sve brojke titla po govorniku (M18.4b3: miješanih 9–29 % sa stvarnim govornicima, 4–16 % sa savršenim) računate su iz *savršenog transkripta* AMI-ja, koji ima i svaku potvrdu preko tuđe rečenice. Ograda iz M18.4b3b: whisper takve riječi često ne napiše. Koliko je titlova miješano u titlu kakav Marko stvarno dobije — prije nego M19.2 krene popravljati govornika riječi u preklopu?
 - **Mjerenje (proizvod isti 0.99.53):** `mjerenje_govornika.py asr` — govornici.py (zadano, bez `--broj`) na cijelom sastanku, transcribe.py kao kod Marka (whisper large-v3-turbo, `--jezik en`, `--bez-rjecnika`) na prvih 10 min; svaka riječ prepoznavanja dobije pravog govornika poravnanjem s oznakama (neiskorištena riječ reference istog teksta ± 0,3 s; bez nje govornik po vremenu; > 2 s od svih „?”). Isti `statistika_titla` kao M18.4b3 i, za usporedbu, ista mjera na riječima reference u istih 10 min. Posao `asr` u `govornici.yml` (ulaz `asr_minuta`), ~3–5 min prepoznavanja po sastanku na 4 vCPU.
