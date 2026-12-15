@@ -683,6 +683,8 @@ NACINI_PREKLOPA_ASR = (
     ("kraci", {"preklop": "kraci"}, {}),
     ("stane_tol02", {"preklop": "stane", "tol": 0.2}, {}),
     ("stane_tol03", {"preklop": "stane", "tol": 0.3}, {}),
+    ("dubina", {"preklop": "dubina"}, {}),                             # odsječak u kojem je riječ najdublje
+    ("prijelaz", {"preklop": "prijelaz"}, {}),                         # stane u gnijezdu, dubina na prijelazu
     ("bez_upadice", {"preklop": "stane"}, {"UPADICA_RIJECI": 0}),      # svaka riječ drugoga lomi titl
     ("upadica3", {"preklop": "stane"}, {"UPADICA_RIJECI": 3, "UPADICA_S": 1.5}),
 )

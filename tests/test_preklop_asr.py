@@ -110,3 +110,21 @@ def test_dijagnoza_preklopa():
     assert d["krivih_u_preklopu"] == 1 and d["bez_pravog_odsjecka"] == 1
     retci = mg.uzroci_nacina_preklopa([{"ime": "X", "nacini_preklopa": mg.nacini_preklopa_asr(REF, ASR, segs)}])
     assert retci[0].startswith("- X: krivih riječi u preklopu (zadano) 1:") and "bez njega 1" in retci[0]
+
+
+def test_dubina_i_prijelaz():
+    import govornici
+    # prijelaz: A govori do 6,1 s, D od 3,6 s (segmentacija razmazala granicu) — „Look” u 5,1 s je dublje u D-ovu
+    a, d = {"od": 0.0, "do": 6.1, "govornik": "G1"}, {"od": 3.6, "do": 11.0, "govornik": "G2"}
+    look = {"t": "Look", "s": 5.1, "e": 5.5}
+    yeah = {"t": "Yeah,", "s": 3.7, "e": 4.2}
+    assert govornici._govornik_preklopa(look, [a, d], "stane")[0] == "G1"    # kraći odsječak
+    assert govornici._govornik_preklopa(look, [a, d], "dubina")[0] == "G2"
+    assert govornici._govornik_preklopa(look, [a, d], "prijelaz")[0] == "G2"
+    assert govornici._govornik_preklopa(yeah, [a, d], "prijelaz")[0] == "G1"
+    # gnijezdo: B-ov kratki odsječak cijeli u A-ovu → prijelaz = stane (kratka upadica ostaje B-u), dubina = A
+    b = {"od": 2.0, "do": 2.5, "govornik": "G2"}
+    aha = {"t": "aha", "s": 2.1, "e": 2.4}
+    assert govornici._govornik_preklopa(aha, [a, b], "prijelaz") == ("G2", True)
+    assert govornici._govornik_preklopa(aha, [a, b], "dubina")[0] == "G1"
+    assert govornici._nacin_preklopa("prijelaz") == "prijelaz" and govornici._nacin_preklopa("dubina") == "dubina"

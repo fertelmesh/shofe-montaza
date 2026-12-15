@@ -1526,7 +1526,11 @@ def speaker_stats(segs, imena=None):
 
 PREKLOP_ZNATNO = 0.5   # M18.4b3b: riječ „u preklopu” odsječaka kad ih oba pokrivaju barem pola riječi
 PREKLOP_TOL = 0.1      # M18.4b3c: riječ „stane” u odsječak i kad viri van najviše toliko s (granice odsječaka)
-PREKLOP_NACINI = ("", "kraci", "stane")
+PREKLOP_NACINI = ("", "kraci", "stane", "dubina", "prijelaz")
+# M19.2c3a (mjerni načini, SHOFE_GOVORNICI_PREKLOP): `dubina` — riječ u preklopu dobije govornika odsječka u kojem je
+# najdublje (najveći razmak do bližeg ruba); `prijelaz` — `stane` kad jedan odsječak cijeli leži u drugome (kratka
+# upadica preko tuđeg govora), `dubina` kad se odsječci samo djelomično preklapaju (prijelaz s jednog govornika na
+# drugog: segmentacija razmaže granicu, a whisper piše jedan tok preko nje).
 PREKLOP_ZADANO = "stane"   # M18.4b3c (0.99.47): AMI miješanih titlova 2,1–2,8 boda manje, rečenice iste
 PREKLOP_STARO = ("0", "najvece", "staro", "ne")   # SHOFE_GOVORNICI_PREKLOP=najvece = do 0.99.46
 
@@ -1575,6 +1579,12 @@ def _govornik_preklopa(w, segs, nacin="", tol=PREKLOP_TOL):
         po_duljini = sorted(znatni, key=lambda s: (s["do"] - s["od"], s["od"]))
         if nacin == "kraci":
             return po_duljini[0]["govornik"], False
+        if nacin in ("dubina", "prijelaz"):
+            gnijezdo = any(a is not b and b["od"] <= a["od"] and a["do"] <= b["do"] for a in znatni for b in znatni
+                           if a["govornik"] != b["govornik"])
+            if nacin == "dubina" or not gnijezdo:
+                naj = max(znatni, key=lambda s: (min(w["s"] - s["od"], s["do"] - w["e"]), -(s["do"] - s["od"])))
+                return naj["govornik"], False
         for s in po_duljini[:-1]:
             if s["od"] - tol <= w["s"] and w["e"] <= s["do"] + tol:
                 return s["govornik"], True
