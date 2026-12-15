@@ -359,16 +359,23 @@ def test_pravi_model_razgovor_u_autu(tmp_path):
     mjeri se na AMI-ju i VoxPopuliju u CI-ju (ODLUKE.md M19.1b4b)."""
     p, _ = _razgovor_u_autu(tmp_path)
     proj = make_project(tmp_path, with_video_audio=p)
-    r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_PRIPREMA": "", "SHOFE_GOVORNICI_CISCENJE": ""})
+    r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_PRIPREMA": "", "SHOFE_GOVORNICI_CISCENJE": "",
+                                       "SHOFE_GOVORNICI_DOPUNA": ""})
     assert "filtar niskih 80 Hz" in r.stdout and "buka oduzeta za traženje govora (spektar" in r.stdout
     gov = json.loads((proj / "govornici.json").read_text(encoding="utf-8"))
     assert gov["postavke"]["priprema"]["filtar_hz"] == 80 and gov["postavke"]["priprema"]["pojacano_db"] > 0
     assert gov["postavke"]["ciscenje"] == {"metoda": "spektar", "glas_iz_ociscenog": False}
+    # M19.1b4c (0.99.53): u buci i dopuna propuštenog govora (rupe pregledane, zapis u grupiranju)
+    assert gov["postavke"]["dopuna"] == {"prag": G.DOPUNA_PRAG, "min_slicnost": G.DOPUNA_MIN_SLICNOST}
+    assert "rupa_s" in gov["grupiranje"]["dopuna"]
+    assert ("Tihi govor u buci: dopunjeno" in r.stdout) == (gov["grupiranje"]["dopuna"]["komada"] > 0)
     assert 2 <= len(gov["govornici"]) <= 4, r.stdout
-    r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_PRIPREMA": "0", "SHOFE_GOVORNICI_CISCENJE": ""})
+    r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_PRIPREMA": "0", "SHOFE_GOVORNICI_CISCENJE": "",
+                                       "SHOFE_GOVORNICI_DOPUNA": ""})
     assert "filtar niskih" not in r.stdout and "buka oduzeta" not in r.stdout
     gov = json.loads((proj / "govornici.json").read_text(encoding="utf-8"))
     assert gov["postavke"]["priprema"] is None and gov["postavke"]["ciscenje"] is None
+    assert gov["postavke"]["dopuna"] is None and "dopuna" not in gov["grupiranje"]
 
 
 # ---------------------------------------------------------------- tihi govornik u buci (M18.4b1b)

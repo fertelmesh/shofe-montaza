@@ -362,14 +362,15 @@ def _sherpa(samples, seg, emb, threads, korak, num_clusters=-1, threshold=PRAG):
 
 
 def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None, do_refine=True, korak=None,
-            spoji=SPOJI, info=None, samples_seg=None):
+            spoji=SPOJI, info=None, samples_seg=None, dopuna=None):
     """samples: mono float32 16 kHz. Vrati [(od, do, indeks_govornika)] po vremenu.
     korak: pomak prozora segmentacije u s (None = po duljini snimke, vidi korak_za).
     Sherpa-onnx uvijek grupira sitno (prag `threshold`), pa grupiraj() spaja grozdove do `n_speakers` ili po
     pragu `spoji`, i refine() prebaci krivo pripisane odsječke. do_refine=False: samo sherpa-onnx kao prije
     M9.1b (s `n_speakers` u njegovom grupiranju). info (dict): ovdje se upiše kako su grozdovi spojeni.
     samples_seg (M18.4b1b): drugi zvuk iste duljine (očišćen od buke) za sherpa-onnx (segmentacija i sitno
-    grupiranje); glasovi za grupiraj() i refine() i dalje iz `samples`."""
+    grupiranje); glasovi za grupiraj() i refine() i dalje iz `samples`.
+    dopuna (M19.1b4c): postavke dopune propuštenog govora (_dopuna_postavke); None = iz SHOFE_GOVORNICI_DOPUNA."""
     seg, emb = models or ensure_models()
     threads = threads or max(1, min(8, (os.cpu_count() or 2)))
     if len(samples) < SR:  # kraće od 1 s: nema se što dijeliti
@@ -400,7 +401,7 @@ def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None,
     if info is not None and os.environ.get("SHOFE_GOVORNICI_DIJAG"):  # M19.1b: razina „grupirano” (prije refine)
         info["grupirani_odsjecci"] = [[round(s, 2), round(e, 2), k] for s, e, k in raw]
     raw = refine(samples, raw, emb, threads, embs=embs, info=info)
-    post = _dopuna_postavke()   # M19.1b4c: samo mjerenje (SHOFE_GOVORNICI_DOPUNA), inače isto
+    post = dopuna if dopuna is not None else _dopuna_postavke()   # M19.1b4c (main: zadano u buci)
     if post and zadani is None:
         raw = dopuni(samples, zseg, raw, embs, seg, emb, threads, post=post, info=info, ex=ex)
     return raw
@@ -1181,6 +1182,10 @@ def refine(samples, raw, emb_model, threads=2, min_len=1.0, margin=0.05, rounds=
 # od nekog govornika) propusti tihi govor (AMI EN2002a + 10 dB: 144 rečenice bez ijednog odsječka). Ovdje isti model
 # vlastitim pokretanjem (onnxruntime, dolazi s faster-whisperom) samo u rupama između odsječaka: govor = 1 − p(nitko)
 # ≥ prag (niži od argmaxa), komad ≥ DOPUNA_MIN_S dobije govornika čijem je prosječnom glasu najbliži.
+# Mjereno (ručno pokretanje 49445510163): EN2002a + 5 dB duge 49 → 55 % (najtiši 10 → 47 %), + 10 dB 80 → 81 %
+# (bez govornika 144 → 61), ES2002a + 10 dB, tišina i VoxPopuli isti → **zadano 0.99.53, samo u buci** (kad se
+# zbog tutnjave uključi filtar niskih, M19.1b4b); prag 0,2 lošiji (−1, kratke ES2002a −3).
+DOPUNA_ZADANO_U_BUCI = True
 DOPUNA_ENV = "SHOFE_GOVORNICI_DOPUNA"
 DOPUNA_PRAG = 0.3       # vjerojatnost govora u rupi (argmax ≈ 0,5–0,6 kad su govornici razdvojeni)
 DOPUNA_RUPA_S = 0.4     # kraće rupe između odsječaka se ne gledaju
@@ -1193,13 +1198,15 @@ SEG_POLJE = 991         # receptive_field_size
 SEG_PROZOR = 160000     # 10 s
 
 
-def _dopuna_postavke():
-    """SHOFE_GOVORNICI_DOPUNA: prazno / 0 = isključeno (zadano), 1 / da = prag DOPUNA_PRAG, broj = prag govora,
-    „prag,min_slicnost” = oboje. → rječnik ili None."""
+def _dopuna_postavke(u_buci=False):
+    """SHOFE_GOVORNICI_DOPUNA: prazno = zadano (0.99.53: uključeno samo `u_buci`), 0 = isključeno, 1 / da = prag
+    DOPUNA_PRAG uvijek, broj = prag govora, „prag,min_slicnost” = oboje. → rječnik ili None."""
     v = os.environ.get(DOPUNA_ENV, "").strip().lower()
-    if not v or v in ("0", "ne", "no", "false", "off", "staro"):
-        return None
     out = {"prag": DOPUNA_PRAG, "min_slicnost": DOPUNA_MIN_SLICNOST}
+    if not v:
+        return dict(out) if (u_buci and DOPUNA_ZADANO_U_BUCI) else None
+    if v in ("0", "ne", "no", "false", "off", "staro"):
+        return None
     if v not in ("1", "da", "true", "on"):
         for kljuc, x in zip(("prag", "min_slicnost"), v.replace(";", ",").split(",")):
             try:
@@ -1568,15 +1575,20 @@ def main():
               + " (zvuk videa ostaje isti).")
     print(f"Tražim govornike u {fmt_time(dur)} zvuka...")
     korak = korak_za(dur, a.korak)
+    dopuna = _dopuna_postavke(u_buci=priprema is not None)
     info = {}
     raw = diarize(samples, n_speakers=a.broj, threshold=a.prag, models=models, korak=korak, spoji=a.spoji,
-                  info=info, samples_seg=None if zseg is samples else zseg)
+                  info=info, samples_seg=None if zseg is samples else zseg, dopuna=dopuna or False)
     segs = relabel(raw)
     if info.get("tihi"):
         print("Tihi sudionik: " + "; ".join(f"{t['govori_s']:.0f} s govora u {len(t['clanovi'])} kratkih komada "
                                             f"jednog glasa → svoj govornik"
                                             + (f" (umjesto dva skoro ista glasa, {t['umjesto_para']:.2f})"
                                                if "umjesto_para" in t else "") for t in info["tihi"]))
+    dp = info.get("dopuna") or {}
+    if dp.get("komada"):
+        print(f"Tihi govor u buci: dopunjeno {dp['komada']} komada ({dp['s']:.0f} s) koje prvo traženje nije čulo "
+              f"→ govornik najsličnijeg glasa.")
     rf = info.get("refine") or {}
     if rf.get("buka_dodatak"):
         print(f"Glas u buci manje pouzdan (sličnost dugih odsječaka svom govorniku {rf['slicnost_dugih']:.2f}) → "
@@ -1602,7 +1614,8 @@ def main():
                      "modeli": {"segmentacija.onnx": MODELS["segmentacija.onnx"][2],
                                 GLASOVI[glas][0]: GLASOVI[glas][3]},
                      "glas": glas,
-                     "centar": centar or None},
+                     "centar": centar or None,
+                     "dopuna": dopuna},
         "trajanje_s": round(took, 1),
         "ukupno_s": round(od_pocetka(), 1),   # M18.1c: cijeli korak s učitavanjem (plan.py: koliko je karta trajala)
         "govornici": speaker_stats(segs, imena),
