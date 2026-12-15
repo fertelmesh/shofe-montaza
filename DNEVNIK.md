@@ -2461,4 +2461,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Novo (proizvod, 0.99.52, zadano):** kad tutnjava nadjača govor, govornici.py: filtar niskih 80 Hz + glasnoća i za segmentaciju oduzeta stalna buka (glas bez oduzimanja); bez tutnjave ništa. `SHOFE_GOVORNICI_PRIPREMA=0` = staro, `SHOFE_GOVORNICI_CISCENJE=0` = samo filtar. SKILL.md, README. ODLUKE.md.
 - Testovi: `test_govornici.py` (zadano samo u buci, prekidači 0, pravi model u buci auta s filtrom i čišćenjem), `test_nacini_govornika.py` +2 (uzrok krive kratke, brojanje u ocjeni i tablici; workflow sa `sat`). Lokalno s modelima: govornici, načini, pravi, refine, grupiranje, razine, verzija — 110 zelenih.
 - Za Marka: ništa novo. Ako su ti na snimci iz auta govornici lošiji nego prije, reci — staro je `SHOFE_GOVORNICI_PRIPREMA=0`.
-- Sljedeće: M19.1b4c (ostatak segmentacije u buci: 144 rečenice bez govornika, kratki odgovori spojeni u tuđi odsječak).
+- PR #240. Sljedeće: M19.1b4c (ostatak segmentacije u buci: 144 rečenice bez govornika, kratki odgovori spojeni u tuđi odsječak).
