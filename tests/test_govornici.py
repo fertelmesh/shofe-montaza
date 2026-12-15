@@ -506,4 +506,4 @@ def test_workflowi_s_glasom():
     assert "SHOFE_GOVORNICI_GLAS: ${{ matrix.glas }}" in wf and "grupiranje-paketi-${{ matrix.glas }}" in wf
     wf = (ROOT / ".github" / "workflows" / "govornici.yml").read_text(encoding="utf-8")
     assert "SHOFE_GOVORNICI_GLAS: ${{ inputs.glas || '' }}" in wf
-    assert wf.count("inputs.poslovi || 'mjeri,sat,ami'") == 3
+    assert wf.count("inputs.poslovi || 'mjeri,sat,ami,asr'") == 4   # M19.2a: i posao asr
