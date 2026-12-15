@@ -362,14 +362,15 @@ def _sherpa(samples, seg, emb, threads, korak, num_clusters=-1, threshold=PRAG):
 
 
 def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None, do_refine=True, korak=None,
-            spoji=SPOJI, info=None, samples_seg=None):
+            spoji=SPOJI, info=None, samples_seg=None, dopuna=None):
     """samples: mono float32 16 kHz. Vrati [(od, do, indeks_govornika)] po vremenu.
     korak: pomak prozora segmentacije u s (None = po duljini snimke, vidi korak_za).
     Sherpa-onnx uvijek grupira sitno (prag `threshold`), pa grupiraj() spaja grozdove do `n_speakers` ili po
     pragu `spoji`, i refine() prebaci krivo pripisane odsječke. do_refine=False: samo sherpa-onnx kao prije
     M9.1b (s `n_speakers` u njegovom grupiranju). info (dict): ovdje se upiše kako su grozdovi spojeni.
     samples_seg (M18.4b1b): drugi zvuk iste duljine (očišćen od buke) za sherpa-onnx (segmentacija i sitno
-    grupiranje); glasovi za grupiraj() i refine() i dalje iz `samples`."""
+    grupiranje); glasovi za grupiraj() i refine() i dalje iz `samples`.
+    dopuna (M19.1b4c): postavke dopune propuštenog govora (_dopuna_postavke); None = iz SHOFE_GOVORNICI_DOPUNA."""
     seg, emb = models or ensure_models()
     threads = threads or max(1, min(8, (os.cpu_count() or 2)))
     if len(samples) < SR:  # kraće od 1 s: nema se što dijeliti
@@ -399,7 +400,11 @@ def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None,
     raw = grupiraj(raw, embs, n=n_speakers, spoji=spoji, info=info)
     if info is not None and os.environ.get("SHOFE_GOVORNICI_DIJAG"):  # M19.1b: razina „grupirano” (prije refine)
         info["grupirani_odsjecci"] = [[round(s, 2), round(e, 2), k] for s, e, k in raw]
-    return refine(samples, raw, emb, threads, embs=embs, info=info)
+    raw = refine(samples, raw, emb, threads, embs=embs, info=info)
+    post = dopuna if dopuna is not None else _dopuna_postavke()   # M19.1b4c (main: zadano u buci)
+    if post and zadani is None:
+        raw = dopuni(samples, zseg, raw, embs, seg, emb, threads, post=post, info=info, ex=ex)
+    return raw
 
 
 ODSJECCI_ENV = "SHOFE_GOVORNICI_ODSJECCI"
@@ -1172,6 +1177,162 @@ def refine(samples, raw, emb_model, threads=2, min_len=1.0, margin=0.05, rounds=
     return [tuple(x) for x in segs]
 
 
+# M19.1b4c (ODLUKE.md): dopuna propuštenog govora — mjerni prekidač SHOFE_GOVORNICI_DOPUNA. U buci auta
+# segmentacija sherpa-onnxa (argmax powerseta pyannote segmentation-3.0: govor tek kad je „nitko” manje vjerojatan
+# od nekog govornika) propusti tihi govor (AMI EN2002a + 10 dB: 144 rečenice bez ijednog odsječka). Ovdje isti model
+# vlastitim pokretanjem (onnxruntime, dolazi s faster-whisperom) samo u rupama između odsječaka: govor = 1 − p(nitko)
+# ≥ prag (niži od argmaxa), komad ≥ DOPUNA_MIN_S dobije govornika čijem je prosječnom glasu najbliži.
+# Mjereno (ručno pokretanje 49445510163): EN2002a + 5 dB duge 49 → 55 % (najtiši 10 → 47 %), + 10 dB 80 → 81 %
+# (bez govornika 144 → 61), ES2002a + 10 dB, tišina i VoxPopuli isti → **zadano 0.99.53, samo u buci** (kad se
+# zbog tutnjave uključi filtar niskih, M19.1b4b); prag 0,2 lošiji (−1, kratke ES2002a −3).
+DOPUNA_ZADANO_U_BUCI = True
+DOPUNA_ENV = "SHOFE_GOVORNICI_DOPUNA"
+DOPUNA_PRAG = 0.3       # vjerojatnost govora u rupi (argmax ≈ 0,5–0,6 kad su govornici razdvojeni)
+DOPUNA_RUPA_S = 0.4     # kraće rupe između odsječaka se ne gledaju
+DOPUNA_MIN_S = 0.4      # najkraći dopunjeni komad govora
+DOPUNA_SPOJI_S = 0.3    # kraći prekid unutar dopunjenog komada se zatvori
+DOPUNA_GLAS_S = 1.0     # glas komada iz barem toliko zvuka (kraći komad: proširi se unutar rupe)
+DOPUNA_MIN_SLICNOST = 0.1   # glas komada toliko sličan barem jednom govorniku, inače se ne pripiše (šum)
+SEG_POMAK = 270         # uzoraka između okvira segmentation-3.0 (metapodaci modela: receptive_field_shift)
+SEG_POLJE = 991         # receptive_field_size
+SEG_PROZOR = 160000     # 10 s
+
+
+def _dopuna_postavke(u_buci=False):
+    """SHOFE_GOVORNICI_DOPUNA: prazno = zadano (0.99.53: uključeno samo `u_buci`), 0 = isključeno, 1 / da = prag
+    DOPUNA_PRAG uvijek, broj = prag govora, „prag,min_slicnost” = oboje. → rječnik ili None."""
+    v = os.environ.get(DOPUNA_ENV, "").strip().lower()
+    out = {"prag": DOPUNA_PRAG, "min_slicnost": DOPUNA_MIN_SLICNOST}
+    if not v:
+        return dict(out) if (u_buci and DOPUNA_ZADANO_U_BUCI) else None
+    if v in ("0", "ne", "no", "false", "off", "staro"):
+        return None
+    if v not in ("1", "da", "true", "on"):
+        for kljuc, x in zip(("prag", "min_slicnost"), v.replace(";", ",").split(",")):
+            try:
+                out[kljuc] = float(x.replace(":", "."))
+            except ValueError:
+                pass
+    if not 0 < out["prag"] < 1:
+        out["prag"] = DOPUNA_PRAG
+    return out
+
+
+def rupe(raw, trajanje, min_s=DOPUNA_RUPA_S):
+    """Dijelovi snimke koje ne pokriva nijedan odsječak, dulji od min_s → [(od, do)]."""
+    out, kraj = [], 0.0
+    for s, e, _ in sorted(raw):
+        if s - kraj >= min_s:
+            out.append((kraj, s))
+        kraj = max(kraj, e)
+    if trajanje - kraj >= min_s:
+        out.append((kraj, trajanje))
+    return out
+
+
+def _prozori_rupe(od, do, trajanje, prozor=SEG_PROZOR / SR):
+    """Početci prozora od 10 s koji pokrivaju rupu s barem ~1 s okoline (kratka rupa: jedan prozor u sredini)."""
+    if do - od <= prozor - 2:
+        poc = [(od + do) / 2 - prozor / 2]
+    else:
+        poc, t = [], od - 1
+        while True:
+            poc.append(t)
+            if t + prozor >= do + 1:
+                break
+            t += prozor / 2
+    return sorted({round(min(max(0.0, p), max(0.0, trajanje - prozor)), 3) for p in poc})
+
+
+def vjerojatnost_govora(sesija, x, od, do):
+    """1 − p(nitko) iz segmentation-3.0 za okvire unutar [od, do) → (vremena središta okvira, vjerojatnosti).
+    Prozori se preklapaju → prosjek po okviru."""
+    import numpy as np
+    trajanje = len(x) / SR
+    ime = sesija.get_inputs()[0].name
+    zbroj, broj = {}, {}
+    for p in _prozori_rupe(od, do, trajanje):
+        a = int(round(p * SR))
+        w = np.zeros(SEG_PROZOR, np.float32)
+        dio = x[a:a + SEG_PROZOR]
+        w[:len(dio)] = dio
+        y = sesija.run(None, {ime: w[None, None, :]})[0][0]
+        govor = 1.0 - np.exp(y[:, 0])
+        for i, g in enumerate(govor):
+            t = (a + i * SEG_POMAK + SEG_POLJE / 2) / SR
+            if od <= t < do and a + i * SEG_POMAK < a + len(dio):
+                k = round(t, 4)
+                zbroj[k] = zbroj.get(k, 0.0) + float(g)
+                broj[k] = broj.get(k, 0) + 1
+    t = sorted(zbroj)
+    return np.array(t, np.float64), np.array([zbroj[k] / broj[k] for k in t], np.float32)
+
+
+def komadi_govora(t, p, prag, min_s=DOPUNA_MIN_S, spoji_s=DOPUNA_SPOJI_S, korak=SEG_POMAK / SR):
+    """Uzastopni okviri s p ≥ prag → [(od, do)]; prekidi < spoji_s se zatvore, komadi < min_s odbace."""
+    out = []
+    for ti, pi in zip(t, p):
+        if pi < prag:
+            continue
+        a, b = ti - korak / 2, ti + korak / 2
+        if out and a - out[-1][1] < spoji_s:
+            out[-1][1] = b
+        else:
+            out.append([a, b])
+    return [(round(a, 3), round(b, 3)) for a, b in out if b - a >= min_s]
+
+
+def _sesija_segmentacije(seg, threads):
+    import onnxruntime as ort
+    o = ort.SessionOptions()
+    o.intra_op_num_threads = max(1, threads)
+    o.inter_op_num_threads = 1
+    o.log_severity_level = 3
+    return ort.InferenceSession(str(seg), sess_options=o, providers=["CPUExecutionProvider"])
+
+
+def dopuni(samples, zseg, raw, embs, seg, emb_model, threads=2, post=None, info=None, sesija=None, ex=None):
+    """M19.1b4c (mjerni prekidač): govor u rupama između odsječaka (vlastita segmentacija s nižim pragom na `zseg`)
+    → novi odsječci govornika s najbližim prosječnim glasom (glas iz `samples`). embs poravnati s raw (None = kratak)."""
+    import numpy as np
+    post = post or _dopuna_postavke()
+    if not post or not raw:
+        return raw
+    sums = {}
+    for (s, e, k), v in zip(raw, embs):
+        if v is not None:
+            sums[k] = sums.get(k, 0) + v * (e - s)
+    cent = {k: _unit(c) for k, c in sums.items() if np.linalg.norm(c) > 1e-6}
+    if not cent:
+        return raw
+    trajanje = len(samples) / SR
+    sesija = sesija or _sesija_segmentacije(seg, threads)
+    ex = ex or _embedder(emb_model, threads)
+    novi, odbijeno, pregledano = [], 0, 0.0
+    for a, b in rupe(raw, trajanje):
+        pregledano += b - a
+        t, p = vjerojatnost_govora(sesija, zseg, a, b)
+        for s, e in komadi_govora(t, p, post["prag"]):
+            s, e = max(a, s), min(b, e)
+            if e - s < DOPUNA_MIN_S:
+                continue
+            gs, ge = s, e
+            if ge - gs < DOPUNA_GLAS_S:   # glas iz barem 1 s, ali samo unutar rupe (ne tuđi odsječak)
+                fali = (DOPUNA_GLAS_S - (ge - gs)) / 2
+                gs, ge = max(a, gs - fali), min(b, ge + fali)
+            v = _embed(ex, samples, gs, ge)
+            sims = {k: float(c @ v) for k, c in cent.items()}
+            best = max(sims, key=sims.get)
+            if sims[best] < post["min_slicnost"]:
+                odbijeno += 1
+                continue
+            novi.append((float(s), float(e), best))
+    if info is not None:
+        info["dopuna"] = {"prag": post["prag"], "min_slicnost": post["min_slicnost"], "rupa_s": round(pregledano, 1),
+                          "komada": len(novi), "s": round(float(sum(e - s for s, e, _ in novi)), 1), "odbijeno": odbijeno}
+    return sorted(list(raw) + novi)
+
+
 def relabel(raw):
     """Indekse modela → G1, G2… redom prvog javljanja. Vrati odsječke s 'govornik'."""
     names = {}
@@ -1414,15 +1575,20 @@ def main():
               + " (zvuk videa ostaje isti).")
     print(f"Tražim govornike u {fmt_time(dur)} zvuka...")
     korak = korak_za(dur, a.korak)
+    dopuna = _dopuna_postavke(u_buci=priprema is not None)
     info = {}
     raw = diarize(samples, n_speakers=a.broj, threshold=a.prag, models=models, korak=korak, spoji=a.spoji,
-                  info=info, samples_seg=None if zseg is samples else zseg)
+                  info=info, samples_seg=None if zseg is samples else zseg, dopuna=dopuna or False)
     segs = relabel(raw)
     if info.get("tihi"):
         print("Tihi sudionik: " + "; ".join(f"{t['govori_s']:.0f} s govora u {len(t['clanovi'])} kratkih komada "
                                             f"jednog glasa → svoj govornik"
                                             + (f" (umjesto dva skoro ista glasa, {t['umjesto_para']:.2f})"
                                                if "umjesto_para" in t else "") for t in info["tihi"]))
+    dp = info.get("dopuna") or {}
+    if dp.get("komada"):
+        print(f"Tihi govor u buci: dopunjeno {dp['komada']} komada ({dp['s']:.0f} s) koje prvo traženje nije čulo "
+              f"→ govornik najsličnijeg glasa.")
     rf = info.get("refine") or {}
     if rf.get("buka_dodatak"):
         print(f"Glas u buci manje pouzdan (sličnost dugih odsječaka svom govorniku {rf['slicnost_dugih']:.2f}) → "
@@ -1448,7 +1614,8 @@ def main():
                      "modeli": {"segmentacija.onnx": MODELS["segmentacija.onnx"][2],
                                 GLASOVI[glas][0]: GLASOVI[glas][3]},
                      "glas": glas,
-                     "centar": centar or None},
+                     "centar": centar or None,
+                     "dopuna": dopuna},
         "trajanje_s": round(took, 1),
         "ukupno_s": round(od_pocetka(), 1),   # M18.1c: cijeli korak s učitavanjem (plan.py: koliko je karta trajala)
         "govornici": speaker_stats(segs, imena),

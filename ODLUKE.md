@@ -2,6 +2,22 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-15 — M19.1b4c1: dopuna propuštenog govora u buci — segmentation-3.0 s nižim pragom samo u rupama (0.99.53, zadano samo u buci)
+- **Pitanje (M19.1b4b):** uz filtar + čišćenje EN2002a + 10 dB ima još 144 rečenice bez ijednog odsječka (+ 5 dB 347). Sherpa-onnx dekodira powerset segmentation-3.0 argmaxom: okvir je govor tek kad je neki govornik vjerojatniji od „nitko”, a tih govor u buci ostane ispod toga. Praga u sherpa-onnxu nema.
+- **Opcije:** (a) cijelu segmentaciju vlastitim pokretanjem modela s nižim pragom (pyannote binarizacija s histerezom) — zamjena cijelog lanca sherpa-onnxa, veći posao i rizik za tišinu; (b) **samo rupe između nađenih odsječaka**: isti model (onnxruntime, već dolazi s faster-whisperom, MIT) na prozorima od 10 s oko rupe, govor = 1 − p(nitko) ≥ prag, komad ≥ 0,4 s dobije govornika najbližeg prosječnog glasa (nakon refine) — lanac netaknut, dodaje se samo ono što je propušteno; (c) VAD (npr. Silero) u rupama — još jedan model, a segmentation-3.0 već „čuje” govor ispod argmaxa. → (b).
+- **Mjerenje (ručno pokretanje 49445510163 na grani, `--broj` zadan, isti razgovori zadano i s varijantama; duge bez preklopa · kratke · bez govornika · najlošiji):**
+  | snimka | 0.99.52 | dopuna prag 0,3 | dopuna prag 0,2 |
+  |---|---|---|---|
+  | AMI EN2002a + 10 dB | 80 % · 27 % · 144 · A 70 % | **81 %** · 31 % · **61** · 76 % | 80 % · 32 % · 38 · 75 % |
+  | AMI EN2002a + 5 dB | 49 % · 20 % · 347 · A 10 % | **55 %** · 25 % · **180** · **47 %** | 55 % · 27 % · 104 · 43 % |
+  | AMI ES2002a + 10 dB | 96 % · 46 % · 19 | 96 % · 46 % · 11 | 96 % · **43 %** · 6 |
+  | AMI EN2002a tišina | 98 % · 36 % · 17 | 98 % · 36 % · 13 | 98 % · 37 % · 7 |
+  | VoxPopuli 2m / + 10 / + 5 dB (10 min) | 100 / 100 / 100 %, kratke 5 / 4 / 3 od 5 | isto | isto |
+  Brzina u buci ~20 % sporije (EN2002a + 10 dB 119 → 145 s; dva pokretanja istog CI-ja), RAM isti.
+- **Što ostaje:** krive kratke na AMI-ju su većinom „u tuđem odsječku” (+ 10 dB 464 → 484 — dopunjeni komad uz tuđi odsječak) i ukupni cilj ≥ 90 % (81 %) nije dosegnut: segmentacija spoji kratki odgovor s tuđim govorom → M19.1b4c2.
+- **Odluka (0.99.53):** dopuna s pragom 0,3 **zadana kad se zbog tutnjave uključi filtar niskih** (isti uvjet kao M19.1b4b); bez tutnjave ništa (u tišini bi bila neutralna, ali nema potrebe). Prag 0,2 nalazi više, ali je kratke ES2002a −3 i duge EN2002a + 10 dB −1. Glas nesličan svima (< 0,1) se ne pripiše. `SHOFE_GOVORNICI_DOPUNA=0` = do 0.99.52; `=1 | prag | prag,min_slicnost` = mjerenje i bez tutnjave.
+- Bez nove ovisnosti: onnxruntime (MIT) već dolazi s faster-whisperom; model isti (pyannote segmentation-3.0, MIT). Izvori: pyannote segmentation-3.0 (powerset, 7 razreda, https://huggingface.co/pyannote/segmentation-3.0); Plaquet i Bredin, „Powerset multi-class cross entropy loss for neural speaker diarization” (Interspeech 2023, https://arxiv.org/abs/2310.13025); metapodaci ONNX-a iz sherpa-onnxa (receptive_field_shift 270, size 991, prozor 160000).
+
 ## 2026-12-15 — M19.1b4b: filtar niskih + čišćenje buke za segmentaciju zadani u buci auta (0.99.52, samo uz jaku tutnjavu)
 - **Pitanje (M19.1b4a):** s današnjim grupiranjem filtar niskih 80 Hz u buci auta pomaže (EN2002a + 10 dB 64 → 76 %), ali VoxPopuli 2m + 5 dB izgubi 2 / 5 kratkih. Prije zadanog: filtar + čišćenje, filtar + refine prema pouzdanosti, sat razgovora u buci (60 min) i zašto se gube kratke.
 - **Novo (mjerenje):** `govornici.yml` — varijante i u poslu `sat` (2m_sat_buka10, 2m_sat); `mjerenje_govornika.py` — **uzrok krive kratke rečenice**: „bez odsječka”, „u tuđem odsječku” (odsječak koji je pokriva proteže se ≥ 1 s izvan nje — segmentacija ju je spojila s okolnim govorom, glas tu ne pomaže) ili „svoj odsječak” (odsječak je uglavnom sama rečenica, a dobio je krivog govornika — glas / grupiranje); ispis po snimci i stupac u „Usporedbi načina”.
