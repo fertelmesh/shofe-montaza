@@ -2,6 +2,24 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-15 — M19.2c3a: s pravim prepoznavanjem nijedno pravilo pripisivanja riječi u preklopu ni upadice nije bolje od zadanog — ostatak je segmentacija (mjerenje, proizvod isti 0.99.56)
+- **Pitanje (M19.2c1/c2):** pravilo `stane` (M18.4b3c) i pravilo upadice (M18.4b3) ugođeni su na „savršenom transkriptu” AMI-ja, u kojem svaka potvrda preko tuđe rečenice postoji kao riječ. Whisper u preklopu piše uglavnom jedan tok. Je li uz pravo prepoznavanje neki drugi način bolji — i mogu li pravila uopće popraviti preostale miješane titlove?
+- **Mjerenje:** novi posao `preklop` u `govornici.yml` — bez novog prepoznavanja skine najnoviji artefakt `govornici-asr` (riječi whispera, govornici.json, referenca) i za svaki način izračuna titl (`mjerenje_govornika.py asr-preklop`, ~1 min umjesto ~80). Načini: `stane` (zadano), `najvece` (do 0.99.46), `kraci`, `stane` uz toleranciju 0,2 / 0,3 s, novi mjerni `dubina` (odsječak u kojem je riječ najdublje) i `prijelaz` (`stane` kad jedan odsječak leži u drugome, `dubina` kad se samo djelomično preklapaju — prijelaz govornika), bez pravila upadice, upadica do 3 riječi / 1,5 s. Uz to dijagnoza svake krive riječi u preklopu: ima li pravi govornik odsječak koji je pokriva (pravilo je moglo izabrati dobro) ili ga segmentacija nije čula. Pokretanje 49662471057 na artefaktu 49637080446 (#249, 10 min po snimci):
+
+  | snimka | stane (zadano) | najvece | kraci | dubina | prijelaz | bez upadice | referenca: stane → prijelaz |
+  |---|---|---|---|---|---|---|---|
+  | EN2002a | **13 %** (33 / 248) | 16 % | 14 % | 15 % | 13 % | 13 % (33 / 261) | 28 → 31 % |
+  | EN2002a + 10 dB | 14 % (25) | 14 % (24) | 15 % | 14 % (24) | 13 % (23) | 14 % | 31 → 30 % |
+  | ES2002a · + 10 dB | 1 % · 2 % | isto | isto | isto | isto | isto | 14 → 15 % |
+  | IS1009a | 5 % (9) | 5 % (8) | 5 % | 5 % (8) | 5 % | 5 % (8) | 25 → 26 % |
+  | TS3003a | 2 % (3) | isto | isto | isto | isto | isto | 7 → 7 % |
+  | **ukupno** | **76 / 1115** | 78 / 1089 | 78 / 1122 | 76 / 1092 | 74 / 1122 | 75 / 1147 | |
+
+  Tolerancija 0,2 / 0,3 s: 77; upadica 3 riječi: 76. Krive riječi u preklopu (zadano): EN2002a 94 — **56 s odsječkom pravog govornika** (gotovo sve na prijelazu: segmentacija razmaže granicu 2–3 s, npr. A 0,0–6,1 s i D 3,6–11,0 s, a whisper „Yeah, exactly. Look at all this stuff” napiše kao jedan tok), **38 bez njega**; EN2002a + 10 dB 8 / 69; ES2002a 13 / 11; IS1009a 17 / 22; TS3003a 0 / 4.
+- **Odluka:** proizvod isti — `stane` ostaje zadano. Najbolji `prijelaz` je 2 titla od 1115 bolji (šum), a na titlu reference gori (EN2002a 28 → 31 %); `dubina` i `najvece` gori na EN2002a. Pravila su iscrpljena: polovica preostalih miješanih titlova su riječi bez para u referenci (šum poravnanja, M19.2c2), a krive riječi u preklopu su na prijelazima gdje segmentacija daje oba govornika (pravilo bez zvuka ne zna gdje je granica u toku whispera) ili gdje pravog govornika uopće nema (u buci 90 %). Popravak bi trebao govornika po riječi iz zvuka (vjerojatnost govornika segmentation-3.0 u vremenu riječi), ne iz granica odsječaka — za 1–5 % miješanih titlova na tri od četiri sastanka to nije sljedeća najveća rupa. `dubina` / `prijelaz` ostaju kao mjerni prekidači (`SHOFE_GOVORNICI_PREKLOP`).
+- **Alternative:** govornik riječi iz okvira segmentation-3.0 (powerset vjerojatnosti po 17 ms) u vremenu riječi — moguće, ali vrijeme riječi whispera u preklopu nije točno (M19.2c1: „kriv: vrijeme” 0 znači da se vrijeme poklapa s odsječcima, ne i sa zvukom), a dobit je najviše ~1 % titlova; podjela toka whispera na kraju rečenice unutar prijelaza — isto pravilo bez zvuka.
+- **Izvori:** AMI Meeting Corpus (CC BY 4.0) https://groups.inf.ed.ac.uk/ami/corpus/ ; pyannote segmentation-3.0 (MIT) https://huggingface.co/pyannote/segmentation-3.0 ; actions/download-artifact (artefakt drugog pokretanja, `run-id`) https://github.com/actions/download-artifact#download-artifacts-from-other-workflow-runs-or-repositories
+
 ## 2026-12-15 — M19.2c2a: skraćenice u poravnanju nisu „pola miješanih titlova” — AMI klitiku većinom ne piše kao zasebnu riječ s vremenom
 - **Pitanje (M19.2c1):** primjeri miješanih titlova „bez para” su skraćenice („We've”, „I don't know”) → je li pola miješanih titlova prepoznavanja artefakt poravnanja s AMI referencom?
 - **Mjerni alat:** `poravnaj_asr` nakon parova istog teksta: riječ prepoznavanja = dvije susjedne riječi reference istog govornika (razmak ≤ 0,3 s) koje zajedno daju isti tekst, i obrnuto (dvije susjedne riječi prepoznavanja = jedna riječ reference, „every one” = „everyone”); isti zapis nosi i staro poravnanje (`bez_skracenica`), pa je staro → novo s istim prepoznavanjem.

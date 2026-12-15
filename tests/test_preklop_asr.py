@@ -128,3 +128,15 @@ def test_dubina_i_prijelaz():
     assert govornici._govornik_preklopa(aha, [a, b], "prijelaz") == ("G2", True)
     assert govornici._govornik_preklopa(aha, [a, b], "dubina")[0] == "G1"
     assert govornici._nacin_preklopa("prijelaz") == "prijelaz" and govornici._nacin_preklopa("dubina") == "dubina"
+
+
+def test_primjeri_bez_para():
+    # referenca bez klitike („n't” bez vremena je otpala) → „don't” prepoznavanja nema para
+    ref = [_r("I", 0.0, 0.2, "A"), _r("do", 0.25, 0.4, "A"), _r("know", 0.45, 0.8, "A")]
+    asr = [{"w": " I", "s": 0.0, "e": 0.2}, {"w": " don't", "s": 0.25, "e": 0.45}, {"w": " know", "s": 0.45, "e": 0.8}]
+    pr = mg.primjeri_bez_para(ref, asr)
+    assert len(pr) == 1 and pr[0].startswith("„don't” 0.25–0.45 → referenca: ")
+    assert "do[0.25–0.40 A]" in pr[0] and "know[0.45–0.80 A]" in pr[0]
+    # s klitikom uz „do” para ima → nema primjera
+    ref.insert(2, _r("n't", 0.4, 0.42, "A"))
+    assert mg.primjeri_bez_para(ref, asr) == []

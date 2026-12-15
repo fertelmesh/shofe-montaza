@@ -824,6 +824,28 @@ def uzroci_nacina_preklopa(zapisi):
     return out
 
 
+BEZ_PARA_DIJAG = ("dont", "its", "thats", "im")
+
+
+def primjeri_bez_para(ref_rijeci, asr, do_s=None, rijeci=BEZ_PARA_DIJAG, po_rijeci=2, okolo=1.0):
+    """M19.2c2b: kako referenca piše riječi koje prepoznavanje napiše, a poravnanje im ne nađe para („dont”, „its”):
+    za nekoliko takvih riječi prepoznavanja ispiše riječi reference ± `okolo` s (tekst, vrijeme, govornik)."""
+    do_s = float(do_s) if do_s else None
+    ref = sorted((r for r in ref_rijeci if do_s is None or float(r["e"]) <= do_s), key=lambda r: float(r["s"]))
+    asr = [w for w in asr if do_s is None or float(w["s"]) < do_s]
+    ws, _, _ = poravnaj_asr(asr, ref)
+    out, broj = [], {}
+    for w in ws:
+        n = _norm_rijec(w["t"])
+        if w.get("_par") is not None or n not in rijeci or broj.get(n, 0) >= po_rijeci:
+            continue
+        broj[n] = broj.get(n, 0) + 1
+        blizu = [r for r in ref if float(r["e"]) >= w["s"] - okolo and float(r["s"]) <= w["e"] + okolo]
+        out.append(f"„{w['t']}” {w['s']:.2f}–{w['e']:.2f} → referenca: " + " ".join(
+            f"{r['t']}[{float(r['s']):.2f}–{float(r['e']):.2f} {r['govornik']}]" for r in blizu))
+    return out
+
+
 def preklop_iz_datoteka(rad, ami=None):
     """M19.2c3a: `nacini_preklopa_asr` iz spremljenih datoteka posla `asr` (RAD/titl_asr.json, RAD/asr/transcript.json,
     RAD/govornici_auto.json; referenca.json iz AMI/<ime>/ ili RAD/) → RAD/preklop_asr.json. Bez novog prepoznavanja:
@@ -840,7 +862,9 @@ def preklop_iz_datoteka(rad, ami=None):
     minuta = zap.get("minuta") or 10
     np_ = nacini_preklopa_asr(_load(ref_p).get("rijeci") or [], _load(tr_p).get("words") or [],
                               _load(gp).get("odsjecci") or [], float(minuta) * 60 if minuta else None)
-    z = {"ime": ime, "minuta": minuta, "nacini_preklopa": np_}
+    z = {"ime": ime, "minuta": minuta, "nacini_preklopa": np_,
+         "primjeri_bez_para": primjeri_bez_para(_load(ref_p).get("rijeci") or [], _load(tr_p).get("words") or [],
+                                                float(minuta) * 60 if minuta else None)}
     (rad / "preklop_asr.json").write_text(json.dumps(z, ensure_ascii=False, indent=1), encoding="utf-8")
     if np_:
         print(f"{ime}: " + " · ".join(f"{n} {_pc(x['asr']['udio_mijesanih'])}" for n, x in np_["nacini"].items()))
@@ -2257,6 +2281,10 @@ def main(argv=None):
         print("Ćelija: prepoznavanje (miješanih / jedinica; bez nesigurnih; izgubljenih riječi uz potvrde) · "
               "referenca (savršen transkript)\n")
         print(tablica_nacina_preklopa(zap) or "nema rezultata")
+        pb = [f"- {z['ime']}: {x}" for z in zap for x in z.get("primjeri_bez_para") or []]
+        if pb:
+            print("\nRiječi prepoznavanja bez para i referenca oko njih (M19.2c2b):\n")
+            print("\n".join(pb))
         u = uzroci_nacina_preklopa(zap)
         if u:
             print("\nUzroci (prepoznavanje) i primjeri (* = riječ tuđeg govornika):\n")
