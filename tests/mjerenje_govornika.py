@@ -528,7 +528,8 @@ def asr_projekt(govor_dir, proj, minuta=None):
 
 def mjeri_asr(govor_dir, rad, minuta=10, jezik="en", argumenti=()):
     """M19.2a: govornici.py (zadano, bez --broj) na cijeloj snimci (ili govornici_auto.json iz `mjeri`), pa
-    transcribe.py kao kod Marka na prvih `minuta` minuta (`--jezik en`, bez Markova rječnika) i titl_asr."""
+    transcribe.py kao kod Marka na prvih `minuta` minuta (`--jezik en`; `--bez-rjecnika` isključi samo ispravak
+    imena, whisper i dalje dobije upit iz rječnika kao u proizvodu) i titl_asr."""
     govor_dir, rad = Path(govor_dir), Path(rad)
     rad.mkdir(parents=True, exist_ok=True)
     ref = _load(govor_dir / "referenca.json")

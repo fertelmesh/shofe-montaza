@@ -2,6 +2,28 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-15 — M19.2a: titl po govorniku s pravim prepoznavanjem govora — većina miješanja kod Marka ne postoji; nova rupa je prepoznavanje u buci auta
+- **Pitanje:** sve brojke titla po govorniku (M18.4b3: miješanih 9–29 % sa stvarnim govornicima, 4–16 % sa savršenim) računate su iz *savršenog transkripta* AMI-ja, koji ima i svaku potvrdu preko tuđe rečenice. Ograda iz M18.4b3b: whisper takve riječi često ne napiše. Koliko je titlova miješano u titlu kakav Marko stvarno dobije — prije nego M19.2 krene popravljati govornika riječi u preklopu?
+- **Mjerenje (proizvod isti 0.99.53):** `mjerenje_govornika.py asr` — govornici.py (zadano, bez `--broj`) na cijelom sastanku, transcribe.py kao kod Marka (whisper large-v3-turbo, `--jezik en`, `--bez-rjecnika`) na prvih 10 min; svaka riječ prepoznavanja dobije pravog govornika poravnanjem s oznakama (neiskorištena riječ reference istog teksta ± 0,3 s; bez nje govornik po vremenu; > 2 s od svih „?”). Isti `statistika_titla` kao M18.4b3 i, za usporedbu, ista mjera na riječima reference u istih 10 min. Posao `asr` u `govornici.yml` (ulaz `asr_minuta`), ~3–5 min prepoznavanja po sastanku na 4 vCPU.
+- **Rezultat (PR #244, posao `asr`, run 49495502139 / ponovljen na drugom commitu; brojke drugog):**
+
+  | snimka (10 min) | riječi reference napisane: sve · u preklopu · bez | miješanih titlova stvarni: referenca → **prepoznavanje** | savršeni odsječci | savršene riječi | bez govornika |
+  |---|---|---|---|---|---|
+  | EN2002a | 63 % · 38 % · 80 % | 28 → **13 %** | 24 → 12 % | 14 → 5 % | 18 % |
+  | ES2002a | 71 % · 51 % · 76 % | 14 → **1 %** | 10 → 2 % | 10 → 1 % | 2 % |
+  | IS1009a | 72 % · 46 % · 82 % | 25 → **5 %** | 21 → 3 % | 14 → 2 % | 6 % |
+  | TS3003a | 78 % · 50 % · 80 % | 7 → **1 %** | 4 → 1 % | 2 → 0 % | 1 % |
+  | EN2002a + buka auta 10 dB | **24 % · 24 % · 24 %** | 31 → **18 %** | 24 → 12 % | 14 → 9 % | 18 % |
+
+  „Napisane” = isti tekst; AMI bilježi i „um”, „uh”, ponovljene riječi koje whisper namjerno izostavi, pa je i bez preklopa strop ~80 %. Dva pokretanja istog koda razlikuju se ≤ 1 bod (prvi: EN2002a 13 %, ES2002a 2 %, IS1009a 6 %).
+- **Zaključak:**
+  1. **Titl po govorniku kod Marka je bolji nego što su govorile brojke M18:** whisper u preklopu napiše tek 38–51 % riječi (potvrde preko tuđe rečenice uglavnom nestanu), pa je miješanih 1–5 % na tri sastanka u tišini. To potvrđuje ogradu M18.4b3b.
+  2. Pravilo iz ROADMAP-a (≤ 10 % svugdje → zatvoriti) nije ispunjeno samo na **EN2002a** (13 %; najviše preklopa, 12 % odsječaka) — ostatak je između savršenih odsječaka (12 %) i savršenih riječi (5 %), tj. govornik riječi → M19.2c.
+  3. **Nova, veća rupa:** u buci auta 10 dB prepoznavanje napiše **24 %** riječi reference (822 riječi u 10 min naspram 1593 u tišini; VAD našao 3 od 7 min govora, popravak rupa dodao 154 riječi). Na FLEURS-u u istoj buci (`buka.yml`, čitani govor, jedan glas blizu mikrofona) prepoznavanje drži; na pravom razgovoru s tihim sugovornikom ne. Sunčani4M se snima u autu, a bez riječi nema ni titla, ni naredbi, ni isječaka → **M19.2b ide prije M19.2c**.
+- **Ograde:** `--bez-rjecnika` isključuje samo ispravak imena (Parakeet) — whisper je dobio upit iz Markova rječnika kao u proizvodu (u buci jedan „odjek upita” zamijenjen). AMI je engleski i Mix-Headset (zbroj mikrofona s glave), DEMAND TCAR na 10 dB u govornom pojasu — Markova stvarna snimka iz auta (#166, #212) može biti čišća (mikrofon na reveru) ili gora. Brojke su s 10 min po sastanku.
+- **Alternative:** procijeniti iz reference koje riječi whisper ne bi napisao (pravila za „um”, potvrde) — brže, ali pogađanje; pokrenuti prepoznavanje na cijelim sastancima (~4× dulje, isti zaključak na 10 min).
+- **Nova ovisnost:** nema (faster-whisper je u proizvodu). Izvori: AMI Meeting Corpus (CC BY 4.0) https://groups.inf.ed.ac.uk/ami/corpus/ , DEMAND (CC BY 4.0) https://zenodo.org/records/1227121 , faster-whisper https://github.com/SYSTRAN/faster-whisper (MIT).
+
 ## 2026-12-15 — M19.1b4c3: krive kratke „u tuđem odsječku” su većinom preklop → M19.1b4 zatvoren na 81 %, sljedeće M19.2
 - **Pitanje (M19.1b4c2):** podjela dugih odsječaka nije pomogla (duge ±1, kratke ≤ +1). Je li razlog da segmentation-3.0 ne vidi kratke upade, ili da su to potvrde preko tuđeg govora (preklop), gdje odsječak drugoga i jest ispravan? Pravilo iz ROADMAP-a: ako je većina preklop ili podjela ne nađe > 1 / 3 → M19.1b4 zatvoriti i na M19.2.
 - **Mjerenje (proizvod isti):** `mjerenje_govornika.py` uz uzrok krive kratke bilježi i `preklop` rečenice (AMI: udio rečenice preko koje govori netko drugi, prag 0,2 kao u M18.4a): `kratke_preklop` = po uzroku [ukupno, u preklopu]; `podjela_kratkih` i samo za rečenice bez preklopa; stupac u „Usporedbi načina”. Ručno pokretanje 49477384061 (`govornici.yml`, `ami`, varijanta `podjela_niski:podjela=0.3/0/2,dijag=1` — najosjetljivija podjela):
