@@ -9,6 +9,9 @@ name: mjerenje buke auta
 # M7.5d3: Shofe procijeni SNR iz snimke (upozorenje ispod 6 dB) — buka.json svake razine nosi tu procjenu, a posao
 # `govor` umjerava procjenu na 10 razina bez modela. Razina 7,5 dB: tamo je whisper jedino bio dosljedno bolji.
 # Ručno, prvog u mjesecu, i PR koji mijenja ovo mjerenje.
+# M19.2b2b: ručno s `varijante` („oznaka:KLJUC=V,…;…”, ključ bez SHOFE_ = SHOFE_…, npr. vadcist:vad_zvuk=ciscenje)
+# svaka razina u istom poslu (istom stroju — whisper u buci koleba ±3–4 boda između strojeva) izmjeri i mjerne
+# načine transcribe.py; tablica `varijante` uspoređuje ih sa zadanim (WER, izmišljene, trajanje).
 
 on:
   schedule:
@@ -21,6 +24,9 @@ on:
       buka:
         description: "demand (snimka auta) ili sinteticka"
         default: "demand"
+      varijante:
+        description: "mjerni načini prepoznavanja (oznaka:KLJUC=V,…;…), npr. vadcist:vad_zvuk=ciscenje; prazno = samo zadano"
+        default: ""
   pull_request:
     paths:
       - tests/make_buka_auta.py
@@ -71,9 +77,10 @@ jobs:
       matrix:
         snr: ["bez", "10", "7.5", "5", "0"]
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 120
     env:
       SHOFE_MODELI: ${{ github.workspace }}/modeli-shofe
+      VARIJANTE: ${{ inputs.varijante || '' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -102,6 +109,12 @@ jobs:
         run: python tests/mjerenje_transkripcije.py rad --govor buka/${{ matrix.snr }} --nacini skupno,parakeet || true
       - name: Rezultat postoji
         run: test -f rad/mjerenje.json && cp buka/${{ matrix.snr }}/buka.json rad/buka.json
+      - name: Mjerni načini prepoznavanja na istom stroju (varijante, SNR ${{ matrix.snr }})
+        if: env.VARIJANTE != ''
+        env:
+          PYTHONUTF8: "1"
+          HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+        run: python tests/make_buka_auta.py varijante-mjeri buka/${{ matrix.snr }} rad --varijante "$VARIJANTE"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -110,6 +123,8 @@ jobs:
             rad/mjerenje.json
             rad/buka.json
             rad/transcript_*.json
+            rad/varijante/*/mjerenje.json
+            rad/varijante/*/transcript_*.json
           retention-days: 90
 
   tablica:
@@ -131,8 +146,14 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: python tests/make_buka_auta.py tablica rezultati/buka-bez rezultati/buka-10 rezultati/buka-7.5 rezultati/buka-5 rezultati/buka-0 --json rezultati/buka-sazetak.json
+      - name: Tablica mjernih načina (M19.2b2b)
+        env:
+          PYTHONUTF8: "1"
+        run: python tests/make_buka_auta.py varijante rezultati/buka-bez rezultati/buka-10 rezultati/buka-7.5 rezultati/buka-5 rezultati/buka-0 --json rezultati/buka-varijante.json
       - uses: actions/upload-artifact@v4
         with:
           name: buka-sazetak
-          path: rezultati/buka-sazetak.json
+          path: |
+            rezultati/buka-sazetak.json
+            rezultati/buka-varijante.json
           retention-days: 90
