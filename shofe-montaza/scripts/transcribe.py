@@ -261,11 +261,86 @@ def promjena_pripreme(podaci):
 
 
 def ucitaj_za_prepoznavanje(a, src):
-    """load_audio + priprema (osim s `--bez-pripreme`). → (zvuk, podaci pripreme ili None)."""
+    """load_audio + priprema (osim s `--bez-pripreme`). → (zvuk, podaci pripreme ili None).
+    M19.2b1: mjerni prekidači pripreme (`mjerni_prekidaci`) dodaju se na kraj i bilježe u podacima."""
     audio = load_audio(src)
     if getattr(a, "bez_pripreme", False):
-        return audio, None
-    return pripremi_zvuk(src, audio)
+        audio, podaci = audio, None
+    else:
+        audio, podaci = pripremi_zvuk(src, audio)
+    return mjerna_priprema(src, audio, podaci)
+
+
+# --- M19.2b1: mjerni prekidači za prepoznavanje u buci (samo mjerenje; bez njih proizvod je isti) --------------
+# Na pravom razgovoru u buci auta (AMI EN2002a + DEMAND TCAR 10 dB) prepoznavanje napiše 24 % riječi reference
+# (u tišini 63 %), a VAD nađe ~3 od 7 min govora (M19.2a). Za usporedbu načina (`mjerenje_govornika.py asr
+# --varijanta`): SHOFE_VAD_PRAG (Silero, zadano 0,5; i za glavnu transkripciju i za popravak rupa), SHOFE_VAD=0
+# (whisper bez VAD-a na cijelom dijelu), SHOFE_PRIPREMA_FILTAR_HZ (filtar niskih na drugoj frekvenciji, uvijek),
+# SHOFE_PRIPREMA_CISCENJE=spektar (oduzimanje stalne buke iz govornici.py), SHOFE_PRIPREMA_AF (dodatni ffmpeg
+# lanac, npr. dynaudnorm za tihog sugovornika). SHOFE_ZAPISI_VAD=1: govor po VAD-u u transcript.json (dijagnoza).
+MJERNI_PREKIDACI = ("SHOFE_VAD_PRAG", "SHOFE_VAD", "SHOFE_PRIPREMA_FILTAR_HZ", "SHOFE_PRIPREMA_CISCENJE",
+                    "SHOFE_PRIPREMA_AF")
+
+
+def mjerni_prekidaci():
+    """Postavljeni mjerni prekidači M19.2b1 → {ime: vrijednost} (prazno = proizvod)."""
+    return {k: os.environ[k].strip() for k in MJERNI_PREKIDACI if (os.environ.get(k) or "").strip()}
+
+
+def vad_prag_opcije():
+    """SHOFE_VAD_PRAG → {"threshold": p} za Silero (faster-whisper VadOptions); inače {} (zadano 0,5)."""
+    v = (os.environ.get("SHOFE_VAD_PRAG") or "").strip()
+    if not v:
+        return {}
+    try:
+        p = float(v.replace(",", "."))
+    except ValueError:
+        return {}
+    return {"threshold": p} if 0.0 < p < 1.0 else {}
+
+
+def vad_ukljucen():
+    """SHOFE_VAD=0: glavna transkripcija bez VAD-a (mjerenje); zadano uključen."""
+    return (os.environ.get("SHOFE_VAD") or "").strip() != "0"
+
+
+def zapisi_mjerno(obrada, govor):
+    """M19.2b1: mjerni prekidači u `obrada.mjerni`; uz SHOFE_ZAPISI_VAD=1 i govor po VAD-u (`obrada.vad_govor`)."""
+    if mjerni_prekidaci():
+        obrada["mjerni"] = mjerni_prekidaci()
+    if os.environ.get("SHOFE_ZAPISI_VAD") == "1" and govor is not None:
+        obrada["vad_govor"] = [[round(float(x), 2), round(float(y), 2)] for x, y in govor]
+
+
+def mjerna_priprema(src, audio, podaci, ucitaj=None):
+    """M19.2b1: mjerni prekidači pripreme na zvuk za prepoznavanje. Bez njih vrati isti zvuk i podatke."""
+    import numpy as np
+    mp = mjerni_prekidaci()
+    hz = mp.get("SHOFE_PRIPREMA_FILTAR_HZ")
+    af = mp.get("SHOFE_PRIPREMA_AF")
+    cisc = mp.get("SHOFE_PRIPREMA_CISCENJE")
+    if not (hz or af or cisc):
+        return audio, podaci
+    podaci = dict(podaci or {})
+    ucitaj = ucitaj or load_audio
+    if hz or af:
+        filt = int(float(hz)) if hz else (podaci.get("filtar_hz") or 0)   # bez hz: filtar kao priprema
+        lanac = [filtar_niskih(filt)] if filt > 0 else []
+        if af:
+            lanac.append(af)
+        novi = ucitaj(src, SAMPLE_RATE, ",".join(lanac) if lanac else None)
+        poj = float(podaci.get("pojacano_db") or 0.0)
+        if poj and not af:          # isto pojačanje tihe snimke kao priprema (af sam namješta glasnoću)
+            novi = np.clip(novi * np.float32(10 ** (poj / 20)), -1.0, 1.0).astype(np.float32)
+        audio = novi
+        if hz:                      # „0” = bez filtra niskih (i kad ga je priprema uključila)
+            podaci["filtar_hz"] = int(float(hz)) or None
+    if cisc:
+        import govornici
+        audio = govornici.ocisti_spektar(audio).astype(np.float32)
+    podaci["mjerni"] = mp
+    print("Zvuk za prepoznavanje (mjerenje M19.2b1): " + ", ".join(f"{k}={v}" for k, v in mp.items()), flush=True)
+    return audio, podaci
 
 
 def vocabulary_prompt(model=None):
@@ -435,7 +510,7 @@ def govor_vad(audio, min_tisina_ms=300, najdulje_s=None, rub_ms=None):
         from faster_whisper.vad import VadOptions, get_speech_timestamps
     except ImportError:
         return None
-    opc = {"min_silence_duration_ms": min_tisina_ms}
+    opc = {"min_silence_duration_ms": min_tisina_ms, **vad_prag_opcije()}
     if najdulje_s:
         opc["max_speech_duration_s"] = najdulje_s
     if rub_ms is not None:
@@ -1840,6 +1915,7 @@ def main_parakeet(a, proj, src):
               "dijelovi_modela_popis": dijelovi_modela, "izbor": getattr(a, "izbor_motora", None),
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
     obrada["priprema_zvuka"] = priprema
+    zapisi_mjerno(obrada, govor)
     words = ocisti_bez_trajanja(words, obrada)
     obrada["ukupno_s"] = round(od_pocetka(), 1)   # M18.1c: cijeli korak (modeli, zvuk) za plan.py
     zapisi_kratke(obrada, ukljuceno=kratke_ukljucene(zadano=False) and bool((mr or {}).get("popravak")))
@@ -2194,8 +2270,8 @@ def main():
     opcije = dict(
         language=None if a.jezik == "auto" else a.jezik,
         word_timestamps=True,
-        vad_filter=True,
-        vad_parameters={"min_silence_duration_ms": 300},
+        vad_filter=vad_ukljucen(),
+        vad_parameters={"min_silence_duration_ms": 300, **vad_prag_opcije()},
         condition_on_previous_text=False,
         initial_prompt=upit,
         beam_size=5,
@@ -2286,6 +2362,7 @@ def main():
     if dijagnoza:
         obrada["dijagnoza"] = dijagnoza.broj
     obrada["priprema_zvuka"] = priprema
+    zapisi_mjerno(obrada, govor)
     obrada["upit"] = upit_nacin()
     if upit_nacin() != "svi":   # M11.1e: imena iz rječnika nakon transkripcije (i u dijelovima bez upita)
         words, obrada["rjecnik"] = imena_iz_rjecnika(a, words)
