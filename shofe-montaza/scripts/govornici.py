@@ -104,16 +104,22 @@ PROZOR = 10.0
 # kao za transkripciju (M7.5d2) filtar niskih prije segmentacije + izjednačena glasnoća. Na sintetskim glasovima
 # pomaže (2 → 3 govornika), ali na pravom razgovoru (AMI u buci auta) ne: rečenica bez govornika trećinu manje,
 # a točnost dugih rečenica ista ili lošija (64 → 60 %), na VoxPopuliju u buci 1–2 kratke rečenice lošije.
-# Zato **isključeno po zadanom**; SHOFE_GOVORNICI_PRIPREMA=<Hz> uključi (mjerenje, ili ako Marko na svojoj snimci
-# iz auta vidi korist). 200 Hz (kao transkripcija) odreže i osnovni ton muškog glasa.
+# Zato je do 0.99.51 bilo isključeno po zadanom. M19.1b4b (ODLUKE.md): s popravljenim grupiranjem (0.99.49–0.99.51)
+# filtar + čišćenje buke za segmentaciju (dolje) na AMI-ju u buci auta pomaže (EN2002a + 10 dB duge 64 → 80 %) →
+# **zadano 0.99.52, ali samo kad tutnjava nadjača govor** (u tišini se ništa ne mijenja). SHOFE_GOVORNICI_PRIPREMA=0
+# = bez filtra (kao do 0.99.51), =<Hz> druga granica. 200 Hz (kao transkripcija) odreže i osnovni ton muškog glasa.
 FILTAR_HZ = 80
 CILJ_DBFS = -23.0   # razina glasnog dijela (95. percentil okvira od 30 ms) nakon filtra
+PRIPREMA_ZADANO = True   # M19.1b4b: bez SHOFE_GOVORNICI_PRIPREMA → filtar FILTAR_HZ (samo uz jaku tutnjavu)
 
 
 def _priprema_hz():
-    """Granica filtra niskih iz SHOFE_GOVORNICI_PRIPREMA (prazno / 0 = bez pripreme, „da” = FILTAR_HZ)."""
+    """Granica filtra niskih iz SHOFE_GOVORNICI_PRIPREMA (prazno = zadano FILTAR_HZ od 0.99.52, 0 = bez pripreme,
+    „da” = FILTAR_HZ)."""
     v = os.environ.get("SHOFE_GOVORNICI_PRIPREMA", "").strip().lower()
-    if not v or v in ("0", "ne", "false", "off"):
+    if not v:
+        return FILTAR_HZ if PRIPREMA_ZADANO else None
+    if v in ("0", "ne", "false", "off"):
         return None
     if v in ("1", "da", "true", "on"):
         return FILTAR_HZ
@@ -156,8 +162,11 @@ def pripremi_zvuk(src, samples, ucitaj=None):
 # zvuka, jer čišćenje mijenja boju glasa. SHOFE_GOVORNICI_CISCENJE=spektar | afftdn (ffmpeg); „+glas” = i glas iz
 # očišćenog zvuka (za usporedbu). Na sintetskim glasovima pomaže (tihi −12 dB u SNR 0: 28 → 40 / 52), ali na AMI-ju
 # u buci auta ne: „bez govornika” 326 → 230, a duge rečenice 64 → 54 % (glasniji B se izgubi); tišina ista.
-# Zato **isključeno po zadanom** (samo mjerenje / na zahtjev), kao priprema iznad.
+# Zato je do 0.99.51 bilo isključeno. M19.1b4b: uz filtar niskih i današnje grupiranje pomaže (AMI EN2002a + 10 dB
+# filtar 76 → filtar + spektar 80 %, najtiši A 47 → 70 %) → **zadano 0.99.52 samo kad se uključio filtar** (jaka
+# tutnjava); bez tutnjave ništa. SHOFE_GOVORNICI_CISCENJE=0 = bez čišćenja; =spektar | afftdn uvijek (mjerenje).
 CISCENJE_METODE = ("spektar", "afftdn")
+CISCENJE_U_BUCI = "spektar"   # M19.1b4b: zadano čišćenje kad je priprema (filtar) uključena
 CISCENJE_N = 512          # okvir STFT-a (32 ms na 16 kHz), pomak pola okvira, korijen-Hann (savršena rekonstrukcija)
 CISCENJE_BLOK_S = 30.0    # buka se procjenjuje po bloku od 30 s (auto ubrzava, cesta se mijenja)
 CISCENJE_TIHI_UDIO = 0.15  # najtiših 15 % okvira bloka (po govornom pojasu) = procjena buke
@@ -166,9 +175,12 @@ CISCENJE_POD = 0.1        # najmanje pojačanje snage (−10 dB): buka se prigu�
 AFFTDN = "afftdn=nr=24:nf=-50:tn=1"
 
 
-def _ciscenje():
-    """(metoda, i_glas) iz SHOFE_GOVORNICI_CISCENJE ili (None, False)."""
+def _ciscenje(u_buci=False):
+    """(metoda, i_glas) iz SHOFE_GOVORNICI_CISCENJE ili (None, False). Bez prekidača: CISCENJE_U_BUCI kad je
+    u_buci (filtar niskih se uključio zbog jake tutnjave), inače ništa."""
     v = os.environ.get("SHOFE_GOVORNICI_CISCENJE", "").strip().lower()
+    if not v:
+        return (CISCENJE_U_BUCI, False) if u_buci and CISCENJE_U_BUCI else (None, False)
     glas = v.endswith("+glas")
     v = v.removesuffix("+glas")
     if v in ("1", "da", "true", "on"):
@@ -228,10 +240,10 @@ def ocisti_spektar(x, sr=SR, n=CISCENJE_N, blok_s=CISCENJE_BLOK_S, tihi=CISCENJE
     return out[:len(x)]
 
 
-def ocisti_za_segmentaciju(src, samples, ucitaj=None):
-    """Zvuk za segmentaciju (samo uz SHOFE_GOVORNICI_CISCENJE) → (zvuk_segmentacije, zvuk_glasa, podaci ili None).
-    Bez čišćenja oba su isti objekt `samples`."""
-    metoda, i_glas = _ciscenje()
+def ocisti_za_segmentaciju(src, samples, ucitaj=None, u_buci=False):
+    """Zvuk za segmentaciju (SHOFE_GOVORNICI_CISCENJE, ili zadano u_buci — M19.1b4b) → (zvuk_segmentacije,
+    zvuk_glasa, podaci ili None). Bez čišćenja oba su isti objekt `samples`."""
+    metoda, i_glas = _ciscenje(u_buci)
     if metoda is None:
         return samples, samples, None
     if metoda == "afftdn":
@@ -1391,7 +1403,7 @@ def main():
     samples = load_audio(src, SR)
     dur = len(samples) / SR
     samples, priprema = pripremi_zvuk(src, samples)
-    zseg, samples, ciscenje = ocisti_za_segmentaciju(src, samples)
+    zseg, samples, ciscenje = ocisti_za_segmentaciju(src, samples, u_buci=priprema is not None)
     if ciscenje:
         print(f"Zvuk za govornike: buka oduzeta za traženje govora ({ciscenje['metoda']}"
               + (", i za glas" if ciscenje["glas_iz_ociscenog"] else "; glas iz izvornog zvuka") + ").")

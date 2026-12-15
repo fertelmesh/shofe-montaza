@@ -325,14 +325,20 @@ def _razgovor_u_autu(tmp_path, snr=10):
     return p, z
 
 
-def test_priprema_zvuka_samo_na_zahtjev_i_u_buci_auta(tmp_path, monkeypatch):
+def test_priprema_zvuka_zadano_samo_u_buci_auta(tmp_path, monkeypatch):
+    """M19.1b4b (0.99.52): filtar niskih je zadan, ali se uključi samo uz jaku tutnjavu; „0” = do 0.99.51."""
     from transcribe import load_audio, razina_dbfs
     p, buka = _razgovor_u_autu(tmp_path)
     monkeypatch.delenv("SHOFE_GOVORNICI_PRIPREMA", raising=False)
-    z, pod = G.pripremi_zvuk(p, buka)
-    assert z is buka and pod is None           # zadano isključeno (M18.4b1: na AMI-ju nije pomoglo)
-    monkeypatch.setenv("SHOFE_GOVORNICI_PRIPREMA", "da")
     cist = load_audio(FIX / "razgovor.m4a", G.SR)
+    z, pod = G.pripremi_zvuk(FIX / "razgovor.m4a", cist)
+    assert z is cist and pod is None           # zadano: čista snimka ostaje ista
+    z, pod = G.pripremi_zvuk(p, buka)
+    assert pod["filtar_hz"] == 80 and z is not buka   # zadano: u buci auta filtar
+    monkeypatch.setenv("SHOFE_GOVORNICI_PRIPREMA", "0")
+    z, pod = G.pripremi_zvuk(p, buka)
+    assert z is buka and pod is None           # kao do 0.99.51
+    monkeypatch.setenv("SHOFE_GOVORNICI_PRIPREMA", "da")
     z, pod = G.pripremi_zvuk(FIX / "razgovor.m4a", cist)
     assert z is cist and pod is None           # čista snimka: ništa se ne mijenja ni kad je uključeno
     z, pod = G.pripremi_zvuk(p, buka)
@@ -347,19 +353,22 @@ def test_priprema_zvuka_samo_na_zahtjev_i_u_buci_auta(tmp_path, monkeypatch):
 
 @needs_model
 def test_pravi_model_razgovor_u_autu(tmp_path):
-    """Uključena priprema (SHOFE_GOVORNICI_PRIPREMA=80) radi s pravim modelom: ispis, `postavke.priprema`, govornici
-    pronađeni; bez nje `priprema` je null. Točnost se ovdje ne traži: na 55 s sintetskih glasova u buci ovisi o
-    stroju (Linux 13 / 13, Windows 11 / 13), a na AMI-ju priprema nije pomogla (ODLUKE.md M18.4b1a)."""
+    """Zadano u buci auta (0.99.52, M19.1b4b) s pravim modelom: filtar niskih i čišćenje za segmentaciju, ispis,
+    `postavke.priprema` i `postavke.ciscenje`, govornici pronađeni; s PRIPREMA=0 oboje null (kao do 0.99.51).
+    Točnost se ovdje ne traži: na 55 s sintetskih glasova u buci ovisi o stroju (Linux 13 / 13, Windows 11 / 13);
+    mjeri se na AMI-ju i VoxPopuliju u CI-ju (ODLUKE.md M19.1b4b)."""
     p, _ = _razgovor_u_autu(tmp_path)
     proj = make_project(tmp_path, with_video_audio=p)
-    r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_PRIPREMA": "80"})
-    assert "filtar niskih 80 Hz" in r.stdout
+    r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_PRIPREMA": "", "SHOFE_GOVORNICI_CISCENJE": ""})
+    assert "filtar niskih 80 Hz" in r.stdout and "buka oduzeta za traženje govora (spektar" in r.stdout
     gov = json.loads((proj / "govornici.json").read_text(encoding="utf-8"))
     assert gov["postavke"]["priprema"]["filtar_hz"] == 80 and gov["postavke"]["priprema"]["pojacano_db"] > 0
+    assert gov["postavke"]["ciscenje"] == {"metoda": "spektar", "glas_iz_ociscenog": False}
     assert 2 <= len(gov["govornici"]) <= 4, r.stdout
-    r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_PRIPREMA": ""})
-    assert "filtar niskih" not in r.stdout
-    assert json.loads((proj / "govornici.json").read_text(encoding="utf-8"))["postavke"]["priprema"] is None
+    r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_PRIPREMA": "0", "SHOFE_GOVORNICI_CISCENJE": ""})
+    assert "filtar niskih" not in r.stdout and "buka oduzeta" not in r.stdout
+    gov = json.loads((proj / "govornici.json").read_text(encoding="utf-8"))
+    assert gov["postavke"]["priprema"] is None and gov["postavke"]["ciscenje"] is None
 
 
 # ---------------------------------------------------------------- tihi govornik u buci (M18.4b1b)
@@ -394,11 +403,16 @@ def test_ocisti_spektar_rekonstrukcija_i_buka():
     assert db(z, ~tisina) - db(c, ~tisina) <= 2
 
 
-def test_ciscenje_samo_na_zahtjev(tmp_path, monkeypatch):
+def test_ciscenje_zadano_samo_u_buci(tmp_path, monkeypatch):
     x = np.random.default_rng(1).normal(0, 0.05, G.SR * 3).astype(np.float32)
     monkeypatch.delenv("SHOFE_GOVORNICI_CISCENJE", raising=False)
     zs, zg, pod = G.ocisti_za_segmentaciju(None, x)
     assert zs is x and zg is x and pod is None
+    # M19.1b4b (0.99.52): bez prekidača spektar kad se filtar uključio (jaka tutnjava); glas ostaje iz zvuka
+    zs, zg, pod = G.ocisti_za_segmentaciju(None, x, u_buci=True)
+    assert pod == {"metoda": "spektar", "glas_iz_ociscenog": False} and zg is x and zs is not x
+    monkeypatch.setenv("SHOFE_GOVORNICI_CISCENJE", "0")
+    assert G.ocisti_za_segmentaciju(None, x, u_buci=True)[2] is None
     monkeypatch.setenv("SHOFE_GOVORNICI_CISCENJE", "nesto")
     assert G.ocisti_za_segmentaciju(None, x)[2] is None
     monkeypatch.setenv("SHOFE_GOVORNICI_CISCENJE", "da")
@@ -440,7 +454,7 @@ def test_pravi_model_ciscenje(tmp_path):
     gov = json.loads((proj / "govornici.json").read_text(encoding="utf-8"))
     assert gov["postavke"]["ciscenje"] == {"metoda": "spektar", "glas_iz_ociscenog": False}
     assert 2 <= len(gov["govornici"]) <= 4, r.stdout
-    r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_CISCENJE": ""})
+    r = run("govornici.py", proj, env={"SHOFE_GOVORNICI_CISCENJE": "0"})   # 0.99.52: u buci zadano spektar
     assert json.loads((proj / "govornici.json").read_text(encoding="utf-8"))["postavke"]["ciscenje"] is None
 
 

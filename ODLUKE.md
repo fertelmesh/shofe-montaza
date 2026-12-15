@@ -2,6 +2,26 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-15 — M19.1b4b: filtar niskih + čišćenje buke za segmentaciju zadani u buci auta (0.99.52, samo uz jaku tutnjavu)
+- **Pitanje (M19.1b4a):** s današnjim grupiranjem filtar niskih 80 Hz u buci auta pomaže (EN2002a + 10 dB 64 → 76 %), ali VoxPopuli 2m + 5 dB izgubi 2 / 5 kratkih. Prije zadanog: filtar + čišćenje, filtar + refine prema pouzdanosti, sat razgovora u buci (60 min) i zašto se gube kratke.
+- **Novo (mjerenje):** `govornici.yml` — varijante i u poslu `sat` (2m_sat_buka10, 2m_sat); `mjerenje_govornika.py` — **uzrok krive kratke rečenice**: „bez odsječka”, „u tuđem odsječku” (odsječak koji je pokriva proteže se ≥ 1 s izvan nje — segmentacija ju je spojila s okolnim govorom, glas tu ne pomaže) ili „svoj odsječak” (odsječak je uglavnom sama rečenica, a dobio je krivog govornika — glas / grupiranje); ispis po snimci i stupac u „Usporedbi načina”.
+- **Mjerenje (ručno pokretanje 49427027778 na grani PR-a, sve u istom pokretanju; `--broj` zadan; duge bez preklopa, za VoxPopuli duge):**
+  | snimka | zadano (0.99.51) | filtar | filtar + čišćenje | filtar + refine | filtar + čišćenje + refine |
+  |---|---|---|---|---|---|
+  | AMI EN2002a + 10 dB | 64 % (326 bez gov., A 17 %) | 76 % (222, A 47 %) | **80 %** (144, **A 70 %**) | 73 % | 81 % |
+  | AMI EN2002a + 5 dB | 34 % (635) | 48 % | **49 %** (347) | 36 % | 46 % |
+  | AMI ES2002a + 10 dB | 97 %, kratke 43 % (28 bez gov.) | 97 % | 96 %, kratke 46 % (19) | 97 % | 96 % |
+  | AMI EN2002a tišina | 98 % | 98 % (filtar se ne uključi) | 98 % (čišćenje bez uvjeta −1; zadano se ne uključi) | 98 % | 98 % |
+  | VoxPopuli sat 2m + 10 dB (60 min) | 98,5 %, kratke 70 % (26 / 37) | 98,8 %, 76 % | **99,4 %, 78 %** (29 / 37) | 98,8 %, 73 % | 99,4 %, 73 % |
+  | VoxPopuli sat 2m tišina | 100 %, 81 % | isto | isto | isto | isto |
+  | VoxPopuli 10 min 2m + 10 / + 5 dB, kratke (od 5) | 5 / 4 | 4 / 2 | 4 / 3 | 4 / 1 | 4 / 3 |
+  Duge VoxPopulija 100 % u svim načinima. RAM na satu 1,23 → 1,56 GB (čišćenje drži spektar bloka), brzina ista (~190 s za 60 min).
+- **Zašto se gube kratke (novi stupac):** u buci VoxPopulija kriva kratka je ili „u tuđem odsječku” (npr. odgovor od 1 s unutar tuđeg odsječka od 45 s — segmentacija ga ne odvoji, i bez filtra) ili „svoj odsječak” krivom govorniku (odsječak < 1 s, glas u buci nepouzdan). Filtar sam doda jednu od svake vrste na 5 dB; čišćenje vrati jednu „u tuđem odsječku”. Na 10 min po 5 kratkih to je ±1 rečenica; na satu (37 kratkih) filtar + čišćenje kratke **popravlja** (+3). Na AMI-ju kratke su većinom „u tuđem odsječku” (preklop), s filtrom + čišćenjem ih je ukupno više točnih (EN2002a + 10 dB 23 → 27 %).
+- **Odluka (0.99.52, zadano):** kad `transcribe.tutnjava_db` ≥ 15 dB (motor i cesta nadjačaju govorni pojas — isti uvjet kao do sada za filtar), govornici.py analizira zvuk s **filtrom niskih 80 Hz i glasnoćom −23 dBFS**, a za segmentaciju (gdje netko govori) još i **spektralno oduzetu stalnu buku**; glas (CAM++) iz filtriranog zvuka bez oduzimanja. Bez tutnjave ništa se ne mijenja (tišina, studio). `SHOFE_GOVORNICI_PRIPREMA=0` = do 0.99.51; `SHOFE_GOVORNICI_CISCENJE=0` = samo filtar. Kriterij iz M19.1b4a („nigdje gore osim ≤ 1 kratke”) ispunjen osim ES2002a + 10 dB −1 bod na dugima (uz +3 boda kratkih i 28 → 19 rečenica bez govornika) — prihvaćeno uz dobitak +16 / +14 na EN2002a i +1 / +8 na satu.
+- **Refine prema pouzdanosti (M19.1b3) ostaje isključen:** uz filtar + čišćenje EN2002a + 10 dB +1, ali + 5 dB −3 i sat kratke 78 → 73 %.
+- **Cilj M19.1b4 (≥ 90 %) još nije dosegnut** (80 %): ostaje 144 rečenice bez govornika i kratke spojene u tuđi odsječak → M19.1b4c (segmentacija).
+- Bez nove ovisnosti (filtar je ffmpeg, čišćenje numpy). Izvori: mjerenja M18.4b1a / M18.4b1b / M19.1b4a u ovom dokumentu; Boll, „Suppression of acoustic noise in speech using spectral subtraction” (IEEE TASSP 1979, https://doi.org/10.1109/TASSP.1979.1163209) — oduzimanje s preoduzimanjem i donjom granicom (ovdje samo za odluku gdje je govor; glas se ne čisti, jer čišćenje mijenja boju glasa — M18.4b1b).
+
 ## 2026-12-14 — M19.1b4a: s popravljenim grupiranjem filtar niskih u buci sad pomaže (64 → 76 %) — mjerenje, proizvod još isti (0.99.51)
 - **Pitanje:** M18.4b1a (filtar niskih 80 Hz + glasnoća) i M18.4b1b (čišćenje buke za segmentaciju) vratili su govor u buci auta (bez govornika 326 → 222 / 230), ali tadašnje grupiranje ga je pripisalo krivo (duge bez preklopa 64 → 60 / 54 %), pa su ostali samo na zahtjev. Grupiranje je od tada popravljeno (zamjena skupina 0.99.49, pravilo različitih 0.99.51), a refine prema pouzdanosti (M19.1b3) čeka bolji lanac. Vrijedi li sad?
 - **Novo (mjerni alat):** `mjerenje_govornika.py mjeri --varijanta "oznaka:KLJUC=V,…"` (ključ bez `SHOFE_` = `SHOFE_GOVORNICI_…`), tablica „Usporedba načina” (svaki način uz zadano, razlika u bodovima, bez govornika, najlošiji govornik); `govornici.yml` ručni ulaz `varijante` — AMI bučni + prvi u tišini, VoxPopuli 2m / 2m u buci, s `--broj`.

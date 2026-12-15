@@ -33,6 +33,7 @@ name: govornici na pravim glasovima
 # M19.1b4: ručno s `varijante` („oznaka:KLJUC=V,KLJUC=V;oznaka2:…”, ključ bez SHOFE_ = SHOFE_GOVORNICI_…) — isti
 # razgovori još jednom sa svakim načinom (samo s --broj): AMI bučni + prvi u tišini, VoxPopuli 2m i 2m u buci.
 # Tablica „Usporedba načina” stavi svaki način uz zadano (npr. čišćenje za segmentaciju + refine prema pouzdanosti).
+# M19.1b4b: varijante i u poslu `sat` (2m_sat_buka10 i 2m_sat, 60 min).
 
 on:
   schedule:
@@ -194,10 +195,23 @@ jobs:
           for v in 2m_sat 3_sat 2m_gost_sat 2m_sat_buka10; do
             python tests/mjerenje_govornika.py mjeri sat/$v rad/$v
           done
+      # M19.1b4b: mjerni načini i na satu (2m i 2m u buci auta 10 dB, samo s --broj) — prije nego način postane zadan
+      - name: Mjerni načini (M19.1b4b, samo s --broj)
+        if: env.VARIJANTE != ''
+        run: |
+          i=0
+          IFS=';' read -ra NACINI <<< "$VARIJANTE"
+          for n in "${NACINI[@]}"; do
+            i=$((i+1))
+            for v in 2m_sat_buka10 2m_sat; do
+              python tests/mjerenje_govornika.py mjeri sat/$v rad/${v}__n$i --broj zadan --varijanta "$n"
+            done
+          done
       - name: Tablica
         if: always()
         run: |
           MAPE="rad/2m_sat rad/3_sat rad/2m_gost_sat rad/2m_sat_buka10"
+          for d in rad/*__n*; do [ -d "$d" ] && MAPE="$MAPE $d"; done
           python tests/mjerenje_govornika.py tablica $MAPE --json rad/tablica_sat.json --naslov "Govornici na satu razgovora (VoxPopuli hr, M9.2)" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
