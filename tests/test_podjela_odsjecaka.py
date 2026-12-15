@@ -229,8 +229,13 @@ def test_pravi_model_upad_u_buci(monkeypatch):
     c = lambda a, b: x[int(a * G.SR):int(b * G.SR)]   # noqa: E731
     y = np.concatenate([c(0.3, 5.2), c(31.25, 32.5), c(9.6, 13.6), c(32.85, 37.3), c(5.5, 54.6)])
     upad = (4.9, 6.15)
-    from scipy.signal import lfilter
-    n = lfilter([1], [1, -0.98], np.random.default_rng(0).standard_normal(len(y))).astype(np.float32)
+    w = np.random.default_rng(0).standard_normal(len(y))
+    n = np.empty(len(y))
+    acc = 0.0
+    for i, v in enumerate(w):   # crveni šum (tutnjava): n[i] = 0,98 · n[i−1] + w[i], bez scipyja
+        acc = 0.98 * acc + v
+        n[i] = acc
+    n = n.astype(np.float32)
     y = (y + n / np.sqrt((n ** 2).mean()) * np.sqrt((y ** 2).mean()) / 10 ** (5 / 20)).astype(np.float32)
     monkeypatch.setenv(G.PODJELA_ENV, "0.5/0.05/2")
     info = {}
