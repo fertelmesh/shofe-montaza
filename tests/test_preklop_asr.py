@@ -109,7 +109,8 @@ def test_dijagnoza_preklopa():
     d = mg.nacini_preklopa_asr(REF, ASR, segs)["dijagnoza"]
     assert d["krivih_u_preklopu"] == 1 and d["bez_pravog_odsjecka"] == 1
     retci = mg.uzroci_nacina_preklopa([{"ime": "X", "nacini_preklopa": mg.nacini_preklopa_asr(REF, ASR, segs)}])
-    assert retci[0].startswith("- X: krivih riječi u preklopu (zadano) 1:") and "bez njega 1" in retci[0]
+    assert retci[0].startswith("- X: riječi prepoznavanja bez para 0 (skraćenica 0)")
+    assert retci[1].startswith("- X: krivih riječi u preklopu (zadano) 1:") and "bez njega 1" in retci[1]
 
 
 def test_dubina_i_prijelaz():

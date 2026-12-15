@@ -388,8 +388,10 @@ ASR_DALEKO = 2.0   # s: dalje od svake riječi reference → riječ prepoznavanj
 
 
 def _norm_rijec(t):
-    """Usporedba riječi prepoznavanja i reference: mala slova, bez interpunkcije i crtica („Mm-hmm,” = „mmhmm”)."""
-    return re.sub(r"[\W_]", "", (t or "").lower())
+    """Usporedba riječi prepoznavanja i reference: mala slova, bez interpunkcije i crtica („Mm-hmm,” = „mmhmm”).
+    M19.2c2b: HTML entitet iz AMI oznaka („don&#39;t”, referenca.json prije ispravka) = isti znak („don't”)."""
+    import html
+    return re.sub(r"[\W_]", "", html.unescape(t or "").lower())
 
 
 ASR_SKRACENICE = True   # M19.2c2: riječ prepoznavanja = dvije susjedne riječi reference („that” + „'s”) i obrnuto
@@ -710,7 +712,9 @@ def nacini_preklopa_asr(ref_rijeci, asr, odsjecci, do_s=None, nacini=NACINI_PREK
     preklop = [bool(w["_par"] is not None and any(preklop_ref[k] for k in w.get("_parovi") or [w["_par"]]))
                for w in ws]
     import titlovi
-    out = {"do_s": do_s, "nacini": {}}
+    sp = spojeva_asr(ws)
+    out = {"do_s": do_s, "nacini": {}, "bez_para": sp["bez_para"], "skracenica": sp["skracenica"],
+           "najcesce_bez_para": sp["najcesce_bez_para"][:6]}
     for oznaka, kw, konst in nacini:
         staro = {k: getattr(titlovi, k) for k in konst}
         try:
@@ -806,7 +810,11 @@ def uzroci_nacina_preklopa(zapisi):
     """Retci: uzroci miješanih titlova po načinu (prepoznavanje) i primjeri za načine različite od zadanog."""
     out = []
     for z in zapisi:
-        d = (z.get("nacini_preklopa") or {}).get("dijagnoza")
+        npz = z.get("nacini_preklopa") or {}
+        if "bez_para" in npz:
+            out.append(f"- {z.get('ime', '?')}: riječi prepoznavanja bez para {npz['bez_para']} (skraćenica "
+                       f"{npz['skracenica']}); najčešće " + ", ".join(f"„{t}” {n}" for t, n in npz["najcesce_bez_para"]))
+        d = npz.get("dijagnoza")
         if d:
             out.append(f"- {z.get('ime', '?')}: krivih riječi u preklopu (zadano) {d['krivih_u_preklopu']}: s odsječkom "
                        f"pravog govornika {d['s_pravim_odsjeckom']} (cijela u njemu {d['stane_u_pravi']}, pravi dulji "
