@@ -20,6 +20,8 @@ segmentaciju i refine prema pouzdanosti glasa zajedno); tablica „Usporedba na�
 M19.2a: `asr GOVOR RAD --minuta 10` — titl po govorniku iz PRAVOG prepoznavanja govora (transcribe.py kao kod
 Marka) umjesto savršenog transkripta AMI-ja: koliko riječi u preklopu prepoznavanje uopće napiše i koliko titlova je
 tada miješano; `asr-tablica RAD [RAD ...]`.
+M19.2c1: i zašto je titl prepoznavanja miješan — uzrok svake tuđe riječi (bez para u referenci / kriv govornik u
+preklopu / zbog vremena riječi / zbog odsječaka / pravilo upadice), tablica i primjeri u `asr-tablica`.
 """
 import argparse
 import itertools
@@ -469,6 +471,172 @@ def titl_asr(ref_rijeci, asr, odsjecci, do_s=None):
     out["referenca"] = {"sa": statistika_titla(sa_ref, preklop_ref),
                         "savrseni_odsjecci": statistika_titla(govornici.assign_words(ws_ref, ref_seg), preklop_ref),
                         "savrsene_rijeci": statistika_titla([dict(w, g=w["_ref"]) for w in ws_ref], preklop_ref)}
+    # M19.2c1: zašto je titl prepoznavanja miješan — uzrok svake tuđe riječi i svakog miješanog titla
+    out["uzroci_mijesanih"] = uzroci_mijesanih_asr(ws, ws_ref, preklop, segs, ref_seg)
+    return out
+
+
+# --- M19.2c1: uzroci miješanih titlova s pravim prepoznavanjem ----------------------------------------------------
+UZROCI_TITLA = ("bez_para", "kriv_u_preklopu", "kriv_vrijeme", "kriv_odsjecak", "upadica", "vecina_kriva")
+UZROCI_OPIS = {
+    "bez_para": "riječ prepoznavanja bez iste riječi u referenci (krivo napisana / izmišljena — govornik nagađan)",
+    "kriv_u_preklopu": "kriv govornik riječi, a riječ je u preklopu (netko drugi govori u isto vrijeme)",
+    "kriv_vrijeme": "kriv govornik riječi bez preklopa — s vremenom riječi iz reference bila bi točna "
+                    "(vrijeme riječi u prepoznavanju)",
+    "kriv_odsjecak": "kriv govornik riječi bez preklopa i s vremenom iz reference (odsječci)",
+    "upadica": "riječ ima pravog govornika, ali ju je pravilo upadice stavilo u tuđi titl",
+    "vecina_kriva": "riječ ima pravog govornika, a većina titla je kriva",
+}
+PRIMJERA_PO_UZROKU = 3
+
+
+def _jedinice_titla(niz, potvrde=None):
+    """Kao statistika_titla: titlovi.group_words → jedinice (titl, ili redak s crticom u titlu izmjene dvojice)."""
+    sys.path.insert(0, str(SCRIPTS))
+    import titlovi
+    jedinice = []
+    for g in titlovi.group_words(niz, potvrde):
+        gov = list(dict.fromkeys(w.get("_gt") for w in g))
+        if len(gov) == 2 and all(gov):
+            jedinice += [[w for w in g if w.get("_gt") == x] for x in gov]
+        else:
+            jedinice.append(g)
+    return jedinice
+
+
+def _mapa_govornika(niz):
+    po = {}
+    for w in niz:
+        if w.get("g"):
+            red = po.setdefault(w["g"], {})
+            red[w["_ref"]] = red.get(w["_ref"], 0) + 1
+    return {g: max(sorted(r), key=r.get) for g, r in po.items()}
+
+
+def razvrstaj_mijesane(niz, preklop=None, g_ref_vremena=None, primjera=PRIMJERA_PO_UZROKU):
+    """M19.2c1: riječi titla [{t, s, e, _ref, _i, _par, (g)}] → uzrok svake riječi u tuđem titlu (≠ većina
+    jedinice) i svake miješane jedinice (uzrok većine njenih tuđih riječi; jednako → redom UZROCI_TITLA):
+    `bez_para` (prepoznavanje nema tu riječ u referenci — pravi govornik je nagađan), `kriv_u_preklopu`,
+    `kriv_vrijeme` (s vremenom riječi iz reference, `g_ref_vremena` {_i: g}, govornik bi bio pravi),
+    `kriv_odsjecak`, `upadica` (pravi govornik, ali titlovi.govornici_titla ju je pripisao okolnom govorniku),
+    `vecina_kriva`. Uz to udio miješanih kad se jedinice s `bez_para` ne broje (čisto od nesigurnosti poravnanja)
+    i nekoliko primjera po uzroku („A: so we | B*: yeah” — * = tuđa riječ)."""
+    jedinice = _jedinice_titla(niz)
+    mapa = _mapa_govornika(niz)
+    rijeci = dict.fromkeys(UZROCI_TITLA, 0)
+    jed = dict.fromkeys(UZROCI_TITLA, 0)
+    primjeri = {}
+    mijesanih = sigurnih = sigurnih_mijesanih = 0
+
+    def uzrok(w):
+        if w.get("_par", 0) is None:
+            return "bez_para"
+        g = w.get("g")
+        if g is not None and mapa.get(g) != w["_ref"]:
+            i = w.get("_i")
+            if preklop and i is not None and preklop[i]:
+                return "kriv_u_preklopu"
+            if g_ref_vremena is not None and mapa.get(g_ref_vremena.get(i)) == w["_ref"]:
+                return "kriv_vrijeme"
+            return "kriv_odsjecak"
+        if g is not None and w.get("_gt") is not None and w["_gt"] != g:
+            return "upadica"
+        return "vecina_kriva"
+
+    for j in jedinice:
+        refs = [w["_ref"] for w in j]
+        vecina = max(sorted(set(refs)), key=refs.count)
+        tudje = [uzrok(w) for w in j if w["_ref"] != vecina]
+        ima_bez = any(w.get("_par", 0) is None for w in j)
+        if not ima_bez:
+            sigurnih += 1
+        if not tudje:
+            continue
+        mijesanih += 1
+        sigurnih_mijesanih += not ima_bez
+        for u in tudje:
+            rijeci[u] += 1
+        glavni = max(UZROCI_TITLA, key=lambda u: (tudje.count(u), -UZROCI_TITLA.index(u)))
+        jed[glavni] += 1
+        p = primjeri.setdefault(glavni, [])
+        if len(p) < primjera:
+            dijelovi, prije = [], None
+            for w in j:
+                oznaka = w["_ref"] + ("*" if w["_ref"] != vecina else "")
+                t = (w.get("t") or "").strip()
+                if oznaka != prije:
+                    dijelovi.append(f"{oznaka}: {t}")
+                else:
+                    dijelovi[-1] += " " + t
+                prije = oznaka
+            p.append(f"{j[0]['s']:.1f} s — " + " | ".join(dijelovi))
+    return {"jedinica": len(jedinice), "mijesanih": mijesanih, "udio_mijesanih": _udio(mijesanih, len(jedinice)),
+            "po_uzroku": jed, "rijeci_po_uzroku": rijeci,
+            "jedinica_bez_nesigurnih": sigurnih, "mijesanih_bez_nesigurnih": sigurnih_mijesanih,
+            "udio_mijesanih_bez_nesigurnih": _udio(sigurnih_mijesanih, sigurnih), "primjeri": primjeri}
+
+
+def uzroci_mijesanih_asr(ws, ws_ref, preklop, segs, ref_seg):
+    """M19.2c1: razvrstaj_mijesane za titl prepoznavanja sa stvarnim odsječcima (proizvod), savršenim odsječcima i
+    savršenim riječima. Za `kriv_vrijeme` riječi s parom u referenci dobiju vrijeme te riječi reference i govornika
+    iz istih odsječaka (assign_words na cijelom nizu, kao proizvod)."""
+    sys.path.insert(0, str(SCRIPTS))
+    import govornici
+    po_ref_vremenu = [dict(w, s=ws_ref[w["_par"]]["s"], e=ws_ref[w["_par"]]["e"]) if w.get("_par") is not None
+                      else dict(w) for w in ws]
+    out = {}
+    for ime, odsj in (("sa", segs), ("savrseni_odsjecci", ref_seg)):
+        if not odsj:
+            continue
+        niz = govornici.assign_words(ws, odsj)
+        g_rv = {w["_i"]: w.get("g") for w in govornici.assign_words(po_ref_vremenu, odsj)}
+        out[ime] = razvrstaj_mijesane(niz, preklop, g_rv)
+    out["savrsene_rijeci"] = razvrstaj_mijesane([dict(w, g=w["_ref"]) for w in ws], preklop)
+    return out
+
+
+UZROCI_KRATKO = {"bez_para": "bez para", "kriv_u_preklopu": "kriv u preklopu", "kriv_vrijeme": "kriv: vrijeme",
+                 "kriv_odsjecak": "kriv: odsječak", "upadica": "upadica", "vecina_kriva": "većina kriva"}
+
+
+def redak_uzroka(u):
+    """„13 % (40 / 300): bez para 20 · kriv u preklopu 8 · …; bez nesigurnih 7 %”."""
+    if not u:
+        return "—"
+    dijelovi = [f"{UZROCI_KRATKO[k]} {v}" for k, v in u["po_uzroku"].items() if v]
+    return (f"{_pc(u['udio_mijesanih'])} ({u['mijesanih']} / {u['jedinica']}): "
+            f"{' · '.join(dijelovi) or 'ništa'}; bez nesigurnih {_pc(u['udio_mijesanih_bez_nesigurnih'])}")
+
+
+def tablica_uzroka(zapisi):
+    """M19.2c1: markdown tablica — miješani titlovi prepoznavanja po uzroku (jedinice; riječi u zagradi)."""
+    zap = [z for z in zapisi if ((z.get("titl") or {}).get("uzroci_mijesanih"))]
+    if not zap:
+        return ""
+    red = ["| snimka | govornici | miješanih | " + " | ".join(UZROCI_KRATKO[k] for k in UZROCI_TITLA)
+           + " | miješanih bez nesigurnih |", "|---|---|---|" + "---|" * len(UZROCI_TITLA) + "---|"]
+    for z in zap:
+        um = z["titl"]["uzroci_mijesanih"]
+        for ime, opis in (("sa", "stvarni"), ("savrseni_odsjecci", "savršeni odsječci"),
+                          ("savrsene_rijeci", "savršene riječi")):
+            u = um.get(ime)
+            if not u:
+                continue
+            red.append(f"| {z.get('ime', '?')} | {opis} | {_pc(u['udio_mijesanih'])} ({u['mijesanih']}) | "
+                       + " | ".join(f"{u['po_uzroku'][k]} ({u['rijeci_po_uzroku'][k]})" for k in UZROCI_TITLA)
+                       + f" | {_pc(u['udio_mijesanih_bez_nesigurnih'])} ({u['mijesanih_bez_nesigurnih']}) |")
+    return "\n".join(red)
+
+
+def primjeri_uzroka(zapisi, samo=("sa",)):
+    """Retci s primjerima miješanih titlova po uzroku (za log)."""
+    out = []
+    for z in zapisi:
+        um = (z.get("titl") or {}).get("uzroci_mijesanih") or {}
+        for ime in samo:
+            for k, pr in ((um.get(ime) or {}).get("primjeri") or {}).items():
+                for p in pr:
+                    out.append(f"- {z.get('ime', '?')} [{ime}] {UZROCI_KRATKO.get(k, k)}: {p}")
     return out
 
 
@@ -566,6 +734,11 @@ def mjeri_asr(govor_dir, rad, minuta=10, jezik="en", argumenti=(), nacin=None):
     (rad / f"titl_asr{nastavak}.json").write_text(json.dumps(zapis, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{govor_dir.name}{' [' + oznaka + ']' if oznaka else ''}: {redak_asr(t)}")
     print(f"  gubitak: {redak_gubitka(gub)}")
+    um = (t or {}).get("uzroci_mijesanih") or {}
+    for ime, opis in (("sa", "stvarni"), ("savrseni_odsjecci", "savršeni odsječci"),
+                      ("savrsene_rijeci", "savršene riječi")):
+        if um.get(ime):
+            print(f"  miješani titlovi ({opis}): {redak_uzroka(um[ime])}")
     return zapis
 
 
@@ -1735,6 +1908,15 @@ def main(argv=None):
         zap = [z for z in sve if not z.get("varijanta")]
         print("### Titl po govorniku s pravim prepoznavanjem govora (AMI, M19.2a)\n")
         print(tablica_asr(zap) or "nema rezultata")
+        tu = tablica_uzroka(zap)
+        if tu:
+            print("\n### Zašto je titl prepoznavanja miješan (M19.2c1; miješane jedinice po uzroku, riječi u zagradi)\n")
+            print(tu)
+            print("\n" + "; ".join(f"**{UZROCI_KRATKO[k]}** — {UZROCI_OPIS[k]}" for k in UZROCI_TITLA))
+            pr = primjeri_uzroka(zap)
+            if pr:
+                print("\nPrimjeri (stvarni govornici, * = riječ tuđeg govornika):\n")
+                print("\n".join(pr))
         tg = tablica_gubitka(sve)
         if tg:
             print("\n### Gdje se gube riječi (M19.2b1; riječi reference bez poštapalica)\n")
