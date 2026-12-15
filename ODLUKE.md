@@ -2,6 +2,25 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-15 — M19.2c2a: skraćenice u poravnanju nisu „pola miješanih titlova” — AMI klitiku većinom ne piše kao zasebnu riječ s vremenom
+- **Pitanje (M19.2c1):** primjeri miješanih titlova „bez para” su skraćenice („We've”, „I don't know”) → je li pola miješanih titlova prepoznavanja artefakt poravnanja s AMI referencom?
+- **Mjerni alat:** `poravnaj_asr` nakon parova istog teksta: riječ prepoznavanja = dvije susjedne riječi reference istog govornika (razmak ≤ 0,3 s) koje zajedno daju isti tekst, i obrnuto (dvije susjedne riječi prepoznavanja = jedna riječ reference, „every one” = „everyone”); isti zapis nosi i staro poravnanje (`bez_skracenica`), pa je staro → novo s istim prepoznavanjem.
+- **Rezultat (posao `asr` u #249, pokretanje 49637080446, 10 min, whisper large-v3-turbo, 0.99.55):**
+
+  | snimka | skraćenica · rastavljenih | riječi bez para | napisano | miješanih stvarni (staro → novo) | bez nesigurnih |
+  |---|---|---|---|---|---|
+  | EN2002a | 0 · 17 | 253 → 219 | 63 → 64 % | 13 → 13 % (bez para 18 · preklop 5 · većina 10) | 6 % |
+  | ES2002a | 1 · 0 | 192 → 191 | 72 → 72 % | 1 → 1 % | 0 % |
+  | IS1009a | 3 · 4 | 185 → 174 | 69 → 70 % | 5 → 5 % | 2 % |
+  | TS3003a | 10 · 0 | 142 → 132 | 77 → 79 % | 2 → 2 % | 0 % |
+  | EN2002a + 10 dB | 0 · 16 | 343 → 311 | 29 → 29 % | 14 → 14 % | 8 % |
+  | ES2002a + 10 dB | 1 · 0 | 194 → 193 | 63 → 63 % | 2 → 2 % | 0 % |
+
+  Najčešće riječi prepoznavanja bez para nakon toga: EN2002a „dont” 19, „its” 13, „thats” 11; ES2002a „im” 15; TS3003a „its” 13, „weve” 9; IS1009a „je” 18, „bilo” 18, „da” 17.
+- **Zaključak:** skraćenica kao dvije riječi s vremenom je rijetka (0–10 po sastanku) — AMI drugi dio skraćenice („'s”, „n't”) većinom zapiše **bez vremena ili bez trajanja**, a `make_ami_razgovor.py` takve riječi baca, pa referenca ima samo „do” / „that” i whisperovo „don't” ostane bez para. → **M19.2c2b:** klitika bez vremena / trajanja prilijepi se riječi ispred (kao interpunkcija); provjera u sljedećem pokretanju posla `asr`. Pravilo „miješanih ≤ 10 %” je i dalje ispunjeno svugdje osim EN2002a (13 / 14 %), a „bez nesigurnih” je EN2002a 6 / 8 % — gornja granica ako bi poravnanje bilo savršeno.
+- **Usput:** na IS1009a whisper (jezik en, upit iz Markova rječnika) napiše hrvatski „je bilo da” — odjek hrvatskog upita na engleskom govoru; Markov govor je hrvatski, pa kod njega to nije ista pojava, ali potvrđuje oprez s upitom iz M19.2a.
+- Proizvod isti (0.99.56). Nova ovisnost: nema. Izvor: AMI Meeting Corpus, ručne oznake riječi 1.6.2 (CC BY 4.0) https://groups.inf.ed.ac.uk/ami/corpus/
+
 ## 2026-12-15 — M19.2b2b2: uz jaku tutnjavu Parakeet prepoznaje očišćen zvuk — zadano (0.99.56); M19.2b zatvoren
 - **Pitanje (M19.2b2b1):** na FLEURS hr u buci auta Parakeet je najbolji s očišćenim ulazom (`priprema_ciscenje=spektar`: −1,2 / −1,7 / −3,9 boda WER-a na 10 / 7,5 / 5 dB prema 0.99.54; „VAD na očišćenom” iz 0.99.55 samo −0,9 / −0,4 / −2,2), a whisperu isti ulaz šteti (+0,3 / +0,4). Smije li to postati zadano **samo za Parakeet**, ili na pravom razgovoru u buci donosi manje napisanih ili više krivih riječi?
 - **Mjerenje:** ručno pokretanje 49611933066 (`govornici.yml`, posao `asr`, EN2002a + ES2002a, 10 min, `--jezik en`), na 0.99.55, isti stroj: `pk` (`--motor=parakeet`, 0.99.55: VAD na očišćenom) i `pkcist` (+ `priprema_ciscenje=spektar`: Parakeet i VAD na očišćenom). Riječi reference bez poštapalica:

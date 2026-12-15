@@ -36,8 +36,16 @@ PREKLOP = 0.2           # rečenica „u preklopu” kad netko drugi govori ≥ 
 IZVOR_OPIS = "AMI Meeting Corpus (CC BY 4.0), Mix-Headset, ručne oznake riječi 1.6.2"
 
 
+def _klitika(t):
+    """„'s”, „n't”, „'ve” … — drugi dio skraćenice koju AMI piše kao zasebnu riječ."""
+    t = (t or "").strip().replace("’", "'")
+    return t.lower() in {"n't"} or (t.startswith("'") and len(t) > 1)
+
+
 def rijeci_govornika(txt):
-    """[(od, do, tekst, interpunkcija)] iz jednog *.words.xml, redom kako stoje (interpunkcija bez vremena smije)."""
+    """[(od, do, tekst, interpunkcija)] iz jednog *.words.xml, redom kako stoje (interpunkcija bez vremena smije).
+    M19.2c2: klitika bez vremena („'s”, „n't”) ostaje kao interpunkcija (bez vremena) — `rijeci_reference` je
+    prilijepi riječi ispred („that” + „'s” = „that's”, kako piše prepoznavanje govora); ostali je ne broje."""
     out = []
     for m in re.finditer(r"<w\b([^>]*)>([^<]*)</w>", txt):
         at = dict(re.findall(r'([\w:]+)="([^"]*)"', m.group(1)))
@@ -45,8 +53,9 @@ def rijeci_govornika(txt):
         try:
             a, b = float(at["starttime"]), float(at["endtime"])
         except (KeyError, ValueError):
-            if not punc:
+            if not punc and not _klitika(m.group(2)):
                 continue
+            punc = True
             a = b = None
         out.append((a, b, m.group(2).strip(), punc))
     return out
@@ -118,6 +127,9 @@ def rijeci_reference(po_govorniku, do_s=None):
             if punc:
                 if zadnja is not None and t:
                     zadnja["t"] += t
+                continue
+            if t and b <= a and zadnja is not None and _klitika(t):   # M19.2c2: klitika bez trajanja
+                zadnja["t"] += t
                 continue
             if not t or b <= a or (do_s is not None and b > do_s):
                 zadnja = None
