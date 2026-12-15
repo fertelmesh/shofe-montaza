@@ -2,6 +2,22 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-15 — M19.2b2b2: uz jaku tutnjavu Parakeet prepoznaje očišćen zvuk — zadano (0.99.56); M19.2b zatvoren
+- **Pitanje (M19.2b2b1):** na FLEURS hr u buci auta Parakeet je najbolji s očišćenim ulazom (`priprema_ciscenje=spektar`: −1,2 / −1,7 / −3,9 boda WER-a na 10 / 7,5 / 5 dB prema 0.99.54; „VAD na očišćenom” iz 0.99.55 samo −0,9 / −0,4 / −2,2), a whisperu isti ulaz šteti (+0,3 / +0,4). Smije li to postati zadano **samo za Parakeet**, ili na pravom razgovoru u buci donosi manje napisanih ili više krivih riječi?
+- **Mjerenje:** ručno pokretanje 49611933066 (`govornici.yml`, posao `asr`, EN2002a + ES2002a, 10 min, `--jezik en`), na 0.99.55, isti stroj: `pk` (`--motor=parakeet`, 0.99.55: VAD na očišćenom) i `pkcist` (+ `priprema_ciscenje=spektar`: Parakeet i VAD na očišćenom). Riječi reference bez poštapalica:
+
+  | snimka | whisper 0.99.55 | pk: napisano · krivo | pkcist: napisano · krivo |
+  |---|---|---|---|
+  | EN2002a + 10 dB (SNR 4 dB) | 29 % · 47 % | 32 % · 45 % | **32 % · 43 %** (najtiši A 5 → 7 %) |
+  | ES2002a + 10 dB (SNR 9 dB) | 67 % · 25 % | 67 % · 25 % | 67 % · 25 % |
+  | EN2002a tišina (bez tutnjave — u proizvodu se ne uključuje) | 65 % · 33 % | 66 % · 33 % | 67 % · 32 % |
+
+  Trajanje isto (645 / 648 s u buci). Usput: **whisper s 0.99.55 na EN2002a u buci 24 → 29 %** napisanih (M19.2b2a: 0.99.54 24 %), ES2002a 66 → 67 % — potvrda 0.99.55 na AMI-ju.
+- **Ograda:** AMI je engleski, pa je Parakeetova sigurnosna mreža 22–27 od 25–33 dijelova (riječi „drugog jezika”) prepisala whisperom — na AMI-ju se većinom mjeri whisper u mreži na očišćenom zvuku, ne sam Parakeet. Zato AMI ovdje služi kao provjera „ne šteti” (pravilo iz ROADMAP-a: ≥ 0 napisanih i ne više krivih — ispunjeno na sve tri snimke), a dobit Parakeeta je s FLEURS hr (hrvatski, isti stroj, sve tri razine buke bolje).
+- **Odluka:** **zadano uz jaku tutnjavu za `--motor parakeet`** (i `auto` → Parakeet za epizode ≥ 5 min): `nacin_u_buci(…, motor="parakeet")` → `ulaz: ciscenje`; `ucitaj_za_prepoznavanje` očisti zvuk (`govornici.ocisti_spektar`) prije Parakeeta, VAD ostaje izvorni Silero (sluša isti, već očišćen zvuk — bez dvostrukog čišćenja), whisper u sigurnosnoj mreži dobije isti zvuk (kao u mjerenju). Whisper (reel) i hibrid ostaju na 0.99.55 (VAD na očišćenom, tekst iz neočišćenog). Otisak nastavka uključuje `u_buci.ulaz` (stari spremljeni dijelovi ne miješaju se s novima). `BUKA_PARAKEET_ULAZ = None` = Parakeet kao whisper; `SHOFE_PREPOZNAVANJE_BUKA=0` = do 0.99.54. RAM: zvuk se zamijeni očišćenim (nema druge kopije).
+- **M19.2b zatvoren:** ES2002a u buci 87 % tišine ✅ (cilj ≥ 80 %), EN2002a 29 / 65 % = 45 % ✗ — i sa savršenim VAD-om (M19.2b2a) nedostižno: najtiši govornik je ~4 dB iznad buke, rupa je samo prepoznavanje. Dalje M19.2c2.
+- Alternative: (a) ostaviti Parakeet na 0.99.55 — FLEURS hr 0,3 / 1,3 / 1,7 boda lošije; (b) čišćenje ulaza i za whisper — FLEURS +0,3 / +0,4 (šteti), ne; (c) mjeriti sam Parakeet na AMI-ju s `--mreza-bez-jezika` — engleski nije Markov jezik, a FLEURS hr jest; ne vrijedi još ~1,5 h CI-ja. Nova ovisnost: nema. Izvori: AMI Meeting Corpus (CC BY 4.0), FLEURS (CC BY 4.0), DEMAND (CC BY 4.0); When De-noising Hurts (2025) https://arxiv.org/abs/2512.17562 (čišćenje ulaza šteti whisperu — zato samo Parakeet, za kojeg je izmjereno da pomaže).
+
 ## 2026-12-15 — M19.2b2b1: uz jaku tutnjavu VAD sluša očišćen zvuk — zadano (0.99.55); FLEURS hr u buci nigdje gore
 - **Pitanje (M19.2b2a):** na AMI-ju u buci auta „VAD na očišćenom” (+6 / +2 napisanih riječi, 1,4× sporije) i „čišćenje + VAD 0,3” (+7 / +2, 1,85×) pomažu, ali „krivo” raste. Je li na **hrvatskom** govoru u buci WER bolji ili gori, za oba motora (Parakeet je zadan za epizode)?
 - **Mjerenje:** `buka.yml` ručno s novim ulazom `varijante` (FLEURS hr + DEMAND TCAR, 10 min, SNR u govornom pojasu): svaki način u **istom poslu kao zadano** (isti CI stroj — whisper u buci koleba ±3–4 boda između strojeva, M7.5d3), `make_buka_auta.py varijante-mjeri` / `varijante` (tablica prema zadanom). Pokretanje 49586635815, WER whisper skupno / Parakeet, u zagradi razlika prema zadanom u bodovima:
