@@ -712,6 +712,9 @@ def mjeri_asr(govor_dir, rad, minuta=10, jezik="en", argumenti=(), nacin=None):
         gov, _, _ = pokreni(napravi_projekt(govor_dir, rad / "projekt"))
         gp.write_text(json.dumps(gov, ensure_ascii=False, indent=1), encoding="utf-8")
     nastavak = f"_{_slug(oznaka)}" if oznaka else ""
+    if (env_nacina.get("SHOFE_VAD_ODSJECCI") or "").lower() == "referenca":   # M19.2b2: „savršeni VAD”
+        env_nacina = {**env_nacina, "SHOFE_VAD_ODSJECCI": str(vad_iz_reference(
+            ref.get("rijeci") or [], rad / "vad_referenca.json", float(minuta) * 60 if minuta else None).resolve())}
     proj = asr_projekt(govor_dir, rad / f"asr{nastavak}", minuta)
     sek = None
     if not (proj / "transcript.json").exists():
@@ -740,6 +743,24 @@ def mjeri_asr(govor_dir, rad, minuta=10, jezik="en", argumenti=(), nacin=None):
         if um.get(ime):
             print(f"  miješani titlovi ({opis}): {redak_uzroka(um[ime])}")
     return zapis
+
+
+def vad_iz_reference(ref_rijeci, put, do_s=None):
+    """M19.2b2: „savršeni VAD” — govor iz riječi reference (sve, i poštapalice; preklopljene spojene) do `do_s`
+    → JSON [[od, do], …] za transcribe.py SHOFE_VAD_ODSJECCI (rub i kratke stanke doda transcribe.py kao Silero)."""
+    iv = []
+    for r in sorted(ref_rijeci, key=lambda r: float(r["s"])):
+        a, b = float(r["s"]), float(r["e"])
+        if do_s is not None and a >= do_s:
+            continue
+        if iv and a <= iv[-1][1]:
+            iv[-1][1] = max(iv[-1][1], b)
+        else:
+            iv.append([a, b])
+    put = Path(put)
+    put.parent.mkdir(parents=True, exist_ok=True)
+    put.write_text(json.dumps([[round(a, 3), round(b, 3)] for a, b in iv]), encoding="utf-8")
+    return put
 
 
 # --- M19.2b1: gdje se u buci gube riječi -------------------------------------------------------------------------

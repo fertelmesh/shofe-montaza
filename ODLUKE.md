@@ -2,6 +2,27 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-15 — M19.2b2a: u buci auta savršeni VAD donosi samo +6 — rupa je prepoznavanje; ispravak pada sigurnosne mreže (0.99.54)
+- **Pitanje (M19.2b1):** EN2002a + buka auta 10 dB: VAD ne čuje 32 % riječi. Koliko bi donio bolji VAD (gornja granica), i koja kombinacija najviše pomaže?
+- **Mjerenje:** mjerni prekidači transcribe.py `SHOFE_VAD_ODSJECCI` (VAD = odsječci iz riječi reference AMI-ja, isti rub 400 ms i spajanje stanki < 300 ms kao Silero) i `SHOFE_VAD_ZVUK=ciscenje` (Silero na zvuku s oduzetom stalnom bukom, prepoznavanje na neočišćenom — literatura: čišćenje ulaza šteti modernom ASR-u, a VAD-u u buci pomaže); oba zamijene `get_speech_timestamps` (faster-whisper + `govor_vad`). Ručno pokretanje 49537568039 (`asr`, 10 min po sastanku, large-v3-turbo, `--jezik en`):
+
+  | način | EN2002a + 10 dB | ES2002a + 10 dB | EN2002a tišina | brzina u buci (EN) |
+  |---|---|---|---|---|
+  | zadano | 24 % (buka / tišina 37 %) | 66 % (87 %) | 65 % | 390 s |
+  | **savršeni VAD** | 30 % (+6; VAD nije čuo 0 %, krivo 56 %, čuo-ništa 14 %, A 8 %) | 70 % (+4; 91 %) | 66 % (+1) | 954 s |
+  | bez VAD-a (serijski) | 32 % (+8; 47 %) | 67 % (+1) | 68 % (+3) | 619 s |
+  | čišćenje + VAD 0,3 | 31 % (+7; 46 %) | 68 % (+2) | 68 % (+3) | 723 s |
+  | VAD na očišćenom | 30 % (+6) | 68 % (+2) | 66 % (+1) | 540 s |
+  | VAD na očišćenom + 0,3 | 30 % (+6) | 69 % (+3) | 67 % (+2) | 745 s |
+  | Parakeet + čišćenje | pao (vidi ispravak) | 68 % (+1) | 66 % (+2) | — |
+
+- **Zaključak:**
+  1. **VAD nije glavna rupa.** I s VAD-om koji čuje sav govor EN2002a u buci napiše 30 % (46 % tišine); ono što je VAD prije propuštao whisper sad napiše krivo ili nikako. Ostatak je prepoznavanje na ~4 dB (Shofeova procjena SNR-a za tu snimku; tihi A je daleko ispod). **Cilj M19.2b (≥ 80 % tišine) na EN2002a nije dostižan** VAD-om ni čišćenjem; ES2002a (8,8 dB) ga drži u svim načinima (87–91 %).
+  2. Kandidat za zadano uz jaku tutnjavu: **čišćenje + VAD 0,3** (+7 / +2, tišina +3; 1,85× sporije u buci) ili **VAD na očišćenom** (+6 / +2, 1,4×). Bez VAD-a je +8, ali whisper bez VAD-a izmišlja u stankama (M10.6) i najsporiji je — ne. Prije zadanog (M19.2b2b): FLEURS hr u buci (`buka.yml`, WER — „krivo” raste uz čišćenje 41 → 50 %).
+  3. **Ispravak (0.99.54):** sigurnosna mreža Parakeeta slala je whisperu (skupno, `clip_timestamps`) Parakeetov dio dulji od 30 s (31 s s rubom) → poravnanje riječi `Invalid num_frames value (3100): expected at most 3000` i pad cijele transkripcije. Dulji dio sad ide u jednakim prozorima ≤ 29,5 s (`prozori_do_30`).
+- **Ograde:** 10 min po sastanku, dva sastanka u buci, engleski (Parakeet + mreža na engleskom pošalje whisperu gotovo sve dijelove — za Marka hrvatski, mreža rjeđe); „savršeni VAD” iz riječi reference uključuje i poštapalice.
+- **Alternative:** jači model čišćenja (DeepFilterNet, MIT/Apache; nova ovisnost) — mjeriti tek ako FLEURS u buci pokaže da je prepoznavanje na ~5 dB važno za Marka; segmentation-3.0 kao VAD (gornja granica +6 ga ne opravdava).
+- **Nova ovisnost:** nema. Izvori: When De-noising Hurts (2025) https://arxiv.org/abs/2512.17562 , LibriVAD (2025) https://arxiv.org/html/2512.17281v1 , faster-whisper `BatchedInferencePipeline` / `clip_timestamps` (prozor 30 s, MIT) https://github.com/SYSTRAN/faster-whisper , AMI (CC BY 4.0), DEMAND (CC BY 4.0).
 ## 2026-12-15 — M19.2c1: miješani titlovi prepoznavanja — pola je artefakt poravnanja (skraćenice), ostatak kratki odgovori u preklopu (mjerenje, proizvod isti 0.99.53)
 - **Pitanje (M19.2a):** s pravim prepoznavanjem (whisper) titl po govorniku miješa govornike u 13 % titlova na EN2002a (savršeni odsječci 12 %, savršene riječi 5 %), 1–6 % na ostalim sastancima. Što je najveći uzrok — kriv govornik riječi u preklopu, kriv bez preklopa (vrijeme riječi u whisperu ili odsječci), pravilo upadice, ili riječ koju poravnanje s referencom ne nađe?
 - **Mjerenje:** `mjerenje_govornika.py` — svaka riječ u titlu tuđeg govornika (≠ većina jedinice titla) dobije uzrok: **bez para** (riječ prepoznavanja nema istu riječ reference, pravi govornik je nagađan), **kriv u preklopu**, **kriv: vrijeme** (`assign_words` s vremenom te riječi iz reference daje pravog govornika — pogreška je vrijeme riječi u whisperu), **kriv: odsječak**, **upadica** (pravi govornik riječi, ali `titlovi.govornici_titla` ju je pripisao okolnom), **većina kriva**. Miješani titl = uzrok većine njegovih tuđih riječi. „Miješanih bez nesigurnih” = udio među jedinicama bez ijedne riječi bez para.

@@ -268,6 +268,7 @@ def ucitaj_za_prepoznavanje(a, src):
         audio, podaci = audio, None
     else:
         audio, podaci = pripremi_zvuk(src, audio)
+    ukljuci_mjerni_vad()              # M19.2b2: samo uz mjerne prekidače VAD-a
     return mjerna_priprema(src, audio, podaci)
 
 
@@ -279,12 +280,112 @@ def ucitaj_za_prepoznavanje(a, src):
 # SHOFE_PRIPREMA_CISCENJE=spektar (oduzimanje stalne buke iz govornici.py), SHOFE_PRIPREMA_AF (dodatni ffmpeg
 # lanac, npr. dynaudnorm za tihog sugovornika). SHOFE_ZAPISI_VAD=1: govor po VAD-u u transcript.json (dijagnoza).
 MJERNI_PREKIDACI = ("SHOFE_VAD_PRAG", "SHOFE_VAD", "SHOFE_PRIPREMA_FILTAR_HZ", "SHOFE_PRIPREMA_CISCENJE",
-                    "SHOFE_PRIPREMA_AF")
+                    "SHOFE_PRIPREMA_AF", "SHOFE_VAD_ZVUK", "SHOFE_VAD_ODSJECCI")
 
 
 def mjerni_prekidaci():
     """Postavljeni mjerni prekidači M19.2b1 → {ime: vrijednost} (prazno = proizvod)."""
     return {k: os.environ[k].strip() for k in MJERNI_PREKIDACI if (os.environ.get(k) or "").strip()}
+
+
+# --- M19.2b2: mjerni VAD — Silero na očišćenom zvuku ili „savršeni VAD” iz zadanih odsječaka --------------------
+# SHOFE_VAD_ZVUK=ciscenje: VAD (Silero) gleda zvuk s oduzetom stalnom bukom (govornici.ocisti_spektar), a whisper /
+# Parakeet prepoznaju neočišćen (pripremljen) zvuk. SHOFE_VAD_ODSJECCI=put.json ([[od, do], …] u s cijele snimke):
+# VAD vrati baš te odsječke (s istim rubom i spajanjem kratkih stanki kao Silero) — gornja granica onoga što bolji
+# VAD može donijeti (mjerenje_govornika.py: `vad_odsjecci=referenca` = govor iz oznaka AMI-ja). Oba zamijene
+# get_speech_timestamps u faster-whisperu (unutarnji VAD glavne transkripcije, skupno i serijski) i u govor_vad
+# (popravak rupa, dijelovi, Parakeet), pa ostatak lanca ostaje isti. Dio snimke (duga snimka u dijelovima) javi
+# svoj početak (`mjerni_vad_pomak`), da odsječci stoje na pravom mjestu.
+_MJ_VAD = {"izvorni": None, "pomaci": {}}
+
+
+def mjerni_vad_nacin():
+    """→ "ciscenje" | "odsjecci" | None (proizvod)."""
+    if (os.environ.get("SHOFE_VAD_ODSJECCI") or "").strip():
+        return "odsjecci"
+    if (os.environ.get("SHOFE_VAD_ZVUK") or "").strip().lower() in ("ciscenje", "čišćenje", "spektar"):
+        return "ciscenje"
+    return None
+
+
+def ucitaj_odsjecke_vad(put):
+    """[[od, do], …] (ili {"odsjecci": […]}, ili [{"od", "do"}]) → sortirani [(od, do)] u s."""
+    p = json.loads(Path(put).read_text(encoding="utf-8"))
+    if isinstance(p, dict):
+        p = p.get("odsjecci") or p.get("govor") or []
+    out = []
+    for x in p:
+        a, b = (x.get("od"), x.get("do")) if isinstance(x, dict) else (x[0], x[1])
+        if float(b) > float(a):
+            out.append((float(a), float(b)))
+    return sorted(out)
+
+
+def odsjecci_kao_vad(odsjecci, pomak, trajanje_s, opc, sr=SAMPLE_RATE):
+    """Zadani odsječci (u s cijele snimke) → izlaz get_speech_timestamps za zvuk od `pomak` duljine `trajanje_s`:
+    isti rub (speech_pad_ms), spajanje stanki kraćih od min_silence_duration_ms, rez dugih na max_speech_duration_s
+    (na jednake komade — Parakeet), u uzorcima."""
+    rub = (getattr(opc, "speech_pad_ms", 400) or 0) / 1000.0
+    stanka = (getattr(opc, "min_silence_duration_ms", 2000) or 0) / 1000.0
+    najdulje = getattr(opc, "max_speech_duration_s", float("inf")) or float("inf")
+    iv = []
+    for a, b in odsjecci:
+        a, b = max(0.0, a - pomak - rub), min(trajanje_s, b - pomak + rub)
+        if b <= a:
+            continue
+        if iv and a - iv[-1][1] < stanka:
+            iv[-1][1] = max(iv[-1][1], b)
+        else:
+            iv.append([a, b])
+    out = []
+    for a, b in iv:
+        k = max(1, math.ceil((b - a) / najdulje)) if najdulje != float("inf") else 1
+        d = (b - a) / k
+        for i in range(k):
+            out.append({"start": int(round((a + i * d) * sr)), "end": int(round((a + (i + 1) * d) * sr))})
+    return out
+
+
+def mjerni_vad_pomak(audio, pomak):
+    """Dio cijele snimke (`audio`) počinje na `pomak` s — za SHOFE_VAD_ODSJECCI (bez toga pomak 0)."""
+    if mjerni_vad_nacin():
+        _MJ_VAD["pomaci"][id(audio)] = (audio, float(pomak))
+
+
+def ukljuci_mjerni_vad():
+    """Uz SHOFE_VAD_ZVUK / SHOFE_VAD_ODSJECCI zamijeni get_speech_timestamps (faster_whisper.vad i .transcribe).
+    Bez njih ništa. → način ili None."""
+    nacin = mjerni_vad_nacin()
+    if not nacin:
+        return None
+    try:
+        import faster_whisper.transcribe as fwt
+        import faster_whisper.vad as fwv
+    except ImportError:
+        return None
+    izvorni = _MJ_VAD["izvorni"] or fwv.get_speech_timestamps
+    _MJ_VAD["izvorni"] = izvorni
+    odsjecci = ucitaj_odsjecke_vad(os.environ["SHOFE_VAD_ODSJECCI"]) if nacin == "odsjecci" else None
+
+    def zamjena(audio, vad_options=None, sampling_rate=SAMPLE_RATE, **kwargs):
+        if vad_options is None:
+            vad_options = fwv.VadOptions(**kwargs)
+        elif isinstance(vad_options, dict):
+            vad_options = fwv.VadOptions(**vad_options)
+        if nacin == "ciscenje":
+            import govornici
+            import numpy as np
+            return izvorni(govornici.ocisti_spektar(audio).astype(np.float32), vad_options, sampling_rate)
+        zapis = _MJ_VAD["pomaci"].get(id(audio))
+        pomak = zapis[1] if zapis and zapis[0] is audio else 0.0
+        return odsjecci_kao_vad(odsjecci, pomak, len(audio) / sampling_rate, vad_options, sampling_rate)
+
+    fwv.get_speech_timestamps = zamjena
+    fwt.get_speech_timestamps = zamjena
+    opis = ("VAD na očišćenom zvuku" if nacin == "ciscenje"
+            else f"VAD = zadani odsječci ({len(odsjecci)}, {sum(b - a for a, b in odsjecci) / 60:.1f} min)")
+    print(f"Mjerni VAD (M19.2b2): {opis}.", flush=True)
+    return nacin
 
 
 def vad_prag_opcije():
@@ -1936,8 +2037,25 @@ def main_parakeet(a, proj, src):
     print(f"Sljedeće: python plan.py {proj}")
 
 
+PROZOR_NAJVISE = 29.5   # s; whisperov prozor je 30 s (3000 okvira)
+
+
+def prozori_do_30(dijelovi, najvise=PROZOR_NAJVISE):
+    """0.99.54: skupna obrada s clip_timestamps zahtijeva prozore ≤ 30 s — dio dulji od toga (Parakeetov dio s rubom,
+    31 s) srušio je poravnanje riječi („Invalid num_frames value (3100): expected at most 3000”) i cijelu
+    transkripciju. Dulji dio → jednaki komadi ≤ `najvise` s (riječi se dijelu vrate po sredini, kao i prije)."""
+    out = []
+    for a, b in dijelovi:
+        a, b = float(a), float(b)
+        k = max(1, math.ceil((b - a) / najvise - 1e-9))
+        d = (b - a) / k
+        out += [(round(a + i * d, 3), round(a + (i + 1) * d, 3) if i < k - 1 else b) for i in range(k)]
+    return out
+
+
 def whisper_za_dijelove(model, audio, dijelovi, opcije, skupina):
-    """Whisper (jezik i rječnik iz `opcije`) samo na zadanim dijelovima [(od, do)] ≤ 30 s → {i: riječi}.
+    """Whisper (jezik i rječnik iz `opcije`) samo na zadanim dijelovima [(od, do)] → {i: riječi} (dio dulji od 30 s
+    ide u prozorima ≤ 29,5 s: `prozori_do_30`).
     Skupno (BatchedInferencePipeline s clip_timestamps: svaki dio je svoj prozor) po `skupina`; dio bez ijedne
     riječi još jednom serijski (skupno zna rano stati, M7.1d), a ako ni tada nema riječi, dio ostaje prazan
     (whisper ga smatra tišinom ili glazbom)."""
@@ -1948,7 +2066,7 @@ def whisper_za_dijelove(model, audio, dijelovi, opcije, skupina):
         return rez
     segs, _ = BatchedInferencePipeline(model=model).transcribe(
         audio, batch_size=max(1, skupina), vad_filter=False,
-        clip_timestamps=[{"start": float(a), "end": float(b)} for a, b in dijelovi], **opc)
+        clip_timestamps=[{"start": a, "end": b} for a, b in prozori_do_30(dijelovi)], **opc)
     for sg in segs:
         for w in sg.words or []:
             txt = w.word.strip()
@@ -2318,6 +2436,7 @@ def main():
                 continue
             t1 = time.perf_counter()   # na Windowsu time.time() ima korak ~16 ms
             isj = audio[int(round(od * SAMPLE_RATE)):int(round(do * SAMPLE_RATE))] if n > 1 else audio
+            mjerni_vad_pomak(isj, od)
             gd = None if govor is None else govor_u_dijelu(govor, od, do)
             n_kratkih, n_izm, n_odj = len(KRATKE_ZAPIS), len(IZMISLJOTINE_ZAPIS), len(ODJEK_ZAPIS)
             words, info, nacin, skupina, stat, skr = obradi_dio(model, isj, nacin, skupina, opcije, tijek, od,
