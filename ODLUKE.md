@@ -2,6 +2,24 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-15 — M19.2c1: miješani titlovi prepoznavanja — pola je artefakt poravnanja (skraćenice), ostatak kratki odgovori u preklopu (mjerenje, proizvod isti 0.99.53)
+- **Pitanje (M19.2a):** s pravim prepoznavanjem (whisper) titl po govorniku miješa govornike u 13 % titlova na EN2002a (savršeni odsječci 12 %, savršene riječi 5 %), 1–6 % na ostalim sastancima. Što je najveći uzrok — kriv govornik riječi u preklopu, kriv bez preklopa (vrijeme riječi u whisperu ili odsječci), pravilo upadice, ili riječ koju poravnanje s referencom ne nađe?
+- **Mjerenje:** `mjerenje_govornika.py` — svaka riječ u titlu tuđeg govornika (≠ većina jedinice titla) dobije uzrok: **bez para** (riječ prepoznavanja nema istu riječ reference, pravi govornik je nagađan), **kriv u preklopu**, **kriv: vrijeme** (`assign_words` s vremenom te riječi iz reference daje pravog govornika — pogreška je vrijeme riječi u whisperu), **kriv: odsječak**, **upadica** (pravi govornik riječi, ali `titlovi.govornici_titla` ju je pripisao okolnom), **većina kriva**. Miješani titl = uzrok većine njegovih tuđih riječi. „Miješanih bez nesigurnih” = udio među jedinicama bez ijedne riječi bez para.
+- **Rezultat (ručno pokretanje 49560616374, posao `asr`, prvih 10 min; poslužitelj AMI-ja dao je samo IS1009a i TS3003a, EN2002a i ES2002a vraćali su 503 i u ponovljenom 49576654844):**
+
+  | snimka | govornici | miješanih | bez para | kriv u preklopu | kriv: vrijeme | kriv: odsječak | upadica | većina kriva | bez nesigurnih |
+  |---|---|---|---|---|---|---|---|---|---|
+  | IS1009a | stvarni | 6 % (10) | 5 | 4 | 0 | 0 | 0 | 1 | 3 % |
+  | IS1009a | savršeni odsječci | 4 % (7) | 4 | 3 | 0 | 0 | 0 | 0 | 2 % |
+  | IS1009a | savršene riječi | 4 % (6) | 2 | — | — | — | 3 | 1 | 1 % |
+  | TS3003a | stvarni | 1 % (2) | 1 | 1 | 0 | 0 | 0 | 0 | 0 % |
+  | IS1009a + 10 dB | stvarni | 8 % (9) | 4 | 3 | 0 | 1 | 0 | 1 | 4 % |
+  | IS1009a + 10 dB | savršeni odsječci | 6 % (7) | 3 | 3 | 1 | 0 | 0 | 0 | 3 % |
+
+- **Zaključak:** (1) **pola miješanih titlova je artefakt poravnanja** — primjeri „bez para” su skraćenice: „B: Yes, | A*: I'm | B: Francina.”, „A: No, | D*: that's | A: okay.”, „A*: I was | D: thinking about a swordfish.” — AMI piše „that's” kao dvije riječi, pa riječ whispera nema para i govornik joj se nagađa po susjednoj riječi reference. Bez njih miješanih je 0–4 %, ispod cilja 10 %. (2) **Vrijeme riječi u whisperu nije uzrok** (0–1 titl). (3) Stvarni ostatak su **kratki odgovori u preklopu** („B: No, | D*: okay.”, „C*: Yeah, | B: exactly.”, „A: Now, | C*: of | A: course…”) i s točnim riječima **pravilo upadice** (3). → M19.2c2: poravnanje sa skraćenicama (riječ prepoznavanja = dvije susjedne riječi reference istog govornika) i isto mjerenje na EN2002a kad poslužitelj AMI-ja radi; tek onda M19.2c3 popravak najvećeg stvarnog uzroka.
+- **Alternative:** odmah mijenjati pravilo upadice ili govornika riječi u preklopu — odbačeno: na IS1009a / TS3003a to je 1–4 titla od 170, a glavni sastanak (EN2002a, 13 %) ovaj put nije izmjeren; popravak bi se ravnao prema šumu poravnanja.
+- **Izvori:** AMI Meeting Corpus, oznake riječi (NXT, `*.words.xml`, CC BY 4.0) https://groups.inf.ed.ac.uk/ami/corpus/annotation.shtml ; whisper vremena riječi (cross-attention + DTW) https://github.com/SYSTRAN/faster-whisper
+
 ## 2026-12-15 — M19.2b1: u buci auta riječi gubi VAD i najtiši govornik — dijagnoza i mjerni prekidači (mjerenje, proizvod isti 0.99.53)
 - **Pitanje (M19.2a):** u buci auta 10 dB (AMI EN2002a + DEMAND TCAR) prepoznavanje napiše 24 % riječi reference, u tišini 63 %. Gdje se gube — VAD ne nađe govor, whisper ne napiše ono što VAD nađe, ili napiše krivo — i pomaže li neki jednostavan način (niži prag VAD-a, čišćenje buke, Parakeet)?
 - **Mjerenje:** `mjerenje_govornika.py asr` za svaku riječ reference bez poštapalica (um, uh, mm-hmm — whisper ih namjerno ne piše): **napisana** (poravnanje M19.2a) · **krivo** (dodiruje je riječ prepoznavanja drugog teksta) · **VAD čuo, ništa napisano** · **VAD nije čuo** (govor po VAD-u iz `obrada.vad_govor`, mjerni prekidač `SHOFE_ZAPISI_VAD=1`), po govorniku; posao `asr` sad i ES2002a u buci. Mjerni prekidači transcribe.py (bez njih proizvod isti): `SHOFE_VAD_PRAG`, `SHOFE_VAD=0`, `SHOFE_PRIPREMA_FILTAR_HZ`, `SHOFE_PRIPREMA_CISCENJE=spektar` (oduzimanje stalne buke iz govornici.py), `SHOFE_PRIPREMA_AF`. Ručno pokretanje 49517194728 (`asr`, 10 min po sastanku, varijante vad03 · bezvad · cisto · parakeet na bučnima i EN2002a u tišini):

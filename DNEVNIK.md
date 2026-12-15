@@ -2507,3 +2507,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo.
 - PR #245. Sljedeće: M19.2b2 (kombinacije: bez VAD-a serijski, čišćenje + VAD 0,3, VAD na očišćenom zvuku; najtiši govornik).
 
+
+## 2026-12-15 14:10 — M19.2c1 Zašto je titl po govorniku s pravim prepoznavanjem miješan (mjerenje, proizvod isti 0.99.53)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. **PR #246 (M19.2b2) kruga 12:10 je otvoren s oznakom „u tijeku — krug 12:10 čeka mjerenje 49537568039, ne spajati”** (testovi zeleni, mjerni posao `asr` s varijantama još radi) → nisam ga dirao; M19.2b2 je njegov. Uzeo sam sljedeći zadatak koji ne ovisi o njemu (M19.2c). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212, #230 bez Markova odgovora. M7.5b5 preskočen kao i dosad (uvjetan), M18.4b1c blokiran.
+- M19.2c podijeljen: c1 razvrstavanje uzroka (ovaj krug), c2 poravnanje sa skraćenicama + EN2002a, c3 popravak najvećeg stvarnog uzroka.
+- **Novo (mjerni alat):** `mjerenje_govornika.py` — `razvrstaj_mijesane` / `uzroci_mijesanih_asr`: uzrok svake riječi u tuđem titlu (bez para · kriv u preklopu · kriv: vrijeme · kriv: odsječak · upadica · većina kriva) za stvarne odsječke, savršene odsječke i savršene riječi; „miješanih bez nesigurnih”; retci u `asr`, tablica i primjeri u `asr-tablica`.
+- **Rezultat (ručno pokretanje 49560616374):** IS1009a 6 % miješanih (bez para 5 · u preklopu 4 · većina 1) → **bez nesigurnih 3 %**; TS3003a 1 % → 0 %; IS1009a + 10 dB 8 % → 4 %. Vrijeme riječi u whisperu nije uzrok (0–1). „Bez para” su skraćenice („I'm”, „that's” — AMI ih piše kao dvije riječi) → pola miješanja je artefakt poravnanja; stvarni ostatak su kratki odgovori u preklopu i (savršene riječi) pravilo upadice. ODLUKE.md.
+- **CI / AMI:** poslužitelj AMI-ja vraćao je 503 cijeli krug — prvo pokretanje ništa, ponovljeno skinulo IS1009a i TS3003a, ručno samo za EN2002a (49576654844) opet ništa. Predmemorija AMI-ja na `main` je istekla, a s drugih grana nije vidljiva. **EN2002a (glavni sastanak, 13 %) ovaj put nije izmjeren** → M19.2c2.
+- Testovi: novi `tests/test_uzroci_titla_asr.py` (6: kriv u preklopu / odsječak / vrijeme, bez para i bez nesigurnih, upadica, većina kriva, titl_asr s kasnim „go” → kriv: vrijeme + tablica, redak i primjeri, `asr-tablica` ispis). Lokalno povezani testovi (titl_asr, gubitak, načini, dijagnoza, titlovi) 55 zelenih; cijeli skup do ~96 % bez pada (prekinuo vremenski limit).
+- Za Marka: ništa novo.
+- PR #247. Sljedeće: M19.2c2 (poravnanje sa skraćenicama, EN2002a) — ili M19.2b2 ako ga krug 12:10 nije dovršio.
