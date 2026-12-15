@@ -2453,3 +2453,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo.
 - PR #239. Sljedeće: M19.1b4b (filtar + čišćenje, filtar + refine_pouzdanost, sat u buci; ako nigdje nije gore → filtar zadano u buci).
 
+
+## 2026-12-15 00:10 — M19.1b4b Filtar niskih + čišćenje buke za segmentaciju zadani u buci auta (0.99.52)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov); #239 bio je spojen. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212, #230 bez Markova odgovora. M7.5b5 preskočen kao i dosad (uvjetan), M18.4b1c blokiran.
+- **Mjerenje:** `govornici.yml` varijante i u poslu `sat`; `mjerenje_govornika.py` uzrok krive kratke rečenice (bez odsječka / u tuđem odsječku / svoj odsječak). Ručno pokretanje 49427027778: zadano · filtar · filtar + čišćenje · filtar + refine · sve troje.
+- **Rezultat (duge bez preklopa):** AMI EN2002a + 10 dB **64 → 80 %** (najtiši A 17 → 70 %, bez govornika 326 → 144), + 5 dB 34 → 49 %, ES2002a + 10 dB 97 → 96 %; **sat 2m + 10 dB (60 min) duge 98,5 → 99,4 %, kratke 70 → 78 %**; tišina ista; VoxPopuli 10 min u buci kratke −1 / 5 (ostatak buke: odgovor od 1 s unutar tuđeg odsječka ili odsječak < 1 s krivom glasu). Refine prema pouzdanosti i dalje ne (5 dB −3, sat kratke −5). RAM na satu 1,23 → 1,56 GB.
+- **Novo (proizvod, 0.99.52, zadano):** kad tutnjava nadjača govor, govornici.py: filtar niskih 80 Hz + glasnoća i za segmentaciju oduzeta stalna buka (glas bez oduzimanja); bez tutnjave ništa. `SHOFE_GOVORNICI_PRIPREMA=0` = staro, `SHOFE_GOVORNICI_CISCENJE=0` = samo filtar. SKILL.md, README. ODLUKE.md.
+- Testovi: `test_govornici.py` (zadano samo u buci, prekidači 0, pravi model u buci auta s filtrom i čišćenjem), `test_nacini_govornika.py` +2 (uzrok krive kratke, brojanje u ocjeni i tablici; workflow sa `sat`). Lokalno s modelima: govornici, načini, pravi, refine, grupiranje, razine, verzija — 110 zelenih.
+- Za Marka: ništa novo. Ako su ti na snimci iz auta govornici lošiji nego prije, reci — staro je `SHOFE_GOVORNICI_PRIPREMA=0`.
+- Sljedeće: M19.1b4c (ostatak segmentacije u buci: 144 rečenice bez govornika, kratki odgovori spojeni u tuđi odsječak).
