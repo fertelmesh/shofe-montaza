@@ -2546,3 +2546,15 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `tests/test_prepoznavanje_u_buci.py` +3 (način za Parakeet i otisak, izvorni VAD uz Parakeet nakon whisperove zamjene, `ucitaj_za_prepoznavanje` čisti samo za Parakeet; SKILL / README). Lokalno testovi transkripcije, buke, mjernog VAD-a, gubitka i Parakeeta 190 zelenih (+ 10 u buci); CI Linux + Windows: u PR-u.
 - Za Marka: ništa novo. Ako ti epizoda iz auta bude imala lošiji tekst nego prije, reci — staro je `SHOFE_PREPOZNAVANJE_BUKA=0`.
 - PR #250. Sljedeće: M19.2c2 (krug 20:10, #249) → M19.2c3.
+
+## 2026-12-15 20:10 — M19.2c2a Poravnanje prepoznavanja sa skraćenicama (mjerenje, proizvod isti)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta za dovršiti (#248 spojen; krug 18:10 je za to vrijeme vodio M19.2b2b2 i spojio #250 — moja grana rebazirana na njega). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212, #230 bez Markova odgovora. M7.5b5 preskočen kao i dosad (uvjetan), M18.4b1c blokiran.
+- M19.2c2 podijeljen: a poravnanje sa skraćenicama i mjerenje (ovaj krug), b klitika bez vremena u referenci (kod u ovom PR-u, mjerenje u sljedećem pokretanju).
+- **Novo (mjerni alat):** `mjerenje_govornika.py` — `poravnaj_asr` sa skraćenicama (dvije susjedne riječi reference istog govornika = jedna riječ prepoznavanja) i rastavljenim riječima (obrnuto); `spojeva_asr`, `sazetak_poravnanja`, `redak_poravnanja`, `tablica_poravnanja`, `najcesce_bez_para`; svaki `titl_asr*.json` nosi i staro poravnanje (`bez_skracenica`). `make_ami_razgovor.py`: klitika („'s”, „n't”) bez vremena ili bez trajanja prilijepi se riječi ispred u referenci (prije je otpadala).
+- **Rezultat (posao `asr` u PR-u, 49637080446):** skraćenica s vremenom gotovo nema (EN2002a 0, TS3003a 10), riječi bez para −1 do −34, napisano +0–2, **miješanih titlova isto** (EN2002a 13 %, u buci 14 %; ostali 1–5 %). Najčešće bez para i dalje „dont”, „its”, „thats”, „im” → AMI klitiku većinom piše bez vremena, a referenca ju je bacala → ispravak u ovom PR-u (M19.2c2b). Pretpostavka iz M19.2c1 („pola miješanih je artefakt skraćenica”) zasad nije potvrđena. ODLUKE.md.
+- Usput: na IS1009a whisper piše hrvatski „je bilo da” (18 ×) — odjek hrvatskog upita iz rječnika na engleskom govoru.
+- CI: Windows pipeline prvi put prekinut na 45-min ograničenju na 97 % bez ijednog pada (stroj je dijelio vrijeme s mjerenjima) → ponovljen posao, zelen.
+- Testovi: novi `tests/test_poravnanje_skracenica.py` (9: skraćenica, samo isti govornik i susjedne, tuđa riječ između, isti tekst ima prednost, rastavljena riječ, titl_asr staro / novo i gubitak, tablica / redak / asr-tablica, mjeri_asr zapis, AMI klitika bez vremena). Lokalno svi testovi mjerenja govornika i AMI-ja 126 zelenih, 9 preskočenih; CI testovi Linux + Windows zeleni.
+- Za Marka: ništa novo.
+- PR #249. Sljedeće: M19.2c2b (pročitati posao `asr` zadnjeg pokretanja #249 — radi i nakon spajanja), pa M19.2c3.
+

@@ -134,3 +134,26 @@ def test_mjeri_asr_zapise_staro_poravnanje(tmp_path, monkeypatch):
     assert z["bez_skracenica"]["napisano"] < z["titl"]["udio_pogodjenih"] == 1.0
     zap = json.loads((rad / "titl_asr.json").read_text(encoding="utf-8"))
     assert zap["bez_skracenica"]["spojevi"]["bez_para"] == 1 and zap["titl"]["spojevi"]["skracenica"] == 1
+
+
+def test_ami_klitika_bez_vremena_prilijepljena():
+    # AMI: „that” + „'s” bez vremena, „do” + „n't” bez trajanja, „we” + „'ve” s pravim vremenom (ostaje zasebno)
+    import make_ami_razgovor as A
+
+    def w(t, a=None, b=None):
+        vr = f' starttime="{a}" endtime="{b}"' if a is not None else ""
+        return f'<w nite:id="x"{vr}>{t}</w>'
+    xml = ("<r>" + w("that", 0.0, 0.3) + w("'s") + w("fine", 0.3, 0.6) + w("I", 1.0, 1.1) + w("do", 1.1, 1.3)
+           + w("n't", 1.3, 1.3) + w("know", 1.3, 1.6) + w("we", 2.0, 2.2) + w("'ve", 2.2, 2.3) + w("gone", 2.3, 2.6)
+           + w("um") + "</r>")
+    r = A.rijeci_govornika(xml)
+    assert ("that", "'s") == (r[0][2], r[1][2]) and r[1][3] and r[1][0] is None
+    assert "um" not in [x[2] for x in r]   # riječ bez vremena koja nije klitika i dalje otpada
+    ref = A.rijeci_reference({"A": r})
+    assert [x["t"] for x in ref] == ["that's", "fine", "I", "don't", "know", "we", "'ve", "gone"]
+    assert A.recenice_govornika(r, "A")[0]["rijeci"] == 9   # bez „'s” bez vremena (kao prije)
+    asr = [_a("That's", 0.0, 0.3), _a("fine.", 0.3, 0.6), _a("I", 1.0, 1.1), _a("don't", 1.1, 1.3),
+           _a("know.", 1.3, 1.6), _a("We've", 2.0, 2.3), _a("gone.", 2.3, 2.6)]
+    ws, pog, _ = mg.poravnaj_asr(asr, ref)
+    assert all(w["_par"] is not None for w in ws) and len(pog) == 8
+    assert [w.get("_spoj") for w in ws].count("skracenica") == 1
