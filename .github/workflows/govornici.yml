@@ -34,6 +34,8 @@ name: govornici na pravim glasovima
 # razgovori još jednom sa svakim načinom (samo s --broj): AMI bučni + prvi u tišini, VoxPopuli 2m i 2m u buci.
 # Tablica „Usporedba načina” stavi svaki način uz zadano (npr. čišćenje za segmentaciju + refine prema pouzdanosti).
 # M19.1b4b: varijante i u poslu `sat` (2m_sat_buka10 i 2m_sat, 60 min).
+# M19.1b4c3: krive kratke „u tuđem odsječku” — koliko ih je u preklopu i (varijanta s `dijag=1` i `podjela=…`)
+# koliko ih je bez preklopa podjela uopće našla; stupac u „Usporedbi načina”, redak u logu.
 
 on:
   schedule:

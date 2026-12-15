@@ -141,26 +141,45 @@ def uzroci_kratkih(ocjena, odsjecci):
         u, seg = uzrok_krive(k, odsjecci)
         broj[u] += 1
         popis.append({"s": k["s"], "e": k["e"], "govornik": k["govornik"], "dobio": k.get("dobio"),
-                      "kao": k.get("kao"), "uzrok": u,
+                      "kao": k.get("kao"), "uzrok": u, "preklop": k.get("preklop"),
                       "odsjecak": None if seg is None else {"od": float(seg["od"]), "do": float(seg["do"]),
                                                              "govornik": seg["govornik"]}})
     return broj, popis
 
 
-def podjela_kratkih(popis, kandidati):
+def podjela_kratkih(popis, kandidati, prag_preklopa=PREKLOP):
     """M19.1b4c2: od krivih kratkih „u tuđem odsječku” koliko ih je podjela uopće našla (kandidat pokriva ≥ pola
     rečenice) i koliko je kandidata glas prihvatio → {u_tudjem, nadeno, prihvaceno}. Kandidati iz
-    grupiranje.podjela.kandidati ([od, do, njegov, najbliži, razlika, prihvaćen])."""
-    out = {"u_tudjem": 0, "nadeno": 0, "prihvaceno": 0}
+    grupiranje.podjela.kandidati ([od, do, njegov, najbliži, razlika, prihvaćen]).
+    M19.1b4c3: isto posebno za rečenice bez preklopa (`*_bez_preklopa`) — samo tamo podjela može pomoći bez
+    govornika riječi u preklopu (M19.2)."""
+    out = {"u_tudjem": 0, "nadeno": 0, "prihvaceno": 0,
+           "u_tudjem_bez_preklopa": 0, "nadeno_bez_preklopa": 0, "prihvaceno_bez_preklopa": 0}
     for k in popis:
         if k["uzrok"] != UZROCI_KRIVIH[1]:
             continue
+        cist = k.get("preklop") is not None and float(k["preklop"]) < prag_preklopa
         out["u_tudjem"] += 1
+        out["u_tudjem_bez_preklopa"] += cist
         d = max(float(k["e"]) - float(k["s"]), 1e-3)
         pok = [c for c in kandidati or [] if min(float(k["e"]), c[1]) - max(float(k["s"]), c[0]) >= 0.5 * d]
         if pok:
+            prihvacen = any(len(c) > 5 and c[5] for c in pok)
             out["nadeno"] += 1
-            out["prihvaceno"] += any(len(c) > 5 and c[5] for c in pok)
+            out["prihvaceno"] += prihvacen
+            out["nadeno_bez_preklopa"] += cist
+            out["prihvaceno_bez_preklopa"] += cist and prihvacen
+    return out
+
+
+def preklop_kratkih(popis, prag_preklopa=PREKLOP):
+    """M19.1b4c3: krive kratke rečenice po uzroku → {uzrok: [ukupno, u preklopu]} (AMI: `preklop` = udio rečenice
+    preko koje govori netko drugi). Kriva kratka „u tuđem odsječku” u preklopu nije pogreška segmentacije nego
+    govornika riječi u preklopu (M19.2): odsječak drugoga je tu ispravan, a kratka rečenica leži unutar njega."""
+    out = {u: [0, 0] for u in UZROCI_KRIVIH}
+    for k in popis:
+        out[k["uzrok"]][0] += 1
+        out[k["uzrok"]][1] += k.get("preklop") is not None and float(k["preklop"]) >= prag_preklopa
     return out
 
 
@@ -230,7 +249,8 @@ def ocijeni(ref, gov):
     n_stv = len(set(stvarni))
     n_nad = len(gov.get("govornici", []))
     krive = [{"s": r["s"], "e": r["e"], "govornik": r["govornik"], "dobio": n, "kao": mapa.get(n),
-              "kratko": bool(k)} for r, n, ok, k in zip(rec, nadjeni, tocne, kratke) if not ok]
+              "kratko": bool(k), "preklop": r.get("preklop")} for r, n, ok, k in zip(rec, nadjeni, tocne, kratke)
+             if not ok]
     matrica = {}
     for v, n_ in zip(stvarni, nadjeni):
         red = matrica.setdefault(n_ or "—", {})
@@ -250,8 +270,11 @@ def ocijeni(ref, gov):
     out["kratke_uzroci"], kk = uzroci_kratkih({"krive": krive}, gov.get("odsjecci", []))   # M19.1b4b
     out["krive_kratke"] = kk[:20]
     pj = (gov.get("grupiranje") or {}).get("podjela") or {}
+    prag_pk = float(ref.get("preklop_prag", PREKLOP))
     if "kandidati" in pj:   # M19.1b4c2: je li podjela našla kratke spojene u tuđi odsječak
-        out["podjela_kratkih"] = podjela_kratkih(kk, pj["kandidati"])
+        out["podjela_kratkih"] = podjela_kratkih(kk, pj["kandidati"], prag_pk)
+    if any("preklop" in r for r in rec):   # M19.1b4c3: koliko je krivih kratkih u preklopu (posao M19.2)
+        out["kratke_preklop"] = preklop_kratkih(kk, prag_pk)
     out["trecine"] = po_trecinama(rec, tocne, ref.get("trajanje"))
     if any("preklop" in r for r in rec):  # M18.4a: pravi razgovor (AMI) — rečenice preko kojih govori netko drugi
         prag = float(ref.get("preklop_prag", PREKLOP))
@@ -891,9 +914,15 @@ priprema (M18.4b1): vrijednost SHOFE_GOVORNICI_PRIPREMA (0 = bez filtra niskih, 
         if o.get("kratkih"):
             print(f"   krive kratke po uzroku: " + ", ".join(f"{u} {c}" for u, c in o["kratke_uzroci"].items()),
                   flush=True)
+            if o.get("kratke_preklop"):
+                print("   krive kratke u preklopu (M19.1b4c3): " + ", ".join(
+                    f"{u} {p} / {n}" for u, (n, p) in o["kratke_preklop"].items()), flush=True)
             if o.get("podjela_kratkih"):
                 print("   podjela (M19.1b4c2): od {u_tudjem} krivih kratkih u tuđem odsječku segmentacija našla "
-                      "{nadeno}, glas prihvatio {prihvaceno}".format(**o["podjela_kratkih"]), flush=True)
+                      "{nadeno}, glas prihvatio {prihvaceno}; bez preklopa {u_tudjem_bez_preklopa} → našla "
+                      "{nadeno_bez_preklopa}, prihvatio {prihvaceno_bez_preklopa}".format(
+                          **{"u_tudjem_bez_preklopa": 0, "nadeno_bez_preklopa": 0, "prihvaceno_bez_preklopa": 0,
+                             **o["podjela_kratkih"]}), flush=True)
             if o["krive_kratke"] and len(o["krive_kratke"]) <= 12:
                 print(ispis_kratkih(o["krive_kratke"]), flush=True)
         print("   rečenice po G-u (glas×broj): " + "; ".join(
@@ -981,14 +1010,27 @@ def tablica_nacina(zapisi):
                 ku = o.get("kratke_uzroci")
                 ku = " / ".join(str(ku.get(u, 0)) for u in UZROCI_KRIVIH) if ku else "—"
                 redci.append(f"| {_ime(z)} | {o['broj']} | {o['pronadeno']} / {o['govornika']} | {_pc(m)} | "
-                             f"{razlika} | {_pc(o.get('tocno_kratke'))} | {ku} | {_pc(o.get('tocno'))} | "
+                             f"{razlika} | {_pc(o.get('tocno_kratke'))} | {ku} | {_tudji_odsjecak(o)} | "
+                             f"{_pc(o.get('tocno'))} | "
                              f"{o.get('bez_govornika', '—')} | "
                              + (f"{najlosiji[1]} {_pc(najlosiji[0])}" if najlosiji else "—") + " |")
     if not redci:
         return None
     return "\n".join(["| snimka · način | broj | pronađeno | duge (bez preklopa) | prema zadanom (bodova) | kratke | "
-                      "krive kratke: bez odsječka / u tuđem odsječku / svoj odsječak | točno | bez govornika | "
-                      "najlošiji govornik |", "|---|---|---|---|---|---|---|---|---|---|"] + redci)
+                      "krive kratke: bez odsječka / u tuđem odsječku / svoj odsječak | u tuđem: u preklopu · "
+                      "podjela našla (bez preklopa) | točno | bez govornika | "
+                      "najlošiji govornik |", "|---|---|---|---|---|---|---|---|---|---|---|"] + redci)
+
+
+def _tudji_odsjecak(o):
+    """M19.1b4c3: krive kratke „u tuđem odsječku” — koliko ih je u preklopu i (uz SHOFE_GOVORNICI_DIJAG i podjelu)
+    koliko ih je bez preklopa podjela uopće našla: „412 / 484 · 9 / 72”."""
+    kp = (o.get("kratke_preklop") or {}).get(UZROCI_KRIVIH[1])
+    dio = [f"{kp[1]} / {kp[0]}" if kp else "—"]
+    pk = o.get("podjela_kratkih")
+    if pk and "u_tudjem_bez_preklopa" in pk:
+        dio.append(f"{pk['nadeno_bez_preklopa']} / {pk['u_tudjem_bez_preklopa']}")
+    return " · ".join(dio)
 
 
 def tablica(zapisi):

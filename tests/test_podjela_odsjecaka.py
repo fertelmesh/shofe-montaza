@@ -262,5 +262,9 @@ def test_mjerenje_podjela_kratkih():
              {"s": 20.0, "e": 20.6, "uzrok": "u tuđem odsječku"}, {"s": 30.0, "e": 30.5, "uzrok": "svoj odsječak"}]
     kand = [[4.9, 5.7, 0, 1, 0.12, True], [9.3, 9.4, 0, 0, 0.0, False], [19.9, 20.5, 1, 0, 0.01, False],
             [30.0, 30.5, 0, 1, 0.3, True]]
-    assert M.podjela_kratkih(popis, kand) == {"u_tudjem": 3, "nadeno": 2, "prihvaceno": 1}
-    assert M.podjela_kratkih(popis, None) == {"u_tudjem": 3, "nadeno": 0, "prihvaceno": 0}
+    pk = M.podjela_kratkih(popis, kand)
+    assert {k: pk[k] for k in ("u_tudjem", "nadeno", "prihvaceno")} == {"u_tudjem": 3, "nadeno": 2, "prihvaceno": 1}
+    pk = M.podjela_kratkih(popis, None)
+    assert {k: pk[k] for k in ("u_tudjem", "nadeno", "prihvaceno")} == {"u_tudjem": 3, "nadeno": 0, "prihvaceno": 0}
+    # bez oznake preklopa (VoxPopuli) nijedna se ne broji kao „bez preklopa”
+    assert pk["u_tudjem_bez_preklopa"] == 0
