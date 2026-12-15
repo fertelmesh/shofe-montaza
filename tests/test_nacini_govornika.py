@@ -46,7 +46,7 @@ def test_tablica_nacina_uz_zadano():
     # zadano prvo, pa načini po abecedi; razlika prema zadanom istog broja
     assert redci[2].startswith("| EN2002a_buka10 | auto |") and redci[3].startswith("| EN2002a_buka10 | zadan |")
     assert "| EN2002a_buka10 · cist | zadan | 4 / 4 | 54 % | -10 |" in t
-    assert "| EN2002a_buka10 · cist+refine | zadan | 4 / 4 | 71 % | +7 | 50 % | — | 60 % | 230 | A 40 % |" in t
+    assert "| EN2002a_buka10 · cist+refine | zadan | 4 / 4 | 71 % | +7 | 50 % | — | — | 60 % | 230 | A 40 % |" in t
     assert "IS1009a" not in t
     assert M.tablica_nacina([zapisi[-1]]) is None
 
