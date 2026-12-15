@@ -15,6 +15,8 @@ M9.2 (sat razgovora): i točnost po trećinama snimke (kvari li se kroz sat?), k
   python tests/mjerenje_govornika.py tablica RAD [RAD ...] [--json IZLAZ]          → markdown tablica
 M19.1b: razine lanca (segmentacija → sitno → grupirano → konačno) iz istog govornici.json, i `mjeri --savrseni`
 (govornici.py sa savršenim odsječcima iz oznaka riječi, mjerni prekidač SHOFE_GOVORNICI_ODSJECCI).
+M19.1b4: `mjeri --varijanta "oznaka:KLJUC=V,KLJUC=V"` — isto mjerenje s mjernim prekidačima (npr. čišćenje buke za
+segmentaciju i refine prema pouzdanosti glasa zajedno); tablica „Usporedba načina” stavi svaki način uz zadano.
 """
 import argparse
 import itertools
@@ -685,14 +687,43 @@ def razine_po_glasu(govor_dir, ref):
     return {g: round(float(np.median(v)), 1) for g, v in sorted(po.items())}
 
 
+def varijanta(tekst):
+    """M19.1b4: „oznaka:KLJUC=V,KLJUC2=V2” → (oznaka, {KLJUC: V}). Ključ bez „SHOFE_” dobije „SHOFE_GOVORNICI_”
+    (`refine=pouzdanost` = SHOFE_GOVORNICI_REFINE=pouzdanost). Prazno → (None, {})."""
+    tekst = (tekst or "").strip()
+    if not tekst:
+        return None, {}
+    oznaka, _, dio = tekst.partition(":")
+    if not dio and "=" in oznaka:
+        oznaka, dio = "", oznaka
+    env = {}
+    for par in dio.split(","):
+        if not par.strip():
+            continue
+        k, jednako, v = par.partition("=")
+        k = k.strip()
+        if not jednako or not k:
+            raise ValueError(f"varijanta: „{par}” nije KLJUC=VRIJEDNOST")
+        k = k.upper()
+        if not k.startswith("SHOFE_"):
+            k = "SHOFE_GOVORNICI_" + k
+        env[k] = v.strip()
+    oznaka = oznaka.strip() or ",".join(f"{k.removeprefix('SHOFE_GOVORNICI_').lower()}={v}" for k, v in env.items())
+    return oznaka, env
+
+
 def mjeri(govor_dir, rad, broj="oba", env=None, priprema=None, ciscenje=None, tihi=None, tihi_prag=None,
-          tihi_min_s=None, savrseni=False):
+          tihi_min_s=None, savrseni=False, nacin=None):
     """savrseni (M19.1b): još i govornici.py sa savršenim odsječcima iz oznaka riječi (mjeri_savrsene).
+    nacin (M19.1b4): „oznaka:KLJUC=V,…” (vidi varijanta) — mjerni prekidači za govornici.py i oznaka u tablici.
 priprema (M18.4b1): vrijednost SHOFE_GOVORNICI_PRIPREMA (0 = bez filtra niskih, broj = granica u Hz).
     ciscenje (M18.4b1b): vrijednost SHOFE_GOVORNICI_CISCENJE (spektar, afftdn, …+glas; prazno = bez).
     tihi (M18.4b2): vrijednost SHOFE_GOVORNICI_TIHI (0 = bez skupina tihih komadića, kao do 0.99.43).
     tihi_prag, tihi_min_s (M18.4b2b): SHOFE_GOVORNICI_TIHI_PRAG / _MIN_S (skupina komadića)."""
     govor_dir, rad = Path(govor_dir), Path(rad)
+    oznaka, env_nacina = varijanta(nacin)
+    if env_nacina:
+        env = {**(env or {}), **env_nacina}
     if priprema is not None:
         env = {**(env or {}), "SHOFE_GOVORNICI_PRIPREMA": str(priprema)}
     if ciscenje is not None:
@@ -792,6 +823,7 @@ priprema (M18.4b1): vrijednost SHOFE_GOVORNICI_PRIPREMA (0 = bez filtra niskih, 
              "buka": (ref.get("buka") or {}).get("snr_govorni_pojas_db") if ref.get("buka") else None,
              "udio_preklopa": ref.get("udio_preklopa"), "priprema": priprema, "ciscenje": ciscenje or None,
              "tihi": tihi, "tihi_prag": tihi_prag, "tihi_min_s": tihi_min_s,
+             "nacin": oznaka, "env_nacina": env_nacina or None,
              "razine_po_glasu": razine,
              "rezultati": rezultati}
     if savrseni and ref.get("rijeci"):
@@ -830,7 +862,49 @@ def _ime(z):
     if z.get("tihi_min_s") is not None:
         ime += (" · skupina kao 0.99.44" if str(z["tihi_min_s"]).strip().lower() == "grozd"   # M18.4b2c
                 else f" · skupina ≥ {z['tihi_min_s']} s")
+    if z.get("nacin"):
+        ime += f" · {z['nacin']}"   # M19.1b4: mjerni prekidači (mjeri --varijanta)
     return ime
+
+
+def _mjera_nacina(o):
+    """Glavna mjera za usporedbu načina: duge rečenice bez preklopa (AMI), inače duge rečenice."""
+    v = o.get("tocno_duge_bez_preklopa")
+    return o.get("tocno_duge") if v is None else v
+
+
+def tablica_nacina(zapisi):
+    """M19.1b4: isti razgovor zadano i s mjernim prekidačima (mjeri --varijanta), redak po načinu: duge (bez
+    preklopa), kratke, točno, rečenica bez govornika, najlošiji govornik, razlika prema zadanom. Samo razgovori
+    koji imaju barem jedan način."""
+    po_imenu = {}
+    for z in zapisi:
+        po_imenu.setdefault(z["ime"], []).append(z)
+    redci = []
+    for ime, zs in po_imenu.items():
+        if not any(z.get("nacin") for z in zs):
+            continue
+        zs = sorted(zs, key=lambda z: (bool(z.get("nacin")), z.get("nacin") or ""))
+        osnova = {o["broj"]: o for z in zs if not z.get("nacin") for o in z["rezultati"]}
+        for z in zs:
+            for o in z["rezultati"]:
+                m = _mjera_nacina(o)
+                b = osnova.get(o["broj"])
+                razlika = "—"
+                if z.get("nacin") and b is not None and m is not None and _mjera_nacina(b) is not None:
+                    d = round((m - _mjera_nacina(b)) * 100)
+                    razlika = f"{d:+d}" if d else "0"
+                pg = o.get("po_glasu") or {}
+                najlosiji = min(((v.get("tocno_duge_bez_preklopa"), g) for g, v in pg.items()
+                                 if v.get("tocno_duge_bez_preklopa") is not None), default=None)
+                redci.append(f"| {_ime(z)} | {o['broj']} | {o['pronadeno']} / {o['govornika']} | {_pc(m)} | "
+                             f"{razlika} | {_pc(o.get('tocno_kratke'))} | {_pc(o.get('tocno'))} | "
+                             f"{o.get('bez_govornika', '—')} | "
+                             + (f"{najlosiji[1]} {_pc(najlosiji[0])}" if najlosiji else "—") + " |")
+    if not redci:
+        return None
+    return "\n".join(["| snimka · način | broj | pronađeno | duge (bez preklopa) | prema zadanom (bodova) | kratke | "
+                      "točno | bez govornika | najlošiji govornik |", "|---|---|---|---|---|---|---|---|---|"] + redci)
 
 
 def tablica(zapisi):
@@ -1140,6 +1214,9 @@ def main(argv=None):
     m.add_argument("--tihi-min-s", default=None,
                    help="SHOFE_GOVORNICI_TIHI_MIN_S: koliko govora treba skupini bez --broj (M18.4b2b); "
                         "grozd = granica pravog grozda kao do 0.99.44 (M18.4b2c)")
+    m.add_argument("--varijanta", default=None,
+                   help="M19.1b4: mjerni prekidači „oznaka:KLJUC=V,KLJUC=V” (ključ bez SHOFE_ = SHOFE_GOVORNICI_…), "
+                        "npr. „čišćenje+refine:ciscenje=spektar,refine=pouzdanost”")
     m.add_argument("--savrseni", action="store_true",
                    help="M19.1b: i govornici.py sa savršenim odsječcima iz oznaka riječi (AMI; mjerni prekidač "
                         "SHOFE_GOVORNICI_ODSJECCI)")
@@ -1154,7 +1231,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd == "mjeri":
         mjeri(a.govor, a.rad, a.broj, priprema=a.priprema, ciscenje=a.ciscenje, tihi=a.tihi, tihi_prag=a.tihi_prag,
-              tihi_min_s=a.tihi_min_s, savrseni=a.savrseni)
+              tihi_min_s=a.tihi_min_s, savrseni=a.savrseni, nacin=a.varijanta)
         return 0
     if a.cmd == "titl":
         ref, gov = _load(Path(a.referenca)), _load(Path(a.govornici))
@@ -1191,6 +1268,11 @@ def main(argv=None):
         print("\n**Potvrda slušatelja preko tuđe nedovršene rečenice (M18.4b3d; „yeah”, „mm-hmm”, „aha”): u titlu "
               "onoga tko govori (do 0.99.47) → izostavljena (zadano od 0.99.48):**\n")
         print(tpo)
+    tn = tablica_nacina(zapisi)
+    if tn:
+        print("\n**Usporedba načina (M19.1b4; isti razgovor zadano i s mjernim prekidačima — čišćenje buke za "
+              "segmentaciju, filtar niskih, refine prema pouzdanosti glasa):**\n")
+        print(tn)
     tr = tablica_razina(zapisi)
     if tr:
         print("\n**Gdje se gubi točnost govornika (M19.1b; duge rečenice bez preklopa, u zagradi rečenice bez "
