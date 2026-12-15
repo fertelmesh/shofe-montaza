@@ -34,7 +34,8 @@ def test_nacin_samo_uz_tutnjavu(cist, monkeypatch):
     assert transcribe.nacin_u_buci(None) is None
     assert transcribe.nacin_u_buci({"filtar_hz": None, "pojacano_db": 12.0}) is None     # tiho, ali bez buke
     n = transcribe.nacin_u_buci(dict(BUKA))
-    assert n == {"vad_zvuk": "ciscenje", "vad_prag": transcribe.BUKA_VAD_PRAG}
+    assert n == {"vad_zvuk": "ciscenje", "vad_prag": transcribe.BUKA_VAD_PRAG, "ulaz": None}
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="hibrid")["ulaz"] is None     # hibrid kao whisper
     assert transcribe.BUKA_VAD_PRAG is None                        # FLEURS: zadani prag Silera bolji od 0,3
     monkeypatch.setenv("SHOFE_PREPOZNAVANJE_BUKA", "0")
     assert transcribe.nacin_u_buci(dict(BUKA)) is None
@@ -108,7 +109,7 @@ def test_ucitaj_za_prepoznavanje_poziva_u_buci(cist, monkeypatch):
     pozvano = []
     monkeypatch.setattr(transcribe, "load_audio", lambda src, *a, **k: np.zeros(SR, np.float32))
     monkeypatch.setattr(transcribe, "pripremi_zvuk", lambda src, audio: (audio, dict(BUKA)))
-    monkeypatch.setattr(transcribe, "ukljuci_u_buci", lambda p: pozvano.append(p))
+    monkeypatch.setattr(transcribe, "ukljuci_u_buci", lambda p, motor=None: pozvano.append(p))
 
     class A:
         bez_pripreme = False
@@ -122,10 +123,74 @@ def test_ucitaj_za_prepoznavanje_poziva_u_buci(cist, monkeypatch):
     assert not pozvano
 
 
+def test_parakeet_nacin(cist, monkeypatch):
+    """M19.2b2b2: Parakeet uz tutnjavu prepoznaje očišćen zvuk (VAD ne čisti još jednom); bez tutnjave ništa."""
+    n = transcribe.nacin_u_buci(dict(BUKA), motor="parakeet")
+    assert n == {"vad_zvuk": None, "vad_prag": transcribe.BUKA_VAD_PRAG, "ulaz": "ciscenje"}
+    assert transcribe.nacin_u_buci({"filtar_hz": None, "pojacano_db": 0.0}, motor="parakeet") is None
+    monkeypatch.setenv("SHOFE_PREPOZNAVANJE_BUKA", "0")
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet") is None
+    monkeypatch.delenv("SHOFE_PREPOZNAVANJE_BUKA")
+    monkeypatch.setattr(transcribe, "BUKA_PARAKEET_ULAZ", None)         # isključeno → kao whisper
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet")["vad_zvuk"] == "ciscenje"
+    # otisak nastavka: drugi ulaz → drugi spremljeni dijelovi
+    a = transcribe.promjena_pripreme({**BUKA, "u_buci": transcribe.nacin_u_buci(dict(BUKA), motor="whisper")})
+    monkeypatch.setattr(transcribe, "BUKA_PARAKEET_ULAZ", "ciscenje")
+    b = transcribe.promjena_pripreme({**BUKA, "u_buci": transcribe.nacin_u_buci(dict(BUKA), motor="parakeet")})
+    assert a != b
+
+
+def test_parakeet_ukljuci_vrati_izvorni_vad(cist, monkeypatch):
+    fwv = pytest.importorskip("faster_whisper.vad")
+    import faster_whisper.transcribe as fwt
+    vidio = []
+
+    def lazni_silero(audio, vad_options=None, sampling_rate=SR, **kw):
+        vidio.append(audio)
+        return [{"start": 0, "end": SR}]
+
+    monkeypatch.setattr(fwv, "get_speech_timestamps", lazni_silero)
+    monkeypatch.setattr(fwt, "get_speech_timestamps", lazni_silero)
+    # prethodna snimka u istom procesu (whisper) zamijenila je VAD
+    assert transcribe.ukljuci_u_buci(dict(BUKA), ispis=lambda *a, **k: None) is not None
+    assert fwv.get_speech_timestamps is not lazni_silero
+    ispis = []
+    podaci = dict(BUKA)
+    n = transcribe.ukljuci_u_buci(podaci, ispis=lambda *a, **k: ispis.append(a[0]), motor="parakeet")
+    assert n["ulaz"] == "ciscenje" and podaci["u_buci"] is n and "Parakeet prepoznaje" in ispis[0]
+    assert fwv.get_speech_timestamps is lazni_silero and fwt.get_speech_timestamps is lazni_silero
+    audio = (np.random.default_rng(1).standard_normal(2 * SR) * 0.05).astype(np.float32)
+    transcribe.govor_vad(audio, rub_ms=0)
+    assert vidio[-1] is audio                                     # VAD vidi točno zvuk koji prepoznaje Parakeet
+
+
+def test_ucitaj_za_prepoznavanje_parakeet_cisti_zvuk(cist, monkeypatch):
+    rng = np.random.default_rng(5)
+    t = np.arange(3 * SR) / SR
+    buka = (rng.standard_normal(3 * SR) * 0.05).astype(np.float32)
+    ton = (0.3 * np.sin(2 * np.pi * 440 * t) * (t > 1.5)).astype(np.float32)
+    ulaz = buka + ton
+    monkeypatch.setattr(transcribe, "load_audio", lambda src, *a, **k: ulaz.copy())
+    monkeypatch.setattr(transcribe, "pripremi_zvuk", lambda src, audio: (audio, dict(BUKA)))
+    monkeypatch.setattr(transcribe, "_zamijeni_vad", lambda *a, **k: True)
+
+    class A:
+        bez_pripreme = False
+        motor = "parakeet"
+
+    audio, podaci = transcribe.ucitaj_za_prepoznavanje(A(), "x.wav")
+    assert podaci["u_buci"]["ulaz"] == "ciscenje" and len(audio) == len(ulaz)
+    assert float(np.abs(audio[: SR]).mean()) < 0.5 * float(np.abs(ulaz[: SR]).mean())   # buka prije tona manja
+    A.motor = "whisper"
+    audio2, podaci2 = transcribe.ucitaj_za_prepoznavanje(A(), "x.wav")
+    assert podaci2["u_buci"]["ulaz"] is None and np.array_equal(audio2, ulaz)      # whisper: neočišćen zvuk
+
+
 def test_skill_i_readme():
     s = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
     r = (ROOT / "shofe-montaza" / "README.md").read_text(encoding="utf-8")
     assert "SHOFE_PREPOZNAVANJE_BUKA" in s and "SHOFE_PREPOZNAVANJE_BUKA" in r
+    assert "Parakeet prepoznaje zvuk s oduzetom stalnom bukom" in s and "Parakeet sluša očišćen zvuk" in r
 
 
 if __name__ == "__main__":
