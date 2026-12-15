@@ -257,19 +257,66 @@ def promjena_pripreme(podaci):
     """Za otisak nastavka: samo ako je priprema promijenila zvuk (inače stari spremljeni dijelovi vrijede)."""
     if not podaci or (not podaci.get("filtar_hz") and not podaci.get("pojacano_db")):
         return {}
-    return {"priprema": [podaci.get("filtar_hz"), podaci.get("pojacano_db")]}
+    out = {"priprema": [podaci.get("filtar_hz"), podaci.get("pojacano_db")]}
+    if podaci.get("u_buci"):         # M19.2b2b: drugi VAD → drugi dijelovi
+        out["u_buci"] = podaci["u_buci"]
+    return out
 
 
 def ucitaj_za_prepoznavanje(a, src):
     """load_audio + priprema (osim s `--bez-pripreme`). → (zvuk, podaci pripreme ili None).
-    M19.2b1: mjerni prekidači pripreme (`mjerni_prekidaci`) dodaju se na kraj i bilježe u podacima."""
+    M19.2b1: mjerni prekidači pripreme (`mjerni_prekidaci`) dodaju se na kraj i bilježe u podacima.
+    M19.2b2b: uz jaku tutnjavu VAD sluša očišćen zvuk (`nacin_u_buci`)."""
     audio = load_audio(src)
     if getattr(a, "bez_pripreme", False):
         audio, podaci = audio, None
     else:
         audio, podaci = pripremi_zvuk(src, audio)
-    ukljuci_mjerni_vad()              # M19.2b2: samo uz mjerne prekidače VAD-a
+    if not ukljuci_mjerni_vad():      # M19.2b2: samo uz mjerne prekidače VAD-a
+        ukljuci_u_buci(podaci)
     return mjerna_priprema(src, audio, podaci)
+
+
+# --- M19.2b2b: prepoznavanje uz jaku tutnjavu (auto u vožnji) ----------------------------------------------------
+# Kad priprema nađe jaku tutnjavu (filtar niskih uključen), VAD (Silero) sluša zvuk s oduzetom stalnom bukom
+# (govornici.ocisti_spektar, isto čišćenje kao za govornike u buci), a whisper / Parakeet i dalje
+# prepoznaju neočišćen (samo filtriran) zvuk — čišćenje ulaza modernom ASR-u šteti, VAD-u u buci pomaže.
+# AMI u buci auta 10 dB (M19.2b2a): napisanih riječi +6 / +3, u tišini +2; FLEURS hr u buci: buka.yml `varijante`
+# (ODLUKE 2026-12-15). Bez tutnjave ništa. SHOFE_PREPOZNAVANJE_BUKA=0 = do 0.99.54; uz bilo koji mjerni prekidač
+# (M19.2b1/b2) isključeno — mjerenje je točno ono što prekidači kažu.
+BUKA_VAD_ZVUK = "ciscenje"
+BUKA_VAD_PRAG = None             # Silero zadano 0,5; 0,3 na FLEURS-u u buci whisper ±0,7 boda gore (ODLUKE)
+_U_BUCI = {"vad_prag": None}
+
+
+def nacin_u_buci(podaci):
+    """Podaci pripreme → {"vad_zvuk", "vad_prag"} kad je tutnjava uključila filtar niskih; inače None."""
+    if (os.environ.get("SHOFE_PREPOZNAVANJE_BUKA") or "").strip() == "0":
+        return None
+    if not podaci or not podaci.get("filtar_hz"):
+        return None
+    if mjerni_prekidaci():          # mjerenje: točno ono što je zadano prekidačima, bez ovoga
+        return None
+    return {"vad_zvuk": BUKA_VAD_ZVUK, "vad_prag": BUKA_VAD_PRAG}
+
+
+def ukljuci_u_buci(podaci, ispis=print):
+    """Uz jaku tutnjavu zamijeni VAD (Silero na očišćenom zvuku) i zapiše način u podatke pripreme; inače vrati
+    izvorni VAD (proces koji obradi više snimaka). → način ili None."""
+    nacin = nacin_u_buci(podaci)
+    if not nacin:
+        _U_BUCI["vad_prag"] = None
+        vrati_vad()
+        return None
+    _U_BUCI["vad_prag"] = nacin["vad_prag"]
+    if not _zamijeni_vad(nacin["vad_zvuk"]):
+        _U_BUCI["vad_prag"] = None
+        return None
+    podaci["u_buci"] = nacin
+    prag = f", prag govora {nacin['vad_prag']:g}".replace(".", ",") if nacin["vad_prag"] else ""
+    ispis(f"Govor u buci: govor se traži u zvuku s oduzetom stalnom bukom{prag}; tekst se prepoznaje iz "
+          "neočišćenog zvuka.", flush=True)
+    return nacin
 
 
 # --- M19.2b1: mjerni prekidači za prepoznavanje u buci (samo mjerenje; bez njih proizvod je isti) --------------
@@ -296,7 +343,7 @@ def mjerni_prekidaci():
 # get_speech_timestamps u faster-whisperu (unutarnji VAD glavne transkripcije, skupno i serijski) i u govor_vad
 # (popravak rupa, dijelovi, Parakeet), pa ostatak lanca ostaje isti. Dio snimke (duga snimka u dijelovima) javi
 # svoj početak (`mjerni_vad_pomak`), da odsječci stoje na pravom mjestu.
-_MJ_VAD = {"izvorni": None, "pomaci": {}}
+_MJ_VAD = {"izvorni": None, "pomaci": {}, "ocisceno": None}
 
 
 def mjerni_vad_nacin():
@@ -352,20 +399,28 @@ def mjerni_vad_pomak(audio, pomak):
         _MJ_VAD["pomaci"][id(audio)] = (audio, float(pomak))
 
 
-def ukljuci_mjerni_vad():
-    """Uz SHOFE_VAD_ZVUK / SHOFE_VAD_ODSJECCI zamijeni get_speech_timestamps (faster_whisper.vad i .transcribe).
-    Bez njih ništa. → način ili None."""
-    nacin = mjerni_vad_nacin()
-    if not nacin:
-        return None
+def _ocisceno(audio):
+    """govornici.ocisti_spektar uz predmemoriju zadnjeg zvuka (VAD cijele snimke pa popravak rupa na istom zvuku)."""
+    import govornici
+    import numpy as np
+    z = _MJ_VAD.get("ocisceno")
+    if z and z[0] is audio:
+        return z[1]
+    c = govornici.ocisti_spektar(audio).astype(np.float32)
+    _MJ_VAD["ocisceno"] = (audio, c)
+    return c
+
+
+def _zamijeni_vad(nacin, odsjecci=None):
+    """Zamijeni get_speech_timestamps (faster_whisper.vad i .transcribe): "ciscenje" = Silero na očišćenom zvuku,
+    "odsjecci" = zadani odsječci. → True / False (nema faster-whispera)."""
     try:
         import faster_whisper.transcribe as fwt
         import faster_whisper.vad as fwv
     except ImportError:
-        return None
+        return False
     izvorni = _MJ_VAD["izvorni"] or fwv.get_speech_timestamps
     _MJ_VAD["izvorni"] = izvorni
-    odsjecci = ucitaj_odsjecke_vad(os.environ["SHOFE_VAD_ODSJECCI"]) if nacin == "odsjecci" else None
 
     def zamjena(audio, vad_options=None, sampling_rate=SAMPLE_RATE, **kwargs):
         if vad_options is None:
@@ -373,15 +428,38 @@ def ukljuci_mjerni_vad():
         elif isinstance(vad_options, dict):
             vad_options = fwv.VadOptions(**vad_options)
         if nacin == "ciscenje":
-            import govornici
-            import numpy as np
-            return izvorni(govornici.ocisti_spektar(audio).astype(np.float32), vad_options, sampling_rate)
+            return izvorni(_ocisceno(audio), vad_options, sampling_rate)
         zapis = _MJ_VAD["pomaci"].get(id(audio))
         pomak = zapis[1] if zapis and zapis[0] is audio else 0.0
         return odsjecci_kao_vad(odsjecci, pomak, len(audio) / sampling_rate, vad_options, sampling_rate)
 
     fwv.get_speech_timestamps = zamjena
     fwt.get_speech_timestamps = zamjena
+    return True
+
+
+def vrati_vad():
+    """Izvorni get_speech_timestamps (ako je bio zamijenjen)."""
+    if not _MJ_VAD["izvorni"]:
+        return
+    try:
+        import faster_whisper.transcribe as fwt
+        import faster_whisper.vad as fwv
+    except ImportError:
+        return
+    fwv.get_speech_timestamps = fwt.get_speech_timestamps = _MJ_VAD["izvorni"]
+    _MJ_VAD["ocisceno"] = None
+
+
+def ukljuci_mjerni_vad():
+    """Uz SHOFE_VAD_ZVUK / SHOFE_VAD_ODSJECCI zamijeni get_speech_timestamps (faster_whisper.vad i .transcribe).
+    Bez njih ništa. → način ili None."""
+    nacin = mjerni_vad_nacin()
+    if not nacin:
+        return None
+    odsjecci = ucitaj_odsjecke_vad(os.environ["SHOFE_VAD_ODSJECCI"]) if nacin == "odsjecci" else None
+    if not _zamijeni_vad(nacin, odsjecci):
+        return None
     opis = ("VAD na očišćenom zvuku" if nacin == "ciscenje"
             else f"VAD = zadani odsječci ({len(odsjecci)}, {sum(b - a for a, b in odsjecci) / 60:.1f} min)")
     print(f"Mjerni VAD (M19.2b2): {opis}.", flush=True)
@@ -392,7 +470,7 @@ def vad_prag_opcije():
     """SHOFE_VAD_PRAG → {"threshold": p} za Silero (faster-whisper VadOptions); inače {} (zadano 0,5)."""
     v = (os.environ.get("SHOFE_VAD_PRAG") or "").strip()
     if not v:
-        return {}
+        return {"threshold": _U_BUCI["vad_prag"]} if _U_BUCI["vad_prag"] else {}   # M19.2b2b: uz jaku tutnjavu
     try:
         p = float(v.replace(",", "."))
     except ValueError:

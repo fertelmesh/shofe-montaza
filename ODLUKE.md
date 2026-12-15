@@ -2,6 +2,24 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-15 — M19.2b2b1: uz jaku tutnjavu VAD sluša očišćen zvuk — zadano (0.99.55); FLEURS hr u buci nigdje gore
+- **Pitanje (M19.2b2a):** na AMI-ju u buci auta „VAD na očišćenom” (+6 / +2 napisanih riječi, 1,4× sporije) i „čišćenje + VAD 0,3” (+7 / +2, 1,85×) pomažu, ali „krivo” raste. Je li na **hrvatskom** govoru u buci WER bolji ili gori, za oba motora (Parakeet je zadan za epizode)?
+- **Mjerenje:** `buka.yml` ručno s novim ulazom `varijante` (FLEURS hr + DEMAND TCAR, 10 min, SNR u govornom pojasu): svaki način u **istom poslu kao zadano** (isti CI stroj — whisper u buci koleba ±3–4 boda između strojeva, M7.5d3), `make_buka_auta.py varijante-mjeri` / `varijante` (tablica prema zadanom). Pokretanje 49586635815, WER whisper skupno / Parakeet, u zagradi razlika prema zadanom u bodovima:
+
+  | način | bez buke | 10 dB | 7,5 dB | 5 dB |
+  |---|---|---|---|---|
+  | zadano (0.99.54) | 14,7 / 16,2 | 23,6 / 24,1 | 28,8 / 30,7 | 39,8 / 40,2 |
+  | **VAD na očišćenom** (`vad_zvuk=ciscenje`) | −0,2 / +0,4 | **−0,8 / −0,9** | **−0,8 / −0,4** | **−1,2 / −2,2** |
+  | VAD na očišćenom + prag 0,3 | −0,4 / +0,7 | +0,7 / −0,1 | 0,0 / −0,7 | −3,6 / −2,1 |
+  | čišćenje + VAD 0,3 | −0,1 / +0,7 | +0,7 / −0,5 | +0,7 / −2,1 | −3,2 / −2,7 |
+  | čišćenje (i prepoznavanje na očišćenom) | −0,6 / +0,6 | +0,3 / −1,2 | +0,4 / −1,7 | −1,9 / −3,9 |
+
+  Ispuštenih rečenica nigdje (0 %). Trajanje prepoznavanja na FLEURS-u isto (±10 %); s pragom 0,3 / čišćenjem Parakeet na 5 dB do 1,3× (više govora). Bez buke se način u proizvodu ne uključuje (nema tutnjave), pa je stupac samo za uvid.
+- **Odluka:** **VAD na očišćenom zvuku zadano uz jaku tutnjavu** (kad priprema uključi filtar niskih; 0.99.55): `transcribe.ukljuci_u_buci` zamijeni Silerov `get_speech_timestamps` (faster-whisper i `govor_vad`) — Silero gleda `govornici.ocisti_spektar(zvuk)`, whisper / Parakeet prepoznaju neočišćen (filtriran) zvuk; prag Silera ostaje 0,5. Jedini način koji **ni na jednoj razini buke ni jednim motorom nije gori** (FLEURS −0,4 do −2,2 boda), a na AMI-ju +6 / +2 napisanih riječi u buci. Prag 0,3 i čišćenje ulaza: whisper do +0,7 gore na 10 / 7,5 dB (u granici pravila ±1, ali ne bolje), a na AMI-ju sporiji (1,85×).
+- **Kandidat za sljedeće (M19.2b2b2):** **Parakeet na očišćenom zvuku** — na FLEURS-u najbolji za Parakeet (−1,2 / −1,7 / −3,9), ali whisper s istim ulazom +0,3 / +0,4 i na AMI-ju Parakeet + čišćenje ES2002a samo +1 (EN2002a pao prije ispravka 0.99.54). Treba AMI (`pkcist` s 0.99.55) prije nego postane zadano samo za Parakeet.
+- **Ograde:** jedan auto (DEMAND TCAR), čitani govor, 10 min po razini, jedan prolaz (ali isti stroj za sve načine); razlike su 1–2 boda. Predmemorija očišćenog zvuka (VAD cijele snimke pa popravak rupa) drži jednu kopiju zvuka: +~0,23 GB RAM-a za sat snimke, samo uz tutnjavu.
+- `SHOFE_PREPOZNAVANJE_BUKA=0` = do 0.99.54; bilo koji mjerni prekidač M19.2b1/b2 ga isključuje (mjerenje je točno ono što prekidači kažu). Nova ovisnost: nema. Izvori: When De-noising Hurts (2025) https://arxiv.org/abs/2512.17562 (čišćenje ulaza ASR-a šteti — zato samo VAD), LibriVAD (2025) https://arxiv.org/html/2512.17281v1 , FLEURS (CC BY 4.0), DEMAND (CC BY 4.0).
+
 ## 2026-12-15 — M19.2b2a: u buci auta savršeni VAD donosi samo +6 — rupa je prepoznavanje; ispravak pada sigurnosne mreže (0.99.54)
 - **Pitanje (M19.2b1):** EN2002a + buka auta 10 dB: VAD ne čuje 32 % riječi. Koliko bi donio bolji VAD (gornja granica), i koja kombinacija najviše pomaže?
 - **Mjerenje:** mjerni prekidači transcribe.py `SHOFE_VAD_ODSJECCI` (VAD = odsječci iz riječi reference AMI-ja, isti rub 400 ms i spajanje stanki < 300 ms kao Silero) i `SHOFE_VAD_ZVUK=ciscenje` (Silero na zvuku s oduzetom stalnom bukom, prepoznavanje na neočišćenom — literatura: čišćenje ulaza šteti modernom ASR-u, a VAD-u u buci pomaže); oba zamijene `get_speech_timestamps` (faster-whisper + `govor_vad`). Ručno pokretanje 49537568039 (`asr`, 10 min po sastanku, large-v3-turbo, `--jezik en`):
