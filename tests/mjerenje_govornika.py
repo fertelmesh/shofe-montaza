@@ -22,6 +22,8 @@ Marka) umjesto savršenog transkripta AMI-ja: koliko riječi u preklopu prepozna
 tada miješano; `asr-tablica RAD [RAD ...]`.
 M19.2c1: i zašto je titl prepoznavanja miješan — uzrok svake tuđe riječi (bez para u referenci / kriv govornik u
 preklopu / zbog vremena riječi / zbog odsječaka / pravilo upadice), tablica i primjeri u `asr-tablica`.
+M19.2c2: poravnanje sa skraćenicama (AMI „that” + „'s” = whisper „that's”, i obrnuto); svaki zapis nosi i staro
+poravnanje (`bez_skracenica`), tablica „Poravnanje sa skraćenicama” i najčešće riječi bez para u `asr-tablica`.
 """
 import argparse
 import itertools
@@ -390,54 +392,127 @@ def _norm_rijec(t):
     return re.sub(r"[\W_]", "", (t or "").lower())
 
 
-def poravnaj_asr(asr, ref, rub=ASR_RUB, daleko=ASR_DALEKO):
+ASR_SKRACENICE = True   # M19.2c2: riječ prepoznavanja = dvije susjedne riječi reference („that” + „'s”) i obrnuto
+
+
+def poravnaj_asr(asr, ref, rub=ASR_RUB, daleko=ASR_DALEKO, skracenice=None):
     """M19.2a: riječi prepoznavanja govora [{w|t, s, e}] → pravi govornik iz riječi reference [{t, s, e, govornik}].
     Svaka riječ prepoznavanja traži neiskorištenu riječ reference istog teksta koja se s njom dodiruje (± `rub` s;
     najbliža sredinom) — to je „pogođena” riječ i nosi govornika. Bez nje (prepoznavanje je riječ krivo napisalo)
     govornik je onaj čije riječi reference najviše prekrivaju riječ (± rub), inače najbliža riječ reference do
     `daleko` s, inače „?” (izmišljeno u tišini). Vrati (riječi s `_ref`, `_i`, `_par` = indeks riječi reference ili
-    None, `_isti` = isti tekst; skup pogođenih indeksa reference)."""
+    None, `_isti` = isti tekst; skup pogođenih indeksa reference).
+    M19.2c2 (`skracenice`, zadano ASR_SKRACENICE): AMI piše skraćenice kao dvije riječi („We” + „'ve”, „do” +
+    „n't”), whisper kao jednu („We've”) — riječ bez para (nakon svih parova istog teksta) uzme **dvije susjedne
+    riječi reference istog govornika** (razmak ≤ `rub`) koje zajedno daju isti tekst (`_parovi` = oba indeksa,
+    `_spoj` = „skracenica”); i obrnuto, **dvije susjedne riječi prepoznavanja** bez para = jedna riječ reference
+    („every” + „one” = „everyone”, `_spoj` = „rastavljeno”; obje nose isti `_par`)."""
+    import bisect
+    skracenice = ASR_SKRACENICE if skracenice is None else skracenice
     rs = sorted(({"t": r["t"], "s": float(r["s"]), "e": float(r["e"]), "g": str(r["govornik"]),
                   "n": _norm_rijec(r["t"])} for r in ref), key=lambda r: (r["s"], r["e"]))
     starts = [r["s"] for r in rs]
-    import bisect
-    koristene, out = set(), []
+    ws = []
     for i, w in enumerate(sorted(asr, key=lambda w: (float(w["s"]), float(w["e"])))):
-        s, e = float(w["s"]), float(w["e"])
         tekst = w.get("t") if w.get("t") is not None else w.get("w", "")
-        n = _norm_rijec(tekst)
-        lo = bisect.bisect_left(starts, s - rub - 30.0)   # riječ reference traje najviše ~30 s
-        hi = bisect.bisect_right(starts, e + rub)
-        kand = [k for k in range(lo, hi) if rs[k]["e"] >= s - rub]
-        sred = (s + e) / 2
-        isti = [k for k in kand if k not in koristene and n and rs[k]["n"] == n]
-        par = min(isti, key=lambda k: abs((rs[k]["s"] + rs[k]["e"]) / 2 - sred)) if isti else None
-        if par is not None:
+        ws.append({"tekst": tekst, "s": float(w["s"]), "e": float(w["e"]), "n": _norm_rijec(tekst)})
+
+    def kandidati(x):
+        lo = bisect.bisect_left(starts, x["s"] - rub - 30.0)   # riječ reference traje najviše ~30 s
+        hi = bisect.bisect_right(starts, x["e"] + rub)
+        return [k for k in range(lo, hi) if rs[k]["e"] >= x["s"] - rub]
+
+    def sred(x):
+        return (x["s"] + x["e"]) / 2
+
+    # 1. prolaz: isti tekst (kao M19.2a — nepogođene riječi ništa ne troše, pa je redoslijed prolaza svejedno)
+    koristene, parovi, spoj = set(), {}, {}
+    for i, x in enumerate(ws):
+        isti = [k for k in kandidati(x) if k not in koristene and x["n"] and rs[k]["n"] == x["n"]]
+        if isti:
+            par = min(isti, key=lambda k: abs(sred(rs[k]) - sred(x)))
             koristene.add(par)
+            parovi[i] = [par]
+    if skracenice:
+        sljedeca = {}   # indeks riječi reference → sljedeća riječ istog govornika
+        zadnja = {}
+        for k, r in enumerate(rs):
+            if r["g"] in zadnja:
+                sljedeca[zadnja[r["g"]]] = k
+            zadnja[r["g"]] = k
+        # 2a. riječ prepoznavanja = dvije susjedne riječi reference („that's” = „that” + „'s”)
+        for i, x in enumerate(ws):
+            if i in parovi or not x["n"]:
+                continue
+            moguce = []
+            for k in kandidati(x):
+                k2 = sljedeca.get(k)
+                if (k2 is not None and k not in koristene and k2 not in koristene and rs[k]["n"] and rs[k2]["n"]
+                        and rs[k2]["s"] - rs[k]["e"] <= rub and rs[k]["n"] + rs[k2]["n"] == x["n"]):
+                    moguce.append((k, k2))
+            if moguce:
+                k, k2 = min(moguce, key=lambda p: abs((rs[p[0]]["s"] + rs[p[1]]["e"]) / 2 - sred(x)))
+                koristene.update((k, k2))
+                parovi[i] = [k, k2]
+                spoj[i] = "skracenica"
+        # 2b. dvije susjedne riječi prepoznavanja = jedna riječ reference („every one” = „everyone”)
+        for i in range(len(ws) - 1):
+            x, y = ws[i], ws[i + 1]
+            if i in parovi or i + 1 in parovi or not x["n"] or not y["n"] or y["s"] - x["e"] > rub:
+                continue
+            oba = {"s": x["s"], "e": y["e"]}
+            isti = [k for k in kandidati(oba) if k not in koristene and rs[k]["n"] == x["n"] + y["n"]]
+            if isti:
+                par = min(isti, key=lambda k: abs(sred(rs[k]) - sred(oba)))
+                koristene.add(par)
+                parovi[i] = parovi[i + 1] = [par]
+                spoj[i] = spoj[i + 1] = "rastavljeno"
+    out = []
+    for i, x in enumerate(ws):
+        s, e = x["s"], x["e"]
+        par = parovi.get(i, [None])[0]
+        if par is not None:
             g = rs[par]["g"]
-        elif kand:
+        elif (kand := kandidati(x)):
             po = {}
             for k in kand:
                 po[rs[k]["g"]] = po.get(rs[k]["g"], 0.0) + max(0.0, min(e + rub, rs[k]["e"]) - max(s - rub, rs[k]["s"]))
             g = max(sorted(po), key=po.get)
         else:
-            k = bisect.bisect_left(starts, sred)
-            blizu = [x for x in (k - 1, k) if 0 <= x < len(rs)]
-            x = min(blizu, key=lambda x: min(abs(rs[x]["s"] - sred), abs(rs[x]["e"] - sred)), default=None)
-            g = rs[x]["g"] if x is not None and min(abs(rs[x]["s"] - sred), abs(rs[x]["e"] - sred)) <= daleko \
+            k = bisect.bisect_left(starts, sred(x))
+            blizu = [j for j in (k - 1, k) if 0 <= j < len(rs)]
+            j = min(blizu, key=lambda j: min(abs(rs[j]["s"] - sred(x)), abs(rs[j]["e"] - sred(x))), default=None)
+            g = rs[j]["g"] if j is not None and min(abs(rs[j]["s"] - sred(x)), abs(rs[j]["e"] - sred(x))) <= daleko \
                 else "?"
-        out.append({"t": tekst.strip(), "w": tekst.strip(), "s": s, "e": e, "_ref": g, "_i": i, "_par": par,
-                    "_isti": par is not None})
+        w = {"t": x["tekst"].strip(), "w": x["tekst"].strip(), "s": s, "e": e, "_ref": g, "_i": i, "_par": par,
+             "_isti": par is not None}
+        if i in spoj:
+            w["_spoj"] = spoj[i]
+            w["_parovi"] = list(parovi[i])
+        out.append(w)
     return out, koristene, rs
 
 
-def titl_asr(ref_rijeci, asr, odsjecci, do_s=None):
+def spojeva_asr(ws):
+    """M19.2c2: koliko riječi prepoznavanja je poravnano kao skraćenica / rastavljena riječ, i najčešće riječi bez
+    para (za sljedeću vrstu razlike u pisanju)."""
+    from collections import Counter
+    bez = Counter(_norm_rijec(w["t"]) for w in ws if w.get("_par") is None and _norm_rijec(w["t"]))
+    return {"skracenica": sum(w.get("_spoj") == "skracenica" for w in ws),
+            "rastavljeno": sum(w.get("_spoj") == "rastavljeno" for w in ws) // 2,
+            "bez_para": sum(w.get("_par") is None for w in ws),
+            "najcesce_bez_para": [[t, n] for t, n in bez.most_common(12)]}
+
+
+def titl_asr(ref_rijeci, asr, odsjecci, do_s=None, skracenice=None):
     """M19.2a: titl po govorniku iz PRAVOG prepoznavanja govora (transcript.json, kakav ima Marko) umjesto
     „savršenog transkripta” AMI-ja. Riječi prepoznavanja dobiju pravog govornika poravnanjem s referencom
     (`poravnaj_asr`). Mjeri: koliko riječi reference prepoznavanje napiše — u preklopu (netko drugi govori u isto
     vrijeme) i bez njega (ograda M18.4b3b: kratka potvrda preko tuđe rečenice obično nestane iz transkripta);
     miješane titlove s govornicima iz govornici.json (proizvod), sa savršenim odsječcima i sa savršenim riječima —
-    i za usporedbu iste mjere na riječima reference u istom vremenu (kao tablice M18.4b3)."""
+    i za usporedbu iste mjere na riječima reference u istom vremenu (kao tablice M18.4b3).
+    M19.2c2: `skracenice` (zadano ASR_SKRACENICE) — poravnanje skraćenica i rastavljenih riječi (`poravnaj_asr`);
+    riječ s dvije riječi reference je u preklopu ako je ijedna od njih."""
     sys.path.insert(0, str(SCRIPTS))
     import govornici
     do_s = float(do_s) if do_s else None
@@ -448,9 +523,10 @@ def titl_asr(ref_rijeci, asr, odsjecci, do_s=None):
     ws_ref = [{"t": r["t"], "s": float(r["s"]), "e": float(r["e"]), "_ref": str(r["govornik"]), "_i": i}
               for i, r in enumerate(sorted(ref, key=lambda r: (float(r["s"]), float(r["e"]))))]
     preklop_ref = rijeci_u_preklopu(ws_ref)
-    ws, pogodjene, _ = poravnaj_asr(asr, [dict(w, govornik=w["_ref"]) for w in ws_ref])
+    ws, pogodjene, _ = poravnaj_asr(asr, [dict(w, govornik=w["_ref"]) for w in ws_ref], skracenice=skracenice)
     # rs je isti poredak kao ws_ref (oboje po (s, e)), pa indeks para = indeks u preklop_ref
-    preklop = [bool(w["_par"] is not None and preklop_ref[w["_par"]]) for w in ws]
+    preklop = [bool(w["_par"] is not None and any(preklop_ref[k] for k in w.get("_parovi") or [w["_par"]]))
+               for w in ws]
     segs = [x for x in odsjecci or [] if do_s is None or float(x["od"]) < do_s]
     ref_seg = odsjecci_reference(ref)
     u_pr = sum(preklop_ref)
@@ -461,7 +537,8 @@ def titl_asr(ref_rijeci, asr, odsjecci, do_s=None):
            "udio_pogodjenih_u_preklopu": _udio(pog_pr, u_pr),
            "udio_pogodjenih_bez_preklopa": _udio(len(pogodjene) - pog_pr, len(ws_ref) - u_pr),
            "asr_istih": sum(w["_isti"] for w in ws), "asr_bez_govornika": sum(w["_ref"] == "?" for w in ws),
-           "asr_u_preklopu": sum(preklop)}
+           "asr_u_preklopu": sum(preklop), "skracenice": ASR_SKRACENICE if skracenice is None else skracenice,
+           "spojevi": spojeva_asr(ws)}
     sa = govornici.assign_words(ws, segs) if segs else [dict(w) for w in ws]
     out["asr"] = {"bez": statistika_titla([{k: v for k, v in w.items() if k != "g"} for w in sa]),
                   "sa": statistika_titla(sa, preklop),
@@ -582,8 +659,8 @@ def uzroci_mijesanih_asr(ws, ws_ref, preklop, segs, ref_seg):
     iz istih odsječaka (assign_words na cijelom nizu, kao proizvod)."""
     sys.path.insert(0, str(SCRIPTS))
     import govornici
-    po_ref_vremenu = [dict(w, s=ws_ref[w["_par"]]["s"], e=ws_ref[w["_par"]]["e"]) if w.get("_par") is not None
-                      else dict(w) for w in ws]
+    po_ref_vremenu = [dict(w, s=ws_ref[w["_par"]]["s"], e=ws_ref[(w.get("_parovi") or [w["_par"]])[-1]]["e"])
+                      if w.get("_par") is not None else dict(w) for w in ws]
     out = {}
     for ime, odsj in (("sa", segs), ("savrseni_odsjecci", ref_seg)):
         if not odsj:
@@ -728,21 +805,90 @@ def mjeri_asr(govor_dir, rad, minuta=10, jezik="en", argumenti=(), nacin=None):
     t = titl_asr(ref.get("rijeci") or [], tr.get("words") or [], gov.get("odsjecci", []), do_s)
     gub = gubitak_asr(ref.get("rijeci") or [], tr.get("words") or [], (tr.get("obrada") or {}).get("vad_govor"),
                       do_s)
+    # M19.2c2: isto poravnanje bez skraćenica (kao M19.2a–c1) — staro → novo u istom zapisu
+    staro = sazetak_poravnanja(
+        titl_asr(ref.get("rijeci") or [], tr.get("words") or [], gov.get("odsjecci", []), do_s, skracenice=False),
+        gubitak_asr(ref.get("rijeci") or [], tr.get("words") or [], (tr.get("obrada") or {}).get("vad_govor"),
+                    do_s, skracenice=False))
     ob = tr.get("obrada") or {}
     zapis = {"ime": govor_dir.name, "varijanta": oznaka, "env": env_nacina, "argumenti": arg_nacina,
              "minuta": minuta, "model": tr.get("model"), "sekunde_prepoznavanja": sek,
              "priprema": {k: (ob.get("priprema_zvuka") or {}).get(k) for k in ("tutnjava_db", "snr_db", "filtar_hz",
                                                                                 "pojacano_db")},
-             "titl": t, "gubitak": gub}
+             "titl": t, "gubitak": gub, "bez_skracenica": staro}
     (rad / f"titl_asr{nastavak}.json").write_text(json.dumps(zapis, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{govor_dir.name}{' [' + oznaka + ']' if oznaka else ''}: {redak_asr(t)}")
     print(f"  gubitak: {redak_gubitka(gub)}")
+    print(f"  poravnanje sa skraćenicama (M19.2c2): {redak_poravnanja(zapis)}")
     um = (t or {}).get("uzroci_mijesanih") or {}
     for ime, opis in (("sa", "stvarni"), ("savrseni_odsjecci", "savršeni odsječci"),
                       ("savrsene_rijeci", "savršene riječi")):
         if um.get(ime):
             print(f"  miješani titlovi ({opis}): {redak_uzroka(um[ime])}")
     return zapis
+
+
+def sazetak_poravnanja(t, gub=None):
+    """M19.2c2: glavne brojke jednog poravnanja (za staro → novo): napisano (sve riječi reference i bez
+    poštapalica), miješanih titlova (stvarni / savršeni odsječci / savršene riječi), uzroci uz stvarne govornike."""
+    if not t:
+        return None
+    um = (t.get("uzroci_mijesanih") or {}).get("sa") or {}
+    return {"napisano": t.get("udio_pogodjenih"),
+            "napisano_bez_postapalica": (gub or {}).get("udio_napisana"),
+            "mijesanih": {k: _mij(t.get("asr"), k) for k in ("sa", "savrseni_odsjecci", "savrsene_rijeci")},
+            "mijesanih_bez_nesigurnih": um.get("udio_mijesanih_bez_nesigurnih"),
+            "uzroci_sa": um.get("po_uzroku"), "mijesanih_sa": um.get("mijesanih"), "jedinica_sa": um.get("jedinica"),
+            "spojevi": t.get("spojevi")}
+
+
+def redak_poravnanja(z):
+    """„napisano 51 → 55 %; miješanih stvarni 13 → 9 % …; skraćenica 40, rastavljenih 2”."""
+    st, no = z.get("bez_skracenica"), sazetak_poravnanja(z.get("titl"), z.get("gubitak"))
+    if not st or not no:
+        return "—"
+    sp = no.get("spojevi") or {}
+    m = " · ".join(f"{op} {_pc(st['mijesanih'][k])} → {_pc(no['mijesanih'][k])}"
+                   for k, op in (("sa", "stvarni"), ("savrseni_odsjecci", "sav. odsječci"),
+                                 ("savrsene_rijeci", "sav. riječi")))
+    return (f"napisano {_pc(st['napisano'])} → {_pc(no['napisano'])} (bez poštapalica "
+            f"{_pc(st['napisano_bez_postapalica'])} → {_pc(no['napisano_bez_postapalica'])}); miješanih {m}; "
+            f"skraćenica {sp.get('skracenica', 0)}, rastavljenih {sp.get('rastavljeno', 0)}, bez para "
+            f"{(st.get('spojevi') or {}).get('bez_para', '—')} → {sp.get('bez_para', '—')}")
+
+
+def tablica_poravnanja(zapisi):
+    """M19.2c2: markdown tablica — poravnanje bez skraćenica (M19.2a–c1) → sa skraćenicama, po snimci."""
+    zap = [z for z in zapisi if z.get("titl") and z.get("bez_skracenica")]
+    if not zap:
+        return ""
+    red = ["| snimka | skraćenica · rastavljenih | riječi bez para | napisano (bez poštapalica) "
+           "| miješanih stvarni | savršeni odsječci | savršene riječi | stvarni bez nesigurnih "
+           "| uzroci stvarni (novo) |",
+           "|---|---|---|---|---|---|---|---|---|"]
+    for z in zap:
+        st, no = z["bez_skracenica"], sazetak_poravnanja(z["titl"], z.get("gubitak"))
+        sp = no.get("spojevi") or {}
+        uz = " · ".join(f"{UZROCI_KRATKO[k]} {v}" for k, v in (no.get("uzroci_sa") or {}).items() if v) or "—"
+        red.append(
+            f"| {z.get('ime', '?')} | {sp.get('skracenica', 0)} · {sp.get('rastavljeno', 0)} | "
+            f"{(st.get('spojevi') or {}).get('bez_para', '—')} → {sp.get('bez_para', '—')} | "
+            f"{_pc(st['napisano'])} → {_pc(no['napisano'])} ({_pc(st['napisano_bez_postapalica'])} → "
+            f"{_pc(no['napisano_bez_postapalica'])}) | "
+            + " | ".join(f"{_pc(st['mijesanih'][k])} → **{_pc(no['mijesanih'][k])}**"
+                         for k in ("sa", "savrseni_odsjecci", "savrsene_rijeci"))
+            + f" | {_pc(st['mijesanih_bez_nesigurnih'])} → {_pc(no['mijesanih_bez_nesigurnih'])} | {uz} |")
+    return "\n".join(red)
+
+
+def najcesce_bez_para(zapisi):
+    """Retci: najčešće riječi prepoznavanja bez para u referenci (nakon skraćenica) po snimci."""
+    out = []
+    for z in zapisi:
+        sp = ((z.get("titl") or {}).get("spojevi") or {}).get("najcesce_bez_para")
+        if sp:
+            out.append(f"- {z.get('ime', '?')}: " + ", ".join(f"„{t}” {n}" for t, n in sp))
+    return out
 
 
 def vad_iz_reference(ref_rijeci, put, do_s=None):
@@ -804,7 +950,7 @@ def _u_intervalima(t, intervali, starts):
     return k >= 0 and intervali[k][0] <= t <= intervali[k][1]
 
 
-def gubitak_asr(ref_rijeci, asr, vad_govor=None, do_s=None, rub=ASR_RUB):
+def gubitak_asr(ref_rijeci, asr, vad_govor=None, do_s=None, rub=ASR_RUB, skracenice=None):
     """M19.2b1: gdje se gube riječi reference u prepoznavanju. Svaka riječ reference (do `do_s`): **napisana**
     (`poravnaj_asr` našao istu riječ), **krivo** (nije, ali neka riječ prepoznavanja se s njom dodiruje ± `rub`),
     **VAD čuo, ništa napisano** (sredina riječi u govoru po VAD-u, a u blizini nema riječi), **VAD nije čuo**
@@ -816,7 +962,7 @@ def gubitak_asr(ref_rijeci, asr, vad_govor=None, do_s=None, rub=ASR_RUB):
     asr = [w for w in asr or [] if do_s is None or float(w["s"]) < do_s]
     if not ref:
         return None
-    _, pogodjene, _ = poravnaj_asr(asr, ref, rub=rub)
+    _, pogodjene, _ = poravnaj_asr(asr, ref, rub=rub, skracenice=skracenice)
     aw = sorted((float(w["s"]), float(w["e"])) for w in asr)
     a_starts = [x[0] for x in aw]
     vad = sorted((float(a), float(b)) for a, b in vad_govor) if vad_govor is not None else None
@@ -1938,6 +2084,14 @@ def main(argv=None):
             if pr:
                 print("\nPrimjeri (stvarni govornici, * = riječ tuđeg govornika):\n")
                 print("\n".join(pr))
+        tp = tablica_poravnanja(zap)
+        if tp:
+            print("\n### Poravnanje sa skraćenicama (M19.2c2): bez → sa („that” + „'s” = „that's”, i obrnuto)\n")
+            print(tp)
+            nb = najcesce_bez_para(zap)
+            if nb:
+                print("\nNajčešće riječi prepoznavanja bez para u referenci (nakon skraćenica):\n")
+                print("\n".join(nb))
         tg = tablica_gubitka(sve)
         if tg:
             print("\n### Gdje se gube riječi (M19.2b1; riječi reference bez poštapalica)\n")
