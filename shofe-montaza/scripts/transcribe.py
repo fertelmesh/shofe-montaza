@@ -275,7 +275,7 @@ def ucitaj_za_prepoznavanje(a, src):
 # Na pravom razgovoru u buci auta (AMI EN2002a + DEMAND TCAR 10 dB) prepoznavanje napiše 24 % riječi reference
 # (u tišini 63 %), a VAD nađe ~3 od 7 min govora (M19.2a). Za usporedbu načina (`mjerenje_govornika.py asr
 # --varijanta`): SHOFE_VAD_PRAG (Silero, zadano 0,5; i za glavnu transkripciju i za popravak rupa), SHOFE_VAD=0
-# (whisper bez VAD-a na cijelom dijelu), SHOFE_PRIPREMA_FILTAR_HZ (filtar niskih na drugoj frekvenciji, uvijek),
+# (whisper bez VAD-a na cijelom dijelu, serijski), SHOFE_PRIPREMA_FILTAR_HZ (filtar niskih na drugoj frekvenciji, uvijek),
 # SHOFE_PRIPREMA_CISCENJE=spektar (oduzimanje stalne buke iz govornici.py), SHOFE_PRIPREMA_AF (dodatni ffmpeg
 # lanac, npr. dynaudnorm za tihog sugovornika). SHOFE_ZAPISI_VAD=1: govor po VAD-u u transcript.json (dijagnoza).
 MJERNI_PREKIDACI = ("SHOFE_VAD_PRAG", "SHOFE_VAD", "SHOFE_PRIPREMA_FILTAR_HZ", "SHOFE_PRIPREMA_CISCENJE",
@@ -2258,6 +2258,8 @@ def main():
     nacin, skupina = odaberi_nacin(a.nacin, trajanje, dev, ram)
     if nacin == "skupno" and a.skupina:
         skupina = max(1, a.skupina)
+    if not vad_ukljucen():          # M19.2b1: skupna obrada bez VAD-a traži clip_timestamps → serijski
+        nacin = "serijski"
     duga = trajanje >= DUGA_OD
     opis = (f"skupno po {skupina}" if nacin == "skupno" else "serijski")
     ram_txt = f", slobodno {ram:.1f} GB RAM-a" if ram is not None else ""
