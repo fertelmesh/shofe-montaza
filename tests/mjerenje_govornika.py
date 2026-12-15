@@ -839,7 +839,9 @@ priprema (M18.4b1): vrijednost SHOFE_GOVORNICI_PRIPREMA (0 = bez filtra niskih, 
               f"vrijeme {o['vrijeme']:.1%}, {sek:.0f} s" + (f", RAM {ram:.0f} MB" if ram else "")
               + f", bez govornika {o['bez_govornika']}" + (f", priprema {o['priprema']}" if o.get("priprema") else "")
               + (f", čišćenje {o['ciscenje']}" if o.get("ciscenje") else "")
-              + (", dopuna {komada} komada / {s} s u {rupa_s} s rupa".format(**gr["dopuna"]) if gr.get("dopuna") else ""),
+              + (", dopuna {komada} komada / {s} s u {rupa_s} s rupa".format(**gr["dopuna"]) if gr.get("dopuna") else "")
+              + (", podjela {komada} komada / {s} s ({u_preklopu} preko, {odbijeno} odbijeno od {kandidata})"
+                 .format(**gr["podjela"]) if gr.get("podjela") else ""),
               flush=True)
         print("   po trećinama: " + " / ".join(_pc(x) for x in o["trecine"])
               + (" ; grozdovi: {sitnih} sitnih, {komadica} komadića (najveći {najveci_komadic_s} s), {pravih} pravih "
