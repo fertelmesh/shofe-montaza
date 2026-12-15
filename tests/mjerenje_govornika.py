@@ -727,6 +727,47 @@ def nacini_preklopa_asr(ref_rijeci, asr, odsjecci, do_s=None, nacini=NACINI_PREK
             "uzroci": {k: uz[k] for k in ("po_uzroku", "udio_mijesanih_bez_nesigurnih", "mijesanih_bez_nesigurnih",
                                           "jedinica_bez_nesigurnih", "primjeri")},
             "referenca": {k: st_ref.get(k) for k in ("jedinica", "mijesanih", "udio_mijesanih", "izgubljenih")}}
+        if oznaka == nacini[0][0]:
+            out["dijagnoza"] = dijagnoza_preklopa(niz, segs, preklop)
+    return out
+
+
+def dijagnoza_preklopa(niz, segs, preklop, primjera=6):
+    """M19.2c3a: riječi prepoznavanja s krivim govornikom u preklopu (zadani način) — može li ih ijedno pravilo
+    pripisivanja popraviti? `s_pravim_odsjeckom`: odsječak govornika koji odgovara pravom govorniku (po većini riječi)
+    pokriva barem pola riječi — pravilo je izabralo krivi od dvaju; od toga `stane_u_pravi` (cijela unutar ± 0,1 s)
+    i `pravi_dulji` (pravi odsječak je dulji od izabranog — `stane` / `kraci` biraju kraći); `bez_pravog_odsjecka`:
+    segmentacija pravog govornika tu nije čula — nijedno pravilo ne pomaže."""
+    mapa = _mapa_govornika(niz)
+    gs_po_ref = {}
+    for g, r in mapa.items():
+        gs_po_ref.setdefault(r, set()).add(g)
+    out = {"krivih_u_preklopu": 0, "s_pravim_odsjeckom": 0, "stane_u_pravi": 0, "pravi_dulji": 0,
+           "bez_pravog_odsjecka": 0, "primjeri": []}
+    for k, w in enumerate(niz):
+        i = w.get("_i")
+        if w.get("_par") is None or not (preklop and i is not None and preklop[i]):
+            continue
+        if mapa.get(w.get("g")) == w["_ref"]:
+            continue
+        out["krivih_u_preklopu"] += 1
+        dur = max(w["e"] - w["s"], 1e-3)
+        pokriva = [x for x in segs if x["govornik"] in gs_po_ref.get(w["_ref"], ())
+                   and min(x["do"], w["e"]) - max(x["od"], w["s"]) >= 0.5 * dur]
+        izabrani = [x for x in segs if x["govornik"] == w.get("g") and x["od"] < w["e"] and x["do"] > w["s"]]
+        if pokriva:
+            out["s_pravim_odsjeckom"] += 1
+            out["stane_u_pravi"] += any(x["od"] - 0.1 <= w["s"] and w["e"] <= x["do"] + 0.1 for x in pokriva)
+            out["pravi_dulji"] += bool(izabrani) and max(x["do"] - x["od"] for x in pokriva) > \
+                max(x["do"] - x["od"] for x in izabrani)
+        else:
+            out["bez_pravog_odsjecka"] += 1
+        if len(out["primjeri"]) < primjera:
+            okolo = " ".join(f"{x.get('t', '').strip()}" + ("*" if x is w else "") for x in niz[max(0, k - 3):k + 4])
+            odsj = "; ".join(f"{x['govornik']}={mapa.get(x['govornik'], '?')} {x['od']:.2f}–{x['do']:.2f}"
+                             for x in segs if x["od"] < w["e"] + 0.5 and x["do"] > w["s"] - 0.5)
+            out["primjeri"].append(f"{w['s']:.2f}–{w['e']:.2f} „{w.get('t', '').strip()}” pravi {w['_ref']}, dobio "
+                                   f"{w.get('g')}={mapa.get(w.get('g'), '?')} — {okolo} — odsječci: {odsj}")
     return out
 
 
@@ -763,6 +804,12 @@ def uzroci_nacina_preklopa(zapisi):
     """Retci: uzroci miješanih titlova po načinu (prepoznavanje) i primjeri za načine različite od zadanog."""
     out = []
     for z in zapisi:
+        d = (z.get("nacini_preklopa") or {}).get("dijagnoza")
+        if d:
+            out.append(f"- {z.get('ime', '?')}: krivih riječi u preklopu (zadano) {d['krivih_u_preklopu']}: s odsječkom "
+                       f"pravog govornika {d['s_pravim_odsjeckom']} (cijela u njemu {d['stane_u_pravi']}, pravi dulji "
+                       f"{d['pravi_dulji']}), bez njega {d['bez_pravog_odsjecka']}")
+            out += [f"  - {p}" for p in d["primjeri"]]
         nn = (z.get("nacini_preklopa") or {}).get("nacini") or {}
         for n, x in nn.items():
             po = x["uzroci"]["po_uzroku"]

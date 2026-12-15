@@ -95,3 +95,18 @@ def test_workflow_posao_preklop():
     wf = (ROOT / ".github" / "workflows" / "govornici.yml").read_text(encoding="utf-8")
     assert "name=govornici-asr" in wf and "asr-preklop" in wf and "run-id:" in wf
     assert "actions: read" in wf
+
+
+def test_dijagnoza_preklopa():
+    # najveće preklapanje: „yeah” (pravi D) dobije G1 = C, a D-ov odsječak ga cijelog pokriva → pravilo je krivo
+    np_ = mg.nacini_preklopa_asr(REF, ASR, SEGS, nacini=[n for n in mg.NACINI_PREKLOPA_ASR if n[0] == "najvece"])
+    d = np_["dijagnoza"]
+    assert d["krivih_u_preklopu"] == 1 and d["s_pravim_odsjeckom"] == 1 and d["stane_u_pravi"] == 1
+    assert d["pravi_dulji"] == 0 and d["bez_pravog_odsjecka"] == 0
+    assert "„yeah” pravi D, dobio G1=C" in d["primjeri"][0] and "yeah*" in d["primjeri"][0]
+    # bez D-ova kratkog odsječka segmentacija ga nije čula → nijedno pravilo ne pomaže
+    segs = [SEGS[0], SEGS[2]]
+    d = mg.nacini_preklopa_asr(REF, ASR, segs)["dijagnoza"]
+    assert d["krivih_u_preklopu"] == 1 and d["bez_pravog_odsjecka"] == 1
+    retci = mg.uzroci_nacina_preklopa([{"ime": "X", "nacini_preklopa": mg.nacini_preklopa_asr(REF, ASR, segs)}])
+    assert retci[0].startswith("- X: krivih riječi u preklopu (zadano) 1:") and "bez njega 1" in retci[0]
