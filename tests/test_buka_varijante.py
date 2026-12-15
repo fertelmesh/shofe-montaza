@@ -111,6 +111,14 @@ def test_main_varijante_bez_nacina(tmp_path, capsys):
     assert json.loads((tmp_path / "v.json").read_text(encoding="utf-8"))["redci"] == []
 
 
+def test_tablica_bez_rezultata_ne_pada(tmp_path):
+    """Prekinuto pokretanje (novi push): nema artefakata ni mape `rezultati` — tablice ne smiju pasti."""
+    out = tmp_path / "rezultati"
+    assert mb.main(["tablica", str(out / "buka-bez"), str(out / "buka-10"), "--json", str(out / "s.json")]) == 0
+    assert mb.main(["varijante", str(out / "buka-bez"), "--json", str(out / "v.json")]) == 0
+    assert (out / "s.json").exists() and (out / "v.json").exists()
+
+
 def test_workflow_varijante():
     y = (KORIJEN / ".github" / "workflows" / "buka.yml").read_text(encoding="utf-8")
     assert "varijante:" in y and "varijante-mjeri buka/${{ matrix.snr }} rad" in y

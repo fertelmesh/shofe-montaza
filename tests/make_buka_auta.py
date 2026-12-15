@@ -687,6 +687,7 @@ def main(argv=None):
         tab, redci, z = tablica([_ucitaj(m) for m in a.mape])
     print(tab)
     if a.json:
+        Path(a.json).parent.mkdir(parents=True, exist_ok=True)   # prekinuto pokretanje: nema mape rezultata
         Path(a.json).write_text(json.dumps({"redci": redci, "zakljucak": z}, ensure_ascii=False, indent=1),
                                 encoding="utf-8")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
