@@ -2486,4 +2486,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Rezultat (ručno pokretanje 49477384061, `ami`, `podjela_niski` + DIJAG):** krive kratke „u tuđem odsječku” u preklopu: **EN2002a + 10 dB 433 / 484 (89 %)**, + 5 dB 375 / 447 (84 %), tišina 498 / 530 (94 %); od onih bez preklopa podjela nađe 9 / 47, 6 / 68, 8 / 30, glas prihvati 2 / 0 / 3. → pravilo iz ROADMAP-a (većina preklop, podjela < 1 / 3) → **M19.1b4 zatvoren na 81 %** (duge bez preklopa EN2002a + 10 dB), ostatak je govornik riječi u preklopu. ODLUKE.md.
 - Testovi: novi `tests/test_dijagnoza_podjele.py` (6: preklop po uzroku i pragu, podjela bez preklopa, ocjena s preklopom i bez oznake, stupac tablice, workflow), `test_podjela_odsjecaka.py` i `test_nacini_govornika.py` prilagođeni. Lokalno (s pravim modelima govornika): govornici, podjela, dopuna, načini, refine, grupiranje, titl — 301 zelenih, 3 preskočena.
 - Za Marka: ništa novo.
-- Sljedeće: M19.2 (govornik riječi u preklopu u titlu: stvarni 9–29 % miješanih titlova, savršeni 4–16 %).
+- PR #243. Sljedeće: M19.2 (govornik riječi u preklopu u titlu: stvarni 9–29 % miješanih titlova, savršeni 4–16 %).
