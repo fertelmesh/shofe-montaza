@@ -17,11 +17,15 @@ M19.1b: razine lanca (segmentacija → sitno → grupirano → konačno) iz isto
 (govornici.py sa savršenim odsječcima iz oznaka riječi, mjerni prekidač SHOFE_GOVORNICI_ODSJECCI).
 M19.1b4: `mjeri --varijanta "oznaka:KLJUC=V,KLJUC=V"` — isto mjerenje s mjernim prekidačima (npr. čišćenje buke za
 segmentaciju i refine prema pouzdanosti glasa zajedno); tablica „Usporedba načina” stavi svaki način uz zadano.
+M19.2a: `asr GOVOR RAD --minuta 10` — titl po govorniku iz PRAVOG prepoznavanja govora (transcribe.py kao kod
+Marka) umjesto savršenog transkripta AMI-ja: koliko riječi u preklopu prepoznavanje uopće napiše i koliko titlova je
+tada miješano; `asr-tablica RAD [RAD ...]`.
 """
 import argparse
 import itertools
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -371,6 +375,186 @@ def titl_po_govorniku(rijeci, odsjecci):
     out["u_preklopu_rijeci"] = sum(preklop)
     out["odsjecaka_reference"] = len(ref_seg)
     return out
+
+
+# ---------------------------------------------------------------- M19.2a: titl s pravim prepoznavanjem govora
+
+ASR_RUB = 0.3   # s: riječ prepoznavanja i riječ reference „iste” ako se dodiruju uz ovoliko razmaka
+ASR_DALEKO = 2.0   # s: dalje od svake riječi reference → riječ prepoznavanja nema pravog govornika („?”)
+
+
+def _norm_rijec(t):
+    """Usporedba riječi prepoznavanja i reference: mala slova, bez interpunkcije i crtica („Mm-hmm,” = „mmhmm”)."""
+    return re.sub(r"[\W_]", "", (t or "").lower())
+
+
+def poravnaj_asr(asr, ref, rub=ASR_RUB, daleko=ASR_DALEKO):
+    """M19.2a: riječi prepoznavanja govora [{w|t, s, e}] → pravi govornik iz riječi reference [{t, s, e, govornik}].
+    Svaka riječ prepoznavanja traži neiskorištenu riječ reference istog teksta koja se s njom dodiruje (± `rub` s;
+    najbliža sredinom) — to je „pogođena” riječ i nosi govornika. Bez nje (prepoznavanje je riječ krivo napisalo)
+    govornik je onaj čije riječi reference najviše prekrivaju riječ (± rub), inače najbliža riječ reference do
+    `daleko` s, inače „?” (izmišljeno u tišini). Vrati (riječi s `_ref`, `_i`, `_par` = indeks riječi reference ili
+    None, `_isti` = isti tekst; skup pogođenih indeksa reference)."""
+    rs = sorted(({"t": r["t"], "s": float(r["s"]), "e": float(r["e"]), "g": str(r["govornik"]),
+                  "n": _norm_rijec(r["t"])} for r in ref), key=lambda r: (r["s"], r["e"]))
+    starts = [r["s"] for r in rs]
+    import bisect
+    koristene, out = set(), []
+    for i, w in enumerate(sorted(asr, key=lambda w: (float(w["s"]), float(w["e"])))):
+        s, e = float(w["s"]), float(w["e"])
+        tekst = w.get("t") if w.get("t") is not None else w.get("w", "")
+        n = _norm_rijec(tekst)
+        lo = bisect.bisect_left(starts, s - rub - 30.0)   # riječ reference traje najviše ~30 s
+        hi = bisect.bisect_right(starts, e + rub)
+        kand = [k for k in range(lo, hi) if rs[k]["e"] >= s - rub]
+        sred = (s + e) / 2
+        isti = [k for k in kand if k not in koristene and n and rs[k]["n"] == n]
+        par = min(isti, key=lambda k: abs((rs[k]["s"] + rs[k]["e"]) / 2 - sred)) if isti else None
+        if par is not None:
+            koristene.add(par)
+            g = rs[par]["g"]
+        elif kand:
+            po = {}
+            for k in kand:
+                po[rs[k]["g"]] = po.get(rs[k]["g"], 0.0) + max(0.0, min(e + rub, rs[k]["e"]) - max(s - rub, rs[k]["s"]))
+            g = max(sorted(po), key=po.get)
+        else:
+            k = bisect.bisect_left(starts, sred)
+            blizu = [x for x in (k - 1, k) if 0 <= x < len(rs)]
+            x = min(blizu, key=lambda x: min(abs(rs[x]["s"] - sred), abs(rs[x]["e"] - sred)), default=None)
+            g = rs[x]["g"] if x is not None and min(abs(rs[x]["s"] - sred), abs(rs[x]["e"] - sred)) <= daleko \
+                else "?"
+        out.append({"t": tekst.strip(), "w": tekst.strip(), "s": s, "e": e, "_ref": g, "_i": i, "_par": par,
+                    "_isti": par is not None})
+    return out, koristene, rs
+
+
+def titl_asr(ref_rijeci, asr, odsjecci, do_s=None):
+    """M19.2a: titl po govorniku iz PRAVOG prepoznavanja govora (transcript.json, kakav ima Marko) umjesto
+    „savršenog transkripta” AMI-ja. Riječi prepoznavanja dobiju pravog govornika poravnanjem s referencom
+    (`poravnaj_asr`). Mjeri: koliko riječi reference prepoznavanje napiše — u preklopu (netko drugi govori u isto
+    vrijeme) i bez njega (ograda M18.4b3b: kratka potvrda preko tuđe rečenice obično nestane iz transkripta);
+    miješane titlove s govornicima iz govornici.json (proizvod), sa savršenim odsječcima i sa savršenim riječima —
+    i za usporedbu iste mjere na riječima reference u istom vremenu (kao tablice M18.4b3)."""
+    sys.path.insert(0, str(SCRIPTS))
+    import govornici
+    do_s = float(do_s) if do_s else None
+    ref = [r for r in ref_rijeci if do_s is None or float(r["e"]) <= do_s]
+    asr = [w for w in asr if do_s is None or float(w["s"]) < do_s]
+    if not ref or not asr:
+        return None
+    ws_ref = [{"t": r["t"], "s": float(r["s"]), "e": float(r["e"]), "_ref": str(r["govornik"]), "_i": i}
+              for i, r in enumerate(sorted(ref, key=lambda r: (float(r["s"]), float(r["e"]))))]
+    preklop_ref = rijeci_u_preklopu(ws_ref)
+    ws, pogodjene, _ = poravnaj_asr(asr, [dict(w, govornik=w["_ref"]) for w in ws_ref])
+    # rs je isti poredak kao ws_ref (oboje po (s, e)), pa indeks para = indeks u preklop_ref
+    preklop = [bool(w["_par"] is not None and preklop_ref[w["_par"]]) for w in ws]
+    segs = [x for x in odsjecci or [] if do_s is None or float(x["od"]) < do_s]
+    ref_seg = odsjecci_reference(ref)
+    u_pr = sum(preklop_ref)
+    pog_pr = sum(1 for k in pogodjene if preklop_ref[k])
+    out = {"do_s": do_s, "rijeci_reference": len(ws_ref), "rijeci_asr": len(ws),
+           "pogodjenih": len(pogodjene), "udio_pogodjenih": _udio(len(pogodjene), len(ws_ref)),
+           "reference_u_preklopu": u_pr, "pogodjenih_u_preklopu": pog_pr,
+           "udio_pogodjenih_u_preklopu": _udio(pog_pr, u_pr),
+           "udio_pogodjenih_bez_preklopa": _udio(len(pogodjene) - pog_pr, len(ws_ref) - u_pr),
+           "asr_istih": sum(w["_isti"] for w in ws), "asr_bez_govornika": sum(w["_ref"] == "?" for w in ws),
+           "asr_u_preklopu": sum(preklop)}
+    sa = govornici.assign_words(ws, segs) if segs else [dict(w) for w in ws]
+    out["asr"] = {"bez": statistika_titla([{k: v for k, v in w.items() if k != "g"} for w in sa]),
+                  "sa": statistika_titla(sa, preklop),
+                  "savrseni_odsjecci": statistika_titla(govornici.assign_words(ws, ref_seg), preklop),
+                  "savrsene_rijeci": statistika_titla([dict(w, g=w["_ref"]) for w in ws], preklop)}
+    sa_ref = govornici.assign_words(ws_ref, segs) if segs else [dict(w) for w in ws_ref]
+    out["referenca"] = {"sa": statistika_titla(sa_ref, preklop_ref),
+                        "savrseni_odsjecci": statistika_titla(govornici.assign_words(ws_ref, ref_seg), preklop_ref),
+                        "savrsene_rijeci": statistika_titla([dict(w, g=w["_ref"]) for w in ws_ref], preklop_ref)}
+    return out
+
+
+def _mij(t, k):
+    x = (t or {}).get(k) or {}
+    return x.get("udio_mijesanih")
+
+
+def redak_asr(t):
+    """Jedan redak za log / tablicu: miješanih titlova referenca → prepoznavanje (stvarni / savršeni govornici)."""
+    if not t:
+        return "—"
+    a, r = t["asr"], t["referenca"]
+    return (f"riječi napisano {_pc(t['udio_pogodjenih'])} (u preklopu {_pc(t['udio_pogodjenih_u_preklopu'])}, "
+            f"bez {_pc(t['udio_pogodjenih_bez_preklopa'])}); miješanih titlova referenca → prepoznavanje: "
+            f"stvarni {_pc(_mij(r, 'sa'))} → {_pc(_mij(a, 'sa'))}, savršeni odsječci "
+            f"{_pc(_mij(r, 'savrseni_odsjecci'))} → {_pc(_mij(a, 'savrseni_odsjecci'))}, savršene riječi "
+            f"{_pc(_mij(r, 'savrsene_rijeci'))} → {_pc(_mij(a, 'savrsene_rijeci'))}; bez govornika "
+            f"{_pc(_mij(a, 'bez'))}")
+
+
+def tablica_asr(zapisi):
+    """M19.2a: markdown tablica iz titl_asr.json više snimki."""
+    zap = [z for z in zapisi if z.get("titl")]
+    if not zap:
+        return ""
+    red = ["| snimka | min | riječi reference napisane: sve · u preklopu · bez | riječi prepoznavanja u preklopu "
+           "| miješanih titlova stvarni: referenca → prepoznavanje | savršeni odsječci | savršene riječi "
+           "| bez govornika (prepoznavanje) | tuđe riječi krivog govornika u preklopu (prepoznavanje) |",
+           "|---|---|---|---|---|---|---|---|---|"]
+    for z in zap:
+        t = z["titl"]
+        a, r = t["asr"], t["referenca"]
+        uz = (a.get("sa") or {}).get("uzroci") or {}
+        red.append(
+            f"| {z.get('ime', '?')} | {round((t.get('do_s') or 0) / 60)} | {_pc(t['udio_pogodjenih'])} · "
+            f"{_pc(t['udio_pogodjenih_u_preklopu'])} ({t['reference_u_preklopu']}) · "
+            f"{_pc(t['udio_pogodjenih_bez_preklopa'])} | {t['asr_u_preklopu']} / {t['rijeci_asr']} | "
+            f"{_pc(_mij(r, 'sa'))} → **{_pc(_mij(a, 'sa'))}** | {_pc(_mij(r, 'savrseni_odsjecci'))} → "
+            f"{_pc(_mij(a, 'savrseni_odsjecci'))} | {_pc(_mij(r, 'savrsene_rijeci'))} → "
+            f"{_pc(_mij(a, 'savrsene_rijeci'))} | {_pc(_mij(a, 'bez'))} | {uz.get('kriv_u_preklopu', '—')} / "
+            f"{uz.get('kriv_govornik', '—')} |")
+    return "\n".join(red)
+
+
+def asr_projekt(govor_dir, proj, minuta=None):
+    """Projekt za transcribe.py: source.mp4 iz prvih `minuta` govor.wav (ili cijelog)."""
+    proj = Path(proj)
+    proj.mkdir(parents=True, exist_ok=True)
+    src = proj / "source.mp4"
+    if not src.exists():
+        rez = ["-t", str(float(minuta) * 60)] if minuta else []
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(Path(govor_dir) / "govor.wav")] + rez +
+                       ["-c:a", "aac", "-b:a", "128k", str(src)], check=True)
+    return proj
+
+
+def mjeri_asr(govor_dir, rad, minuta=10, jezik="en", argumenti=()):
+    """M19.2a: govornici.py (zadano, bez --broj) na cijeloj snimci (ili govornici_auto.json iz `mjeri`), pa
+    transcribe.py kao kod Marka na prvih `minuta` minuta (`--jezik en`; `--bez-rjecnika` isključi samo ispravak
+    imena, whisper i dalje dobije upit iz rječnika kao u proizvodu) i titl_asr."""
+    govor_dir, rad = Path(govor_dir), Path(rad)
+    rad.mkdir(parents=True, exist_ok=True)
+    ref = _load(govor_dir / "referenca.json")
+    gp = rad / "govornici_auto.json"
+    if gp.exists():
+        gov = _load(gp)
+    else:
+        gov, _, _ = pokreni(napravi_projekt(govor_dir, rad / "projekt"))
+        gp.write_text(json.dumps(gov, ensure_ascii=False, indent=1), encoding="utf-8")
+    proj = asr_projekt(govor_dir, rad / "asr", minuta)
+    sek = None
+    if not (proj / "transcript.json").exists():
+        t0 = time.time()
+        subprocess.run([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--jezik", jezik,
+                        "--bez-rjecnika"] + list(argumenti), check=True,
+                       env={**os.environ, "PYTHONUTF8": "1"})
+        sek = round(time.time() - t0, 1)
+    tr = _load(proj / "transcript.json")
+    t = titl_asr(ref.get("rijeci") or [], tr.get("words") or [], gov.get("odsjecci", []),
+                 float(minuta) * 60 if minuta else None)
+    zapis = {"ime": govor_dir.name, "minuta": minuta, "model": tr.get("model"), "sekunde_prepoznavanja": sek,
+             "titl": t}
+    (rad / "titl_asr.json").write_text(json.dumps(zapis, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"{govor_dir.name}: {redak_asr(t)}")
+    return zapis
 
 
 TOLERANCIJE_STANE = (0.05, 0.1, 0.2)   # M18.4b3c: koliko s riječ smije viriti iz kraćeg odsječka
@@ -1350,6 +1534,15 @@ def main(argv=None):
                                      "govornici_*.json iz artefakta), bez modela i bez skidanja")
     ti.add_argument("referenca")
     ti.add_argument("govornici")
+    asr = sub.add_parser("asr", help="M19.2a: titl po govorniku iz pravog prepoznavanja govora (transcribe.py) na "
+                                     "prvih N minuta, riječi poravnate s referencom AMI-ja → RAD/titl_asr.json")
+    asr.add_argument("govor")
+    asr.add_argument("rad")
+    asr.add_argument("--minuta", type=float, default=10.0, help="koliko minuta od početka prepoznati (0 = sve)")
+    asr.add_argument("--jezik", default="en")
+    asr.add_argument("--model", default=None, help="whisper model za transcribe.py (zadano kao kod Marka)")
+    at = sub.add_parser("asr-tablica", help="M19.2a: tablica iz RAD/titl_asr.json više snimki")
+    at.add_argument("mape", nargs="+")
     t = sub.add_parser("tablica")
     t.add_argument("mape", nargs="+")
     t.add_argument("--json")
@@ -1358,6 +1551,17 @@ def main(argv=None):
     if a.cmd == "mjeri":
         mjeri(a.govor, a.rad, a.broj, priprema=a.priprema, ciscenje=a.ciscenje, tihi=a.tihi, tihi_prag=a.tihi_prag,
               tihi_min_s=a.tihi_min_s, savrseni=a.savrseni, nacin=a.varijanta)
+        return 0
+    if a.cmd == "asr":
+        mjeri_asr(a.govor, a.rad, a.minuta or None, a.jezik, ["--model", a.model] if a.model else [])
+        return 0
+    if a.cmd == "asr-tablica":
+        zap = [_load(Path(p) / "titl_asr.json") for p in a.mape if (Path(p) / "titl_asr.json").exists()]
+        print("### Titl po govorniku s pravim prepoznavanjem govora (AMI, M19.2a)\n")
+        print(tablica_asr(zap) or "nema rezultata")
+        for z in zap:
+            print(f"\n- {z['ime']} ({z.get('model')}, prepoznavanje {z.get('sekunde_prepoznavanja')} s): "
+                  f"{redak_asr(z.get('titl'))}")
         return 0
     if a.cmd == "titl":
         ref, gov = _load(Path(a.referenca)), _load(Path(a.govornici))
