@@ -170,12 +170,31 @@ def words():
     return sorted(out, key=lambda w: w["s"])
 
 
-def make(out, pjesma_db=0.0):
-    """pjesma_db = koliko je pjesma glasnija (+) ili tiša (−) nego inače (glasnoća pjesme naspram govora)."""
+def u_autu(y, snr_db, sjeme=11):
+    """M20.1b2: snimka u autu u vožnji — sintetska unutrašnjost (spektar kao DEMAND TCAR, make_buka_auta) uz SNR u
+    govornom pojasu mjeren na govoru prije pjesme; cijeli signal se smanji ispod 0 dBFS (kao diktafon u lancu)."""
+    import make_buka_auta as MB
+    y = np.asarray(y, np.float64)
+    b = MB.buka_unutrasnjost(60.0, sjeme)
+    b = MB.razvuci(b.astype(np.float32), len(y), sjeme).astype(np.float64)
+
+    def pojas(x):
+        X = np.abs(np.fft.rfft(x)) ** 2
+        f = np.fft.rfftfreq(len(x), 1 / SR)
+        return float(X[(f >= 300) & (f <= 3400)].sum() / len(x) ** 2)
+    n = int(PJESMA[0] * SR)
+    z = y + b * np.sqrt(pojas(y[:n]) / pojas(b[:n]) / 10 ** (snr_db / 10))
+    return z * min(1.0, 0.9 / np.abs(z).max())
+
+
+def make(out, pjesma_db=0.0, buka_db=None):
+    """pjesma_db = koliko je pjesma glasnija (+) ili tiša (−) nego inače (glasnoća pjesme naspram govora).
+    buka_db (M20.1b2) = snimka u autu u vožnji, SNR buke u govornom pojasu (u_autu)."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     wav = out / "_zvuk.wav"
-    write_wav(wav, audio(pjesma_db))
+    y = audio(pjesma_db)
+    write_wav(wav, y if buka_db is None else u_autu(y, buka_db))
     parts = [(0, PJESMA[0], "0x3a5a8c"), (PJESMA[0], PJESMA[1], "0x2e8b57"), (PJESMA[1], RADIO[0], "0x3a5a8c"),
              (RADIO[0], DZINGL[0], "0x8c6a3a"), (DZINGL[0], DZINGL[1], "0x8c3a6a"), (DZINGL[1], TRAJANJE, "0x3a5a8c")]
     boje = ",".join(f"drawbox=x=0:y=0:w=iw:h=ih:color={c}:t=fill:enable='between(t,{a},{b - 0.001})'"

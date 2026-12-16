@@ -2615,3 +2615,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `test_lanac_auto.py` +6 (SNR 10 / 0 dB i bez rezanja, drugi mikrofon nego kamere, tonovi u bučnom diktafonu, kratki skok nije ton, `zvuk` s bukom, workflow). Lokalno lanac i auto 58 zelenih, 1 preskočen; CI testovi Linux + Windows i lanac 15 min (čist): u PR-u.
 - Za Marka: ništa novo (#253: snimka iz auta s gostom i pjesmom bila bi pravi test za M20.1b2).
 - PR #258. Sljedeće: M20.1b2 (pjesma benda u buci auta).
+
+## 2026-12-16 08:10 — M20.1b2 Pjesma benda u buci auta: model glazbe sluša očišćen zvuk uz jaku tutnjavu (0.99.57)
+- Živa specifikacija: Claude Docs alati nisu bili dostupni u ovoj sesiji → `SPEC.md` je izvor. PR #258 (krug 06:10) bio otvoren s lancem Windows u tijeku; njegova sesija ga je spojila za vrijeme ovog kruga — moja grana postavljena na novi `main`. Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212, #230, #253 bez Markova odgovora. M7.5b5 preskočen kao i dosad (uvjetan), M18.4b1c blokiran.
+- **Uzrok:** tutnjava auta ispod 250 Hz preuzme ulaz modela glazbe (CED-tiny): lokalno (sintetska unutrašnjost, DEMAND iz sandboxa nedostupan) glazba u pjesmi 0,86 → 0,45 (10 dB) → 0,20 (0 dB), pa na DEMAND-u u lancu pjesma nije nađena.
+- **Novo (proizvod, 0.99.57):** `nastupi.pripremi_zvuk` — samo uz jaku tutnjavu (≥ 15 dB, isti uvjet kao transkripcija i govornici) model glazbe sluša filtar niskih 200 Hz + čišćenje stalne buke (`govornici.ocisti_spektar`) + razinu −23 dBFS; zvuk videa isti; `nastupi.json` `priprema`; `SHOFE_NASTUPI_PRIPREMA=0` staro. Usporedba 8 varijanti (samo filtar, samo razina, samo čišćenje, 80 / 200 / 300 Hz…) u ODLUKE.md: 10 dB 0,45 → 0,76, 0 dB 0,20 → 0,71. SKILL.md, README.md.
+- **Rezultat (lanac 15 min s diktafonom na 10 dB, run 49752170418 s granom PR-a):** **pjesma nađena (99 %) na oba runnera**, gotov video 0,79× → 0,91× ✅, slika − zvuk do 71 → 20–21 ms ✅, poglavlja s pjesmom ✅, WER 20,4 %, govornik 100 % → **sve provjere lanca u buci zelene**; M20.1b3 time riješen. Do prvog prijedloga za 60 min Linux 19,9 ✅, Windows (EPYC 9V74) 21,7 min ✗ → M20.1b4.
+- Testovi: novi `tests/test_nastupi_buka.py` (5: čisto isto i int16, tutnjava → filtar / čišćenje / razina, prekidač, `make_nastup.u_autu`, pravi model na 0 dB: bez pripreme 0 pjesama, s pripremom 1 s granicama kao u tišini, radio i džingl nisu pjesme); `make_nastup.make(buka_db=…)`. Lokalno nastupi, pjesme, lanac-auto 79 zelenih; CI testovi Linux + Windows: u PR-u.
+- Za Marka: ništa novo (#253: snimka iz auta s bendom bila bi pravi test).
+- PR #259. Sljedeće: M20.1b4 (vrijeme u buci na Windowsu), pa M20.1b5 (10 dB zadano za PR lanac).
+
