@@ -1791,6 +1791,15 @@ def postavke_parakeeta(a):
             "izjednaci": not a.pk_bez_glasnoce}
 
 
+def niti_parakeeta(a):
+    """M20.1c2: niti Parakeeta fp32 = fizičke jezgre bez donje granice 4 (procesor.niti_parakeeta; `--niti`
+    nadjača). int8 (sherpa-onnx) nije mjeren → staro pravilo. Whisper u mreži ostaje na broj_niti."""
+    n = getattr(a, "niti", None)
+    if n and n > 0:
+        return n
+    return procesor.niti_parakeeta() if getattr(a, "pk_kvant", "fp32") == "fp32" else broj_niti()
+
+
 def brzina_parakeeta(a):
     """M20.1c1: postavke koje mijenjaju samo brzinu Parakeeta fp32 (ne riječi, pa nisu u otisku nastavka)."""
     c = getattr(a, "pk_cjevovod", None)
@@ -2023,8 +2032,9 @@ def drugi_slusatelj(a, audio, trajanje, niti, ispis=print, okolina=None, ucitaj=
         if not govor:
             return None
         mapa = parakeet.ensure_model(kvant=a.pk_kvant, ispis=ispis)
-        rec = (ucitaj or parakeet.ucitaj)(mapa, niti, a.pk_kvant)
-        words, _ = (prepoznaj or parakeet.transkribiraj)(audio, govor, niti, rec=rec, najvise=a.pk_dio,
+        pk_niti = niti_parakeeta(a)
+        rec = (ucitaj or parakeet.ucitaj)(mapa, pk_niti, a.pk_kvant)
+        words, _ = (prepoznaj or parakeet.transkribiraj)(audio, govor, pk_niti, rec=rec, najvise=a.pk_dio,
                                                         kvant=a.pk_kvant, rub=a.pk_rub, rez=a.pk_rez)
     except (Exception, SystemExit) as e:  # noqa: BLE001  (die() kod skidanja)
         ispis(f"Drugi slušatelj (Parakeet) nije uspio ({str(e)[:120] or type(e).__name__}) — transkript je "
@@ -2053,7 +2063,8 @@ def main_parakeet(a, proj, src):
     mapa_modela = parakeet.ensure_model(kvant=a.pk_kvant)
     audio, priprema = ucitaj_za_prepoznavanje(a, src)
     trajanje = len(audio) / SAMPLE_RATE
-    niti = a.niti if a.niti and a.niti > 0 else broj_niti()
+    niti = a.niti if a.niti and a.niti > 0 else broj_niti()      # whisper u sigurnosnoj mreži
+    pk_niti = niti_parakeeta(a)                                     # M20.1c2
     if a.jezik not in ("hr", "auto"):
         print(f"Napomena: Parakeet ne prima jezik (--jezik {a.jezik} se ne koristi) — sam ga prepozna.")
     duga = trajanje >= DUGA_OD
@@ -2077,7 +2088,7 @@ def main_parakeet(a, proj, src):
         dijelovi = [(0.0, trajanje)]
     n = len(dijelovi)
     print(f"Motor {parakeet.IME} ({a.pk_kvant}, pokus). Snimka {fmt_time(trajanje)[:-3]} · procesor "
-          f"{cpu.get('naziv') or '?'}, {niti} niti · govor {sum(b - x for x, b in govor) / 60:.1f} min.", flush=True)
+          f"{cpu.get('naziv') or '?'}, {pk_niti} niti · govor {sum(b - x for x, b in govor) / 60:.1f} min.", flush=True)
     javi_pocetak(dijelovi, gotovi, trajanje)
     pocetak = sum(dijelovi[i][1] - dijelovi[i][0] for i in gotovi)
     tijek = Tijek(trajanje, pocetak=pocetak) if duga else None
@@ -2088,11 +2099,11 @@ def main_parakeet(a, proj, src):
                 continue
             if rec is None:            # model se učita tek kad ima posla (sve spremljeno → bez učitavanja)
                 t1 = time.perf_counter()
-                rec = parakeet.ucitaj(mapa_modela, niti, a.pk_kvant, **brzina_parakeeta(a))
+                rec = parakeet.ucitaj(mapa_modela, pk_niti, a.pk_kvant, **brzina_parakeeta(a))
                 ucitavanje_s = round(time.perf_counter() - t1, 1)
             t1 = time.perf_counter()
             isj = audio[int(round(od * SAMPLE_RATE)):int(round(do * SAMPLE_RATE))] if n > 1 else audio
-            words, info = parakeet.transkribiraj(isj, govor_u_dijelu(govor, od, do), niti, rec=rec, tijek=tijek,
+            words, info = parakeet.transkribiraj(isj, govor_u_dijelu(govor, od, do), pk_niti, rec=rec, tijek=tijek,
                                                  pomak=od, najvise=a.pk_dio, izjednaci=not a.pk_bez_glasnoce,
                                                  kvant=a.pk_kvant, rub=a.pk_rub, rez=a.pk_rez)
             dio = {"od": od, "do": do, "words": words, "dijelovi_modela": info["dijelovi"],
@@ -2133,7 +2144,7 @@ def main_parakeet(a, proj, src):
     if mr:
         sekundi += mr["ucitavanje_s"] + mr["whisper_s"] + mr.get("popravak_s", 0.0)
     brzina = trajanje / sekundi if sekundi > 0 else None
-    obrada = {"motor": "parakeet", "nacin": "skupno", "skupina": parakeet.SKUPINA, "uredaj": "cpu", "niti": niti,
+    obrada = {"motor": "parakeet", "nacin": "skupno", "skupina": parakeet.SKUPINA, "uredaj": "cpu", "niti": pk_niti,
               "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
               "brzina": round(brzina, 2) if brzina else None, "popravak": (mr or {}).get("popravak"), "dijelova": n,
               "nastavljeno": len(gotovi),

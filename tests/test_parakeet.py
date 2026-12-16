@@ -471,3 +471,23 @@ def test_mjerenje_brzina_parakeeta_tablica():
     t = "\n".join(mj.tablica_brzine_parakeeta({"brzina_parakeeta": bp}))
     assert "| parakeet-cjevovod | 4 (1) | da | 92 s |" in t and "**ne**" in t and "1,25×" in t
     assert mj.brzina_parakeeta({"skupno": {}}, {}) is None
+
+
+def test_niti_parakeeta_fizicke_jezgre():
+    """M20.1c2: Parakeet fp32 = fizičke jezgre bez donje granice 4 (CI 4 vCPU: 2 niti 1,1–1,5× brže od 4)."""
+    import procesor
+    assert procesor.niti_parakeeta(4, 2) == 2          # CI: 4 vCPU = 2 fizičke
+    assert procesor.niti_parakeeta(4, 4) == 4          # 4 jezgre bez hyper-threadinga: kao prije
+    assert procesor.niti_parakeeta(12, 6) == 6 == procesor.broj_niti(12)   # laptop 6/12: isto kao prije
+    assert procesor.niti_parakeeta(4, None) == 2 and procesor.niti_parakeeta(1, None) == 1
+    assert procesor.niti_parakeeta(8, 16) == 4         # besmislen podatak → logičke // 2
+    cpuinfo = "".join(f"processor\t: {i}\nphysical id\t: 0\ncore id\t\t: {i // 2}\n\n" for i in range(4))
+    assert procesor._jezgre_linux(cpuinfo) == 2
+    assert procesor._jezgre_linux("processor : 0\n\nprocessor : 1\n") is None
+    f = procesor.fizicke_jezgre()
+    assert f is None or 1 <= f <= (os.cpu_count() or 1)
+    sys.path.insert(0, str(SCRIPTS))
+    import transcribe
+    assert transcribe.niti_parakeeta(NS(niti=3, pk_kvant="fp32")) == 3
+    assert transcribe.niti_parakeeta(NS(niti=None, pk_kvant="int8")) == transcribe.broj_niti()
+    assert transcribe.niti_parakeeta(NS(niti=None, pk_kvant="fp32")) == procesor.niti_parakeeta()
