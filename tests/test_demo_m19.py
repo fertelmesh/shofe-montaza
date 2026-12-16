@@ -111,3 +111,25 @@ def test_workflow():
     t = (ROOT / ".github" / "workflows" / "demo_m19.yml").read_text(encoding="utf-8")
     assert "make_demo_m19.py pokreni" in t and "make_demo_m19.py zvuk" in t and "--broj 4" in t
     assert "--snr 10 --buka demand" in t and "EN2002a" in t
+
+
+@pytest.mark.skipif(not D.PODACI.exists(), reason="podaci demoa još nisu uvezeni")
+def test_podaci_demoa():
+    d = D.ucitaj()
+    assert d["sastanak"] == "EN2002a" and "CC BY 4.0" in d["izvor"] and "DEMAND" in d["izvor"]
+    assert 25 < d["trajanje"] < 50 and D.ZVUK.stat().st_size < 400_000
+    assert len({r["govornik"] for r in d["rijeci"]}) >= 3
+    for v in D.VERZIJE:
+        assert d[v]["asr"] and d[v]["odsjecci"] and d["ukupno"][v]["rijeci"] > 500
+    # titl i trake iz podataka (kao video)
+    assert D.cues_verzije(d, "sada") and "--BROJ 4" in D.trake(d, "sada")[0]
+
+
+def test_readme_demoa():
+    import make_demo_m2 as M2
+    t = (M2.DEMO / "README.md").read_text(encoding="utf-8")
+    assert "M19_buka_auta.mp4" in t and "CC BY 4.0" in t and "make_demo_m19.py" in t and "DEMAND" in t
+    assert "demo M18" in t
+    for ime in ("M19_buka_auta.mp4", "M19_buka_auta.png"):
+        f = M2.DEMO / ime
+        assert f.exists() and f.stat().st_size / 1e6 <= M2.MAX_MB, ime
