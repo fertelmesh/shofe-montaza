@@ -12,6 +12,9 @@ Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na
   | Windows EPYC 9V45 (Zen 5) | 36 s | 32 s | **1,12×** | 23 → 21 s | 100 % / 100 % | isti |
   | Linux EPYC 7763 (Zen 3) | 67 s | 58 s | **1,15×** | 47 → 40 s | 100 % / 100 % | isti |
 
+  | **0.99.59** (zadano 2, usporedba 4): Windows EPYC 9V74 (Zen 4) | 59 s | 53 s | **1,11×** | 40 → 36 s | 100 % / 100 % | isti |
+  | **0.99.59**: Linux **Xeon 8573C** (spori runner M20.1c) | 58 s | 53 s | **1,09×** | 39 → 36 s | 100 % / 100 % | isti |
+
   Sherpa (segmentacija + glas) je ~70 % vremena govornika, glasovi odsječaka ~14 %, dopuna ~8 %, grupiranje i refine < 1 s. Varijanta s 2 niti išla je **prva** (hladnija predmemorija), pa je dobitak prije podcijenjen nego precijenjen. Lokalno (2 vCPU bez hyper-threadinga) 1 ↔ 2 niti isti govornici na probnom razgovoru (test).
 - **Odluka (0.99.59):** `govornici.niti_govornika()` = `procesor.niti_parakeeta()` (fizičke jezgre; nepoznato → logičke // 2), **najviše 8**. Isto kao zadano samog onnxruntimea (intra-op niti = fizičke jezgre). Mijenja se: stroj s hyper-threadingom (CI 4 / 2 → 2, laptop 8 / 4 → 4, 12 / 6 → 6); 4 jezgre bez hyper-threadinga ostaju na 4. Za 60 min na 8573C očekivano ~0,5–0,7 min manje karte (4,9 min / 1,13). `SHOFE_GOVORNICI_NITI=N` nadjača (mjerenje / povratak); PR lanca odsad usporedi staro pravilo (4 niti) na istom stroju.
 - **Rizik:** laptop 4 / 8 (Marko? #81 bez odgovora) dobije 4 niti umjesto 8 — nije mjereno na takvom stroju; onnxruntime i ORT dokumentacija preporučuju fizičke jezgre, a na CI-ju je dvije niti po jezgri bilo sporije na oba procesora. Ako #81 pokaže drukčije, prekidač je tu.
