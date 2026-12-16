@@ -841,3 +841,64 @@ def test_parakeet_faze_txt(tmp_path):
     assert "koder 410 s" in t and "dekoder 60 s (40000 poziva, 1.50 ms)" in t and "cjevovod" in t
     p.write_text(json.dumps({"obrada": {"motor": "whisper"}}), encoding="utf-8")
     assert ML.parakeet_faze_txt(p) is None and ML.parakeet_faze_txt(tmp_path / "nema.json") is None
+
+
+def test_koraci_govornici_niti():
+    """M20.1c3a: usporedba niti ide neposredno prije pravog koraka govornici i ne broji se u lanac."""
+    k = [i for i, *_ in ML.koraci("s", "p", "large-v3-turbo", "parakeet", None, govornici_niti=2)]
+    assert k[k.index("govornici") - 1] == "govornici_niti2"
+    assert ML.je_dodatno("govornici_niti2") and not ML.je_dodatno("govornici")
+    assert "govornici_niti2" not in [i for i, *_ in ML.koraci("s", "p", "large-v3-turbo", "parakeet", None)]
+
+
+def test_izmjeri_govornici_niti(tmp_path, monkeypatch):
+    """Varijanta s N niti: svoj SHOFE_GOVORNICI_NITI, govornici.json preimenovan, usporedba u logu i tablici,
+    karta samo s pravim korakom."""
+    rad = tmp_path / "ep"
+    (rad / "snimke").mkdir(parents=True)
+    ref = _ref(600.0)
+    (rad / "referenca.json").write_text(json.dumps(ref), encoding="utf-8")
+    proj = rad / "projekt"
+    env_koraka = {}
+    ods = [{"od": 0.0, "do": 1.6, "govornik": "G1"}, {"od": 2.0, "do": 3.4, "govornik": "G2"},
+           {"od": 3.6, "do": 5.0, "govornik": "G1"}]
+
+    def lazni(ime, args, log, ispis=print, env_dodatno=None):
+        env_koraka[ime] = env_dodatno
+        if ime == "rezija_1":
+            proj.mkdir(exist_ok=True)
+            (proj / "rezija.json").write_text(json.dumps({"pocetak": 0.5}), encoding="utf-8")
+        if ime.startswith("govornici"):
+            niti = int((env_dodatno or {}).get("SHOFE_GOVORNICI_NITI", 4))
+            o = ods if niti == 4 else ods[:2] + [{**ods[2], "govornik": "G2"}]
+            (proj / "govornici.json").write_text(json.dumps({
+                "govornici": [{"id": "G1"}, {"id": "G2"}], "odsjecci": o, "niti": niti,
+                "trajanje_s": 30.0 if niti == 4 else 20.0,
+                "faze_s": {"sherpa": 25.0 if niti == 4 else 16.0, "refine": 3.0}}), encoding="utf-8")
+        return {"korak": ime, "sekundi": 40.0 if ime == "govornici" else 30.0, "ram_gb": 0.5, "kod": 0, "ok": True,
+                "kraj_ispisa": []}
+
+    monkeypatch.setattr(ML, "pokreni", lazni)
+    monkeypatch.setattr(ML, "pripremi_modele", lambda *a, **k: [])
+    log = []
+    rez = ML.izmjeri(rad, model="referenca", ispis=lambda *a, **k: log.append(a[0]), do="nastupi",
+                     govornici_niti=2)
+    assert env_koraka["govornici_niti2"] == {"SHOFE_GOVORNICI_NITI": "2"} and env_koraka["govornici"] is None
+    assert (proj / "govornici_niti2.json").exists()
+    assert json.loads((proj / "govornici.json").read_text(encoding="utf-8"))["niti"] == 4
+    u = rez["niti_govornika"]
+    assert u["ubrzanje"] == 1.5 and not u["isti_odsjecci"]
+    assert u["zadano"]["govornik"] == 1.0 and u["varijanta"]["govornik"] == 0.667
+    assert rez["sazetak"]["karta_60"] == pytest.approx((40 + 30) * 6)    # govornici + nastupi, bez varijante
+    t = ML.tablica(rez)
+    red = "zadano 4 niti 30 s (sherpa 25, refine 3), 2 niti 20 s (sherpa 16, refine 3) → 2 niti **1.50×** brže"
+    assert red in t and "100 % / 67 %" in t and "NISU isti" in t
+    assert any("Govornici, niti" in x for x in log)
+    assert "govornici_niti2" in t and "(dodatno)" in t
+
+
+def test_lanac_yml_govornici_niti():
+    from pathlib import Path
+    yml = (Path(ML.__file__).resolve().parent.parent / ".github" / "workflows" / "lanac.yml").read_text(encoding="utf-8")
+    assert "GOVORNICI_NITI: ${{ inputs.govornici_niti || (github.event_name == 'pull_request' && '4' || '') }}" in yml
+    assert "format('--govornici-niti {0}', env.GOVORNICI_NITI)" in yml

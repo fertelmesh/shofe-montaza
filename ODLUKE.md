@@ -2,6 +2,25 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-16 — M20.1c3a: govornici na 2 fizičke jezgre s 2 niti 1,12–1,15× brži od 4, odsječci posve isti → govornici broje fizičke jezgre, najviše 8 (0.99.59)
+- **Pitanje (M20.1c3):** prije skupog lanca od 60 min (2 h × 4 posla) — vrijedi li za govornike isto što i za Parakeet (#263: na 4 vCPU = 2 fizičke jezgre 2 niti 1,1–1,5× brže od 4)? Govornici su na Xeonu 8573C 4,9 min karte za 60 min; sherpa-onnx (segmentacija pyannote-3.0 + glas CAM++) i onnxruntime (dopuna) dobivaju `min(8, logičkih)` = 4 niti.
+- **Metoda:** `govornici.py` zapisuje `niti` i `faze_s` (sherpa = segmentacija + glas + sitno grupiranje, glasovi odsječaka, grupiranje, refine, dopuna, podjela); mjerni prekidač `SHOFE_GOVORNICI_NITI`. `mjerenje_lanca.py --govornici-niti N` vrti isti korak govornika s N niti neposredno prije pravog, na istom stroju i istom (bučnom) zvuku, i usporedi vrijeme, faze, govornika po rečenici i odsječke. PR lanac 15 min FLEURS u autu, diktafon 10 dB (run 49871514648).
+- **Rezultat:**
+
+  | stroj | 4 niti (zadano 0.99.58) | 2 niti | ubrzanje | sherpa 4 → 2 | govornik po rečenici | odsječci |
+  |---|---|---|---|---|---|---|
+  | Windows EPYC 9V45 (Zen 5) | 36 s | 32 s | **1,12×** | 23 → 21 s | 100 % / 100 % | isti |
+  | Linux EPYC 7763 (Zen 3) | 67 s | 58 s | **1,15×** | 47 → 40 s | 100 % / 100 % | isti |
+
+  | **0.99.59** (zadano 2, usporedba 4): Windows EPYC 9V74 (Zen 4) | 59 s | 53 s | **1,11×** | 40 → 36 s | 100 % / 100 % | isti |
+  | **0.99.59**: Linux **Xeon 8573C** (spori runner M20.1c) | 58 s | 53 s | **1,09×** | 39 → 36 s | 100 % / 100 % | isti |
+
+  Sherpa (segmentacija + glas) je ~70 % vremena govornika, glasovi odsječaka ~14 %, dopuna ~8 %, grupiranje i refine < 1 s. Varijanta s 2 niti išla je **prva** (hladnija predmemorija), pa je dobitak prije podcijenjen nego precijenjen. Lokalno (2 vCPU bez hyper-threadinga) 1 ↔ 2 niti isti govornici na probnom razgovoru (test).
+- **Odluka (0.99.59):** `govornici.niti_govornika()` = `procesor.niti_parakeeta()` (fizičke jezgre; nepoznato → logičke // 2), **najviše 8**. Isto kao zadano samog onnxruntimea (intra-op niti = fizičke jezgre). Mijenja se: stroj s hyper-threadingom (CI 4 / 2 → 2, laptop 8 / 4 → 4, 12 / 6 → 6); 4 jezgre bez hyper-threadinga ostaju na 4. Za 60 min na 8573C očekivano ~0,5–0,7 min manje karte (4,9 min / 1,13). `SHOFE_GOVORNICI_NITI=N` nadjača (mjerenje / povratak); PR lanca odsad usporedi staro pravilo (4 niti) na istom stroju.
+- **Rizik:** laptop 4 / 8 (Marko? #81 bez odgovora) dobije 4 niti umjesto 8 — nije mjereno na takvom stroju; onnxruntime i ORT dokumentacija preporučuju fizičke jezgre, a na CI-ju je dvije niti po jezgri bilo sporije na oba procesora. Ako #81 pokaže drukčije, prekidač je tu.
+- **Alternative:** (a) ostaviti 4 — 12–15 % sporije bez ikakve koristi u točnosti; (b) 1 nit za sitne pozive (glasovi odsječaka) — 14 % vremena, nemjereno, malen dobitak; (c) sherpa segmentacija s većim korakom prozora — mijenja točnost (M7.4a), ne ovdje.
+- **Nova ovisnost:** nema. Izvori: onnxruntime niti (zadano = fizičke jezgre) https://onnxruntime.ai/docs/performance/tune-performance/threading.html ; run https://github.com/fertelmesh/shofe-montaza/actions/runs/49871514648 .
+
 ## 2026-12-16 — M20.1c1/c2: Parakeet fp32 je 88–92 % koder; na 2 fizičke jezgre 2 niti su 1,1–1,5× brže od 4 (isti tekst) → Parakeet broji fizičke jezgre bez donje granice 4 (0.99.58)
 - **Pitanje (M20.1c):** sat epizode na sporom runneru (Xeon 8573C) 21,1 min do prvog prijedloga, transkripcija je 93 % Parakeet. Prije bilo kakve promjene točnosti: kamo ide vrijeme Parakeeta i što ga ubrzava **bez promjene teksta**?
 - **Metoda:** `parakeet.OnnxAsrRec` mjeri značajke (predobrada onnx-asra), koder (`asr._encode`) i dekoder (`asr._decode`: jedan mali ONNX poziv dekoder+joiner po okviru / tokenu) → `obrada.parakeet_faze`, lanac ispiše redak „Parakeet po dijelovima”. Varijante samo za brzinu (`mjerenje.yml` → `motori`, 10 min FLEURS hr, isti stroj, iza zadanog `parakeet`): `parakeet-dek1` (dekoder s 1 niti, `--pk-dek-niti 1`), `parakeet-cjevovod` (uz to koder sljedećeg dijela u drugoj niti dok se ovaj dekodira, `--pk-cjevovod da`), `parakeet-niti2` (`--niti 2`). Prije toga lokalno sintetski dekoder istih oblika (LSTM 2 × 640, joiner 1024/640 → 8198): 1,2–1,9 ms po pozivu na 2 vCPU.

@@ -44,6 +44,7 @@ SINKRO_TOL = 0.1           # s
 PJESMA_PREKLOP = 0.9
 MOTORI = ("whisper", "parakeet")
 USPOREDBA = "transkripcija_"   # + motor: transkripcija drugim motorom na istom stroju (dodatno, M7.5b4c3)
+NITI_GOVORNIKA = "govornici_niti"   # + N: govornici s N niti na istom stroju (dodatno, M20.1c3a)
 UBRZANJE_CILJ = 2.0            # ODLUKE M7.5b4a: Parakeet zadan samo ako je ≥ 2× brži od whispera
 # M18.1a: do prvog prijedloga montaže Marko čeka kartu + plan.py (plan od M17 traži poluglasove iz zvuka; s
 # preuzetim velikim modelom duga snimka ide kaskadom, 5–13 s po minuti zvuka) — mjeri se uz kartu
@@ -59,7 +60,7 @@ def je_fleurs(ref):
 
 
 def je_dodatno(korak):
-    return korak in DODATNO or korak.startswith(USPOREDBA)
+    return korak in DODATNO or korak.startswith((USPOREDBA, NITI_GOVORNIKA))
 
 
 def transkripcija(p, motor, model):
@@ -71,8 +72,11 @@ def transkripcija(p, motor, model):
     return ["transcribe.py", p, "--model", model, "--device", "cpu"], f"whisper {model}"
 
 
-def koraci(snim, proj, model, motor="whisper", usporedi=None):
+def koraci(snim, proj, model, motor="whisper", usporedi=None, govornici_niti=None):
     s, p = str(snim), str(proj)
+    # M20.1c3a: govornici s drugim brojem niti prije pravog koraka (njihov govornici.json se preimenuje)
+    gn = [(f"{NITI_GOVORNIKA}{govornici_niti}", ["govornici.py", p, "--broj", "2"],
+           f"govornici s {govornici_niti} niti — usporedba na istom stroju")] if govornici_niti else []
     t, t_opis = transkripcija(p, motor, model)
     usp = []
     if usporedi and usporedi != motor:
@@ -84,6 +88,7 @@ def koraci(snim, proj, model, motor="whisper", usporedi=None):
         ("rezija_1", ["rezija.py", p], "source.mp4 iz širokog kadra"),
         *usp,
         ("transkripcija", t, t_opis),
+        *gn,
         ("govornici", ["govornici.py", p, "--broj", "2"], "tko govori"),
         ("nastupi", ["nastupi.py", p], "pjesme benda"),
         ("rezija_2", ["rezija.py", p], "kamera prati govornika, pjesma"),
@@ -102,15 +107,16 @@ ENV_KORAKA = {}
 # M20.1a: retci ispisa koraka koji kažu što je korak napravio u buci (priprema zvuka, mreža, dopuna govornika) —
 # ponove se u logu posla i zapišu u lanac.json (artefakt se iz sandboxa agenta ne može skinuti, log da)
 NAPOMENE = ("Zvuk za prepoznavanje", "Govor u buci", "Sigurnosna mreža", "UPOZORENJE", "Motor ", "Zvuk za govornike",
-            "Tihi govor u buci", "Tihi sudionik", "Kratki upadi", "Glas u buci", "Poluglas", "Kaskada")
+            "Tihi govor u buci", "Tihi sudionik", "Kratki upadi", "Glas u buci", "Poluglas", "Kaskada",
+            "Vrijeme govornika")
 
 # koraci čiji izlazni kod nije 0 iako su napravili posao (analyze.py: „Claude, napiši teme")
 DOPUSTEN_KOD = {"analiza": {0, 1}}
 
 
-def pokreni(ime, args, log, ispis=print):
+def pokreni(ime, args, log, ispis=print, env_dodatno=None):
     t0 = time.perf_counter()
-    env = dict(os.environ, PYTHONUTF8="1", **ENV_KORAKA)
+    env = dict(os.environ, PYTHONUTF8="1", **ENV_KORAKA, **(env_dodatno or {}))
     with open(log, "w", encoding="utf-8") as f:
         p = subprocess.Popen([sys.executable, str(SCRIPTS / args[0]), *args[1:]], stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env)
@@ -623,9 +629,9 @@ def provjera_kamera_govornik(ref, proj, fleurs=False):
     return [pr]
 
 
-def govornik_po_recenici(ref, proj):
+def govornik_po_recenici(ref, proj, datoteka="govornici.json"):
     """Udio rečenica kojima je govornici.py dao pravog govornika (G-id → glas po većini)."""
-    g = _load(proj / "govornici.json")
+    g = _load(proj / datoteka)
     poc = float(_load(proj / "rezija.json").get("pocetak", 0.0))
     segs = [(float(s["od"]), float(s["do"]), s["govornik"]) for s in g.get("odsjecci", [])]
     labels = []
@@ -827,6 +833,9 @@ def tablica(rez):
     if kz:
         redci[-1:-1] = ["", kz]
     redci += tablica_motora(rez)
+    ng = opis_niti_govornika(rez.get("niti_govornika"))
+    if ng:
+        redci += [ng, ""]
     for mpd in (rez.get("mreza_po_dijelovima") or {}).values():
         o = opis_mreze_po_dijelovima(mpd)
         if o:
@@ -914,7 +923,8 @@ def pripremi_modele(model="large-v3-turbo", ispis=print, motori=("whisper",), po
     return greske
 
 
-def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", usporedi=None, poluglas="mali"):
+def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", usporedi=None, poluglas="mali",
+            govornici_niti=None):
     rad = Path(rad)
     # M18.1a: „mali" = kao bez preuzetog velikog modela, i kad je slučajno u predmemoriji modela; „veliki" = zadano
     # ponašanje proizvoda (auto: kaskada uz granicu vremena)
@@ -926,7 +936,7 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
     # M7.4c: CI strojevi su Intel ili AMD, a transkripcija na njima koristi drugu biblioteku (MKL/oneDNN) —
     # bez procesora u naslovu brojke dvaju pokretanja nisu usporedive
     import procesor
-    koraci_ = koraci(snim, proj, model, motor, usporedi)
+    koraci_ = koraci(snim, proj, model, motor, usporedi, govornici_niti)
     t_opis = next(o for i, _, o in koraci_ if i == "transkripcija")
     rez = {"sustav": f"{platform.system()} {platform.release()}", "jezgre": os.cpu_count(), "model": model,
            "govor": "fleurs" if je_fleurs(ref) else "espeak", "motor": motor, "motor_opis": t_opis, "usporedi": usporedi,
@@ -944,7 +954,8 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
             transkript_iz_reference(ref, proj)
             rez["koraci"].append({"korak": ime, "opis": opis, "preskoceno": True, "ok": True})
             continue
-        k = pokreni(ime, args, rad / "logovi" / f"{ime}.txt", ispis)
+        dod = {"SHOFE_GOVORNICI_NITI": ime[len(NITI_GOVORNIKA):]} if ime.startswith(NITI_GOVORNIKA) else None
+        k = pokreni(ime, args, rad / "logovi" / f"{ime}.txt", ispis, **({"env_dodatno": dod} if dod else {}))
         k["opis"] = opis
         rez["koraci"].append(k)
         if ime == "transkripcija" and k["ok"]:
@@ -970,6 +981,11 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
                 t.replace(proj / f"transcript_{ime[len(USPOREDBA):]}.json")
             if not k["ok"]:
                 continue                   # usporedba je dodatna: lanac ide dalje, ali posao je crven
+        if ime.startswith(NITI_GOVORNIKA):
+            g = proj / "govornici.json"
+            if g.exists():
+                g.replace(proj / f"{ime}.json")
+            continue                       # usporedba je dodatna: lanac ide dalje (provjera niže ruši posao)
         if not k["ok"] or ime == do:
             break
     gotovi = {k["korak"] for k in rez["koraci"] if k["ok"]}
@@ -1016,6 +1032,13 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
         if treba == "govornici":
             r, mapa = r
         rez["provjere"] += r
+    if govornici_niti:
+        try:
+            rez["niti_govornika"] = usporedba_niti_govornika(ref, proj, rez["koraci"], govornici_niti)
+            ispis("   " + opis_niti_govornika(rez["niti_govornika"]), flush=True)
+        except (OSError, KeyError, ValueError, TypeError) as e:
+            rez["provjere"].append({"provjera": f"govornici s {govornici_niti} niti", "ok": False,
+                                    "opis": f"greška: {type(e).__name__}: {e}"})
     try:
         rez["provjere"] += provjera_puta_u_buci(ref, proj, gotovi)
     except (OSError, ValueError, TypeError) as e:
@@ -1044,6 +1067,40 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
 
 
 UCITAVANJA = ("Parakeet učitavanje", "mreža: whisper učitavanje", "whisper učitavanje")
+
+
+def usporedba_niti_govornika(ref, proj, koraci_, niti):
+    """M20.1c3a: govornici.py sa zadanim brojem niti i s `niti` na istom stroju i istom zvuku → vrijeme koraka,
+    vrijeme modela (trajanje_s) i faze, govornik po rečenici, jesu li odsječci isti."""
+    ime = f"{NITI_GOVORNIKA}{niti}"
+    po = {k["korak"]: k for k in koraci_ if not k.get("preskoceno")}
+    out = {}
+    for oznaka, korak, dat in (("zadano", "govornici", "govornici.json"), ("varijanta", ime, f"{ime}.json")):
+        k = po.get(korak)
+        if not k or not (proj / dat).exists():
+            raise ValueError(f"nema {dat} (korak {korak} {'pao' if k else 'nije pokrenut'})")
+        g = _load(proj / dat)
+        udio, _, n = govornik_po_recenici(ref, proj, dat)
+        out[oznaka] = {"niti": g.get("niti"), "sekundi": k["sekundi"], "model_s": g.get("trajanje_s"),
+                       "faze": g.get("faze_s") or {}, "govornik": round(udio, 3), "govornika": n,
+                       "ok": k["ok"]}
+    z, v = out["zadano"], out["varijanta"]
+    out["ubrzanje"] = round(z["model_s"] / v["model_s"], 2) if z.get("model_s") and v.get("model_s") else None
+    out["isti_odsjecci"] = _load(proj / "govornici.json").get("odsjecci") == _load(proj / f"{ime}.json").get("odsjecci")
+    return out
+
+
+def opis_niti_govornika(u):
+    """Redak usporedbe niti govornika (log i tablica)."""
+    if not u:
+        return None
+    f = lambda d: ", ".join(f"{k} {x:.0f}" for k, x in d["faze"].items())   # noqa: E731
+    z, v = u["zadano"], u["varijanta"]
+    return (f"**Govornici, niti na istom stroju:** zadano {z['niti']} niti {z['model_s']:.0f} s ({f(z)}), "
+            f"{v['niti']} niti {v['model_s']:.0f} s ({f(v)})"
+            + (f" → {v['niti']} niti **{u['ubrzanje']:.2f}×** brže" if u.get("ubrzanje") else "")
+            + f"; govornik po rečenici {100 * z['govornik']:.0f} % / {100 * v['govornik']:.0f} %, "
+            f"odsječci {'isti' if u['isti_odsjecci'] else 'NISU isti'}.")
 
 
 def ucitavanja_s(koraci_):
@@ -1203,6 +1260,9 @@ def main(argv=None):
     ap.add_argument("--poluglas", default="mali", choices=POLUGLAS,
                     help="veliki = skini veliki model poluglasa (kao `doctor.py --preuzmi poluglas`): plan.py ide "
                          "kaskadom; mali = bez njega (M18.1a)")
+    ap.add_argument("--govornici-niti", type=int, default=None,
+                    help="prije koraka govornici isti korak s ovoliko niti (SHOFE_GOVORNICI_NITI), usporedba "
+                         "brzine i točnosti na istom stroju (dodatno, M20.1c3a)")
     ap.add_argument("--do", help="stani nakon ovog koraka (npr. rezija_2)")
     ap.add_argument("--samo-modeli", action="store_true",
                     help="samo skini modele (prvi korak posla u CI-ju, dok je veza svježa) i izađi")
@@ -1213,7 +1273,8 @@ def main(argv=None):
                                     poluglas=a.poluglas) else 0
     if not a.rad:
         ap.error("treba mapa RAD")
-    rez = izmjeri(a.rad, a.model, a.do, motor=a.motor, usporedi=usporedi, poluglas=a.poluglas)
+    rez = izmjeri(a.rad, a.model, a.do, motor=a.motor, usporedi=usporedi, poluglas=a.poluglas,
+                  govornici_niti=a.govornici_niti)
     t = tablica(rez)
     print("\n" + t)
     if os.environ.get("GITHUB_STEP_SUMMARY"):

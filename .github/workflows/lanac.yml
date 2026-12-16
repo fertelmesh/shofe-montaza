@@ -32,6 +32,10 @@ name: mjerenje lanca podcasta
 # provjere na oba runnera → PR ga vrti zadano (put „govor u buci” čuva se od regresije u svakom PR-u lanca).
 # PR: kamere u autu 0 dB, diktafon 10 dB. Mjesečno ostaje čist diktafon + espeak (isti brojevi kroz vrijeme);
 # ručno pokretanje: `diktafon_buka` prazno = čist diktafon.
+# M20.1c3a: `govornici_niti` = prije koraka govornici isti korak s toliko niti (SHOFE_GOVORNICI_NITI) na istom stroju
+# i zvuku — vrijeme po fazama, govornik po rečenici, isti odsječci. Prvi PR (#264, 0.99.58: zadano 4) s 2 niti: 1,12×
+# (EPYC 9V45) / 1,15× (EPYC 7763) brže, odsječci isti → od 0.99.59 zadano fizičke jezgre (2 na runneru); PR usporedi
+# staro pravilo (4 niti), da se vidi drži li dobitak.
 
 on:
   schedule:
@@ -65,6 +69,9 @@ on:
       diktafon_buka:
         description: "M20.1b: buka auta i u diktafonu — SNR u govornom pojasu (dB, npr. 10) ili prazno (čist diktafon)"
         default: ""
+      govornici_niti:
+        description: "M20.1c3a: govornici još jednom s ovoliko niti (usporedba na istom stroju) ili prazno"
+        default: ""
   pull_request:
     paths:
       - tests/mjerenje_lanca.py
@@ -80,6 +87,7 @@ env:
   BUKA: ${{ inputs.buka || 'demand' }}
   POLUGLAS: ${{ inputs.poluglas || (github.event_name == 'pull_request' && 'veliki' || 'mali') }}
   DIKTAFON_BUKA: ${{ inputs.diktafon_buka || (github.event_name == 'pull_request' && '10' || '') }}
+  GOVORNICI_NITI: ${{ inputs.govornici_niti || (github.event_name == 'pull_request' && '4' || '') }}
 
 concurrency:
   group: lanac-${{ github.ref }}
@@ -197,7 +205,7 @@ jobs:
           PYTHONUTF8: "1"
           SHOFE_MODELI: ${{ runner.temp }}/shofe-modeli
           HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
-        run: python tests/mjerenje_lanca.py ep --model ${{ inputs.model || 'large-v3-turbo' }} --motor ${{ env.MOTOR }} --usporedi ${{ env.USPOREDI }} --poluglas ${{ env.POLUGLAS }}
+        run: python tests/mjerenje_lanca.py ep --model ${{ inputs.model || 'large-v3-turbo' }} --motor ${{ env.MOTOR }} --usporedi ${{ env.USPOREDI }} --poluglas ${{ env.POLUGLAS }} ${{ env.GOVORNICI_NITI != '' && format('--govornici-niti {0}', env.GOVORNICI_NITI) || '' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

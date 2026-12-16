@@ -361,6 +361,40 @@ def _sherpa(samples, seg, emb, threads, korak, num_clusters=-1, threshold=PRAG):
     return [(float(s.start), float(s.end), int(s.speaker)) for s in res]
 
 
+# M20.1c3a: niti za modele govornika (sherpa-onnx segmentacija i glas, onnxruntime dopuna / podjela) = fizičke
+# jezgre, najviše 8 (0.99.59; do 0.99.58 `min(8, logičkih)`). Lanac 15 min (4 vCPU = 2 fizičke jezgre, isti zvuk):
+# 2 niti 1,12× (EPYC 9V45) / 1,15× (EPYC 7763) brže od 4, odsječci posve isti — kao Parakeet (M20.1c2) i zadano
+# samog onnxruntimea. SHOFE_GOVORNICI_NITI=N je mjerni prekidač (PR lanca usporedi staro pravilo na istom stroju).
+NITI_ENV = "SHOFE_GOVORNICI_NITI"
+NITI_NAJVISE = 8
+
+
+def niti_govornika(logickih=None, fizickih="?"):
+    """Broj niti za govornike: SHOFE_GOVORNICI_NITI (mjerenje) ili fizičke jezgre (procesor.niti_parakeeta),
+    najviše 8."""
+    v = os.environ.get(NITI_ENV, "").strip()
+    if v:
+        try:
+            return max(1, int(v))
+        except ValueError:
+            pass
+    import procesor
+    return max(1, min(NITI_NAJVISE, procesor.niti_parakeeta(logickih, fizickih)))
+
+
+class _Stoperica:
+    """Zbroji vrijeme po fazi u info["faze"] (s) — samo zapis, rezultat isti."""
+
+    def __init__(self, info):
+        self.faze = {} if info is None else info.setdefault("faze", {})
+        self.t = time.perf_counter()
+
+    def __call__(self, faza):
+        t = time.perf_counter()
+        self.faze[faza] = round(self.faze.get(faza, 0.0) + t - self.t, 2)
+        self.t = t
+
+
 def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None, do_refine=True, korak=None,
             spoji=SPOJI, info=None, samples_seg=None, dopuna=None, podjela=None):
     """samples: mono float32 16 kHz. Vrati [(od, do, indeks_govornika)] po vremenu.
@@ -374,9 +408,12 @@ def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None,
     podjela (M19.1b4c2): postavke podjele dugih odsječaka po drugom govorniku (_podjela_postavke); None = iz
     SHOFE_GOVORNICI_PODJELA."""
     seg, emb = models or ensure_models()
-    threads = threads or max(1, min(8, (os.cpu_count() or 2)))
+    threads = threads or niti_govornika()
+    if info is not None:
+        info["niti"] = threads
     if len(samples) < SR:  # kraće od 1 s: nema se što dijeliti
         return []
+    faza = _Stoperica(info)
     zseg = samples if samples_seg is None else samples_seg
     zadani = zadani_odsjecci()   # M19.1b: samo mjerenje (savršeni odsječci iz oznaka), inače None
     if zadani is not None:
@@ -390,10 +427,12 @@ def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None,
         raw = _sherpa(zseg, seg, emb, threads, korak, n_speakers, threshold)
         if info is not None:
             info["sherpa_s_brojem"] = True
+    faza("sherpa")
     if len(set(k for *_, k in raw)) < 2 and not n_speakers:
         return raw
     ex = _embedder(emb, threads)
     embs = _segment_embeddings(ex, samples, raw)
+    faza("glasovi")
     if info is not None and os.environ.get("SHOFE_GOVORNICI_DIJAG"):  # za mjerenje (tests/mjerenje_govornika.py)
         info["sitni_odsjecci"] = [[round(s, 2), round(e, 2), k] for s, e, k in raw]
         info["slicnosti"] = slicnosti_grozdova(raw, embs)
@@ -402,7 +441,9 @@ def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None,
     raw = grupiraj(raw, embs, n=n_speakers, spoji=spoji, info=info)
     if info is not None and os.environ.get("SHOFE_GOVORNICI_DIJAG"):  # M19.1b: razina „grupirano” (prije refine)
         info["grupirani_odsjecci"] = [[round(s, 2), round(e, 2), k] for s, e, k in raw]
+    faza("grupiranje")
     raw = refine(samples, raw, emb, threads, embs=embs, info=info)
+    faza("refine")
     post = dopuna if dopuna is not None else _dopuna_postavke()   # M19.1b4c (main: zadano u buci)
     post_p = podjela if podjela is not None else _podjela_postavke()   # M19.1b4c2 (mjerni prekidač)
     if zadani is None and (post or post_p):
@@ -412,9 +453,11 @@ def diarize(samples, n_speakers=None, threshold=PRAG, threads=None, models=None,
         if post:
             raw = dopuni(samples, zseg, raw, embs, seg, emb, threads, post=post, info=info, ex=ex, sesija=sesija,
                          cent=cent)
+            faza("dopuna")
         if post_p:
             raw = podijeli(samples, zseg, raw, cent, threads, post=post_p, info=info, sesija=sesija, ex=ex,
                            samo=prije, seg=seg, emb_model=emb)
+            faza("podjela")
     return raw
 
 
@@ -1786,6 +1829,9 @@ def main():
             old = {}
     imena = {**{k: v for k, v in old.items() if v}, **names}
     took = time.time() - t0
+    if info.get("faze"):
+        print(f"Vrijeme govornika ({info.get('niti')} niti): "
+              + ", ".join(f"{k} {v:.0f} s" for k, v in info["faze"].items()) + ".")
     gov = {
         "shofe": version(),
         "napravljeno": _dt.datetime.now().isoformat(timespec="seconds"),
@@ -1802,6 +1848,8 @@ def main():
                      "dopuna": dopuna,
                      "podjela": podjela},
         "trajanje_s": round(took, 1),
+        "niti": info.get("niti"),
+        "faze_s": info.get("faze"),   # M20.1c3a: kamo ide vrijeme (sherpa, glasovi, grupiranje, refine, dopuna)
         "ukupno_s": round(od_pocetka(), 1),   # M18.1c: cijeli korak s učitavanjem (plan.py: koliko je karta trajala)
         "govornici": speaker_stats(segs, imena),
         "odsjecci": segs,
