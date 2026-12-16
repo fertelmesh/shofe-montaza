@@ -687,3 +687,69 @@ def test_lanac_yml_poluglas():
     assert "POLUGLAS: ${{ inputs.poluglas || (github.event_name == 'pull_request' && 'veliki' || 'mali') }}" in yml
     assert yml.count("--poluglas ${{ env.POLUGLAS }}") == 2
     assert "shofe-modeli/poluglas-w2vbert-v1" in yml and "ep/projekt/edit.json" in yml
+
+
+def test_faze_transkripcije_parakeet_i_napomene(tmp_path, monkeypatch):
+    """M20.1a: gdje ide vrijeme transkripcije (obrada u transcript.json) → faze u tablici i u logu; retci o buci
+    i mreži iz ispisa koraka ponove se u logu; redak mreže i bez usporedbe motora."""
+    proj = tmp_path / "p"
+    proj.mkdir()
+    obrada = {"motor": "parakeet", "vad_s": 30.0, "ucitavanje_s": 5.0, "parakeet_s": 200.0,
+              "priprema_zvuka": {"ucitavanje_s": 8.0, "sekundi": 6.0, "ciscenje_s": 2.0, "filtar_hz": 100},
+              "mreza": {"dijelova": 3, "od": 120, "razlozi": {"malo": 3}, "zamijenjeno": 2, "ucitavanje_s": 12.0,
+                        "whisper_s": 40.0, "popravak_s": 60.0, "popravak": {"rupa": 4, "rijeci": 9}}}
+    (proj / "transcript.json").write_text(json.dumps({"words": [], "obrada": obrada}), encoding="utf-8")
+    f = ML.faze_transkripcije(proj / "transcript.json", 400.0)
+    assert f == {"zvuk (ffmpeg)": 8.0, "priprema (tutnjava, filtar)": 6.0, "čišćenje buke": 2.0, "VAD": 30.0,
+                 "Parakeet učitavanje": 5.0, "Parakeet": 200.0, "mreža: whisper učitavanje": 12.0,
+                 "mreža: whisper": 40.0, "mreža: popravak rupa": 60.0, "ostalo": 37.0}
+    assert ML.faze_transkripcije(tmp_path / "nema.json", 10) is None
+    # whisper: prepoznavanje = sekundi bez VAD-a, drugi slušatelj
+    (proj / "w.json").write_text(json.dumps({"obrada": {"motor": "whisper", "sekundi": 100.0, "vad_s": 10.0,
+                                                         "drugi_slusatelj": {"sekundi": 20.0}}}), encoding="utf-8")
+    assert ML.faze_transkripcije(proj / "w.json", None) == {"VAD": 10.0, "whisper": 90.0, "drugi slušatelj": 20.0}
+    # pravi proces: napomene iz ispisa
+    skripta = tmp_path / "lazni_transcribe.py"
+    skripta.write_text("print('Učitavam ...')\nprint('Govor u buci: Parakeet prepoznaje zvuk s oduzetom stalnom bukom.')\n"
+                       "print('Sigurnosna mreža: 3 od 120 dijelova ...')\nprint('Gotovo')\n", encoding="utf-8")
+    old = ML.SCRIPTS
+    ispisano = []
+    try:
+        ML.SCRIPTS = tmp_path
+        k = ML.pokreni("transkripcija", ["lazni_transcribe.py"], tmp_path / "log.txt",
+                       ispis=lambda *a, **kw: ispisano.append(a[0]))
+    finally:
+        ML.SCRIPTS = old
+    assert k["napomene"] == ["Govor u buci: Parakeet prepoznaje zvuk s oduzetom stalnom bukom.",
+                             "Sigurnosna mreža: 3 od 120 dijelova ..."]
+    assert any(x.startswith("   | Govor u buci") for x in ispisano)
+    # izmjeri: faze transkripcije u rezultatu koraka i u tablici; mreža bez usporedbe
+    rad = tmp_path / "ep"
+    (rad / "snimke").mkdir(parents=True)
+    ref = _ref(600.0)
+    (rad / "referenca.json").write_text(json.dumps(ref), encoding="utf-8")
+    p2 = rad / "projekt"
+
+    def lazni(ime, args, log, ispis=print):
+        if ime == "rezija_1":
+            p2.mkdir(exist_ok=True)
+            (p2 / "rezija.json").write_text(json.dumps({"pocetak": 0.0}), encoding="utf-8")
+        if ime == "transkripcija":
+            ML.transkript_iz_reference(ref, p2)
+            t = json.loads((p2 / "transcript.json").read_text(encoding="utf-8"))
+            t["obrada"] = obrada
+            (p2 / "transcript.json").write_text(json.dumps(t), encoding="utf-8")
+        return {"korak": ime, "sekundi": 400.0 if ime == "transkripcija" else 60.0, "ram_gb": 0.5, "kod": 0,
+                "ok": True, "kraj_ispisa": []}
+
+    monkeypatch.setattr(ML, "pokreni", lazni)
+    monkeypatch.setattr(ML, "pripremi_modele", lambda *a, **k: [])
+    log = []
+    rez = ML.izmjeri(rad, ispis=lambda *a, **k: log.append(a[0]), motor="parakeet", do="govornici")
+    k = next(x for x in rez["koraci"] if x["korak"] == "transkripcija")
+    assert k["faze"]["Parakeet"] == 200.0 and k["faze"]["ostalo"] == 37.0
+    assert any(x.startswith("   faze: zvuk (ffmpeg) 8 s") for x in log)
+    t = ML.tablica(rez)
+    assert "**transkripcija** po fazama (za 60 min): Parakeet 20.0 min (50 %)" in t
+    assert "Sigurnosna mreža Parakeeta: whisperu 3 od 120 dijelova (malo 3), dopunjeno 2; popravak rupa 4" in t
+    assert "Usporedba motora" not in t

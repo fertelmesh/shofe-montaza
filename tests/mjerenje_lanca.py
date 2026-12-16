@@ -99,6 +99,11 @@ def koraci(snim, proj, model, motor="whisper", usporedi=None):
 # varijable okoline za svaki korak lanca (izmjeri ih postavi; M18.1a)
 ENV_KORAKA = {}
 
+# M20.1a: retci ispisa koraka koji kažu što je korak napravio u buci (priprema zvuka, mreža, dopuna govornika) —
+# ponove se u logu posla i zapišu u lanac.json (artefakt se iz sandboxa agenta ne može skinuti, log da)
+NAPOMENE = ("Zvuk za prepoznavanje", "Govor u buci", "Sigurnosna mreža", "UPOZORENJE", "Motor ", "Zvuk za govornike",
+            "Tihi govor u buci", "Tihi sudionik", "Kratki upadi", "Glas u buci", "Poluglas", "Kaskada")
+
 # koraci čiji izlazni kod nije 0 iako su napravili posao (analyze.py: „Claude, napiši teme")
 DOPUSTEN_KOD = {"analiza": {0, 1}}
 
@@ -110,24 +115,59 @@ def pokreni(ime, args, log, ispis=print):
         p = subprocess.Popen([sys.executable, str(SCRIPTS / args[0]), *args[1:]], stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env)
         ram = VrhRAM(p.pid)
-        zadnji, faze = [], None
+        zadnji, faze, napomene = [], None, []
         for line in p.stdout:
             f.write(line)
             zadnji = (zadnji + [line.rstrip()])[-12:]
             if line.startswith("Vrijeme rendera:"):
                 faze = faze_iz_ispisa(line)
+            if line.startswith(NAPOMENE) and len(napomene) < 12:
+                napomene.append(line.strip()[:300])
         p.wait()
     sek = time.perf_counter() - t0
     vrh = ram.zaustavi()
     ok = p.returncode in DOPUSTEN_KOD.get(ime, {0})
     ispis(f"   {ime}: {sek:.1f} s, RAM {vrh} GB, kod {p.returncode}", flush=True)
+    for n in napomene:
+        ispis(f"   | {n}", flush=True)
     if not ok:
         ispis("   " + "\n   ".join(zadnji), flush=True)
     k = {"korak": ime, "sekundi": round(sek, 1), "ram_gb": vrh, "kod": p.returncode, "ok": ok,
          "kraj_ispisa": zadnji[-6:]}
     if faze:
         k["faze"] = faze
+    if napomene:
+        k["napomene"] = napomene
     return k
+
+
+def faze_transkripcije(path, ukupno_s):
+    """M20.1a: gdje ide vrijeme transkripcije (obrada u transcript.json) → {faza: s}; „ostalo" = vrijeme koraka
+    (štoperica lanca) bez izmjerenih faza (pokretanje Pythona, uvoz biblioteka, spremanje). None bez obrade."""
+    try:
+        o = _load(path).get("obrada") or {}
+    except (OSError, ValueError):
+        return None
+    if not o:
+        return None
+    pr = o.get("priprema_zvuka") or {}
+    mr = o.get("mreza") or {}
+    faze = {"zvuk (ffmpeg)": pr.get("ucitavanje_s"), "priprema (tutnjava, filtar)": pr.get("sekundi"),
+            "čišćenje buke": pr.get("ciscenje_s"), "VAD": o.get("vad_s")}
+    if o.get("motor") == "parakeet":
+        faze.update({"Parakeet učitavanje": o.get("ucitavanje_s"), "Parakeet": o.get("parakeet_s"),
+                     "mreža: whisper učitavanje": mr.get("ucitavanje_s"), "mreža: whisper": mr.get("whisper_s"),
+                     "mreža: popravak rupa": mr.get("popravak_s")})
+    else:
+        sek = o.get("sekundi")
+        faze["whisper"] = None if sek is None else max(0.0, sek - (o.get("vad_s") or 0.0))
+        faze["drugi slušatelj"] = (o.get("drugi_slusatelj") or {}).get("sekundi")
+    faze = {k: round(float(v), 1) for k, v in faze.items() if isinstance(v, (int, float)) and v > 0}
+    if not faze:
+        return None
+    if ukupno_s:
+        faze["ostalo"] = round(max(0.0, ukupno_s - sum(faze.values())), 1)
+    return faze
 
 
 def faze_iz_ispisa(line):
@@ -736,11 +776,24 @@ def opis_karte_zapisane(rez):
             f"(razlika {z - izm:+.1f} s).")
 
 
+def opis_mreze(mr):
+    """Redak o sigurnosnoj mreži Parakeeta (obrada.mreza) ili None."""
+    if not mr:
+        return None
+    return (f"Sigurnosna mreža Parakeeta: whisperu {mr.get('dijelova', 0)} od {mr.get('od', 0)} dijelova"
+            + (f" ({', '.join(f'{k} {v}' for k, v in mr['razlozi'].items())})" if mr.get("razlozi") else "")
+            + f", dopunjeno {mr.get('zamijenjeno', 0)}"
+            + (f"; popravak rupa {mr['popravak'].get('rupa', 0)}, +{mr['popravak'].get('rijeci', 0)} riječi"
+               if mr.get("popravak") else "") + ".")
+
+
 def tablica_motora(rez):
-    """Usporedba motora na istom stroju (M7.5b4c3): samo kad je izmjeren i drugi motor."""
+    """Usporedba motora na istom stroju (M7.5b4c3): samo kad je izmjeren i drugi motor. Samo jedan motor: redak o
+    sigurnosnoj mreži Parakeeta (M20.1a), ako ju je bilo."""
     tr = rez["sazetak"].get("transkripcija") or {}
     if len(tr) < 2:
-        return []
+        mr = opis_mreze((tr.get("parakeet") or {}).get("mreza"))
+        return [mr, ""] if mr else []
     pc = lambda x: "–" if x is None else f"{100 * x:.1f} %".replace(".", ",")   # noqa: E731
     fleurs = rez.get("govor") == "fleurs"
     redci = [f"| motor | vrijeme | × stvarno vrijeme | za 60 min | RAM vrh | WER ({'pravi govor, FLEURS' if fleurs else 'sintetski govor'}) "
@@ -750,13 +803,9 @@ def tablica_motora(rez):
                      f"{'–' if t['ram_gb'] is None else str(t['ram_gb']).replace('.', ',') + ' GB'} | {pc(t.get('wer'))} | "
                      f"{pc(t.get('ispustene'))} | {pc(t.get('vremena'))} | {fmt_min(t.get('karta_60'))} |")
     s = rez["sazetak"]
-    mr = (tr.get("parakeet") or {}).get("mreza")
+    mr = opis_mreze((tr.get("parakeet") or {}).get("mreza"))
     if mr:
-        redci += ["", f"Sigurnosna mreža Parakeeta: whisperu {mr.get('dijelova', 0)} od {mr.get('od', 0)} dijelova"
-                      + (f" ({', '.join(f'{k} {v}' for k, v in mr['razlozi'].items())})" if mr.get("razlozi") else "")
-                      + f", dopunjeno {mr.get('zamijenjeno', 0)}"
-                      + (f"; popravak rupa {mr['popravak'].get('rupa', 0)}, +{mr['popravak'].get('rijeci', 0)} riječi"
-                         if mr.get("popravak") else "") + "."]
+        redci += ["", mr]
     if s.get("ubrzanje"):
         da = s["ubrzanje"] >= UBRZANJE_CILJ
         redci += ["", f"**Parakeet {s['ubrzanje']:.1f}× brži od whispera** na ovom stroju (pravilo za zadano ≥ "
@@ -822,6 +871,11 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
         k = pokreni(ime, args, rad / "logovi" / f"{ime}.txt", ispis)
         k["opis"] = opis
         rez["koraci"].append(k)
+        if ime == "transkripcija" and k["ok"]:
+            ft = faze_transkripcije(proj / "transcript.json", k["sekundi"])
+            if ft:
+                k["faze"] = ft
+                ispis("   faze: " + ", ".join(f"{f} {v:.0f} s" for f, v in ft.items()), flush=True)
         if ime == "analiza" and k["ok"] and ref.get("teme"):
             ispis(f"   teme iz reference u analiza.json: {upisi_teme(ref, proj)} (kao Claude u koraku 5)", flush=True)
         if ime == "plan" and k["ok"] and ref.get("oznake"):

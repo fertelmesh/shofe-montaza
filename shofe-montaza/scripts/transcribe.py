@@ -267,7 +267,9 @@ def ucitaj_za_prepoznavanje(a, src):
     """load_audio + priprema (osim s `--bez-pripreme`). → (zvuk, podaci pripreme ili None).
     M19.2b1: mjerni prekidači pripreme (`mjerni_prekidaci`) dodaju se na kraj i bilježe u podacima.
     M19.2b2b: uz jaku tutnjavu VAD sluša očišćen zvuk (`nacin_u_buci`)."""
+    t0 = time.perf_counter()
     audio = load_audio(src)
+    ucitavanje_s = round(time.perf_counter() - t0, 2)
     if getattr(a, "bez_pripreme", False):
         audio, podaci = audio, None
     else:
@@ -277,7 +279,11 @@ def ucitaj_za_prepoznavanje(a, src):
         if nacin and nacin.get("ulaz") == "ciscenje":   # M19.2b2b2: Parakeet uz tutnjavu prepoznaje očišćen zvuk
             import govornici
             import numpy as np
+            t1 = time.perf_counter()
             audio = govornici.ocisti_spektar(audio).astype(np.float32)
+            podaci["ciscenje_s"] = round(time.perf_counter() - t1, 2)   # M20.1a: faze transkripcije u lancu
+    if podaci is not None:
+        podaci["ucitavanje_s"] = ucitavanje_s      # M20.1a: dekodiranje zvuka (ffmpeg) prije pripreme
     return mjerna_priprema(src, audio, podaci)
 
 
@@ -2113,6 +2119,8 @@ def main_parakeet(a, proj, src):
               "dijelovi_modela_popis": dijelovi_modela, "izbor": getattr(a, "izbor_motora", None),
               "procesor": {"naziv": cpu.get("naziv"), "proizvodjac": cpu.get("proizvodjac")}}
     obrada["priprema_zvuka"] = priprema
+    obrada["vad_s"] = round(vad_sekundi, 1)          # M20.1a: faze transkripcije u lancu
+    obrada["parakeet_s"] = round(sum(d["prepoznavanje_s"] for d in redom), 1)
     zapisi_mjerno(obrada, govor)
     words = ocisti_bez_trajanja(words, obrada)
     obrada["ukupno_s"] = round(od_pocetka(), 1)   # M18.1c: cijeli korak (modeli, zvuk) za plan.py
