@@ -510,13 +510,18 @@ def test_workflowi_s_glasom():
 
 
 def test_niti_govornika(monkeypatch):
-    """M20.1c3a: zadano min(8, logičkih) kao dosad; SHOFE_GOVORNICI_NITI je mjerni prekidač."""
+    """M20.1c3a (0.99.59): fizičke jezgre, najviše 8; nepoznato → logičke // 2; SHOFE_GOVORNICI_NITI je mjerni
+    prekidač."""
     monkeypatch.delenv(G.NITI_ENV, raising=False)
-    assert [G.niti_govornika(n) for n in (1, 2, 4, 8, 16)] == [1, 2, 4, 8, 8]
-    monkeypatch.setenv(G.NITI_ENV, "2")
-    assert G.niti_govornika(16) == 2
+    # (logičkih, fizičkih) → niti: CI runner 4 / 2 → 2; laptop 8 / 4 → 4; 4 bez hyper-threadinga → 4; 32 / 16 → 8
+    assert [G.niti_govornika(n, f) for n, f in ((4, 2), (8, 4), (4, 4), (12, 6), (32, 16), (2, 2), (1, 1))] == \
+        [2, 4, 4, 6, 8, 2, 1]
+    assert G.niti_govornika(8, None) == 4 and G.niti_govornika(1, None) == 1
+    assert 1 <= G.niti_govornika() <= 8
+    monkeypatch.setenv(G.NITI_ENV, "4")
+    assert G.niti_govornika(4, 2) == 4
     monkeypatch.setenv(G.NITI_ENV, "x")
-    assert G.niti_govornika(4) == 4
+    assert G.niti_govornika(4, 2) == 2
 
 
 def test_stoperica_zbraja_po_fazi():

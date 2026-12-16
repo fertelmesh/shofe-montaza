@@ -361,21 +361,25 @@ def _sherpa(samples, seg, emb, threads, korak, num_clusters=-1, threshold=PRAG):
     return [(float(s.start), float(s.end), int(s.speaker)) for s in res]
 
 
-# M20.1c3a: niti za modele govornika (sherpa-onnx segmentacija i glas, onnxruntime dopuna / podjela). Zadano od
-# M2 `min(8, logičkih)`; SHOFE_GOVORNICI_NITI=N je mjerni prekidač (lanac usporedi 2 ↔ 4 na istom stroju).
+# M20.1c3a: niti za modele govornika (sherpa-onnx segmentacija i glas, onnxruntime dopuna / podjela) = fizičke
+# jezgre, najviše 8 (0.99.59; do 0.99.58 `min(8, logičkih)`). Lanac 15 min (4 vCPU = 2 fizičke jezgre, isti zvuk):
+# 2 niti 1,12× (EPYC 9V45) / 1,15× (EPYC 7763) brže od 4, odsječci posve isti — kao Parakeet (M20.1c2) i zadano
+# samog onnxruntimea. SHOFE_GOVORNICI_NITI=N je mjerni prekidač (PR lanca usporedi staro pravilo na istom stroju).
 NITI_ENV = "SHOFE_GOVORNICI_NITI"
+NITI_NAJVISE = 8
 
 
-def niti_govornika(logickih=None):
-    """Broj niti za govornike: SHOFE_GOVORNICI_NITI (mjerenje) ili zadano min(8, logičkih)."""
+def niti_govornika(logickih=None, fizickih="?"):
+    """Broj niti za govornike: SHOFE_GOVORNICI_NITI (mjerenje) ili fizičke jezgre (procesor.niti_parakeeta),
+    najviše 8."""
     v = os.environ.get(NITI_ENV, "").strip()
     if v:
         try:
             return max(1, int(v))
         except ValueError:
             pass
-    n = logickih if logickih is not None else (os.cpu_count() or 2)
-    return max(1, min(8, n))
+    import procesor
+    return max(1, min(NITI_NAJVISE, procesor.niti_parakeeta(logickih, fizickih)))
 
 
 class _Stoperica:

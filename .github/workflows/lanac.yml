@@ -33,7 +33,9 @@ name: mjerenje lanca podcasta
 # PR: kamere u autu 0 dB, diktafon 10 dB. Mjesečno ostaje čist diktafon + espeak (isti brojevi kroz vrijeme);
 # ručno pokretanje: `diktafon_buka` prazno = čist diktafon.
 # M20.1c3a: `govornici_niti` = prije koraka govornici isti korak s toliko niti (SHOFE_GOVORNICI_NITI) na istom stroju
-# i zvuku — vrijeme po fazama, govornik po rečenici, isti odsječci. PR ga vrti zadano s 2 (4 vCPU = 2 fizičke jezgre).
+# i zvuku — vrijeme po fazama, govornik po rečenici, isti odsječci. Prvi PR (#264, 0.99.58: zadano 4) s 2 niti: 1,12×
+# (EPYC 9V45) / 1,15× (EPYC 7763) brže, odsječci isti → od 0.99.59 zadano fizičke jezgre (2 na runneru); PR usporedi
+# staro pravilo (4 niti), da se vidi drži li dobitak.
 
 on:
   schedule:
@@ -85,7 +87,7 @@ env:
   BUKA: ${{ inputs.buka || 'demand' }}
   POLUGLAS: ${{ inputs.poluglas || (github.event_name == 'pull_request' && 'veliki' || 'mali') }}
   DIKTAFON_BUKA: ${{ inputs.diktafon_buka || (github.event_name == 'pull_request' && '10' || '') }}
-  GOVORNICI_NITI: ${{ inputs.govornici_niti || (github.event_name == 'pull_request' && '2' || '') }}
+  GOVORNICI_NITI: ${{ inputs.govornici_niti || (github.event_name == 'pull_request' && '4' || '') }}
 
 concurrency:
   group: lanac-${{ github.ref }}

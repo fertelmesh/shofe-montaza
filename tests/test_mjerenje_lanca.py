@@ -900,5 +900,5 @@ def test_izmjeri_govornici_niti(tmp_path, monkeypatch):
 def test_lanac_yml_govornici_niti():
     from pathlib import Path
     yml = (Path(ML.__file__).resolve().parent.parent / ".github" / "workflows" / "lanac.yml").read_text(encoding="utf-8")
-    assert "GOVORNICI_NITI: ${{ inputs.govornici_niti || (github.event_name == 'pull_request' && '2' || '') }}" in yml
+    assert "GOVORNICI_NITI: ${{ inputs.govornici_niti || (github.event_name == 'pull_request' && '4' || '') }}" in yml
     assert "format('--govornici-niti {0}', env.GOVORNICI_NITI)" in yml
