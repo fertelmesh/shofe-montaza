@@ -2,6 +2,26 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-16 — M20.1b4: sigurnosna mreža Parakeeta u buci auta ostaje — whisper na njenim dijelovima ima 30 % manje pogrešnih riječi; vrijeme iznad cilja je procesor runnera (mjerenje, proizvod isti 0.99.57)
+- **Pitanje:** u lancu s diktafonom na 10 dB (#258, #259) mreža učita whisper large-v3-turbo zbog 2 od 44 dijela (0,6 min govora) — na Windowsu EPYC 9V74 +39 s na 17 min (10 s učitavanje + 29 s whisper), projekcija za 60 min 21,7 min do prvog prijedloga ✗. Kandidati iz ROADMAP-a bili su „mreža bez whispera za tako malo govora” ili Parakeet drugi put. Prije toga: pomaže li whisper na tim dijelovima uopće?
+- **Metoda:** `transcribe.py` zapisuje `obrada.mreza.tekstovi` (tekst Parakeeta i whispera za svaki označeni dio, redom kao `popis`; najviše 60 dijelova; samo zapis). `mjerenje_lanca.py` (`mreza_po_dijelovima`) uzme riječi reference čija je sredina u dijelu (vrijeme ravnomjerno po slovima rečenice, kao `transkript_iz_reference`) i prebroji pogrešne riječi oba teksta (Levenshtein na riječima, isto kao WER); dijelovi s početkom triju tekstova idu u log posla (artefakt se iz sandboxa ne može skinuti), zbroj u tablicu.
+- **Rezultat (run 49772731600, grana PR-a #260; 15 min FLEURS u autu, kamere 0 dB, diktafon 10 dB DEMAND, Parakeet, veliki poluglas):**
+
+  | | Windows (EPYC 9V45) | Linux (Xeon 8573C) |
+  |---|---|---|
+  | dijelova mreže | 2 od 44 (rijeci 1, slova 1) | 2 od 45 (isto) |
+  | 3:57–4:16 „rijeci” (ref 33) | Parakeet 11 („Sundarbanks **and** …”) → whisper 5 | 11 („… **is** …”) → 5 |
+  | 13:25–13:45 „slova” (ref 35) | 9 („oké na ledu”) → 9 | 9 → 9 |
+  | **ukupno pogrešnih u dijelovima mreže** | **20 → 14 (−30 %)** | **20 → 14** |
+  | whisper učitavanje + prepoznavanje | 12 + 12 s | 13 + 12 s |
+  | do prvog prijedloga za 60 min | **13,9 min ✅** | **17,9 min ✅** |
+  | isto s učitavanjem modela transkripcije jednom | 13,3 min | 17,3 min |
+
+  Sve provjere lanca u buci zelene na oba (WER 20,5 %, pjesma 99 %, poglavlja, sinkro, govornik). Isti posao na EPYC 9V74 (#259): whisper 29 s za ista 2 dijela, 21,7 min — razlika je procesor (Zen 4 dvostruko sporiji u ONNX / CTranslate2, M20.1a), ne buka.
+- **Odluka:** mreža ostaje kakva je (isti pragovi, i za jednu stranu riječ u dijelu): upravo dio s jednom stranom riječi dao je cijeli dobitak (11 → 5), a cijena na brzom stroju je ~0,9 min po satu snimke (whisper ~12 s po 2 dijela × 3,5 + jedno učitavanje). Vrijeme do prvog prijedloga na sporim procesorima (9V74, 7763) ide u **M20.1c** zajedno sa čistim diktafonom. Tablica lanca dobiva redak „s učitavanjem modela transkripcije jednom” (učitavanje Parakeeta i whispera ne raste s duljinom snimke, a projekcija ×3,5 ga je množila) — informativno; cilj i dalje gleda punu projekciju, a presuđuje lanac od 60 min (M20.1b5).
+- **Alternative:** (a) bez whispera kad je u dijelu samo jedna strana riječ — baš taj dio whisper popravi (11 → 5), odbačeno; (b) whisper samo na nekoliko sekundi oko strane riječi — whisper svaki isječak dopuni na prozor od 30 s, pa enkoder (veći dio posla) traje isto, ušteda bi bila samo u dekodiranju; (c) whisper učitati dok Parakeet još radi — oba modela odjednom ~4,5 GB, iznad pravila 4 GB (M7.5b4c3b); (d) Parakeet drugi put na istom dijelu — isti zvuk, isti (deterministički) tekst; (e) `beam_size` 1 u mreži — nije mjereno; ako M20.1c pokaže da je whisper u mreži bitan na sporom stroju, ide u usporedbu.
+- **Nova ovisnost:** nema. Izvori: whisper radi u prozorima od 30 s (isječak se dopuni tišinom) https://arxiv.org/abs/2212.04356 ; faster-whisper `clip_timestamps` / skupno https://github.com/SYSTRAN/faster-whisper ; PR https://github.com/fertelmesh/shofe-montaza/pull/260 .
+
 ## 2026-12-16 — M20.1b2: pjesma benda u buci auta — model glazbe sluša filtar niskih 200 Hz + čišćenje buke + razinu −23 dBFS, samo uz jaku tutnjavu (0.99.57)
 - **Problem:** u lancu s diktafonom na 10 dB (PR #258) `nastupi.py` nije našao pjesmu (0 / 1). Lokalno (DEMAND se iz sandboxa ne može skinuti → sintetska unutrašnjost auta, spektar kao DEMAND TCAR) prosječna vjerojatnost glazbe CED-tiny u pjesmi pada **0,86 (tišina) → 0,45 (10 dB) → 0,20 (0 dB)**, a govor u pjesmi ostaje 0,00 — model ne „čuje” govor umjesto glazbe, nego tutnjava ispod 250 Hz (u lancu cijeli signal × 0,17) preuzme log-mel ulaz. Na 10 dB lokalno pjesma prolazi tijesno (prag 0,5 za početak), s DEMAND-om u CI-ju ne.
 - **Usporedba (isti zvuk, vjerojatnost glazbe u pjesmi 10 dB / 0 dB; tišina u svim varijantama 0,84–0,86, glazba u govoru ≤ 0,24):**
