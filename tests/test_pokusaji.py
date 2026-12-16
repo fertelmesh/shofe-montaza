@@ -336,3 +336,23 @@ def test_workflow_buka_i_slusatelj():
         assert s in y, s
     # bez ulaza (PR, mjesečno) ništa od toga se ne pokreće
     assert y.count("env.BUKA != ''") >= 4
+
+
+def test_put_u_buci_u_sazetku_i_paketu(tmp_path):
+    """M20.2b: je li reel iz auta išao putem „govor u buci” (filtar + VAD na očišćenom) — iz transcript.json
+    u log (sažetak reela) i u paket, jer se artefakt iz agentova okruženja ne može skinuti."""
+    u_buci = {"vad_zvuk": "ciscenje", "vad_prag": None, "ulaz": None}
+    tr = {"obrada": {"priprema_zvuka": {"tutnjava_db": 23.4, "filtar_hz": 200, "u_buci": u_buci}}}
+    put = mj.put_u_buci(tr)
+    assert put == {"tutnjava_db": 23.4, "filtar_hz": 200, "u_buci": u_buci}
+    assert mj._opis_puta(put) == " · govor u buci: da (tutnjava +23 dB)"
+    assert "govor u buci: ne (tutnjava +3 dB)" in mj._opis_puta(mj.put_u_buci(
+        {"obrada": {"priprema_zvuka": {"tutnjava_db": 3.0, "filtar_hz": None}}}))
+    assert mj.put_u_buci({"obrada": {}}) is None and mj._opis_puta(None) == ""
+    r = tmp_path / "reel_x"
+    (r / "projekt").mkdir(parents=True)
+    (r / "referenca.json").write_text('{"trajanje": 1.0}', encoding="utf-8")
+    (r / "projekt" / "transcript.json").write_text(json.dumps({**tr, "language": "hr", "words": []}),
+                                                   encoding="utf-8")
+    paket = mj.izvoz([r], tmp_path / "p.json.gz")
+    assert paket["reel_x"]["obrada"]["put_u_buci"]["filtar_hz"] == 200

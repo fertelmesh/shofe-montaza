@@ -339,3 +339,98 @@ def test_skup_iz_auta_m20():
         assert all("[Parakeet:" in r["transcript_txt"] for r in skup.values())
         prije[k] = sum(o["prije"]["pogresaka"] for o in mi.ocijeni(skup, {}).values())
     assert prije == {"tisina": 167, "buka": 361}
+
+
+# --- M20.2b: razredi pogrešaka nakon Claudea, Parakeet iz oznaka ------------------------------------------------
+
+def _reel_pk():
+    return {"minuta": 0.5,
+            "referenca": "Nakon nesreće Gibson je prevezen u bolnicu, no ubrzo je umro.",
+            "odsjecci": [{"id": 7, "od": 0, "do": 3, "tekst": "Nakon nesreće Gibson je privezan u"},
+                         {"id": 8, "od": 3, "do": 5, "tekst": "no uprso je umrao."}],
+            "transcript_txt": "   #7   00:00.00-00:03.00  Nakon nesreće Gibson je privezan u   [Parakeet: „privezan” → „prevezen”]\n"
+                              " X #6   00:00.00-00:01.00  Nakon   [Parakeet: „Nakon” → „Nako”]\n"
+                              "   #8   00:03.00-00:05.00  no uprso je umrao.   [nesigurno: no]   "
+                              "[Parakeet: „u no uprso” → „u bolnicu no ubrzo”]\n"}
+
+
+def test_oznake_parakeeta_i_njegov_tekst():
+    r = _reel_pk()
+    oz = mi.oznake_parakeeta(r)
+    assert oz[7] == [("privezan", "prevezen")] and 6 in oz   # i izbačeni redak ima oznaku (ne ide u tekst)
+    tok, nadeno, sve = mi.parakeet_tokeni(r)
+    # oznaka #8 počinje zadnjom riječi #7 („u”) — traži se od početka svog odsječka pa dalje; ne nađe se
+    assert sve == 2 and nadeno == 1
+    assert "prevezen" in tok and "uprso" in tok
+    r["transcript_txt"] = r["transcript_txt"].replace("„u no uprso”", "„no uprso”").replace("„u bolnicu no ubrzo”",
+                                                                                             "„bolnicu no ubrzo”")
+    tok, nadeno, sve = mi.parakeet_tokeni(r)
+    assert (nadeno, sve) == (2, 2)
+    assert tok == mi.jednakovrijedno("Nakon nesreće Gibson je prevezen u bolnicu no ubrzo je umrao")
+
+
+def test_razredi_reel_parakeet_stupci():
+    r = _reel_pk()
+    r["transcript_txt"] = r["transcript_txt"].replace("„u no uprso”", "„no uprso”").replace("„u bolnicu no ubrzo”",
+                                                                                             "„bolnicu no ubrzo”")
+    prije = mi.razredi_reel(r)["zbroj"]
+    assert prije["zamjena"]["Parakeet točno"] == 2          # privezan, uprso
+    assert prije["ispušteno"]["Parakeet točno"] == 1        # bolnicu: whisper ispustio, Parakeet čuo
+    assert prije["zamjena"]["oba motora krivo isto"] == 1   # umrao: Parakeet bez oznake = isto
+    # Claude uzme Parakeetove riječi, a „umrao” ostavi
+    x = mi.razredi_reel(r, {"7": "Nakon nesreće Gibson je prevezen u", "8": "bolnicu, no ubrzo je umrao."})
+    assert sum(sum(d.values()) for d in x["zbroj"].values()) == 1
+    assert x["zbroj"]["zamjena"]["oba motora krivo isto"] == 1
+    # Claude pokvari točnu riječ
+    y = mi.razredi_reel(r, {"7": "Nakon nesreća Gibson je prevezen u"})
+    assert y["zbroj"]["pokvareno"]["oba motora krivo isto"] + y["zbroj"]["pokvareno"]["Parakeet točno"] == 1
+
+
+def test_pokusaj_u_titlu_naspram_izmisljenog():
+    ref = mi.jednakovrijedno("koze su prvi puta pripitomljene prije otprilike deset tisuća godina")
+    assert mi._ponavlja_govor(mi.jednakovrijedno("koze su prvi puta"), ref)
+    assert not mi._ponavlja_govor(mi.jednakovrijedno("hvala što pratite kanal"), ref)
+    assert not mi._ponavlja_govor(["koze"], ref)   # jedna riječ: ne zna se
+    r = {"minuta": 0.2, "referenca": "Koze su prvi puta pripitomljene prije otprilike deset tisuća godina.",
+         "odsjecci": [{"id": 1, "od": 0, "do": 2, "tekst": "Koze su prvi puta"},
+                      {"id": 2, "od": 2, "do": 6, "tekst": "Koze su prvi puta pripitomljene prije otprilike 10.000 godina. Hvala što pratite kanal."}],
+         "transcript_txt": ""}
+    z = mi.razredi_reel(r)["zbroj"]
+    assert sum(z["pokušaj u titlu"].values()) == 4
+    assert sum(z["izmišljeno"].values()) == 4
+
+
+def test_m20_2b_opus_u_tisini_i_u_buci():
+    """M20.2b: dva zasebna Opus agenta po skupu, korak 7 doslovno (0.99.56 paket, run 49700150424). Tišina
+    16,6 → 4,4 / 4,5 pogrešnih / min, buka 35,9 → 11,5 / 12,0; u buci nakon Claudea najveći razred je ponovljeni
+    pokušaj ostao u titlu (posao montaže, M20.3), a Parakeetovo točno nije ostalo nijednom u zamjenama."""
+    fix = Path(__file__).parent / "fixtures" / "ispravak_buka"
+    out = {}
+    for k in ("tisina", "buka"):
+        skup = json.loads((fix / f"skup_{k}.json").read_text(encoding="utf-8"))
+        isp = {f"opus{i}": json.loads((fix / f"ispravci_{k}_opus{i}.json").read_text(encoding="utf-8"))
+               for i in (1, 2)}
+        rez = mi.ocijeni(skup, isp)
+        out[k] = [sum(o[s]["pogresaka"] for o in rez.values()) for s in ("prije", "opus1", "opus2")]
+        rz = mi.razredi(skup, isp)
+        for s in ("opus1", "opus2"):
+            st = rz["stanja"][s]
+            assert st["zbroj"]["zamjena"]["Parakeet točno"] == 0
+            assert st["zbroj"]["pokvareno"]["Parakeet točno"] + st["zbroj"]["pokvareno"]["Parakeet drukčije krivo"] \
+                + st["zbroj"]["pokvareno"]["oba motora krivo isto"] <= 2
+            if k == "buka":
+                najveci = max(st["zbroj"], key=lambda v: sum(st["zbroj"][v].values()))
+                assert najveci in ("pokušaj u titlu", "zamjena")
+                assert sum(st["zbroj"]["pokušaj u titlu"].values()) == 30
+        assert "## Razredi pogrešaka" in mi.tablica_razreda(rz)
+    assert out == {"tisina": [167, 44, 45], "buka": [361, 116, 121]}
+
+
+def test_ocijeni_cli_razredi(tmp_path):
+    fix = Path(__file__).parent / "fixtures" / "ispravak_buka"
+    j = tmp_path / "o.json"
+    mi.main(["ocijeni", str(fix / "skup_buka.json"), "--ispravci", f"opus1={fix / 'ispravci_buka_opus1.json'}",
+             "--razredi", "--json", str(j)])
+    d = json.loads(j.read_text(encoding="utf-8"))
+    assert set(d) == {"reelovi", "razredi"}
+    assert d["razredi"]["stanja"]["opus1"]["oznake"] == [173, 174]
