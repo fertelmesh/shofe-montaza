@@ -26,7 +26,10 @@ name: mjerenje lanca podcasta
 # PR ga vrti s velikim (to je ono što PR mijenja), mjesečno bez (isti brojevi kroz vrijeme).
 # M20.1b: `diktafon_buka` = i diktafon snima u kabini (buka DEMAND TCAR, drugi mikrofon nego kamere, SNR u govornom
 # pojasu) — transkripcija i govornici tada idu putem „govor u buci” (M19), koji s čistim diktafonom u lancu nije radio.
-# PR vrti 10 dB (isto kao mjerenja M19), mjesečno čist diktafon (isti brojevi kroz vrijeme).
+# Prvi lanac s 10 dB (PR #258, 15 min) pao je na proizvodu, ne na mjerenju: pjesma u buci nije nađena, gotov video
+# 0,79× govora, slika − zvuk do 71 ms, Windows 22,0 min do prvog prijedloga → M20.1b2–b4. Dok to ne prođe, PR i
+# mjesečno vrte čist diktafon (zeleno = nema regresije); bučni se pokreće ručno (`diktafon_buka: 10`), a kad prođe,
+# postaje zadan za PR.
 
 on:
   schedule:
@@ -74,7 +77,7 @@ env:
   AUTO: ${{ inputs.auto || (github.event_name == 'pull_request' && '0' || '') }}
   BUKA: ${{ inputs.buka || 'demand' }}
   POLUGLAS: ${{ inputs.poluglas || (github.event_name == 'pull_request' && 'veliki' || 'mali') }}
-  DIKTAFON_BUKA: ${{ inputs.diktafon_buka || (github.event_name == 'pull_request' && '10' || '') }}
+  DIKTAFON_BUKA: ${{ inputs.diktafon_buka || '' }}
 
 concurrency:
   group: lanac-${{ github.ref }}

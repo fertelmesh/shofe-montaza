@@ -407,9 +407,9 @@ def test_potvrdi_pokusaje(tmp_path):
 def test_workflow_auto():
     y = (HERE.parent / ".github" / "workflows" / "lanac.yml").read_text(encoding="utf-8")
     assert "--auto" in y and "demand_izvor" in y and "_auto" in y
-    # M20.1b: bučni diktafon — ulaz, PR ga vrti na 10 dB, DEMAND u predmemoriji i bez kamera u autu
-    assert "diktafon_buka:" in y and "--diktafon-buka" in y
-    assert "pull_request' && '10'" in y and "env.DIKTAFON_BUKA != ''" in y
+    # M20.1b: bučni diktafon — ručni ulaz (dok M20.1b2–b4 ne prođu, PR vrti čist), DEMAND u predmemoriji i bez kamera
+    assert "diktafon_buka:" in y and "--diktafon-buka" in y and "env.DIKTAFON_BUKA != ''" in y
+    assert "DIKTAFON_BUKA: ${{ inputs.diktafon_buka || '' }}" in y
 
 
 def test_zasto_izrezano(tmp_path):

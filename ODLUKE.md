@@ -2,6 +2,28 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-16 — M20.1b1: diktafon u kabini s bukom auta 10 dB u lancu — put „govor u buci” prvi put od početka do kraja; pao na pjesmi, duljini videa i vremenu (mjerenje, proizvod isti 0.99.56)
+- **Odluka (metoda):** `make_epizoda_dugo.py zvuk --diktafon-buka SNR` doda buku auta i u diktafon: **DEMAND TCAR mikrofon 13** (kamere imaju 1 / 5 / 9 — druga točka iste kabine, buka nije ista kao u kamerama, kao u stvarnosti), SNR u **govornom pojasu 300–3400 Hz mjeren na govoru rečenica** (isti način kao kamere i `buka.yml`, pa su brojke usporedive s M19). **10 dB** jer je na toj razini M19 mjeren (govornici AMI + 10 dB, WER FLEURS ~23 %, titl M20.2a); diktafon je bliže ustima od kamera (koje ostaju na 0 dB). Buka DEMAND je većinom ispod 300 Hz, pa uz SNR u govornom pojasu cijeli signal premaši 0 dBFS — diktafon se **smanji** (× 0,17 na 15 min) umjesto rezanja vrhova, kao diktafon s nižim pojačanjem. Buka se doda poslije zvuka kamera (one se rade iz čistog govora sa svojom bukom).
+- **Mjerenje oznaka:** `tonovi()` je udio tona 3 kHz računao prema snazi cijelog pojasa — tutnjava ga je nadjačala (lokalno, sintetska unutrašnjost: 10 dB 2 od 4 tona, 0 dB nijedan), pa bi „slika = zvuk” pala zbog mjerenja. Sada se udio mjeri u **pojasu 1–7 kHz** (`TON_POJAS`): 4 / 4 na 10, 5 i 0 dB, ±0,2 ms; u CI-ju 13 / 13.
+- **Rezultat (PR #258, lanac 15 min FLEURS u autu, kamere 0 dB, diktafon 10 dB, Parakeet, veliki poluglas; oba runnera AMD EPYC 7763):**
+
+  | | čist diktafon (#256 / #214, Windows 7763) | diktafon 10 dB Linux | diktafon 10 dB Windows |
+  |---|---|---|---|
+  | WER (Parakeet) | 11,8 % | 20,5 % | 20,4 % |
+  | govornik / kamera prati govornika | 100 % / 95 % | 100 % / 93 % | 100 % / 94 % |
+  | sinkro (3 kamere) | ✅ | ✅ ≤ 6 ms | ✅ ≤ 6 ms |
+  | transkripcija (15 min) | 114 s | 150 s | 180 s (mreža: whisper za 2 od 44 dijela) |
+  | govornici | 62 s | 66 s | 74 s |
+  | **pjesma (nastupi)** | nađena | **0 ✗** | **0 ✗** |
+  | gotov video / govor | ✅ | **0,79× ✗** | **0,79× ✗** |
+  | slika − zvuk | ≤ 36 ms | **do 71 ms ✗** | **do 71 ms ✗** |
+  | do prvog prijedloga za 60 min | 20,7 min (#214) | 19,9 min | **22,0 min ✗** |
+
+- **Tumačenje:** govornik i sinkronizacija drže u buci (M19 radi i u lancu). Ali **pjesma benda u buci auta nije prepoznata** (tagger glazbe na zvuku punom tutnjave) → pjesma se reže kao da nije nastup, nema poglavlja pjesme, video je kraći (~2,1 od 3,5 min manjka); ostatak manjka i 71 ms treba rastaviti. Vrijeme: transkripcija u buci +30–60 %, dio je učitavanje whispera za sigurnosnu mrežu zbog 0,6 min govora.
+- **Odluka (CI):** PR i mjesečni lanac i dalje vrte **čist** diktafon (zeleno = nema regresije), bučni se pokreće ručno (`diktafon_buka: 10`) dok M20.1b2–b4 ne prođu; tada 10 dB postaje zadan za PR (M20.1b5).
+- **Alternative:** (a) isti mikrofon DEMAND kao široka kamera — buka bi bila ista u diktafonu i kameri, a sinkronizacija bi se mogla „uhvatiti” za buku umjesto za govor; (b) 0 dB kao kamere — diktafon je bliže, a M19 nije mjeren ispod 5 dB; (c) ton oznake dodati poslije buke ili glasnije — mijenja ulaz da bi mjerenje prošlo, a pravi pljesak / klapa u autu ima istu tutnjavu ispod sebe; (d) ostaviti PR na 10 dB i spojiti crveno — protivno pravilu, a lanac bi bio crven svim idućim PR-ovima.
+- **Nova ovisnost:** nema. Izvori: DEMAND (CC BY 4.0) https://zenodo.org/records/1227121 , FLEURS (CC BY 4.0) https://huggingface.co/datasets/google/fleurs , PR https://github.com/fertelmesh/shofe-montaza/pull/258 .
+
 ## 2026-12-16 — M20.1a: lanac 60 min iz auta na 0.99.56 — Linux (Xeon 8573C) 21,1 min do prvog prijedloga ✗, Windows 19,9; razlika prema 0.99.42 je procesor runnera, ne M19 (diktafon u lancu je čist)
 - **Mjerenje:** `lanac.yml` ručno na main 0.99.56 (run 49699359363), isti ulazi kao 49044524669 (0.99.42): 60 min FLEURS hr u autu 0 dB (DEMAND TCAR), Parakeet fp32, veliki poluglas. Svi koraci i sve provjere lanca prolaze na oba runnera (WER 11,8 % kao prije, sinkro, govornik 100 %, kamera 95 %, slika = zvuk ≤ 36 ms, poglavlja, MP3).
 
