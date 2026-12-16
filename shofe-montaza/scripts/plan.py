@@ -289,6 +289,7 @@ def main():
         if unsure:
             line += f"   [nesigurno: {', '.join(unsure)}]"
         line += slusatelj.oznaka(po_drugom.get(n_seg))
+        line += slusatelj.oznaka_samo_drugi([words[i] for i in g])   # M20.3a: whisper ih nije zapisao
         if s.get("rjecnik"):
             line += f"   [rječnik: {', '.join(x['u'] for x in s['rjecnik'])}]"
         song = next((n for n in songs if n["od"] <= (s["od"] + s["do"]) / 2 < n["do"]), None)
@@ -331,6 +332,10 @@ def main():
         ost = len(edit["poluglasovi"]) - len(rez)
         if ost:
             print(f"  {ost} ostaje (izrezao bi pola kratke riječi: \"zastita\": \"rijec\"; \"zadrzi\": false = ipak reži)")
+    samo = sum(w.get("izvor") == "parakeet" for w in words)
+    if samo:
+        print(f"Riječi koje je čuo samo Parakeet (whisper tu nije zapisao ništa): {samo} — [čuo samo Parakeet: …] "
+              f"u transcript.txt (SKILL.md korak 7)")
     if drugi:
         n_dr = sum(len(v) for v in po_drugom.values())
         print(f"Drugi slušatelj (Parakeet): {n_dr} {'mjesto' if n_dr % 10 == 1 and n_dr % 100 != 11 else 'mjesta'} "

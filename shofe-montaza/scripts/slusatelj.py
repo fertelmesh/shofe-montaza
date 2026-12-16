@@ -127,6 +127,23 @@ def oznaka(lista, ime="Parakeet"):
     return f"   [{ime}: " + ", ".join(f"„{x['w']}” → „{x['d']}”" for x in lista) + "]"
 
 
+def oznaka_samo_drugi(ws, ime="Parakeet"):
+    """M20.3a: `   [čuo samo Parakeet: „Nakon nesreća je”]` za riječi odsječka koje su ušle iz stanke whispera
+    ("izvor": "parakeet", popuni_rupe) ili "". Uzastopne riječi idu u jedan navod."""
+    dijelovi, cur = [], []
+    for w in ws:
+        if w.get("izvor") == "parakeet":
+            cur.append(w)
+        elif cur:
+            dijelovi.append(cur)
+            cur = []
+    if cur:
+        dijelovi.append(cur)
+    if not dijelovi:
+        return ""
+    return f"   [čuo samo {ime}: " + ", ".join(f"„{_prikaz(d)}”" for d in dijelovi) + "]"
+
+
 def iz_transkripta(tr):
     """transcript.json (dict) → riječi drugog motora ili None."""
     d = (tr or {}).get("drugi") or {}
@@ -157,3 +174,61 @@ def treba(motor, trajanje, jezik, model_na_disku, onnx_asr=True, okolina=None, k
     if p == "da":
         return True, "ukljuceno"
     return (True, "model") if model_na_disku else (False, "nema-modela")
+
+
+# --- M20.3a: rupe u whisperu koje je čuo drugi slušatelj ----------------------------------------------------------
+# U buci auta (M20.3, run 49895371213) whisper ispusti cijele komade govora — najčešće baš ponovni početak (isti
+# tekst drugi put: whisper ga „preskoči”), a VAD na očišćenom zvuku tamo vidi premalo govora, pa ni popravak rupa
+# (≥ 1,2 s govora bez riječi) ne krene. Bez riječi taj se zvuk izreže kao stanka: ponovni početak nestane, pokušaj
+# ostane u videu (ili misao bez početka). Parakeet na istom zvuku te dijelove čuje. Zato: u stanci whispera od
+# barem RUPA_OD s riječi koje je čuo samo Parakeet uđu u transkript (oznaka "izvor": "parakeet") — titl ih ima,
+# plan.py prepozna ponovni početak, a transcript.txt ih pokaže Claudeu kao `[čuo samo Parakeet: …]`.
+RUPA_OD = 1.0          # stanka whispera (s) u kojoj se gledaju Parakeetove riječi
+RUPA_RUB = 0.15        # Parakeetova riječ smije toliko prijeći u whisperovu susjednu riječ (vremena se razlikuju)
+RUPA_RIJECI = 2        # barem toliko Parakeetovih riječi (bez poluglasa) u stanci — jedna riječ je često rub
+
+
+def _u_rupi(d, a, b, rub=RUPA_RUB):
+    return d["s"] >= a - rub and d["e"] <= b + rub and d["e"] > d["s"]
+
+
+def rupe_drugog(words, drugi, od=RUPA_OD, rub=RUPA_RUB, barem=RUPA_RIJECI):
+    """Stanke whispera (≥ `od` s, i prije prve i iza zadnje riječi) u kojima je drugi motor čuo barem `barem`
+    riječi (bez poluglasa) → [(a, b, [indeksi riječi u drugi])]."""
+    if not drugi:
+        return []
+    ws = sorted(words or [], key=lambda w: w["s"])
+    granice = [-1e9] + [x for w in ws for x in (w["s"], w["e"])] + [1e9]
+    out = []
+    for k in range(len(ws) + 1):
+        a, b = granice[2 * k], granice[2 * k + 1]
+        if b - a < od:
+            continue
+        idx = [j for j, d in enumerate(drugi) if _u_rupi(d, a, b, rub)]
+        # rubna riječ koju je whisper već zapisao (Parakeet je stavi malo pomaknutu u stanku: „sobi.” | „sobi”)
+        if idx and k > 0 and tokeni(drugi[idx[0]].get("w", "")) == tokeni(ws[k - 1].get("w", "")):
+            idx = idx[1:]
+        if idx and k < len(ws) and tokeni(drugi[idx[-1]].get("w", "")) == tokeni(ws[k].get("w", "")):
+            idx = idx[:-1]
+        prave = [j for j in idx if _bez_poluglasa(tokeni(drugi[j].get("w", "")))]
+        if len(prave) >= barem:
+            out.append((max(a, 0.0), b, idx))
+    return out
+
+
+def popuni_rupe(words, drugi, **kw):
+    """Whisperove riječi + Parakeetove riječi iz rupa_drugog (s "izvor": "parakeet", vremena skraćena da ne
+    prelaze susjedne whisperove riječi) → (nove riječi po vremenu, zapis {"rupa", "rijeci", "popis"})."""
+    rupe = rupe_drugog(words, drugi, **kw)
+    nove = []
+    for a, b, idx in rupe:
+        for j in idx:
+            d = drugi[j]
+            s, e = max(d["s"], a), min(d["e"], b)
+            if e - s < 0.02:
+                continue
+            nove.append({"w": d["w"], "s": round(s, 3), "e": round(e, 3), "p": d.get("p", 0.5), "izvor": "parakeet"})
+    zapis = {"rupa": len(rupe), "rijeci": len(nove),
+             "popis": [{"od": round(a, 2), "do": round(b, 2), "tekst": _prikaz([drugi[j] for j in idx])}
+                       for a, b, idx in rupe]}
+    return sorted(list(words) + nove, key=lambda w: (w["s"], w["e"])), zapis

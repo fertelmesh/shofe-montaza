@@ -298,6 +298,39 @@ def bez_kratkih(rad, rad2, ispis=print):
     return rez
 
 
+def bez_drugih(rad, rad2, ispis=print):
+    """M20.3a: kopija rada bez riječi koje je drugi slušatelj dodao u stanke whispera ("izvor": "parakeet") →
+    plan.py, ocjena. Usporedba s proizvodom na ISTOM prijepisu (kao bez_kratkih)."""
+    rad, rad2 = Path(rad), Path(rad2)
+    (rad2 / "projekt").mkdir(parents=True, exist_ok=True)
+    shutil.copy(rad / "referenca.json", rad2 / "referenca.json")
+    for f in (rad / "projekt").iterdir():
+        if f.is_file() and f.name not in ("transcript.json", "edit.json", "transcript.txt"):
+            shutil.copy(f, rad2 / "projekt" / f.name)
+    t = json.loads((rad / "projekt" / "transcript.json").read_text(encoding="utf-8"))
+    n = len(t.get("words") or [])
+    t["words"] = [w for w in t.get("words") or [] if w.get("izvor") != "parakeet"]
+    (rad2 / "projekt" / "transcript.json").write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")
+    planiraj(rad2 / "projekt", ispis)
+    rez = ocijeni_rad(rad2)
+    rez.update({"ime": rad.name, "maknuto_rijeci": n - len(t["words"])})
+    _spremi(rad2, rez)
+    return rez
+
+
+def drugi_slusatelj_rupe(rad, rez, t, ref, ispis=print):
+    """M20.3a: obrada.drugi_rupe → rez["drugi_rupe"] (svaka stanka: je li tekst iz izgovorene rečenice, kao
+    ocijeni_kratke) i rez["bez_drugih"] (isti prijepis bez tih riječi, u <rad>_bez_drugih/ pokraj rada)."""
+    dr = (t.get("obrada") or {}).get("drugi_rupe")
+    if not dr:
+        return
+    rez["drugi_rupe"] = ocijeni_kratke([dict(z, culo=z.get("tekst") or "") for z in dr.get("popis") or []], ref)
+    rad = Path(rad)
+    b = bez_drugih(rad, rad.parent.with_name(rad.parent.name + "_bez_drugih") / rad.name, ispis)
+    rez["bez_drugih"] = {k: b[k] for k in ("izbaceno", "pokusaja", "krivo", "zadrzanih", "okrnjeno", "ponovljeno",
+                                           "wer_zadrzano", "maknuto_rijeci")}
+
+
 def ocijeni_rad(rad):
     rad = Path(rad)
     proj = rad / "projekt"
@@ -335,6 +368,7 @@ def mjeri(reel, rad, motor="auto", transkribiraj=transkribiraj, ispis=print, bez
     izm = (t.get("obrada") or {}).get("izmisljotine")
     if izm:
         rez["izmisljotine"] = ocijeni_izmisljotine(izm.get("popis"), ref)
+    drugi_slusatelj_rupe(rad, rez, t, ref, ispis)
     if bez:
         b = bez_kratkih(rad, bez, ispis)
         b.update({k: rez[k] for k in ("minuta", "sekundi", "motor") if k in rez})
@@ -361,6 +395,8 @@ def ponovi_plan(rad, ispis=print):
         rez["skriveno"] = (t.get("obrada") or {}).get("skriveno")
     ref = json.loads((rad / "referenca.json").read_text(encoding="utf-8"))
     rez.setdefault("minuta", round(ref["trajanje"] / 60, 2))
+    drugi_slusatelj_rupe(rad, rez, json.loads((rad / "projekt" / "transcript.json").read_text(encoding="utf-8")),
+                         ref, ispis)
     _spremi(rad, rez)
     ispis(_sazetak(rez), flush=True)
     return rez
@@ -491,6 +527,7 @@ def tablica(zapisi, primjera=10):
               "- Po čitanju: " + _udjeli(u["po_citanju"])]
     redci += tablica_kratkih(zapisi)
     redci += tablica_izmisljotina(zapisi)
+    redci += tablica_drugih(zapisi)
     ostali = [(z.get("ime"), o) for z in zapisi for o in z["uzimanja"] if o["uloga"] == "pokusaj" and not o["izbacen"]]
     if ostali:
         redci += ["", f"Pokušaji koji su ostali (prvih {min(primjera, len(ostali))} od {len(ostali)}):", ""]
@@ -596,6 +633,43 @@ def tablica_izmisljotina(zapisi):
     return redci
 
 
+def tablica_drugih(zapisi):
+    """M20.3a: riječi drugog slušatelja u stankama whispera — koliko ih je iz izgovorenog teksta i što bi bilo bez
+    njih na istom prijepisu."""
+    pop = [dict(z, reel=r.get("ime")) for r in zapisi for z in r.get("drugi_rupe") or []]
+    if not pop:
+        return []
+    rijeci = sum(len(mt.normaliziraj(z.get("tekst") or "")) for z in pop)
+    redci = ["", "### Riječi drugog slušatelja u stankama whispera (M20.3a; SHOFE_DRUGI_RUPE=0 isključi)", "",
+             f"{len(pop)} stanki whispera, {rijeci} riječi koje je čuo samo Parakeet: iz izgovorene rečenice "
+             f"{sum(z.get('stvarno') is True for z in pop)}, **nisu iz rečenice "
+             f"{sum(z.get('stvarno') is False for z in pop)}** (stanka po referenci ili krivo čuto)."]
+    usp = [z for z in zapisi if z.get("bez_drugih")]
+    if usp:
+        redci += ["", "| reel | riječi | pokušaja izbačeno (bez → s) | u videu dvaput | krivo izbačenih | okrnjenih | "
+                      "WER zadržano (bez → s) |", "|---|---|---|---|---|---|---|"]
+        zb = dict.fromkeys(("m", "bi", "si", "p", "bd", "sd", "bk", "sk", "bo", "so"), 0)
+        for z in usp:
+            b = z["bez_drugih"]
+            redci.append(f"| {z.get('ime')} | {b.get('maknuto_rijeci', 0)} | {b['izbaceno']} → {z['izbaceno']} / "
+                         f"{z['pokusaja']} | {b.get('ponovljeno', 0)} → {z.get('ponovljeno', 0)} | {b['krivo']} → "
+                         f"{z['krivo']} | {b.get('okrnjeno', 0)} → {z.get('okrnjeno', 0)} | "
+                         f"{_pc(b['wer_zadrzano'])} → {_pc(z['wer_zadrzano'])} |")
+            for k, v in (("m", b.get("maknuto_rijeci", 0)), ("bi", b["izbaceno"]), ("si", z["izbaceno"]),
+                         ("p", z["pokusaja"]), ("bd", b.get("ponovljeno", 0)), ("sd", z.get("ponovljeno", 0)),
+                         ("bk", b["krivo"]), ("sk", z["krivo"]), ("bo", b.get("okrnjeno", 0)),
+                         ("so", z.get("okrnjeno", 0))):
+                zb[k] += v
+        redci.append(f"| **ukupno** | {zb['m']} | {zb['bi']} → {zb['si']} / {zb['p']} | {zb['bd']} → {zb['sd']} | "
+                     f"{zb['bk']} → {zb['sk']} | {zb['bo']} → {zb['so']} | |")
+    redci += ["", "Sve stanke:", ""]
+    for z in pop:
+        ocj = {True: "iz rečenice", False: "**nije iz rečenice**", None: "ništa"}[z.get("stvarno")]
+        redci.append(f"- {z['reel']} {z['od']:.2f}–{z['do']:.2f} s ({z.get('uloga', '?')}"
+                     f"{'' if z.get('misao') is None else ' misao ' + str(z['misao'])}): „{z.get('tekst', '')}“ · {ocj}")
+    return redci
+
+
 def izvoz(radovi, izlaz):
     """Sažeti paket (gzip JSON) za plan.py bez whispera: {ime: {referenca, words: [[w, s, e, p]], drugi?}}.
     CI ga ispiše u log kao base64 (artefakti se iz agentova okruženja ne mogu skinuti)."""
@@ -615,8 +689,11 @@ def izvoz(radovi, izlaz):
                                     **({"kratke_rupe": ob["kratke_rupe"]} if ob.get("kratke_rupe") else {}),
                                     **({"izmisljotine": ob["izmisljotine"]} if ob.get("izmisljotine") else {}),
                                     # M20.2b: put „govor u buci” (filtar + VAD na očišćenom) vidljiv i u paketu
-                                    **({"put_u_buci": put_u_buci(tr)} if put_u_buci(tr) else {})},
-                         "words": [[w["w"], w["s"], w["e"], w.get("p", 1.0)] for w in tr.get("words") or []]}
+                                    **({"put_u_buci": put_u_buci(tr)} if put_u_buci(tr) else {}),
+                                    **({"drugi_rupe": ob["drugi_rupe"]} if ob.get("drugi_rupe") else {})},
+                         # M20.3a: riječ iz stanke whispera koju je čuo samo Parakeet nosi i izvor (5. polje)
+                         "words": [[w["w"], w["s"], w["e"], w.get("p", 1.0), *([w["izvor"]] if w.get("izvor") else [])]
+                                   for w in tr.get("words") or []]}
         # M20.2a: drugi slušatelj (Parakeet, transcript.json "drugi") — iz njega plan.py piše oznake
         # `[Parakeet: …]` u transcript.txt, koje Claude u koraku 7 vidi kao kod Marka
         if tr.get("drugi"):
@@ -634,7 +711,8 @@ def uvoz(paket, rad):
         r = Path(rad) / ime
         (r / "projekt").mkdir(parents=True, exist_ok=True)
         (r / "referenca.json").write_text(json.dumps(d["referenca"], ensure_ascii=False), encoding="utf-8")
-        words = [{"w": w, "s": s, "e": e, "p": p} for w, s, e, p in d["words"]]
+        words = [{"w": x[0], "s": x[1], "e": x[2], "p": x[3], **({"izvor": x[4]} if len(x) > 4 else {})}
+                 for x in d["words"]]
         tr = {"language": d.get("language"), "words": words, "obrada": d.get("obrada") or {}}
         if d.get("drugi"):
             tr["drugi"] = d["drugi"]
