@@ -184,6 +184,9 @@ def test_ucitaj_za_prepoznavanje_parakeet_cisti_zvuk(cist, monkeypatch):
     A.motor = "whisper"
     audio2, podaci2 = transcribe.ucitaj_za_prepoznavanje(A(), "x.wav")
     assert podaci2["u_buci"]["ulaz"] is None and np.array_equal(audio2, ulaz)      # whisper: neočišćen zvuk
+    # M20.1a: vrijeme dekodiranja i čišćenja zapisano za faze transkripcije u lancu (otisak nastavka isti)
+    assert podaci["ucitavanje_s"] >= 0 and podaci["ciscenje_s"] >= 0 and "ciscenje_s" not in podaci2
+    assert "ucitavanje_s" not in str(transcribe.promjena_pripreme(podaci))
 
 
 def test_skill_i_readme():

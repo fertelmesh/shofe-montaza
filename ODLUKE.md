@@ -2,6 +2,24 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-16 — M20.1a: lanac 60 min iz auta na 0.99.56 — Linux 21,1 min do prvog prijedloga (✗), Windows 19,9 samo uz skraćenu kaskadu; M19 je transkripciji dodao ~70 %
+- **Mjerenje:** `lanac.yml` ručno na main 0.99.56 (run 49699359363), isti ulazi kao 49044524669 (0.99.42): 60 min FLEURS hr u autu 0 dB (DEMAND TCAR), Parakeet fp32, veliki poluglas. Svi koraci i sve provjere lanca prolaze na oba runnera (WER 11,8 % kao prije, sinkro, govornik 100 %, kamera 95 %, slika = zvuk ≤ 36 ms, poglavlja, MP3).
+
+  | za 60 min | Windows 0.99.42 | Windows 0.99.56 | Linux 0.99.42 | Linux 0.99.56 |
+  |---|---|---|---|---|
+  | stroj | EPYC 9V45 | EPYC 9V74 (~25 % sporiji) | Xeon 6975P | Xeon 8573C (~30 % sporiji) |
+  | transkripcija | 3,5 min | 7,5 min | 5,7 min | 10,3 min |
+  | govornici | 1,8 min | 3,1 min | 2,4 min | 4,9 min |
+  | analiza | 80 s | 1,9 min | 78 s | 1,8 min |
+  | **karta** | 7,3 min | 13,4 min | 10,0 min | 17,9 min |
+  | plan (kaskada poluglasa) | 5,2 min (cijela) | 6,5 min (veliki na 65 % posla) | 6,7 min (cijela) | 3,2 min (veliki na 20 %) |
+  | **do prvog prijedloga** | 12,5 min | **19,9 min** | 16,7 min | **21,1 min ✗** |
+
+- **Tumačenje:** strojevi CI-ja ovaj put su sporiji (render, režija, MP3, analiza sporiji 25–35 % na oba), ali transkripcija je sporija 2,2× / 1,8×, a govornici 1,7× / 2,0× — na istom stroju **M19 transkripciji dodaje ~70 % (Windows) / ~40 % (Linux), govornicima ~30 % / ~55 %** (dopuna tihog govora, filtar + čišćenje za segmentaciju, M19.1b4; čišćenje ulaza Parakeeta, M19.2b2b2, i što god ono promijeni u sigurnosnoj mreži). Granica kaskade (M18.1b/c) radi kako treba — veliki model poluglasa dobije ostatak vremena — ali na Linuxu i sam plan s malim modelom prelazi cilj. Rezova poluglasa 1 (0,02 / min) ✅, RAM 3,0 GB ✅.
+- **Odluka:** M20.1 podijeljen. **M20.1a (ovo):** prije skraćivanja izmjeriti gdje transkripcija troši vrijeme — `mjerenje_lanca.py` ispisuje faze iz `transcript.json` (zvuk / priprema / čišćenje / VAD / Parakeet / mreža: whisper, popravak rupa / ostalo) i retke koraka o buci i mreži u logu posla, jer se artefakt posla iz sandboxa agenta ne može skinuti (blob storage), a log da. `transcribe.py` zapisuje `vad_s`, `parakeet_s`, `priprema_zvuka.ucitavanje_s / ciscenje_s` (samo zapis, otisak nastavka isti). **M20.1b:** skratiti fazu koja je narasla, cilj ≤ 20 min na oba runnera bez gubitka WER-a u buci.
+- **Alternative:** (a) odmah isključiti čišćenje ulaza Parakeeta / dopunu govornika uz dugu snimku — bez faza ne znamo koja ga je stvarno usporila, a obje su donijele točnost (M19.1b4, M19.2b2b2); (b) podignuti granicu ili smanjiti plan — ne rješava kartu (17,9 min na Linuxu); (c) pokretati ponovo s artefaktom — artefakt je nedostupan iz sandboxa.
+- **Nova ovisnost:** nema. Izvori: run https://github.com/fertelmesh/shofe-montaza/actions/runs/49699359363 , stari run https://github.com/fertelmesh/shofe-montaza/actions/runs/49044524669 .
+
 ## 2026-12-16 — M20.2a: titl iz auta — isti reelovi u tišini i u buci 10 dB u istom poslu, s Parakeetom kao drugim slušateljem; prije Claudea buka udvostruči pogreške
 - **Odluka (metoda):** `pokusaji.yml` dobiva ulaze `buka` (SNR buke auta u govornom pojasu) i `slusatelj` (= 1: `SHOFE_DRUGI_SLUSATELJ=1`, Parakeet fp32 skinut / iz predmemorije kao kod Marka koji ima model). Isti reelovi (FLEURS hr s pokušajima, sjeme 11, + „isto čitanje”) prođu dvaput u **istom poslu**: u tišini (`rad/`) i s bukom DEMAND TCAR (`make_buka_auta.py napravi`, isti način kao `buka.yml`) u `rad_buka/` — isti stroj i ista verzija, pa je razlika samo buka (whisper u buci koleba ±3–4 boda između strojeva, M7.5d3). Paket (`mjerenje_pokusaja.py izvoz`) sad nosi i riječi drugog slušatelja (`transcript.json` „drugi”), da plan.py lokalno napiše iste oznake `[Parakeet: …]` koje Claude vidi u koraku 7. Skupovi za ispravak: `tests/fixtures/ispravak_buka/` (FLEURS CC BY 4.0, ~170 kB).
 - **Zašto ne stari skup M11.1a (#143):** bez Parakeeta (oznaka je od 0.99.39) i druga verzija proizvoda; usporedba tišina / buka mora biti na istom svemu osim buke.
