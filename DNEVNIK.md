@@ -2697,3 +2697,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Novo (mjerni alat):** `mjerenje_pokusaja.py` — paket nosi izvor riječi i `drugi_rupe`; uz `drugi_rupe` sam napravi isti prijepis bez tih riječi (`<rad>_bez_drugih/`) i tablicu „Riječi drugog slušatelja u stankama whispera” (bez → s, iz rečenice ili ne). Potvrda na CI-ju pokrenuta: pokusaji.yml buka 10, slušatelj 1 na grani (run 49920462302).
 - Testovi: `test_slusatelj.py` +6 (stanke, rubna riječ, vremena i zapis, oznaka, transcribe, plan.py izbaci pokušaj tek s riječima Parakeeta), `test_pokusaji.py` +1 (paket, ocjena, usporedba, tablica). Lokalno pokušaji, plan, transkripcija, slušatelji 256 zelenih; CI testovi Linux + Windows: u PR-u.
 - Za Marka: ništa novo (#253: snimka iz auta s gostom bila bi pravi test ovoga; #81).
+- PR #266. Sljedeće: M20.3b (pročitati run 49920462302 i lanac 60 min M20.1c3b, iskrivljen ponovni početak).
