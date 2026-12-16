@@ -189,18 +189,24 @@ def _load(p):
     return json.loads(Path(p).read_text(encoding="utf-8"))
 
 
-def transkript_iz_reference(ref, proj):
-    """transcript.json iz poznatog teksta (vrijeme epizode = diktafon − pocetak), riječi ravnomjerno."""
-    poc = float(_load(proj / "rezija.json").get("pocetak", 0.0))
+def rijeci_reference(ref, poc=0.0):
+    """Riječi poznatog teksta s vremenom (vrijeme epizode = diktafon − poc), ravnomjerno po slovima u rečenici."""
     words = []
     for r in ref["recenice"]:
         toks = r["t"].split()
         a0, a1 = r["s"] - poc + 0.05, r["e"] - poc - 0.08
-        tot, acc = sum(len(x) for x in toks), 0
+        tot, acc = sum(len(x) for x in toks) or 1, 0
         for x in toks:
             s = a0 + (a1 - a0) * acc / tot
             acc += len(x)
             words.append({"w": x, "s": round(s, 3), "e": round(a0 + (a1 - a0) * acc / tot - 0.02, 3), "p": 0.95})
+    return words
+
+
+def transkript_iz_reference(ref, proj):
+    """transcript.json iz poznatog teksta (vrijeme epizode = diktafon − pocetak), riječi ravnomjerno."""
+    poc = float(_load(proj / "rezija.json").get("pocetak", 0.0))
+    words = rijeci_reference(ref, poc)
     (proj / "transcript.json").write_text(json.dumps({"language": "hr", "model": "referenca", "words": words},
                                                      ensure_ascii=False), encoding="utf-8")
 
@@ -767,7 +773,10 @@ def tablica(rez):
                   f"({s['ram_korak']}).", ""]
     if s.get("prijedlog_60") is not None:
         redci[-1:-1] = ["", f"**Do prvog prijedloga montaže** (karta + plan) za 60 min: **{fmt_min(s['prijedlog_60'])}**"
-                        f"{'' if s.get('prijedlog_potpun') else ' (nepotpuno)'} — poluglas: {rez.get('poluglas', 'mali')}."]
+                        f"{'' if s.get('prijedlog_potpun') else ' (nepotpuno)'} — poluglas: {rez.get('poluglas', 'mali')}."
+                        + (f" S učitavanjem modela transkripcije jednom ({s['ucitavanja_s']:.0f} s, ne raste s "
+                           f"duljinom): {fmt_min(s['prijedlog_60_ucitavanja'])}."
+                           if s.get("prijedlog_60_ucitavanja") is not None else "")]
     pg = opis_poluglasova(rez.get("poluglasovi"), ep)
     if pg:
         redci[-1:-1] = ["", pg]
@@ -775,6 +784,10 @@ def tablica(rez):
     if kz:
         redci[-1:-1] = ["", kz]
     redci += tablica_motora(rez)
+    for mpd in (rez.get("mreza_po_dijelovima") or {}).values():
+        o = opis_mreze_po_dijelovima(mpd)
+        if o:
+            redci += [o, ""]
     redci += ["| provjera točnosti | | |", "|---|---|---|"]
     redci += [f"| {p['provjera']} | {'✅' if p['ok'] else '⚠️' if p.get('informativno') else '❌'} | {p['opis']}"
               f"{' (' + p.get('napomena', 'usporedba, ne ruši posao') + ')' if p.get('informativno') else ''} |"
@@ -929,6 +942,10 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
             continue
         ocjene[m] = o
         o["mreza"] = mreza_iz(proj / dat)
+        mpd = mreza_po_dijelovima(ref, proj, dat)
+        if mpd:
+            ispis_mreze_po_dijelovima(mpd, ispis)
+            rez.setdefault("mreza_po_dijelovima", {})[m] = mpd
         pr = provjera_transkripta(f"transkript {m}", o)
         if m != motor:
             # transkript usporedbe ne ide dalje u lanac: zapiše se, ali ne ruši posao (Parakeet na sintetskom
@@ -964,10 +981,24 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
                       "prijedlog_potpun": len(prijedlog) == len(PRIJEDLOG),
                       "ukupno_60": round(sum(k["sekundi"] for k in mj if not je_dodatno(k["korak"])) * 3600 / ep, 1),
                       "ram_vrh": vrh["ram_gb"], "ram_korak": vrh["korak"]}
+    # M20.1b4a: učitavanje modela transkripcije ne raste s duljinom snimke — procjena za 60 min s njim jednom
+    uc = ucitavanja_s(mj)
+    if uc and rez["sazetak"]["prijedlog_potpun"]:
+        rez["sazetak"]["ucitavanja_s"] = uc
+        rez["sazetak"]["prijedlog_60_ucitavanja"] = round(rez["sazetak"]["prijedlog_60"] - uc * (3600 / ep - 1), 1)
     rez["sazetak"].update(usporedba_motora(rez, ocjene, motor, ep))
     rez["ok"] = all(k["ok"] for k in rez["koraci"]) and all(p["ok"] for p in rez["provjere"] if not p.get("informativno"))
     (rad / "lanac.json").write_text(json.dumps(rez, ensure_ascii=False, indent=1), encoding="utf-8")
     return rez
+
+
+UCITAVANJA = ("Parakeet učitavanje", "mreža: whisper učitavanje", "whisper učitavanje")
+
+
+def ucitavanja_s(koraci_):
+    """M20.1b4a: izmjerena učitavanja modela u transkripciji (faze) — stalna po pokretanju, ne po minuti."""
+    return round(sum(v for k in koraci_ if k.get("korak") == "transkripcija"
+                     for f, v in (k.get("faze") or {}).items() if f in UCITAVANJA), 1)
 
 
 def karta_zapisana(proj):
@@ -1031,7 +1062,63 @@ def mreza_iz(path):
         m = (_load(path).get("obrada") or {}).get("mreza")
     except (OSError, ValueError):
         return None
-    return {k: v for k, v in m.items() if k != "popis"} if isinstance(m, dict) else None
+    return {k: v for k, v in m.items() if k not in ("popis", "tekstovi")} if isinstance(m, dict) else None
+
+
+def mreza_po_dijelovima(ref, proj, datoteka="transcript.json"):
+    """M20.1b4a: pomaže li whisper u sigurnosnoj mreži? Za svaki dio koji je mreža poslala whisperu: riječi
+    reference u tom dijelu (po sredini riječi) i WER Parakeetova i whisperova teksta prema njima
+    (obrada.mreza.tekstovi, od 0.99.58). → {"dijelovi": [...], "ref", "pogresne_parakeet", "pogresne_whisper",
+    "pogresne_uzeto"} ili None (nema mreže / tekstova). „uzeto" = ono što je ostalo u transkriptu."""
+    import mjerenje_transkripcije as MT
+    try:
+        mr = (_load(proj / datoteka).get("obrada") or {}).get("mreza") or {}
+        poc = float(_load(proj / "rezija.json").get("pocetak", 0.0))
+    except (OSError, ValueError):
+        return None
+    popis, tekstovi = mr.get("popis") or [], mr.get("tekstovi") or []
+    if not popis or not tekstovi:
+        return None
+    rw = rijeci_reference(ref, poc)
+    out = []
+    for p, (pk, wh) in zip(popis, tekstovi):
+        od, do, razlog, uzeto = float(p[0]), float(p[1]), p[2], bool(p[5])
+        r = MT.normaliziraj(" ".join(w["w"] for w in rw if od - 0.05 <= (w["s"] + w["e"]) / 2 <= do + 0.05))
+        e_pk = MT.udaljenost(r, MT.normaliziraj(pk))
+        e_wh = MT.udaljenost(r, MT.normaliziraj(wh))
+        out.append({"od": round(od, 1), "do": round(do, 1), "razlog": razlog, "uzeto": uzeto, "ref": len(r),
+                    "pogresne_parakeet": e_pk, "pogresne_whisper": e_wh,
+                    "ref_tekst": " ".join(r), "parakeet": pk, "whisper": wh})
+    return {"dijelovi": out, "ref": sum(d["ref"] for d in out),
+            "pogresne_parakeet": sum(d["pogresne_parakeet"] for d in out),
+            "pogresne_whisper": sum(d["pogresne_whisper"] for d in out),
+            "pogresne_uzeto": sum(d["pogresne_whisper" if d["uzeto"] else "pogresne_parakeet"] for d in out)}
+
+
+def _skrati(t, n=14):
+    x = str(t or "").split()
+    return " ".join(x[:n]) + (" …" if len(x) > n else "")
+
+
+def opis_mreze_po_dijelovima(m):
+    """Redak za tablicu: koliko pogrešnih riječi u dijelovima mreže s Parakeetom, whisperom i u transkriptu."""
+    if not m:
+        return None
+    pc = lambda e: f"{100 * e / max(1, m['ref']):.0f} %"   # noqa: E731
+    return (f"**Mreža po dijelovima** ({len(m['dijelovi'])} dijelova, {m['ref']} riječi reference): pogrešnih riječi "
+            f"Parakeet {m['pogresne_parakeet']} ({pc(m['pogresne_parakeet'])}) → whisper {m['pogresne_whisper']} "
+            f"({pc(m['pogresne_whisper'])}); u transkriptu {m['pogresne_uzeto']}.")
+
+
+def ispis_mreze_po_dijelovima(m, ispis=print):
+    """Svaki dio mreže u log posla (artefakt se iz sandboxa agenta ne može skinuti): razlog, WER oba motora i
+    početak triju tekstova."""
+    for k, d in enumerate(m["dijelovi"], 1):
+        ispis(f"   mreža {k}: {_mmss(d['od'])}–{_mmss(d['do'])} {d['razlog']}, ref {d['ref']} riječi — Parakeet "
+              f"{d['pogresne_parakeet']} pogrešnih, whisper {d['pogresne_whisper']}"
+              f"{' (uzet)' if d['uzeto'] else ' (nije uzet)'}", flush=True)
+        for ime in ("ref_tekst", "parakeet", "whisper"):
+            ispis(f"      {ime[:8]:<8} {_skrati(d[ime])}", flush=True)
 
 
 def usporedba_motora(rez, ocjene, motor, ep):

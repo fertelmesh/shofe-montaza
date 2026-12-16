@@ -376,6 +376,10 @@ def test_parakeet_mreza_drugi_jezik(lazni, tmp_path):
     # lažni whisper napiše 3 hrvatske riječi umjesto 5 poljskih (≥ pola) → poljski tekst nestane
     assert [w["w"] for w in _tr(proj)["words"]] == ["vozimo", "po", "Moslavini"] * 3
     assert mr["popis"][0][3:] == [5, 3, True]
+    # M20.1b4a: tekst oba motora po dijelu (za mjerenje), redom kao popis
+    assert len(mr["tekstovi"]) == 3
+    assert mr["tekstovi"][0] == ["Dzień dobry w Kutini się.", "vozimo po Moslavini"]
+    assert mr["tekstovi"][1][1] == "vozimo po Moslavini"
     skupno = next(p for p in pozivi if "clips" in p)
     assert len(skupno["clips"]) == 3 and skupno["language"] == "hr"
 
@@ -423,3 +427,11 @@ def test_mjerenje_mreze():
     tekst = "\n".join(mj.tablica_mreze(rez))
     assert "Popravak rupa nakon mreže (M7.5b4c3b3): 2 rupa, 7 s govora, +16 riječi za 9 s." in tekst
     assert "na točnom tekstu** (sve 5 rečenice" in tekst and "2 rečenica" in tekst and "Riječi: the; Müller" in tekst
+
+
+def test_tekstovi_mreze_najvise():
+    words = _w("jedan dva", 0.0) + _w("tri", 5.0)
+    dijelovi = [(0.0, 2.0), (4.0, 7.0)]
+    t = transcribe.tekstovi_mreze(words, dijelovi, [(1, "malo"), (0, "rijeci")], {1: _w("tri četiri", 5.0)})
+    assert t == [["tri", "tri četiri"], ["jedan dva", ""]]
+    assert transcribe.tekstovi_mreze(words, dijelovi, [(1, "malo"), (0, "rijeci")], {}, najvise=1) == [["tri", ""]]
