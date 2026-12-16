@@ -574,7 +574,7 @@ def tablica_izmisljotina(zapisi):
 
 
 def izvoz(radovi, izlaz):
-    """Sažeti paket (gzip JSON) za plan.py bez whispera: {ime: {referenca, words: [[w, s, e, p]]}}.
+    """Sažeti paket (gzip JSON) za plan.py bez whispera: {ime: {referenca, words: [[w, s, e, p]], drugi?}}.
     CI ga ispiše u log kao base64 (artefakti se iz agentova okruženja ne mogu skinuti)."""
     import gzip
     paket = {}
@@ -592,6 +592,10 @@ def izvoz(radovi, izlaz):
                                     **({"kratke_rupe": ob["kratke_rupe"]} if ob.get("kratke_rupe") else {}),
                                     **({"izmisljotine": ob["izmisljotine"]} if ob.get("izmisljotine") else {})},
                          "words": [[w["w"], w["s"], w["e"], w.get("p", 1.0)] for w in tr.get("words") or []]}
+        # M20.2a: drugi slušatelj (Parakeet, transcript.json "drugi") — iz njega plan.py piše oznake
+        # `[Parakeet: …]` u transcript.txt, koje Claude u koraku 7 vidi kao kod Marka
+        if tr.get("drugi"):
+            paket[r.name]["drugi"] = tr["drugi"]
     Path(izlaz).write_bytes(gzip.compress(json.dumps(paket, ensure_ascii=False).encode("utf-8"), 9))
     return paket
 
@@ -606,9 +610,10 @@ def uvoz(paket, rad):
         (r / "projekt").mkdir(parents=True, exist_ok=True)
         (r / "referenca.json").write_text(json.dumps(d["referenca"], ensure_ascii=False), encoding="utf-8")
         words = [{"w": w, "s": s, "e": e, "p": p} for w, s, e, p in d["words"]]
-        (r / "projekt" / "transcript.json").write_text(
-            json.dumps({"language": d.get("language"), "words": words, "obrada": d.get("obrada") or {}},
-                       ensure_ascii=False), encoding="utf-8")
+        tr = {"language": d.get("language"), "words": words, "obrada": d.get("obrada") or {}}
+        if d.get("drugi"):
+            tr["drugi"] = d["drugi"]
+        (r / "projekt" / "transcript.json").write_text(json.dumps(tr, ensure_ascii=False), encoding="utf-8")
         out.append(r)
     return out
 

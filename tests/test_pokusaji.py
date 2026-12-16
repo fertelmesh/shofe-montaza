@@ -301,3 +301,38 @@ def test_workflow():
               "shofe-montaza/scripts/plan.py", "fleurs-hr_hr-test-v1", "GITHUB_STEP_SUMMARY", "workflow_dispatch",
               "mjerenje_pokusaja.py izvoz", "PAKET POCETAK", "PAKET KRAJ"):
         assert s in y, s
+
+
+def test_paket_nosi_drugog_slusatelja(tmp_path):
+    """M20.2a: riječi drugog slušatelja (Parakeet, transcript.json "drugi") idu kroz paket, da plan.py lokalno
+    napiše iste oznake `[Parakeet: …]` u transcript.txt kao u CI-ju; bez njih paket je kao prije."""
+    drugi = {"motor": "parakeet", "kvant": "fp32", "words": [{"w": "Dobar", "s": 0.1, "e": 0.4},
+                                                             {"w": "dan.", "s": 0.45, "e": 0.8}]}
+    for ime, tr in (("s", {"language": "hr", "words": [{"w": "Dobar", "s": 0.1, "e": 0.4, "p": 0.9},
+                                                      {"w": "dam.", "s": 0.45, "e": 0.8, "p": 0.5}],
+                           "obrada": {"motor": "whisper"}, "drugi": drugi}),
+                     ("bez", {"language": "hr", "words": [{"w": "Da.", "s": 0.1, "e": 0.3}], "obrada": {}})):
+        r = tmp_path / "rad" / ime
+        (r / "projekt").mkdir(parents=True)
+        (r / "referenca.json").write_text(json.dumps({"trajanje": 1.0, "recenice": []}), encoding="utf-8")
+        (r / "projekt" / "transcript.json").write_text(json.dumps(tr), encoding="utf-8")
+    paket = tmp_path / "p.json.gz"
+    data = mj.izvoz([tmp_path / "rad" / "s", tmp_path / "rad" / "bez"], paket)
+    assert data["s"]["drugi"] == drugi and "drugi" not in data["bez"]
+    novi = {r.name: json.loads((r / "projekt" / "transcript.json").read_text(encoding="utf-8"))
+            for r in mj.uvoz(paket, tmp_path / "novi")}
+    assert novi["s"]["drugi"] == drugi and "drugi" not in novi["bez"]
+    assert [w["w"] for w in novi["s"]["words"]] == ["Dobar", "dam."]
+
+
+def test_workflow_buka_i_slusatelj():
+    """M20.2a: isti reelovi s bukom auta (ulaz `buka`) i drugi slušatelj (ulaz `slusatelj`) u pokusaji.yml."""
+    y = (TESTS.parent / ".github" / "workflows" / "pokusaji.yml").read_text(encoding="utf-8")
+    for s in ("buka:", "slusatelj:", "make_buka_auta.py napravi", "--snr \"$BUKA\"", "demand-tcar-16k-v1",
+              "shofe-parakeet-fp32-v1", "modeli-shofe/parakeet-tdt-0.6b-v3-fp32",
+              "SHOFE_DRUGI_SLUSATELJ: ${{ inputs.slusatelj || '' }}", "rad_buka/$ime",
+              "mjerenje_ispravka.py pripremi rad_buka/*/", "PAKET BUKA POCETAK", "PAKET BUKA KRAJ",
+              "rad_buka/paket.json.gz"):
+        assert s in y, s
+    # bez ulaza (PR, mjesečno) ništa od toga se ne pokreće
+    assert y.count("env.BUKA != ''") >= 4
