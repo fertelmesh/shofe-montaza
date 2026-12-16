@@ -711,6 +711,166 @@ def ocijeni(skup, ispravci_po_nazivu):
     return rez
 
 
+# --- M20.2b: razredi pogrešaka koje ostanu nakon Claudea (titl iz auta) --------------------------------------
+
+VRSTE_RAZREDA = (
+    ("pokušaj u titlu", "višak riječi koje ponavljaju izgovoreni tekst — lažni početak / ponovljeni pokušaj "
+                        "ostao u zadržanom odsječku (posao montaže, ne titla)"),
+    ("izmišljeno", "višak riječi kojih nema u govoru (buka, halucinacija)"),
+    ("ispušteno", "izgovorene riječi kojih nema u titlu"),
+    ("zamjena", "druga riječ na mjestu izgovorene"),
+    ("pokvareno", "Claude je promijenio riječ koja je bila točna"),
+)
+PARAKEET_STUPCI = ("Parakeet točno", "oba motora krivo isto", "Parakeet drukčije krivo")
+_OZNAKA_PK = re.compile(r"\[Parakeet: (.*?)\]\s*$")
+_PAR_PK = re.compile(r"„(.*?)” → „(.*?)”")
+_RED_TXT = re.compile(r"^\s*(X\s+)?#(\d+)\s")
+
+
+def oznake_parakeeta(r):
+    """transcript.txt reela → {id odsječka: [(whisper, Parakeet)]} iz oznaka `[Parakeet: „a” → „b”, …]`."""
+    out = {}
+    for line in r.get("transcript_txt", "").splitlines():
+        m, o = _RED_TXT.match(line), _OZNAKA_PK.search(line)
+        if m and o:
+            out[int(m.group(2))] = _PAR_PK.findall(o.group(1))
+    return out
+
+
+def parakeet_tokeni(r):
+    """Tekst koji je Parakeet čuo na zadržanim odsječcima (jednakovrijedni zapis): whisperove riječi, a na svakom
+    označenom mjestu Parakeetove. Oznaka pripada odsječku svoje prve riječi i smije prijeći u sljedeći, pa se traži
+    u cijelom reelu od početka svog odsječka. → (tokeni, nađenih oznaka, svih oznaka)."""
+    oznake = oznake_parakeeta(r)
+    tok, pocetak = [], {}
+    for s in r["odsjecci"]:
+        pocetak[s["id"]] = len(tok)
+        tok += jednakovrijedno(s["tekst"])
+    zamjene, nadeno, sve = [], 0, 0
+    for s in r["odsjecci"]:
+        kursor = pocetak[s["id"]]
+        for w, d in oznake.get(s["id"], []):
+            sve += 1
+            wt, dt = jednakovrijedno(w), jednakovrijedno(d)
+            for i in range(kursor, len(tok) - len(wt) + 1):
+                if wt and tok[i:i + len(wt)] == wt:
+                    zamjene.append((i, i + len(wt), dt))
+                    kursor = i + len(wt)
+                    nadeno += 1
+                    break
+    out, i = [], 0
+    for a, b, dt in sorted(zamjene):
+        if a < i:
+            continue
+        out += tok[i:a] + dt
+        i = b
+    return out + tok[i:], nadeno, sve
+
+
+def _ponavlja_govor(nasi, ref):
+    """Višak koji ponavlja izgovoreni tekst: barem pola parova susjednih riječi (ili riječ, kad je jedna) ima i
+    referenca reela — whisperov zapis lažnog početka iste rečenice, ne izmišljotina."""
+    if len(nasi) < 2:
+        return False
+    parovi = set(zip(ref, ref[1:]))
+    n = list(zip(nasi, nasi[1:]))
+    return sum(p in parovi for p in n) * 2 >= len(n)
+
+
+def razredi_reel(r, ispravci=None):
+    """Svaka pogreška titla nakon Claudea (jednakovrijedni zapis, poravnanje s referencom reela) → (vrsta, što je
+    na tom mjestu čuo Parakeet), ponderirano brojem pogrešnih riječi. → {"zbroj": {vrsta: {stupac: n}},
+    "primjeri": {vrsta: [...]}, "oznake": (nađeno, sve)}."""
+    ref = jednakovrijedno(r["referenca"])
+    prije = jednakovrijedno(_tekst(r))
+    poslije = jednakovrijedno(_tekst(r, ispravci))
+    pk, nadeno, sve = parakeet_tokeni(r)
+    krivo, utori = set(), set()
+    for op, a1, a2, b1, b2 in _poravnaj(ref, prije):
+        if op != "equal":
+            krivo.update(range(a1, a2))
+            if a1 == a2:
+                utori.add(a1)
+    zbroj = {v: {s: 0 for s in PARAKEET_STUPCI} for v, _ in VRSTE_RAZREDA}
+    primjeri = {v: [] for v, _ in VRSTE_RAZREDA}
+    for op, a1, a2, b1, b2 in _poravnaj(ref, poslije):
+        if op == "equal":
+            continue
+        n = max(a2 - a1, b2 - b1)
+        nasi = poslije[b1:b2]
+        bilo_krivo = (any(k in krivo for k in range(a1, a2)) if a2 > a1
+                      else a1 in utori or (a1 - 1) in krivo or a1 in krivo)
+        if not bilo_krivo:
+            vrsta = "pokvareno"
+        elif op == "insert":
+            vrsta = "pokušaj u titlu" if _ponavlja_govor(nasi, ref) else "izmišljeno"
+        elif op == "delete":
+            vrsta = "ispušteno"
+        else:
+            vrsta = "zamjena"
+        kaze_pk = _sto_kaze_drugi(ref, a1, a2, pk)
+        kaze_w = _sto_kaze_drugi(ref, a1, a2, prije)
+        if kaze_pk == ref[a1:a2]:
+            stupac = "Parakeet točno"
+        elif kaze_pk == kaze_w or kaze_pk == nasi:
+            stupac = "oba motora krivo isto"
+        else:
+            stupac = "Parakeet drukčije krivo"
+        zbroj[vrsta][stupac] += n
+        primjeri[vrsta].append(f"{' '.join(ref[a1:a2]) or '∅'} → {' '.join(nasi) or '∅'}"
+                               + (f" (Parakeet: {' '.join(kaze_pk) or '∅'})" if stupac != "oba motora krivo isto"
+                                  else ""))
+    return {"zbroj": zbroj, "primjeri": primjeri, "oznake": (nadeno, sve)}
+
+
+def razredi(skup, ispravci_po_nazivu):
+    """{naziv: {"zbroj": {vrsta: {stupac: n}}, "ukupno": n, "u_minuti": x, "oblik": n, "primjeri": {…}}};
+    naziv "prije" = bez Claudea."""
+    minuta = sum(r["minuta"] for r in skup.values())
+    out = {}
+    for naziv, isp in {"prije": {}, **ispravci_po_nazivu}.items():
+        z = {v: {s: 0 for s in PARAKEET_STUPCI} for v, _ in VRSTE_RAZREDA}
+        pr = {v: [] for v, _ in VRSTE_RAZREDA}
+        obl, oz = 0, [0, 0]
+        for ime, r in skup.items():
+            x = razredi_reel(r, (isp or {}).get(ime))
+            for v in z:
+                for s in PARAKEET_STUPCI:
+                    z[v][s] += x["zbroj"][v][s]
+                pr[v] += [f"{ime}: {p}" for p in x["primjeri"][v]]
+            obl += sum(oblik(_tekst(r, (isp or {}).get(ime))).values())
+            oz = [oz[0] + x["oznake"][0], oz[1] + x["oznake"][1]]
+        uk = sum(sum(d.values()) for d in z.values())
+        out[naziv] = {"zbroj": z, "ukupno": uk, "u_minuti": round(uk / max(minuta, 1e-6), 2), "oblik": obl,
+                      "primjeri": pr, "oznake": oz}
+    return {"minuta": round(minuta, 2), "stanja": out}
+
+
+def tablica_razreda(rz, primjera=6):
+    """Markdown: po stanju (prije / svaki ispravak) vrsta × što je čuo Parakeet, u riječima i u minuti."""
+    minuta = rz["minuta"]
+    red = ["## Razredi pogrešaka (M20.2b; jednakovrijedni zapis, u riječima)", "",
+           "Stupci: što je na tom mjestu čuo Parakeet (iz oznaka u transcript.txt; neoznačeno = isto kao whisper).",
+           ""]
+    for naziv, st in rz["stanja"].items():
+        red += [f"### {naziv}: {st['ukupno']} riječi ({st['u_minuti']} / min), oblik {st['oblik']}, "
+                f"oznaka Parakeeta nađeno {st['oznake'][0]} / {st['oznake'][1]}", "",
+                "| vrsta | " + " | ".join(PARAKEET_STUPCI) + " | ukupno | / min |", "|---|---|---|---|---|---|"]
+        for v, _ in VRSTE_RAZREDA:
+            d = st["zbroj"][v]
+            n = sum(d.values())
+            red.append(f"| {v} | " + " | ".join(str(d[s]) for s in PARAKEET_STUPCI)
+                       + f" | {n} | {n / max(minuta, 1e-6):.1f} |")
+        red.append("")
+        if naziv != "prije":
+            for v, _ in VRSTE_RAZREDA:
+                if st["primjeri"][v]:
+                    red.append(f"- {v}: " + "; ".join(st["primjeri"][v][:primjera]))
+            red.append("")
+    red += ["Vrste: " + "; ".join(f"**{v}** — {o}" for v, o in VRSTE_RAZREDA)]
+    return "\n".join(red)
+
+
 def _zbroj(rez, stanje, polje):
     return sum(o[stanje][polje] for o in rez.values() if stanje in o)
 
@@ -828,6 +988,9 @@ def main(argv=None):
     o.add_argument("--ispravci", action="append", default=[],
                    help="NAZIV=ispravci.json ili NAZIV=prvi.json+drugo.json (drugo čitanje, M11.1i)")
     o.add_argument("--json")
+    o.add_argument("--razredi", action="store_true",
+                   help="M20.2b: razredi preostalih pogrešaka (pokušaj u titlu, izmišljeno, ispušteno, zamjena, "
+                        "pokvareno) × što je čuo Parakeet (iz oznaka u transcript.txt)")
     a = ap.parse_args(argv)
     if a.cmd == "pripremi":
         Path(a.izlaz).write_text(json.dumps(pripremi(a.rad), ensure_ascii=False, indent=1), encoding="utf-8")
@@ -847,6 +1010,11 @@ def main(argv=None):
             isp[naziv] = dijelovi[0] if len(dijelovi) == 1 else spoji_ispravke(*dijelovi)
         rez = ocijeni(skup, isp)
         print(tablica(rez, list(isp)))
+        if a.razredi:
+            rz = razredi(skup, isp)
+            print()
+            print(tablica_razreda(rz))
+            rez = {"reelovi": rez, "razredi": rz}
         if a.json:
             Path(a.json).write_text(json.dumps(rez, ensure_ascii=False, indent=1), encoding="utf-8")
 

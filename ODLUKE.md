@@ -2,6 +2,39 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-16 — M20.2b: titl iz auta nakon Claudea — Opus u tišini 16,6 → 4,4 / 4,5, u buci 10 dB 35,9 → 11,5 / 12,0 pogrešnih riječi u minuti; Parakeetovo točno uzme gotovo uvijek, najveći preostali razred je ponovljeni pokušaj u titlu → korak 7 se ne mijenja, poluga je M20.3
+- **Pitanje (M20.2):** koliko pogrešnih riječi ostane u titlu reela iz auta (buka DEMAND TCAR 10 dB u govornom pojasu) nakon Claudeova ispravka (SKILL.md korak 7), naspram istih rečenica u tišini — i koja je vrsta preostalih pogrešaka najveća (odluka o polugama)?
+- **Metoda:** paket M20.2a (run 49700150424, 0.99.56: whisper large-v3-turbo + Parakeet fp32 kao drugi slušatelj + plan.py; 5 reelova FLEURS hr, 10,1 min, isti stroj) → `mjerenje_ispravka.py zadatak` (korak 7 doslovno + transcript.txt s oznakama `[Parakeet: …]`, bez reference). **Četiri zasebna Opus agenta**, dva po skupu (nijedan ne vidi drugi skup ni referencu), prvi prolaz. Ocjena `ocijeni --razredi` (novo): svaka preostala pogreška (jednakovrijedni zapis, poravnanje s referencom reela) u vrstu — *pokušaj u titlu* (višak koji ponavlja izgovoreni tekst: lažni početak ostao u zadržanom odsječku), *izmišljeno* (višak kojeg nema u govoru), *ispušteno*, *zamjena*, *pokvareno* (Claude promijenio točnu riječ) — × što je na tom mjestu čuo Parakeet (tekst Parakeeta složen iz oznaka u transcript.txt; 173 / 174 oznaka nađeno): *Parakeet točno*, *oba motora krivo isto*, *Parakeet drukčije krivo*. Ispravci agenata u `tests/fixtures/ispravak_buka/ispravci_*.json`.
+- **Rezultat (pogrešne riječi, 10,1 min):**
+
+  | | prije Claudea | Opus 1 | Opus 2 |
+  |---|---|---|---|
+  | tišina | 167 (16,6 / min) | 44 (4,4) | 45 (4,5) |
+  | tišina, bez jednakovrijednih zapisa | 143 (14,2) | 17 (1,7) | 20 (2,0) |
+  | buka 10 dB | 361 (35,9) | 116 (11,5) | 121 (12,0) |
+  | buka, bez jednakovrijednih zapisa | 336 (33,4) | 85 (8,4) | 90 (8,9) |
+
+  Opus u tišini promijeni 74 odsječka (popravi 124–126 riječi, pokvari 2–3: „29 i 3 četvrtine”, „Vichyjevske”, „Hongkonga” prema tekstu FLEURS-a), u buci 113 (popravi 250–255, pokvari 0–2). Razredi u buci nakon Claudea (riječi, Opus 1 / 2):
+
+  | vrsta | Parakeet točno | oba motora krivo isto | Parakeet drukčije krivo | ukupno |
+  |---|---|---|---|---|
+  | pokušaj u titlu | 16 / 16 | 5 / 5 | 9 / 9 | **30 / 30 (3,0 / min)** |
+  | zamjena | **0 / 0** | 21 / 17 | 15 / 22 | 36 / 39 (3,6–3,9) |
+  | ispušteno | 0 / 0 | 11 / 14 | 2 / 1 | 13 / 15 (1,3–1,5) |
+  | izmišljeno | 3 / 2 | 2 / 2 | 0 / 0 | 5 / 4 |
+  | pokvareno | 0 / 2 | 0 / 0 | 1 / 0 | 1 / 2 |
+
+  (Za „pokušaj u titlu” stupac nema značenja: te su riječi stvarno izgovorene, samo dvaput.) U tišini nakon Claudea 17 / 20: zamjena 13 / 17 (od toga oba motora isto 10 / 13), izmišljeno 2 / 1, pokvareno 2 / 2, pokušaja u titlu 0.
+- **Što to znači:**
+  1. **Claude iskoristi Parakeeta gotovo potpuno:** prije Claudea u buci 111 pogrešnih riječi je na mjestima gdje je Parakeet čuo točno; nakon Claudea u zamjenama i ispuštenom 0, ukupno 2–3 riječi (višak koji Parakeet nema). Pravilo „uzmi Parakeetovo” ili jača rečenica o oznaci nema što dobiti (isto kao na Saboru, M17.3c).
+  2. **Najveći razred u buci je ponovljeni pokušaj ostao u titlu — 30 riječi (35 %), 3,0 / min u oba agenta:** cijela rečenica „Profesorica Pamela Ferguson … plešu po opasnoj” dvaput (reel 1), „Koze su prvi puta pripitomljene…” (reel 2), „ako znate neki romanski jezik” (reel 4). To nije titl nego montaža (SPEC modul 3: „automatski makne … ponovljene pokušaje”): u buci plan.py izbaci 73–92 % pokušaja (tišina 100 %). Ispravak tih riječi bio bi krivo — korak 7 čuva govornikove riječi; agenti su to sami prijavili („ostaci izbačenih uzimanja u zadržanom odsječku: ne kaže se smiju li se maknuti”).
+  3. **Ostatak je gdje su oba motora krivo isto ili Parakeet drukčije krivo** (zamjena + ispušteno ≈ 49–54 riječi, ~5 / min): Claude bez zvuka tu nema pravi odgovor; ispušteno je skoro sve „oba isto” (11 / 14) — dijelovi koje ni jedan motor nije čuo (npr. „blokirati funkciju bubrega velika piramida”). To je put zvuka i prepoznavanja u buci (M19), ne korak 7.
+  4. Bez pokušaja u titlu buka ostaje 5,4–5,9 / min, tišina 1,7–2,0 (jednakovrijedno) — titl iz auta i dalje ~3× lošiji, a cilj „≤ 2 riječi po reelu” u buci daleko (11–12 po reelu od 2 min).
+- **Odluka:** korak 7 (SKILL.md) **bez promjene**. M20.2c (poluga prema najvećem razredu) = **M20.3** (ponovljeni pokušaji u buci), pa ponoviti ovo mjerenje na novom paketu (`pokusaji.yml` buka 10, slušatelj 1) i dva nova Opus agenta. Mjerni alat: `ocijeni --razredi`; `mjerenje_pokusaja.py` ispisuje put „govor u buci” po reelu i nosi ga u paketu.
+- **Usput — je li reel iz auta išao putem „govor u buci”?** **Da, na svih 5 reelova.** Paket iz run 49700150424 put nije nosio, a artefakt se iz agentova okruženja ne može skinuti, pa je `pokusaji.yml` (buka 10, slušatelj 1) ponovljen na grani ovog PR-a s novim ispisom (run 49895371213, 0.99.58): u buci svaki reel „jaka tutnjava +22 dB → filtar niskih 200 Hz” + „Govor u buci: govor se traži u zvuku s oduzetom stalnom bukom” (`govor u buci: da`), u tišini `ne` (tutnjava −3 … −4 dB). Viši WER reela u buci (30–37 % zadržanog naspram ~23 % FLEURS 10 min) dakle nije isključen put; isti run: pokušaja izbačeno u buci 73 / 75 / 88 / 92 / 70 % (tišina 88–100 %) — M20.3 ostaje.
+- **Alternative:** (a) dopustiti Claudeu da u koraku 7 briše ponovljeni tekst iz zadržanog odsječka — odbačeno: titl bi tada lagao o zvuku (riječi se i dalje čuju u videu); pokušaj treba izrezati iz videa (M20.3, `zadrzi` / `makni --odsjecak` postoje). (b) treći slušatelj (Canary) za „oba krivo” — već odbačen u M17.3d2 (−0,17 / min uz više pokvarenih). (c) uputa o pisanju stranih imena (Vichy, Hong Kong) — 1–2 riječi, i FLEURS tekst sam nije dosljedan; ne isplati se.
+- **Izvori:** FLEURS hr (Google, CC BY 4.0) https://huggingface.co/datasets/google/fleurs ; DEMAND (CC BY 4.0) https://zenodo.org/records/1227121 ; M17.3c (Sabor: „uzmi Parakeetovo” neto −0,3 … +0,1 / min) u ovom dokumentu.
+
 ## 2026-12-16 — M20.1c3a: govornici na 2 fizičke jezgre s 2 niti 1,12–1,15× brži od 4, odsječci posve isti → govornici broje fizičke jezgre, najviše 8 (0.99.59)
 - **Pitanje (M20.1c3):** prije skupog lanca od 60 min (2 h × 4 posla) — vrijedi li za govornike isto što i za Parakeet (#263: na 4 vCPU = 2 fizičke jezgre 2 niti 1,1–1,5× brže od 4)? Govornici su na Xeonu 8573C 4,9 min karte za 60 min; sherpa-onnx (segmentacija pyannote-3.0 + glas CAM++) i onnxruntime (dopuna) dobivaju `min(8, logičkih)` = 4 niti.
 - **Metoda:** `govornici.py` zapisuje `niti` i `faze_s` (sherpa = segmentacija + glas + sitno grupiranje, glasovi odsječaka, grupiranje, refine, dopuna, podjela); mjerni prekidač `SHOFE_GOVORNICI_NITI`. `mjerenje_lanca.py --govornici-niti N` vrti isti korak govornika s N niti neposredno prije pravog, na istom stroju i istom (bučnom) zvuku, i usporedi vrijeme, faze, govornika po rečenici i odsječke. PR lanac 15 min FLEURS u autu, diktafon 10 dB (run 49871514648).
@@ -20,6 +53,7 @@ Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na
 - **Rizik:** laptop 4 / 8 (Marko? #81 bez odgovora) dobije 4 niti umjesto 8 — nije mjereno na takvom stroju; onnxruntime i ORT dokumentacija preporučuju fizičke jezgre, a na CI-ju je dvije niti po jezgri bilo sporije na oba procesora. Ako #81 pokaže drukčije, prekidač je tu.
 - **Alternative:** (a) ostaviti 4 — 12–15 % sporije bez ikakve koristi u točnosti; (b) 1 nit za sitne pozive (glasovi odsječaka) — 14 % vremena, nemjereno, malen dobitak; (c) sherpa segmentacija s većim korakom prozora — mijenja točnost (M7.4a), ne ovdje.
 - **Nova ovisnost:** nema. Izvori: onnxruntime niti (zadano = fizičke jezgre) https://onnxruntime.ai/docs/performance/tune-performance/threading.html ; run https://github.com/fertelmesh/shofe-montaza/actions/runs/49871514648 .
+
 
 ## 2026-12-16 — M20.1c1/c2: Parakeet fp32 je 88–92 % koder; na 2 fizičke jezgre 2 niti su 1,1–1,5× brže od 4 (isti tekst) → Parakeet broji fizičke jezgre bez donje granice 4 (0.99.58)
 - **Pitanje (M20.1c):** sat epizode na sporom runneru (Xeon 8573C) 21,1 min do prvog prijedloga, transkripcija je 93 % Parakeet. Prije bilo kakve promjene točnosti: kamo ide vrijeme Parakeeta i što ga ubrzava **bez promjene teksta**?

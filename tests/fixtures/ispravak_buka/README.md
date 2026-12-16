@@ -11,3 +11,8 @@
 
 Prije Claudea (M20.2a): tišina 167 pogrešnih riječi (13 %, 16,6 / min), buka 10 dB 361 (29 %, 35,9 / min).
 Ocjena: `python tests/mjerenje_ispravka.py ocijeni tests/fixtures/ispravak_buka/skup_buka.json --ispravci …`
+
+M20.2b: `ispravci_tisina_opus1/2.json`, `ispravci_buka_opus1/2.json` — ispravci četiri zasebna Opus agenta (korak 7 iz
+SKILL.md doslovno, `mjerenje_ispravka.py zadatak`, bez reference; svaki agent vidi samo svoj skup). Nakon Claudea:
+tišina 44 / 45, buka 116 / 121 pogrešnih riječi. Razredi:
+`python tests/mjerenje_ispravka.py ocijeni tests/fixtures/ispravak_buka/skup_buka.json --ispravci opus1=tests/fixtures/ispravak_buka/ispravci_buka_opus1.json --razredi`
