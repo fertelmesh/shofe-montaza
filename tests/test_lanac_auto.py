@@ -219,6 +219,20 @@ def test_tonovi_u_bucnom_diktafonu(tmp_path):
 
 
 @pytest.mark.skipif(not FFMPEG, reason="treba ffmpeg")
+def test_tonovi_kratki_skok_nije_ton(tmp_path):
+    """M20.1b1: u pojasu 1–7 kHz kratki skok oko 3 kHz u govoru (klip1: 12,48 s) prešao je prag; brojio se kao ton,
+    pa je pravi ton 0,16 s iza njega bio „prekasno” (lanac: slika − zvuk 162 ms). Ton mora trajati ≥ 40 ms."""
+    assert L.tonovi(HERE / "fixtures" / "klip1.mp4") == []
+    sr = 16000
+    x = (np.random.default_rng(2).standard_normal(int(6 * sr)) * 0.01).astype(np.float32)
+    t = np.arange(int(0.02 * sr)) / sr
+    x[int(2.84 * sr):int(2.84 * sr) + len(t)] += (0.25 * np.sin(2 * np.pi * ED.TON_HZ * t)).astype(np.float32)
+    x = ED.dodaj_tonove(x, [{"t": 3.0}])
+    ED._wav(tmp_path / "d.wav", x)
+    assert L.tonovi(tmp_path / "d.wav") == pytest.approx([3.0], abs=0.006)
+
+
+@pytest.mark.skipif(not FFMPEG, reason="treba ffmpeg")
 def test_zvuk_diktafon_u_buci(tmp_path, monkeypatch):
     """zvuk(…, diktafon_snr=10): buka ide u ZOOM0001.WAV i u referencu; kamere se rade prije buke diktafona."""
     import make_dugi_govor as DG

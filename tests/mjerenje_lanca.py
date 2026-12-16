@@ -417,12 +417,14 @@ def bljeskovi(video, prag=200.0):
 
 
 TON_POJAS = (1000.0, 7000.0)   # Hz: pojas oko tona oznake (3 kHz) za udio tona u snazi
+TON_NAJMANJE_S = 0.04         # ton oznake traje 80 ms; kraći skok udjela nije ton
 
 
 def tonovi(video, hz=None, sr=16000, blok_s=60.0):
     """Početci tona oznake (s) u zvuku videa: udio uskog pojasa oko `hz` u snazi (prozor 10 ms) prijeđe 0,5.
     M20.1b: snaga se mjeri u pojasu TON_POJAS oko tona — tutnjava auta (većinom ispod 300 Hz) u bučnom diktafonu
-    inače nadjača ton od 3 kHz koji se jasno čuje (10 dB: 2 od 4 tona, 0 dB: nijedan)."""
+    inače nadjača ton od 3 kHz koji se jasno čuje (10 dB: 2 od 4 tona, 0 dB: nijedan). Ton mora trajati barem
+    TON_NAJMANJE_S."""
     import numpy as np
     import mjerenje_sinkro as MS
     hz = hz or ED.TON_HZ
@@ -447,6 +449,11 @@ def tonovi(video, hz=None, sr=16000, blok_s=60.0):
         omjer = usko / sve
         da = (omjer > 0.5) & (sve > 1e-5)
         idx = np.flatnonzero(da[1:] & ~da[:-1]) + 1
+        # M20.1b1: ton traje ED.TON_S (80 ms); kratki skok udjela u govoru (formant / sibilant oko 3 kHz u pojasu
+        # 1–7 kHz) nije ton — a da se broji, 0,5 s iza njega pravi ton se ne bi vidio (lanac: slika − zvuk 162 ms)
+        kraj = np.flatnonzero(da[:-1] & ~da[1:]) + 1
+        idx = [i for i in idx if (kraj[np.searchsorted(kraj, i)] if np.searchsorted(kraj, i) < len(kraj) else len(da))
+               - i >= TON_NAJMANJE_S * sr]
         for i in idx:
             ts = (lo + i) / sr
             if a / sr <= ts < (a + blok) / sr and ts - zadnji > 0.5:
