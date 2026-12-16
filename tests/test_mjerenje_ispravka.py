@@ -326,3 +326,16 @@ def test_m11h_pravopis_manje_u_oba_modela():
     assert len(vichy) == 2
     assert (zb("m11h_opus", "jednakovrijedno"), zb("m11h_opus2", "jednakovrijedno")) == (21, 19)
     assert "| pravopis |" in mi.tablica(rez, nazivi)
+
+
+def test_skup_iz_auta_m20():
+    """M20.2a: isti reelovi u tišini i u buci auta 10 dB (run 49700150424, 0.99.56, Parakeet kao drugi slušatelj):
+    prije Claudea buka udvostruči pogrešne riječi; Claude u oba vidi oznake `[Parakeet: …]`."""
+    fix = Path(__file__).parent / "fixtures" / "ispravak_buka"
+    prije = {}
+    for k in ("tisina", "buka"):
+        skup = json.loads((fix / f"skup_{k}.json").read_text(encoding="utf-8"))
+        assert len(skup) == 5
+        assert all("[Parakeet:" in r["transcript_txt"] for r in skup.values())
+        prije[k] = sum(o["prije"]["pogresaka"] for o in mi.ocijeni(skup, {}).values())
+    assert prije == {"tisina": 167, "buka": 361}

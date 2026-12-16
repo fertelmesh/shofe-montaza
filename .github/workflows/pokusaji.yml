@@ -22,6 +22,11 @@ name: ponovljeni pokušaji na pravom govoru
 # umjesto „kućne mačke", prepisan upit — u svakom pokretanju (`mjerenje_upita.py`). Ulaz `upit` (glavni / bez):
 # isti reelovi još jednom sa SHOFE_UPIT u rad_upit/ — iste tablice, usporedba na istom stroju. Pokus (run 47969858317, 9 reelova):
 # upit samo u glavnoj transkripciji → 0 mjesta (svi prolazi: 3) → zadano od M11.1e; `svi` = kao prije, `bez` = nigdje.
+# M20.2a: titl iz auta nakon Claudea — ulaz `buka` (SNR u govornom pojasu, dB, npr. 10): ISTI reelovi još jednom s
+# bukom auta DEMAND TCAR (`make_buka_auta.py napravi`, kao buka.yml) u rad_buka/ — iste tablice i zaseban paket
+# (PAKET BUKA) za `mjerenje_ispravka.py`; tišina (rad/) i buka su s istog stroja i iste verzije. Ulaz `slusatelj`
+# = 1: drugi slušatelj (Parakeet fp32, oznaka `[Parakeet: …]` u transcript.txt) skinut i uključen kao kod Marka
+# koji ima model; paket nosi i njegove riječi (transcript.json "drugi").
 
 on:
   schedule:
@@ -55,6 +60,12 @@ on:
       upit:
         description: "M11.1e: prazno = samo proizvod (upit samo u glavnoj transkripciji); svi / bez = još jednom s SHOFE_UPIT (usporedba)"
         default: ""
+      buka:
+        description: "M20.2a: SNR buke auta u govornom pojasu (dB, npr. 10) — isti reelovi još jednom s bukom DEMAND TCAR; prazno = bez"
+        default: ""
+      slusatelj:
+        description: "M20.2a: 1 = drugi slušatelj (Parakeet) skinut i uključen kao kod Marka; prazno = kao proizvod bez modela na disku"
+        default: ""
   pull_request:
     paths:
       - shofe-montaza/scripts/plan.py
@@ -70,13 +81,14 @@ on:
       - .github/workflows/pokusaji.yml
 
 concurrency:
-  group: pokusaji-${{ github.ref }}-${{ inputs.upit || '' }}
+  group: pokusaji-${{ github.ref }}-${{ inputs.upit || '' }}-${{ inputs.buka || '' }}
   cancel-in-progress: true
 
 jobs:
   mjeri:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    # M20.2a: s bukom isti reelovi dvaput (+ Parakeet kao drugi slušatelj)
+    timeout-minutes: ${{ inputs.buka && 150 || 75 }}
     env:
       # M10.6: u log ide što je popravak rupa vidio i čuo (`[rupa]`, `[kratka rupa]`) — promašaj „Ovo nije
       # zbogom." se javlja samo u nekim pokretanjima; kad se opet javi, uzrok piše u logu
@@ -93,6 +105,8 @@ jobs:
       SHOFE_SKRIVENI_UPIT: ${{ inputs.skriveni_upit || '' }}
       UPIT: ${{ inputs.upit || '' }}
       SJEME: ${{ inputs.sjeme || '11' }}
+      BUKA: ${{ inputs.buka || '' }}
+      SHOFE_DRUGI_SLUSATELJ: ${{ inputs.slusatelj || '' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -109,10 +123,27 @@ jobs:
         with:
           path: ~/.cache/huggingface
           key: hf-whisper-large-v3-turbo-${{ runner.os }}
+      # M20.2a: Parakeet fp32 (isti ključ kao poluglasovi.yml / isjecci.yml) i buka auta (isti ključ kao buka.yml)
+      - uses: actions/cache@v5
+        if: env.SHOFE_DRUGI_SLUSATELJ == '1'
+        with:
+          path: ${{ github.workspace }}/modeli-shofe/parakeet-tdt-0.6b-v3-fp32
+          key: shofe-parakeet-fp32-v1-${{ runner.os }}
+      - uses: actions/cache@v5
+        if: env.BUKA != ''
+        with:
+          path: demand_izvor
+          key: demand-tcar-16k-v1
       - name: Reelovi s pokušajima (drugo čitanje) i jedan s istom snimkom
         run: |
           python tests/make_pokusaji.py reel --reelova "$REELOVA" --minuta "$MINUTA" --izvor fleurs_izvor --sjeme "$SJEME"
           python tests/make_pokusaji.py isto --reelova 1 --minuta "$MINUTA" --izvor fleurs_izvor --isto-citanje --sjeme 29
+      - name: Isti reelovi s bukom auta (M20.2a)
+        if: env.BUKA != ''
+        run: |
+          for d in reel/reel* isto/reel*; do
+            python tests/make_buka_auta.py napravi "$d" "buka/$(basename $(dirname $d))/$(basename $d)" --snr "$BUKA" --izvor demand_izvor
+          done
       - name: transcribe.py + plan.py
         run: |
           for d in reel/reel* isto/reel*; do
@@ -137,6 +168,26 @@ jobs:
         run: |
           python tests/mjerenje_ispravka.py pripremi rad/*/ --izlaz titl_skup.json
           python tests/mjerenje_ispravka.py ocijeni titl_skup.json | tee -a "$GITHUB_STEP_SUMMARY"
+      # M20.2a: isti reelovi s bukom auta — transcribe.py + plan.py, tablice i paket za ispravak titla
+      - name: Buka auta (transcribe.py + plan.py)
+        if: always() && env.BUKA != ''
+        run: |
+          for d in buka/reel/reel* buka/isto/reel*; do
+            ime="$(basename $(dirname $d))_$(basename $d)"
+            python tests/mjerenje_pokusaja.py mjeri "$d" "rad_buka/$ime" --motor "$MOTOR"
+          done
+      - name: Buka auta (tablice i paket)
+        if: always() && env.BUKA != ''
+        run: |
+          echo "## Buka auta $BUKA dB (DEMAND TCAR, isti reelovi)" | tee -a "$GITHUB_STEP_SUMMARY"
+          python tests/mjerenje_pokusaja.py tablica rad_buka/* --json rad_buka/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python tests/mjerenje_ispravka.py pripremi rad_buka/*/ --izlaz titl_buka.json
+          python tests/mjerenje_ispravka.py ocijeni titl_buka.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python tests/mjerenje_pokusaja.py izvoz rad_buka/* --izlaz rad_buka/paket.json.gz
+          echo "=== PAKET BUKA POCETAK ==="
+          base64 -w 0 rad_buka/paket.json.gz
+          echo
+          echo "=== PAKET BUKA KRAJ ==="
       # M10.7b: isti prijepisi bez riječi iz kratkih rupa (kao prije M10.7b) — osim uz ulaz `kratke` = 0
       - name: Usporedba bez kratkih rupa
         # (inputs.kratke || '') — na PR-u je inputs null, a null != '0' je u izrazima GitHuba false (oba → 0)
@@ -191,4 +242,11 @@ jobs:
             rad/*/projekt/transcript.json
             rad/*/projekt/transcript.txt
             rad/*/projekt/edit.json
+            rad_buka/tablica.json
+            rad_buka/paket.json.gz
+            rad_buka/*/pokusaji_mjerenje.json
+            rad_buka/*/referenca.json
+            rad_buka/*/projekt/transcript.json
+            rad_buka/*/projekt/transcript.txt
+            rad_buka/*/projekt/edit.json
           retention-days: 90

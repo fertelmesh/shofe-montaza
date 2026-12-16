@@ -2587,3 +2587,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: samo dokumenti (ROADMAP, ODLUKE, DNEVNIK); CI testovi Linux + Windows: u PR-u.
 - Za Marka: ništa novo (#253 i dalje vrijedi).
 - PR #254. Sljedeće: M20.1 (pročitati run 49699359363), M20.2a.
+
+## 2026-12-16 02:50 — M20.2a Titl iz auta: isti reelovi u tišini i u buci 10 dB, s Parakeetom kao drugim slušateljem (mjerenje, proizvod isti 0.99.56)
+- Isti krug kao M19.3b (#254 spojen, testovi Linux + Windows zeleni); plan je bio kratak, pa je odmah napravljen i prvi podzadatak M20.2.
+- **Novo (mjerni alat):** `pokusaji.yml` ulazi `buka` (SNR buke auta u govornom pojasu, isti reelovi još jednom s bukom DEMAND TCAR u istom poslu → `rad_buka/`, tablice, PAKET BUKA) i `slusatelj` (= 1: Parakeet fp32 kao drugi slušatelj, kao kod Marka); `mjerenje_pokusaja.py izvoz` / `uvoz` nose riječi drugog slušatelja (`transcript.json` „drugi”) → oznake `[Parakeet: …]` lokalno iste kao u CI-ju.
+- **Rezultat (run 49700150424 s granom PR-a, 10 dB):** titl 5 reelova (10,1 min, 1243 riječi) **prije Claudea: tišina 167 pogrešnih riječi (13 %, 16,6 / min) → buka 361 (29 %, 35,9 / min)**; najviše zamjena, pa višak (izmišljeni nizovi, „… što pratite kanal …”) i ispuštene riječi. Skupovi za Claudea: `tests/fixtures/ispravak_buka/` (FLEURS CC BY 4.0, 172 kB). Usput **ponovljeni pokušaji u buci**: izbačeno 73–92 % (tišina 100 %), 4 misli dvaput u videu, 7 okrnjenih → novi zadatak M20.3. ODLUKE.md.
+- M20.1 (lanac 60 min, run 49699359363) još traje — pročitati u sljedećem krugu.
+- Testovi: `test_pokusaji.py` +2 (paket nosi drugog slušatelja, workflow buka / slušatelj), `test_mjerenje_ispravka.py` +1 (skup iz auta: 167 / 361, oznake Parakeeta). Lokalno pokusaji, ispravak, buka, kratke rupe, upit 254 zelena; CI testovi Linux + Windows: u PR-u.
+- Za Marka: ništa novo.
+- PR #255. Sljedeće: M20.1 (pročitati run 49699359363), pa M20.2b (dva Opus agenta s korakom 7 na skupu u tišini i u buci).
