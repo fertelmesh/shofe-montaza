@@ -2632,3 +2632,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `test_pk_mreza.py` +1 i tekstovi u testu drugog jezika, `test_mjerenje_lanca.py` +1 (dijelovi prema referenci, log, tablica, učitavanja). Lokalno mreža, lanac, transkripcija, Parakeet 131 zelenih; CI testovi Linux + Windows i lanac 15 min (čist): u PR-u.
 - Za Marka: ništa novo (#253 i dalje vrijedi; #81 bi rekao je li tvoj laptop bliže brzom ili sporom runneru).
 - PR #260. Sljedeće: M20.1b5 (10 dB zadano za PR lanac, pa lanac 60 min s bučnim diktafonom), M20.1c.
+
+## 2026-12-16 12:10 — M20.1b5a PR lanac s diktafonom u buci auta (10 dB) zadano + provjera puta „govor u buci” (mjerenje, proizvod isti 0.99.57)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212, #230, #253 bez Markova odgovora. M7.5b5 preskočen kao i dosad (uvjetan), M18.4b1c blokiran.
+- M20.1b5 podijeljen: b5a (ovaj krug) PR lanac u buci + pokretanje lanca 60 min, b5b čitanje lanca 60 min.
+- **Novo (mjerni alat):** `lanac.yml` na PR-u zadano vrti diktafon na 10 dB (kamere u autu 0 dB); mjesečno i ručno bez ulaza čist. `mjerenje_lanca.py` provjera **put „govor u buci”**: s bučnim diktafonom transkripcija (filtar + `u_buci`), govornici i nastupi (filtar) moraju ići putem u buci, inače posao pada — isključen put bi inače samo tiho podigao WER; s čistim diktafonom samo zapis (⚠️). ODLUKE.md.
+- **Rezultat (lanac 15 min u ovom PR-u, oba runnera Xeon 8573C):** sve provjere ✅ — put u buci na sva tri koraka (tutnjava +23 dB), WER 20,4–20,5 %, govornik 100 %, pjesma 99 %, slika − zvuk ≤ 21 ms. Do prvog prijedloga za 60 min Linux 19,9 / Windows 20,4 min (s učitavanjem modela jednom 19,3 / 19,8) — na rubu cilja, isti spori procesor kao M20.1c.
+- **Lanac 60 min s bučnim diktafonom** pokrenut ručno na grani: run 49796097213 (60 min FLEURS, kamere 0 dB, diktafon 10 dB, Parakeet, veliki poluglas) — traje ~2 h, čita se u M20.1b5b.
+- Testovi: `test_mjerenje_lanca.py` +1 (put u buci), `test_lanac_auto.py` (PR zadano 10 dB); lokalno lanac + auto 60 zelenih, 1 preskočen; CI testovi Linux + Windows i lanac 15 min u buci zeleni.
+- Za Marka: ništa novo (#81 bi rekao je li tvoj laptop bliže brzom ili sporom runneru; #253 snimka iz auta).
+- PR #261. Sljedeće: M20.1b5b (pročitati run 49796097213), M20.1c (spori procesor).

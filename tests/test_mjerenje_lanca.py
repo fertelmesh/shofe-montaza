@@ -797,3 +797,35 @@ def test_mreza_po_dijelovima_i_ucitavanja(tmp_path, monkeypatch):
     t = ML.tablica(rez)
     assert "S učitavanjem modela transkripcije jednom (13 s, ne raste s duljinom): 21.0 min." in t
     assert "**Mreža po dijelovima** (2 dijelova" in t
+
+
+def test_provjera_puta_u_buci(tmp_path):
+    """M20.1b5: s bučnim diktafonom transkripcija, govornici i nastupi moraju ići putem „govor u buci” (filtar +
+    čišćenje); jedan korak bez njega ruši provjeru. S čistim diktafonom samo zapis (informativno)."""
+    def pisi(ime, d):
+        (tmp_path / ime).write_text(json.dumps(d), encoding="utf-8")
+    pisi("transcript.json", {"words": [], "obrada": {"priprema_zvuka": {
+        "tutnjava_db": 24.3, "filtar_hz": 80, "u_buci": {"ulaz": "ciscenje"}}}})
+    pisi("govornici.json", {"postavke": {"priprema": {"tutnjava_db": 24.0, "filtar_hz": 80}}})
+    pisi("nastupi.json", {"priprema": {"tutnjava_db": 24.1, "filtar_hz": 200}, "nastupi": []})
+    sve = {"transkripcija", "govornici", "nastupi"}
+    bucno = {"diktafon_buka": {"snr_db": 10.0}}
+    [p] = ML.provjera_puta_u_buci(bucno, tmp_path, sve)
+    assert p["ok"] and not p.get("informativno") and "govornici da (tutnjava +24 dB)" in p["opis"]
+    # nastupi bez pripreme (npr. prag tutnjave podignut) → crveno
+    pisi("nastupi.json", {"priprema": None, "nastupi": []})
+    [p] = ML.provjera_puta_u_buci(bucno, tmp_path, sve)
+    assert not p["ok"] and "nastupi ne" in p["opis"]
+    # transkripcija s filtrom, ali bez „u_buci” (SHOFE_PREPOZNAVANJE_BUKA=0) → crveno
+    pisi("nastupi.json", {"priprema": {"tutnjava_db": 24.1, "filtar_hz": 200}, "nastupi": []})
+    pisi("transcript.json", {"words": [], "obrada": {"priprema_zvuka": {"tutnjava_db": 24.3, "filtar_hz": 80}}})
+    [p] = ML.provjera_puta_u_buci(bucno, tmp_path, sve)
+    assert not p["ok"] and "transkripcija ne" in p["opis"]
+    # čist diktafon: put u buci uključen je samo zapis, ne ruši posao
+    [p] = ML.provjera_puta_u_buci({}, tmp_path, sve)
+    assert p["informativno"] and not p["ok"]
+    # korak nije prošao / transkript iz reference (bez obrade) → ne provjerava se
+    pisi("transcript.json", {"words": []})
+    [p] = ML.provjera_puta_u_buci(bucno, tmp_path, {"transkripcija", "nastupi"})
+    assert p["ok"] and p["opis"].startswith("nastupi da")
+    assert ML.provjera_puta_u_buci(bucno, tmp_path, set()) == []
