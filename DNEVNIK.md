@@ -2595,4 +2595,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - M20.1 (lanac 60 min, run 49699359363) još traje — pročitati u sljedećem krugu.
 - Testovi: `test_pokusaji.py` +2 (paket nosi drugog slušatelja, workflow buka / slušatelj), `test_mjerenje_ispravka.py` +1 (skup iz auta: 167 / 361, oznake Parakeeta). Lokalno pokusaji, ispravak, buka, kratke rupe, upit 254 zelena; CI testovi Linux + Windows: u PR-u.
 - Za Marka: ništa novo.
-- PR #PR. Sljedeće: M20.1 (pročitati run 49699359363), pa M20.2b (dva Opus agenta s korakom 7 na skupu u tišini i u buci).
+- PR #255. Sljedeće: M20.1 (pročitati run 49699359363), pa M20.2b (dva Opus agenta s korakom 7 na skupu u tišini i u buci).
