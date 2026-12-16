@@ -753,3 +753,47 @@ def test_faze_transkripcije_parakeet_i_napomene(tmp_path, monkeypatch):
     assert "**transkripcija** po fazama (za 60 min): Parakeet 20.0 min (50 %)" in t
     assert "Sigurnosna mreža Parakeeta: whisperu 3 od 120 dijelova (malo 3), dopunjeno 2; popravak rupa 4" in t
     assert "Usporedba motora" not in t
+
+
+def test_mreza_po_dijelovima_i_ucitavanja(tmp_path, monkeypatch):
+    """M20.1b4a: dijelovi sigurnosne mreže prema referenci (Parakeet / whisper / ono što je uzeto), u logu i u
+    tablici; procjena do prvog prijedloga s učitavanjem modela transkripcije jednom."""
+    ref = {"trajanje": 600.0, "recenice": [
+        {"s": 10.0, "e": 14.0, "t": "danas vozimo po Moslavini", "govornik": "A"},
+        {"s": 20.0, "e": 24.0, "t": "i pričamo o svemu", "govornik": "B"},
+        {"s": 40.0, "e": 44.0, "t": "a onda idemo dalje", "govornik": "A"}]}
+    proj = tmp_path / "p"
+    proj.mkdir()
+    (proj / "rezija.json").write_text(json.dumps({"pocetak": 2.0}), encoding="utf-8")
+    mr = {"dijelova": 2, "od": 5, "popis": [[7.5, 12.5, "rijeci", 4, 4, True], [37.5, 42.5, "malo", 2, 1, False]],
+          "tekstovi": [["dziś wozimo po Moslavini", "danas vozimo po Moslavini"], ["a onda", "a"]]}
+    (proj / "transcript.json").write_text(json.dumps({"words": [], "obrada": {"mreza": mr}}), encoding="utf-8")
+    m = ML.mreza_po_dijelovima(ref, proj)
+    assert [d["ref"] for d in m["dijelovi"]] == [4, 4]
+    assert [(d["pogresne_parakeet"], d["pogresne_whisper"]) for d in m["dijelovi"]] == [(2, 0), (2, 3)]
+    assert (m["ref"], m["pogresne_parakeet"], m["pogresne_whisper"], m["pogresne_uzeto"]) == (8, 4, 3, 2)
+    assert m["dijelovi"][0]["ref_tekst"] == "danas vozimo po moslavini"
+    o = ML.opis_mreze_po_dijelovima(m)
+    assert "2 dijelova, 8 riječi reference" in o and "Parakeet 4 (50 %) → whisper 3 (38 %); u transkriptu 2" in o
+    log = []
+    ML.ispis_mreze_po_dijelovima(m, lambda *a, **k: log.append(a[0]))
+    assert log[0] == "   mreža 1: 0:07–0:12 rijeci, ref 4 riječi — Parakeet 2 pogrešnih, whisper 0 (uzet)"
+    assert log[2].split() == ["parakeet", "dziś", "wozimo", "po", "Moslavini"] and "(nije uzet)" in log[4]
+    # stari transkript bez tekstova / bez mreže → None
+    mr.pop("tekstovi")
+    (proj / "transcript.json").write_text(json.dumps({"words": [], "obrada": {"mreza": mr}}), encoding="utf-8")
+    assert ML.mreza_po_dijelovima(ref, proj) is None and ML.opis_mreze_po_dijelovima(None) is None
+    assert ML.mreza_iz(proj / "transcript.json") == {"dijelova": 2, "od": 5}
+    # učitavanja: samo faze učitavanja modela transkripcije
+    kor = [{"korak": "transkripcija", "faze": {"Parakeet učitavanje": 3.0, "Parakeet": 100.0,
+                                                "mreža: whisper učitavanje": 10.0}},
+           {"korak": "govornici", "faze": {"Parakeet učitavanje": 99.0}}]
+    assert ML.ucitavanja_s(kor) == 13.0 and ML.ucitavanja_s([]) == 0
+    rez = {"sustav": "X", "jezgre": 4, "trajanje_epizode": 900.0, "koraci": [], "provjere": [], "model": "m",
+           "sazetak": {"karta_60": 1000.0, "karta_potpuna": True, "ukupno_60": 2000.0, "ram_vrh": 1, "ram_korak": "t",
+                       "prijedlog_60": 1300.0, "prijedlog_potpun": True, "ucitavanja_s": 13.0,
+                       "prijedlog_60_ucitavanja": 1261.0},
+           "mreza_po_dijelovima": {"parakeet": m}}
+    t = ML.tablica(rez)
+    assert "S učitavanjem modela transkripcije jednom (13 s, ne raste s duljinom): 21.0 min." in t
+    assert "**Mreža po dijelovima** (2 dijelova" in t

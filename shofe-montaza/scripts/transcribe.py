@@ -1919,6 +1919,21 @@ def primijeni_mrezu(words, dijelovi, oznaceni, whisper):
     return out, popis
 
 
+MREZA_TEKSTOVA = 60   # najviše dijelova s tekstom u obrada.mreza.tekstovi (transcript.json ostaje malen)
+
+
+def tekstovi_mreze(words, dijelovi, oznaceni, whisper, najvise=MREZA_TEKSTOVA):
+    """M20.1b4a: [[Parakeetov tekst, whisperov tekst], …] za označene dijelove (redom kao `popis`) — samo zapis
+    za mjerenje (je li whisper u mreži bliže izgovorenom; lanac ga uspoređuje s referencom po dijelu)."""
+    kome = rijeci_po_dijelovima(words, dijelovi)
+    out = []
+    for i, _r in oznaceni[:najvise]:
+        pk = " ".join(w["w"] for w, k in zip(words, kome) if k == i)
+        wh = " ".join(w["w"] for w in (whisper.get(i) or []))
+        out.append([pk, wh])
+    return out
+
+
 def sigurnosna_mreza(a, audio, words, dijelovi, govor, niti, trajanje, ispis=print):
     """M7.5b4c3b: označeni dijelovi (oznaci_za_mrezu) → whisper (učita se samo kad ima posla). Ako se whisper
     ne može učitati (nema modela ni interneta), riječi ostaju Parakeetove uz upozorenje. → (words, info)."""
@@ -1962,6 +1977,8 @@ def sigurnosna_mreza(a, audio, words, dijelovi, govor, niti, trajanje, ispis=pri
     info["whisper_s"] = round(time.perf_counter() - t2, 1)
     zapisi_odjek(info, ODJEK_ZAPIS[n_odj:])
     novo, popis = primijeni_mrezu(words, dijelovi, oznaceni, whisper)
+    # M20.1b4a: tekst oba motora za svaki označeni dio (samo zapis) — da mjerenje vidi pomaže li whisper
+    info["tekstovi"] = tekstovi_mreze(words, dijelovi, oznaceni, whisper)
     info.update({"zamijenjeno": sum(1 for p in popis if p[5]), "rijeci_prije": sum(p[3] for p in popis),
                  "rijeci_poslije": sum(p[4] if p[5] else p[3] for p in popis), "popis": popis, "skupina": skupina,
                  "uredaj": dev})
