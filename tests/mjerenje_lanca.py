@@ -663,6 +663,34 @@ def provjera_nastupi(ref, proj):
              "opis": f"{len(pj)} pjesma/e, pokriva {pre:.0%} prave pjesme"}]
 
 
+def provjera_puta_u_buci(ref, proj, gotovi):
+    """M20.1b5: s bučnim diktafonom (PR lanac, 10 dB) svaki korak karte koji sluša zvuk mora ići putem „govor u buci”
+    (filtar niskih + čišćenje stalne buke) — inače bi regresija (prag tutnjave, prekidač, drugi ulaz) samo tiho
+    podigla WER i srušila pjesmu tek ponekad. S čistim diktafonom isto se zapiše, ali informativno (put u buci tada
+    ne smije biti uključen, no espeak / FLEURS u tišini to ne jamče jednako na svakom procesoru)."""
+    stanja = {}
+    if "transkripcija" in gotovi and (proj / "transcript.json").exists():
+        o = _load(proj / "transcript.json").get("obrada")
+        if o:                       # bez obrade = transkript iz reference (`--model referenca`), nema što provjeriti
+            pr = o.get("priprema_zvuka") or {}
+            stanja["transkripcija"] = (bool(pr.get("filtar_hz") and pr.get("u_buci")), pr.get("tutnjava_db"))
+    if "govornici" in gotovi and (proj / "govornici.json").exists():
+        pr = (_load(proj / "govornici.json").get("postavke") or {}).get("priprema") or {}
+        stanja["govornici"] = (bool(pr.get("filtar_hz")), pr.get("tutnjava_db"))
+    if "nastupi" in gotovi and (proj / "nastupi.json").exists():
+        pr = _load(proj / "nastupi.json").get("priprema") or {}
+        stanja["nastupi"] = (bool(pr.get("filtar_hz")), pr.get("tutnjava_db"))
+    if not stanja:
+        return []
+    bucno = bool(ref.get("diktafon_buka"))
+    opis = ", ".join(f"{k} {'da' if u else 'ne'}" + (f" (tutnjava +{t:.0f} dB)" if isinstance(t, (int, float)) else "")
+                     for k, (u, t) in stanja.items())
+    if bucno:
+        return [{"provjera": "put „govor u buci”", "ok": all(u for u, _ in stanja.values()), "opis": opis}]
+    return [{"provjera": "put „govor u buci” (čist diktafon)", "ok": not any(u for u, _ in stanja.values()),
+             "opis": opis, "informativno": True, "napomena": "samo zapis, ne ruši posao"}]
+
+
 def trajanje(path):
     r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
                        capture_output=True, text=True)
@@ -970,6 +998,11 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
         if treba == "govornici":
             r, mapa = r
         rez["provjere"] += r
+    try:
+        rez["provjere"] += provjera_puta_u_buci(ref, proj, gotovi)
+    except (OSError, ValueError, TypeError) as e:
+        rez["provjere"].append({"provjera": "put „govor u buci”", "ok": False,
+                                "opis": f"greška: {type(e).__name__}: {e}", "informativno": not ref.get("diktafon_buka")})
     mj = [k for k in rez["koraci"] if not k.get("preskoceno")]
     ep = ref["trajanje"]
     karta = [k for k in mj if k["korak"] in KARTA]
