@@ -24,6 +24,12 @@ name: mjerenje lanca podcasta
 # M18.1a: `poluglas: veliki` = veliki model poluglasa skinut kao `doctor.py --preuzmi poluglas` (M17) → plan.py ide
 # kaskadom kao kod Marka; sažetak ima „do prvog prijedloga montaže” (karta + plan) i vrijeme / rezove poluglasa.
 # PR ga vrti s velikim (to je ono što PR mijenja), mjesečno bez (isti brojevi kroz vrijeme).
+# M20.1b: `diktafon_buka` = i diktafon snima u kabini (buka DEMAND TCAR, drugi mikrofon nego kamere, SNR u govornom
+# pojasu) — transkripcija i govornici tada idu putem „govor u buci” (M19), koji s čistim diktafonom u lancu nije radio.
+# Prvi lanac s 10 dB (PR #258, 15 min) pao je na proizvodu, ne na mjerenju: pjesma u buci nije nađena, gotov video
+# 0,79× govora, slika − zvuk do 71 ms, Windows 22,0 min do prvog prijedloga → M20.1b2–b4. Dok to ne prođe, PR i
+# mjesečno vrte čist diktafon (zeleno = nema regresije); bučni se pokreće ručno (`diktafon_buka: 10`), a kad prođe,
+# postaje zadan za PR.
 
 on:
   schedule:
@@ -54,6 +60,9 @@ on:
       poluglas:
         description: "M18.1a: mali (bez velikog modela poluglasa) ili veliki (preuzet, plan.py ide kaskadom)"
         default: "mali"
+      diktafon_buka:
+        description: "M20.1b: buka auta i u diktafonu — SNR u govornom pojasu (dB, npr. 10) ili prazno (čist diktafon)"
+        default: ""
   pull_request:
     paths:
       - tests/mjerenje_lanca.py
@@ -68,6 +77,7 @@ env:
   AUTO: ${{ inputs.auto || (github.event_name == 'pull_request' && '0' || '') }}
   BUKA: ${{ inputs.buka || 'demand' }}
   POLUGLAS: ${{ inputs.poluglas || (github.event_name == 'pull_request' && 'veliki' || 'mali') }}
+  DIKTAFON_BUKA: ${{ inputs.diktafon_buka || '' }}
 
 concurrency:
   group: lanac-${{ github.ref }}
@@ -90,7 +100,7 @@ jobs:
           key: fleurs-hr_hr-test-v1
       # M14.2: buka auta (DEMAND TCAR, CC BY 4.0, isti ključ kao sinkro.yml)
       - uses: actions/cache@v5
-        if: env.AUTO != ''
+        if: env.AUTO != '' || env.DIKTAFON_BUKA != ''
         with:
           path: demand_izvor
           key: demand-tcar-16k-v1
@@ -100,7 +110,9 @@ jobs:
         run: >
           python tests/make_epizoda_dugo.py zvuk ep --minuta ${{ inputs.minuta || (github.event_name == 'pull_request' && '15' || '60') }}
           --govor ${{ env.GOVOR }} --izvor fleurs_izvor
-          ${{ env.AUTO != '' && format('--auto {0} --buka {1} --buka-izvor demand_izvor', env.AUTO, env.BUKA) || '' }}
+          ${{ env.AUTO != '' && format('--auto {0}', env.AUTO) || '' }}
+          ${{ env.DIKTAFON_BUKA != '' && format('--diktafon-buka {0}', env.DIKTAFON_BUKA) || '' }}
+          --buka ${{ env.BUKA }} --buka-izvor demand_izvor
       - uses: actions/upload-artifact@v4
         with:
           name: epizoda-zvuk

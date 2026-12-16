@@ -172,6 +172,97 @@ def test_zvuk_kamera_auto(tmp_path):
     assert ist["GOPR0001.MP4"]["do"] < 240.0 < ist["MVI_0001.MP4"]["do"]
 
 
+def _govor(ref, trajanje, sjeme=1):
+    """„Govor": šum oblikovan ovojnicom slogova u rečenicama reference."""
+    rng = np.random.default_rng(sjeme)
+    y = np.zeros(int(trajanje * SR), np.float32)
+    for r in ref["recenice"]:
+        a, b = int(r["s"] * SR), int(r["e"] * SR)
+        env = 0.5 + 0.5 * np.sin(2 * np.pi * 4 * np.arange(b - a) / SR)
+        y[a:b] = (rng.standard_normal(b - a) * 0.1 * env).astype(np.float32)
+    return y
+
+
+@pytest.mark.parametrize("snr", [10.0, 0.0])
+def test_buka_diktafona_snr_u_govornom_pojasu(snr):
+    """M20.1b: diktafon u kabini — buka uz zadani SNR u govornom pojasu (na govoru rečenica), bez rezanja vrhova."""
+    import mjerenje_sinkro as MS
+    ref = _ref(trajanje=240.0, pjesma=(1000.0, 1001.0))
+    y = _govor(ref, 240.0)
+    redci = []
+    z, opis = ED.buka_diktafona(y, ref, snr, buka="unutrasnjost", ispis=lambda *a, **k: redci.append(a[0]))
+    assert len(z) == len(y) and z.dtype == np.float32
+    assert float(np.abs(z).max()) <= ED.DIKTAFON_VRH + 1e-6          # tutnjava ne reže vrhove
+    g = float(np.dot(z, y) / np.dot(y, y))                             # koliko je diktafon smanjen (govor × g)
+    b = z - g * y
+    akt = MS.aktivni_uzorak(y, ref["recenice"])
+    izm = 10 * np.log10(MS.snaga_pojas(g * akt) / MS.snaga_pojas(b[: len(akt)]))
+    assert izm == pytest.approx(snr, abs=1.5)
+    assert "unutrašnjost" in opis and f"{snr:g} dB" in redci[0]
+
+
+def test_buka_diktafona_drugi_mikrofon_nego_kamere():
+    assert ED.DIKTAFON_KANAL not in {k["kanal"] for k in ED.KAMERE_AUTO.values()}
+
+
+@pytest.mark.skipif(not FFMPEG, reason="treba ffmpeg")
+def test_tonovi_u_bucnom_diktafonu(tmp_path):
+    """M20.1b: tutnjava auta u diktafonu (0 dB) ne smije sakriti ton oznake od 3 kHz (bez pojasa: 10 dB 2 / 4, 0 dB 0)."""
+    ref = _ref(trajanje=240.0, pjesma=(1000.0, 1001.0))
+    oz = [{"t": t} for t in (20.5, 60.5, 120.5, 200.5)]
+    y = ED.dodaj_tonove(_govor(ref, 240.0), oz)
+    z, _ = ED.buka_diktafona(y, ref, 0.0, buka="unutrasnjost", ispis=lambda *a, **k: None)
+    ED._wav(tmp_path / "d.wav", z)
+    subprocess.run([FFMPEG, "-y", "-v", "error", "-i", str(tmp_path / "d.wav"), "-c:a", "aac", str(tmp_path / "d.m4a")],
+                   check=True)
+    assert L.tonovi(tmp_path / "d.m4a") == pytest.approx([o["t"] for o in oz], abs=0.006)
+
+
+@pytest.mark.skipif(not FFMPEG, reason="treba ffmpeg")
+def test_tonovi_kratki_skok_nije_ton(tmp_path):
+    """M20.1b1: u pojasu 1–7 kHz kratki skok oko 3 kHz u govoru (klip1: 12,48 s) prešao je prag; brojio se kao ton,
+    pa je pravi ton 0,16 s iza njega bio „prekasno” (lanac: slika − zvuk 162 ms). Ton mora trajati ≥ 40 ms."""
+    assert L.tonovi(HERE / "fixtures" / "klip1.mp4") == []
+    sr = 16000
+    x = (np.random.default_rng(2).standard_normal(int(6 * sr)) * 0.01).astype(np.float32)
+    t = np.arange(int(0.02 * sr)) / sr
+    x[int(2.84 * sr):int(2.84 * sr) + len(t)] += (0.25 * np.sin(2 * np.pi * ED.TON_HZ * t)).astype(np.float32)
+    x = ED.dodaj_tonove(x, [{"t": 3.0}])
+    ED._wav(tmp_path / "d.wav", x)
+    assert L.tonovi(tmp_path / "d.wav") == pytest.approx([3.0], abs=0.006)
+
+
+@pytest.mark.skipif(not FFMPEG, reason="treba ffmpeg")
+def test_zvuk_diktafon_u_buci(tmp_path, monkeypatch):
+    """zvuk(…, diktafon_snr=10): buka ide u ZOOM0001.WAV i u referencu; kamere se rade prije buke diktafona."""
+    import make_dugi_govor as DG
+    ref0 = _ref(trajanje=60.0, pjesma=(1000.0, 1001.0))
+    ref0["negovor"] = []
+
+    def napravi(tmp, minuta, sjeme):
+        Path(tmp).mkdir(parents=True, exist_ok=True)
+        ED._wav(Path(tmp) / "govor.wav", _govor(ref0, 60.0))
+        return json.loads(json.dumps(ref0))
+    monkeypatch.setattr(DG, "napravi", napravi)
+    ref = ED.zvuk(tmp_path / "c", minuta=1, sjeme=3)
+    refb = ED.zvuk(tmp_path / "b", minuta=1, sjeme=3, buka="unutrasnjost", diktafon_snr=10.0)
+    assert "diktafon_buka" not in ref
+    assert refb["diktafon_buka"]["snr_db"] == 10.0 and refb["diktafon_buka"]["kanal"] == ED.DIKTAFON_KANAL
+    assert refb["recenice"] == ref["recenice"]
+    c = _ff_citaj(tmp_path / "c" / "snimke" / ED.GLAVNI)
+    b = _ff_citaj(tmp_path / "b" / "snimke" / ED.GLAVNI)
+    assert len(c) == len(b)
+    p = ref["pjesma"]
+    stanka = slice(int((p["do"] + 0.5) * SR), int((p["do"] + 0.9) * SR))   # iza pljeska, prije iduće rečenice
+    assert np.abs(b[stanka]).mean() > 10 * np.abs(c[stanka]).mean() + 1e-4
+
+
+def _ff_citaj(put):
+    p = subprocess.run([FFMPEG, "-v", "error", "-i", str(put), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
+                       capture_output=True, check=True)
+    return np.frombuffer(p.stdout, np.float32)
+
+
 # ------------------------------------------------------------------ provjere u mjerenju
 def test_pogreska_i_provjera_sinkro(tmp_path):
     ist = {"pomak": -23.4, "brzina": 1.000085, "od": -23.4, "do": 3400.0}
@@ -330,6 +421,9 @@ def test_potvrdi_pokusaje(tmp_path):
 def test_workflow_auto():
     y = (HERE.parent / ".github" / "workflows" / "lanac.yml").read_text(encoding="utf-8")
     assert "--auto" in y and "demand_izvor" in y and "_auto" in y
+    # M20.1b: bučni diktafon — ručni ulaz (dok M20.1b2–b4 ne prođu, PR vrti čist), DEMAND u predmemoriji i bez kamera
+    assert "diktafon_buka:" in y and "--diktafon-buka" in y and "env.DIKTAFON_BUKA != ''" in y
+    assert "DIKTAFON_BUKA: ${{ inputs.diktafon_buka || '' }}" in y
 
 
 def test_zasto_izrezano(tmp_path):
