@@ -507,3 +507,41 @@ def test_workflowi_s_glasom():
     wf = (ROOT / ".github" / "workflows" / "govornici.yml").read_text(encoding="utf-8")
     assert "SHOFE_GOVORNICI_GLAS: ${{ inputs.glas || '' }}" in wf
     assert wf.count("inputs.poslovi || 'mjeri,sat,ami,asr,preklop'") == 5   # M19.2a: i posao asr; M19.2c3a: preklop
+
+
+def test_niti_govornika(monkeypatch):
+    """M20.1c3a: zadano min(8, logičkih) kao dosad; SHOFE_GOVORNICI_NITI je mjerni prekidač."""
+    monkeypatch.delenv(G.NITI_ENV, raising=False)
+    assert [G.niti_govornika(n) for n in (1, 2, 4, 8, 16)] == [1, 2, 4, 8, 8]
+    monkeypatch.setenv(G.NITI_ENV, "2")
+    assert G.niti_govornika(16) == 2
+    monkeypatch.setenv(G.NITI_ENV, "x")
+    assert G.niti_govornika(4) == 4
+
+
+def test_stoperica_zbraja_po_fazi():
+    info = {}
+    f = G._Stoperica(info)
+    f("a")
+    f("b")
+    f("a")
+    assert set(info["faze"]) == {"a", "b"} and all(v >= 0 for v in info["faze"].values())
+    G._Stoperica(None)("a")    # bez info: ništa se ne zapisuje, ne pada
+
+
+@needs_model
+def test_pravi_model_niti_i_faze(tmp_path):
+    """govornici.json zapisuje broj niti i vrijeme po fazama; s 1 niti isti govornici kao sa zadanim brojem."""
+    proj = make_project(tmp_path)
+    r = run("govornici.py", proj, "--broj", "3", env={G.NITI_ENV: "1"})
+    jedna = json.loads((proj / "govornici.json").read_text(encoding="utf-8"))
+    assert jedna["niti"] == 1 and "Vrijeme govornika (1 niti)" in r.stdout
+    assert {"sherpa", "glasovi", "grupiranje", "refine"} <= set(jedna["faze_s"])
+    assert sum(jedna["faze_s"].values()) <= jedna["trajanje_s"] + 0.5
+    (proj / "govornici.json").unlink()
+    run("govornici.py", proj, "--broj", "3", env={G.NITI_ENV: "2"})
+    dvije = json.loads((proj / "govornici.json").read_text(encoding="utf-8"))
+    assert dvije["niti"] == 2
+    assert [g["govornik"] for g in dvije["odsjecci"]] == [g["govornik"] for g in jedna["odsjecci"]]
+    assert all(abs(a["od"] - b["od"]) < 0.05 and abs(a["do"] - b["do"]) < 0.05
+               for a, b in zip(dvije["odsjecci"], jedna["odsjecci"]))
