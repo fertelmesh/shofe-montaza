@@ -17,6 +17,7 @@ mjerenje_govornika.py, a make_buka_auta.py mu doda buku auta.
 (zvuk i oznake skida `mjerenje_smijeha.py skini --izvor ami_izvor --sastanci …`; samo u CI-ju)
 """
 import argparse
+import html
 import json
 import re
 import subprocess
@@ -53,11 +54,11 @@ def rijeci_govornika(txt):
         try:
             a, b = float(at["starttime"]), float(at["endtime"])
         except (KeyError, ValueError):
-            if not punc and not _klitika(m.group(2)):
+            if not punc and not _klitika(html.unescape(m.group(2))):
                 continue
             punc = True
             a = b = None
-        out.append((a, b, m.group(2).strip(), punc))
+        out.append((a, b, html.unescape(m.group(2)).strip(), punc))   # M19.2c2b: „don&#39;t” → „don't”
     return out
 
 

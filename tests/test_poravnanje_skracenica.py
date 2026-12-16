@@ -157,3 +157,20 @@ def test_ami_klitika_bez_vremena_prilijepljena():
     ws, pog, _ = mg.poravnaj_asr(asr, ref)
     assert all(w["_par"] is not None for w in ws) and len(pog) == 8
     assert [w.get("_spoj") for w in ws].count("skracenica") == 1
+
+
+def test_ami_html_entitet_apostrofa():
+    # M19.2c2b: AMI piše apostrof kao HTML entitet („don&#39;t”) — bez dekodiranja „dont” prepoznavanja nema para
+    import make_ami_razgovor as A
+    xml = ('<r><w nite:id="a" starttime="0.0" endtime="0.2">I</w>'
+           '<w nite:id="b" starttime="0.2" endtime="0.4">don&#39;t</w>'
+           '<w nite:id="c" starttime="0.4" endtime="0.7">know</w><w nite:id="d" starttime="1.0" endtime="1.2">do</w>'
+           '<w nite:id="e">n&#39;t</w></r>')
+    r = A.rijeci_govornika(xml)
+    assert [x[2] for x in r] == ["I", "don't", "know", "do", "n't"] and r[4][3]   # i klitika kao entitet
+    ref = A.rijeci_reference({"A": r})
+    assert [x["t"] for x in ref] == ["I", "don't", "know", "don't"]
+    # stara referenca.json s entitetom: poravnanje ga dekodira
+    stara = [{"t": "I", "s": 0.0, "e": 0.2, "govornik": "A"}, {"t": "don&#39;t", "s": 0.2, "e": 0.4, "govornik": "A"}]
+    ws, pog, _ = mg.poravnaj_asr([_a("I", 0.0, 0.2), _a("don't", 0.2, 0.4)], stara)
+    assert all(w["_isti"] for w in ws) and len(pog) == 2

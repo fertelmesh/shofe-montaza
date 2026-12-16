@@ -43,6 +43,9 @@ name: govornici na pravim glasovima
 # 10 dB na sastancima iz ASR_BUKA (ne samo prvom), a ručno s `asr_varijante` („oznaka:KLJUC=V,--arg=V;oznaka2:…”,
 # ključ bez SHOFE_ = SHOFE_…, npr. vad03:vad_prag=0.3;parakeet:--motor=parakeet) isti posao s mjernim prekidačima
 # transcribe.py na snimkama u buci i prvom sastanku u tišini; tablica „Gdje se gube riječi”.
+# M19.2c3a (posao `preklop`, nekoliko minuta): bez novog prepoznavanja — skine najnoviji artefakt `govornici-asr`
+# (bilo kojeg pokretanja posla `asr`) i iz istih riječi i odsječaka usporedi načine pripisivanja riječi u preklopu i
+# pravila upadice (`mjerenje_govornika.py asr-preklop`): miješanih titlova po načinu, prepoznavanje i referenca.
 
 on:
   schedule:
@@ -68,8 +71,8 @@ on:
         description: "model glasa (SHOFE_GOVORNICI_GLAS: vox = zadano, zhen = CAM++ zh+en)"
         default: ""
       poslovi:
-        description: "koji poslovi (zarezom: mjeri, sat, ami, asr)"
-        default: "mjeri,sat,ami,asr"
+        description: "koji poslovi (zarezom: mjeri, sat, ami, asr, preklop)"
+        default: "mjeri,sat,ami,asr,preklop"
       asr_minuta:
         description: "posao asr: koliko minuta svakog sastanka prepoznati (transcribe.py)"
         default: "10"
@@ -98,7 +101,7 @@ env:
 
 jobs:
   mjeri:
-    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami,asr'), ',mjeri,')
+    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami,asr,preklop'), ',mjeri,')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -171,7 +174,7 @@ jobs:
           retention-days: 90
 
   sat:
-    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami,asr'), ',sat,')
+    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami,asr,preklop'), ',sat,')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -240,7 +243,7 @@ jobs:
           retention-days: 90
 
   ami:
-    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami,asr'), ',ami,')
+    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami,asr,preklop'), ',ami,')
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -341,7 +344,7 @@ jobs:
 
   # M19.2a: titl po govorniku s pravim prepoznavanjem govora (whisper large-v3-turbo, jezik en, bez rječnika)
   asr:
-    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami,asr'), ',asr,')
+    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami,asr,preklop'), ',asr,')
     runs-on: ubuntu-latest
     timeout-minutes: 330
     env:
@@ -432,4 +435,45 @@ jobs:
             rad/*/govornici_auto.json
             rad/*/asr*/transcript.json
             ami/*/referenca.json
+          retention-days: 90
+
+  # M19.2c3a: načini riječi u preklopu i pravila upadice iz zadnjeg spremljenog posla `asr` (bez prepoznavanja)
+  preklop:
+    if: contains(format(',{0},', inputs.poslovi || 'mjeri,sat,ami,asr,preklop'), ',preklop,')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    env:
+      PYTHONUTF8: "1"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy
+      - name: Najnovije pokretanje s artefaktom govornici-asr
+        run: |
+          RUN=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=govornici-asr&per_page=1" \
+                --jq '.artifacts[0].workflow_run.id')
+          echo "Artefakt govornici-asr iz pokretanja $RUN" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "ASR_RUN=$RUN" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: govornici-asr
+          run-id: ${{ env.ASR_RUN }}
+          github-token: ${{ github.token }}
+          path: .
+      - name: Načini riječi u preklopu i pravila upadice
+        run: |
+          MAPE=""
+          for d in rad/*/; do MAPE="$MAPE ${d%/}"; done
+          python tests/mjerenje_govornika.py asr-preklop $MAPE --ami ami | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: govornici-preklop
+          path: rad/*/preklop_asr.json
           retention-days: 90
