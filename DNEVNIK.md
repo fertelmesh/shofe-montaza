@@ -2642,3 +2642,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `test_mjerenje_lanca.py` +1 (put u buci), `test_lanac_auto.py` (PR zadano 10 dB); lokalno lanac + auto 60 zelenih, 1 preskočen; CI testovi Linux + Windows i lanac 15 min u buci zeleni.
 - Za Marka: ništa novo (#81 bi rekao je li tvoj laptop bliže brzom ili sporom runneru; #253 snimka iz auta).
 - PR #261. Sljedeće: M20.1b5b (pročitati run 49796097213), M20.1c (spori procesor).
+
+## 2026-12-16 14:10 — M20.1b5b Epizoda iz auta od 60 min s bučnim diktafonom: sve provjere ✅, do prvog prijedloga 12,9 / 19,9 min ✅ (mjerenje, proizvod isti 0.99.57)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212, #230, #253 bez Markova odgovora. M7.5b5 preskočen kao i dosad (uvjetan), M18.4b1c blokiran.
+- Run 49796097213 (60 min FLEURS, kamere 0 dB, diktafon 10 dB, Parakeet, veliki poluglas) — Windows gotov 13:47, Linux 14:43; oba zelena.
+- **Rezultat:** do prvog prijedloga montaže za 60 min **Windows (EPYC 9V45) 12,9 min ✅, Linux (EPYC 9V74) 19,9 min ✅** (granica kaskade skrati veliki model poluglasa na 52 % posla, rezova poluglasa i dalje 1); karta 8,0 / 14,4 min (SPEC cilj 20). Sve provjere lanca u buci ✅ na oba: WER 19,8 % (čist diktafon 11,8 %), govornik 100 %, kamera prati govornika 95 %, pjesma 99 %, 13 poglavlja, sinkro ≤ 4,2 ms, slika − zvuk ≤ 33 ms, put „govor u buci” na transkripciji, govornicima i nastupima. Mreža 4 od 173 dijela: Parakeet 45 / 43 → whisper 37 / 35 pogrešnih riječi (−18 %; u jednom dijelu whisper za riječ lošiji) → mreža ostaje.
+- **Usporedba na istom procesoru** (čisti runovi 49044524669 na 9V45 i 49699359363 na 9V74): buka auta dodaje karti ~0,7 min (9V45) i ~1,0 min (9V74) — whisper u mreži ~40 s, priprema i čišćenje ~11 s, ostalo Parakeet i govornici. ODLUKE.md.
+- M20.1b time gotov. M20.1c (Xeon 8573C, čist 21,1 min) dopunjen: buka bi tamo dodala još ~1 min karte.
+- Testovi: samo dokumenti (ODLUKE, ROADMAP, DNEVNIK); CI testovi Linux + Windows: u PR-u.
+- Za Marka: ništa novo (#81 bi rekao je li tvoj laptop bliže brzom ili sporom runneru; #253 snimka iz auta s gostom i pjesmom).
+- PR #262. Sljedeće: M20.1c (spori procesor), M20.2b.
