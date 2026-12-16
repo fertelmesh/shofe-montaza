@@ -2652,3 +2652,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: samo dokumenti (ODLUKE, ROADMAP, DNEVNIK); CI testovi Linux + Windows: u PR-u.
 - Za Marka: ništa novo (#81 bi rekao je li tvoj laptop bliže brzom ili sporom runneru; #253 snimka iz auta s gostom i pjesmom).
 - PR #262. Sljedeće: M20.1c (spori procesor), M20.2b.
+
+## 2026-12-16 16:10 — M20.1c1 + c2 Kamo ide vrijeme Parakeeta: koder 88–92 %; na 2 fizičke jezgre 2 niti 1,1–1,5× brže od 4 → Parakeet broji fizičke jezgre (0.99.58)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212, #230, #253 bez Markova odgovora. M7.5b5 preskočen kao i dosad (uvjetan), M18.4b1c blokiran.
+- M20.1c podijeljen: c1 mjerenje vremena Parakeeta, c2 zadano prema mjerenju, c3 lanac 60 min.
+- **Novo (mjerni alat, c1):** `parakeet.OnnxAsrRec` mjeri značajke / koder / dekoder (+ broj poziva) → `obrada.parakeet_faze`, redak u logu lanca; prekidači samo za brzinu `--pk-dek-niti N`, `--pk-cjevovod da` (koder sljedećeg dijela u drugoj niti; tekst isti — test kroz pravi onnx-asr); `motori` + `parakeet-dek1 / -cjevovod / -niti2` i tablica „Brzina Parakeeta fp32”.
+- **Rezultat (run 49844295008):** koder 88–92 %, dekoder 8–10 %. Na 4 vCPU (2 fizičke jezgre) **2 niti brže od 4: 1,49× na EPYC 9V74, 1,11× na EPYC 7763**, isti tekst i WER; dekoder s 1 niti 1,02–1,05×, cjevovod 1,07–1,09×. ODLUKE.md.
+- **Novo (proizvod, c2, 0.99.58):** Parakeet fp32 (duga snimka i drugi slušatelj reela) koristi fizičke jezgre bez donje granice 4 (`procesor.niti_parakeeta`, `fizicke_jezgre` za Linux / Windows / macOS). Laptop s ≥ 4 jezgre: isto kao prije. SKILL.md, README.md.
+- Testovi: `test_parakeet.py` +4 (cjevovod i dekoder 1 nit = iste riječi, napredak, zapis u transcript.json, tablica, pravilo niti i /proc/cpuinfo), `test_mjerenje_lanca.py` +1; `test_hibrid.py` / `test_pk_mreza.py` popis varijanti. Lokalno ciljani testovi zeleni; CI testovi Linux + Windows i lanac 15 min (niti i faze u logu): u PR-u.
+- Za Marka: ništa novo (#81: broj jezgri tvog laptopa rekao bi mijenja li se išta kod tebe — na 4+ jezgre ne).
+- PR #263. Sljedeće: M20.1c3 (lanac 60 min na 0.99.58 na sporom runneru), M20.2b.
+

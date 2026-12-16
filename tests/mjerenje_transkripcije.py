@@ -68,11 +68,17 @@ VARIJANTE = {
     "parakeet-bez-mreze": ["--motor", "parakeet", "--bez-mreze"],
     # M7.5b4c3b2: mreža samo za ispuštene riječi (kao u #114), bez dijelova na drugom jeziku — usporedba
     "parakeet-mreza-bez-jezika": ["--motor", "parakeet", "--mreza-bez-jezika"],
+    # M20.1c1: samo brzina Parakeeta fp32 (tekst mora biti isti): mali dekoder s 1 niti; uz to koder
+    # sljedećeg dijela dok se ovaj dekodira; 2 niti (fizičke jezgre 4-vCPU runnera)
+    "parakeet-dek1": ["--motor", "parakeet", "--pk-dek-niti", "1"],
+    "parakeet-cjevovod": ["--motor", "parakeet", "--pk-dek-niti", "1", "--pk-cjevovod", "da"],
+    "parakeet-niti2": ["--motor", "parakeet", "--niti", "2"],
 }
+BRZINA_PK = ("parakeet-dek1", "parakeet-cjevovod", "parakeet-niti2")
 # nije u zadanom popisu i ne ruši mjerenje (samo upozorenja)
 POKUSI = ("parakeet", "parakeet-int8", "hibrid", "parakeet-10s", "parakeet-bez-glasnoce", "parakeet-15s",
           "parakeet-20s", "parakeet-45s", "parakeet-60s", "parakeet-pohlepno", "parakeet-rub05", "skupno-rjecnik",
-          "parakeet-bez-rjecnika", "parakeet-bez-mreze", "parakeet-mreza-bez-jezika")
+          "parakeet-bez-rjecnika", "parakeet-bez-mreze", "parakeet-mreza-bez-jezika") + BRZINA_PK
 IZVEDENE = {"parakeet": "parakeet+imena", "skupno": "skupno+imena"}   # M7.5b4c2: rječnik nakon transkripcije
 NACINI = tuple(k for k in VARIJANTE if k not in POKUSI)
 ZADANI = ("serijski", "skupno")
@@ -564,6 +570,8 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
                   "ukupno_s": round(ukupno, 1), "brzina": brz, "sat_min": round(SAT / brz / 60, 1) if brz else None,
                   "ram_gb": ram, "nacin_stvarno": ob.get("nacin"), "biblioteka": ob.get("biblioteka"),
                   "gemm": t.get("_gemm")})
+        if ob.get("parakeet_faze"):   # M20.1c1
+            o["parakeet_faze"] = dict(ob["parakeet_faze"], parakeet_s=ob.get("parakeet_s"))
         if ob.get("hibrid"):
             o["hibrid"] = ob["hibrid"]
         if ob.get("mreza"):
@@ -618,6 +626,9 @@ def izmjeri(govor_dir, rad, model="large-v3-turbo", nacini=NACINI, transkribiraj
     if zad.get("brzina") and dr.get("brzina"):
         rez["druga_biblioteka"] = {"zadana": zad.get("biblioteka"), "druga": dr.get("biblioteka"),
                                    "ubrzanje": round(dr["brzina"] / zad["brzina"], 2)}
+    bp = brzina_parakeeta(rez["nacini"], rijeci)
+    if bp:
+        rez["brzina_parakeeta"] = bp
     pz = pravilo_zadano(rez["nacini"])
     if pz:
         rez["pravilo_zadano"] = pz
@@ -673,6 +684,46 @@ def usporedba_rjecnika(nacini, transkripti, recenice, imena):
 PRAVILO_WER_BODOVA = 0.02
 PRAVILO_UBRZANJE = 2.0
 PRAVILO_RAM_GB = 4.0
+
+
+def brzina_parakeeta(nacini, rijeci):
+    """M20.1c1: kamo ide vrijeme Parakeeta fp32 (značajke / koder / dekoder) i koliko varijante samo za brzinu
+    ubrzaju prepoznavanje prema zadanom „parakeet” na istom stroju; tekst mora biti isti (riječi = riječi)."""
+    if "parakeet" not in nacini or not (nacini["parakeet"].get("parakeet_faze") or {}).get("parakeet_s"):
+        return None
+    osnova = nacini["parakeet"]["parakeet_faze"]["parakeet_s"]
+    redovi = []
+    for k in ("parakeet",) + BRZINA_PK:
+        f = (nacini.get(k) or {}).get("parakeet_faze")
+        if not f or not f.get("parakeet_s"):
+            continue
+        poz = f.get("dekoder_poziva") or 0
+        isti = None
+        if k != "parakeet" and k in rijeci and "parakeet" in rijeci:
+            isti = [w for w, _ in hyp_rijeci(rijeci[k])] == [w for w, _ in hyp_rijeci(rijeci["parakeet"])]
+        redovi.append({"nacin": k, **{x: f.get(x) for x in ("parakeet_s", "znacajke_s", "koder_s", "dekoder_s",
+                                                            "dekoder_poziva", "niti", "dek_niti", "cjevovod")},
+                       "ms_po_pozivu": round(f["dekoder_s"] * 1000 / poz, 2) if poz else None,
+                       "ubrzanje": round(osnova / f["parakeet_s"], 3), "isti_tekst": isti})
+    return redovi
+
+
+def tablica_brzine_parakeeta(rez):
+    bp = rez.get("brzina_parakeeta")
+    if not bp:
+        return []
+    red = ["", "#### Brzina Parakeeta fp32 (M20.1c1): značajke / koder / dekoder", "",
+           "| način | niti (dekoder) | cjevovod | prepoznavanje | značajke | koder | dekoder | poziva dekodera | "
+           "ms / poziv | ubrzanje | isti tekst |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for r in bp:
+        isti = "–" if r["isti_tekst"] is None else ("da" if r["isti_tekst"] else "**ne**")
+        red.append(f"| {r['nacin']} | {r['niti']} ({r['dek_niti']}) | {'da' if r['cjevovod'] else 'ne'} | "
+                   f"{_br(r['parakeet_s'], 0)} s | {_br(r['znacajke_s'], 0)} s | {_br(r['koder_s'], 0)} s | "
+                   f"{_br(r['dekoder_s'], 0)} s | {r['dekoder_poziva']} | {_br(r['ms_po_pozivu'], 2)} | "
+                   f"{_br(r['ubrzanje'], 2)}× | {isti} |")
+    red += ["", "Prepoznavanje = sve dijelove modela (bez VAD-a, učitavanja i mreže); u cjevovodu se koder i dekoder "
+                "preklapaju, pa zbroj može biti veći od prepoznavanja."]
+    return red
 
 
 def pravilo_zadano(nacini, motor="parakeet"):
@@ -974,6 +1025,7 @@ def tablica(rez):
         red += ["", f"**Pravilo za zadano (M7.5b4, {pz['motor']}): "
                     + ("ispunjeno na ovom sustavu**" if pz["ok"] else "nije ispunjeno** — " + "; ".join(pz["razlozi"]))
                     + " (≤ 2 boda WER-a od whispera, ≥ 2× brže, RAM ≤ 4 GB; vrijedi tek kad je ispunjeno na oba sustava)."]
+    red += tablica_brzine_parakeeta(rez)
     if rez.get("pravilo_varijante"):
         red += ["", "Pravilo za zadano po pripremi Parakeeta (M7.5b4b): " + "; ".join(
             f"{k} {'**ispunjeno**' if p['ok'] else 'ne'} (WER {'+' if p['wer_razlika'] >= 0 else '−'}"

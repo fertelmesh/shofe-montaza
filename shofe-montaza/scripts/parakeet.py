@@ -60,6 +60,8 @@ RUB = 0.15             # s zvuka prije i poslije govora u dijelu
 SKUPINA = 1            # dijelova u jednom pozivu: na procesoru 1 je najbrže i troši najmanje RAM-a
                        # (2 vCPU, 3,4 min: 1 → 20 s / 1,1 GB, 2 → 21 s / 1,3 GB, 4 → 23 s, 8 → 27 s / 2,5 GB)
 OKVIR = 0.08           # s: korak kodera (8 × 10 ms); trajanje tokena kad ga sherpa ne javi
+DEK_NITI = None        # niti dekodera fp32 (None = kao koder); M20.1c1 mjeri 1
+CJEVOVOD = False       # koder sljedećeg dijela uz dekodiranje ovog (M20.1c1 mjeri)
 VRH = 0.9              # izjednačenje glasnoće dijela (tihi ulaz kvari prepoznavanje, sherpa-onnx #4024)
 
 
@@ -247,23 +249,50 @@ class OnnxAsrRec:
     decode_streams, result.tokens/timestamps/durations/ys_log_probs), pa prepoznaj_dijelove radi isto.
     onnx-asr vraća početak i log-vjerojatnost tokena, ali ne i trajanje: TDT dekoder za svaki token predvidi
     „korak" (koliko okvira kodera preskočiti) — omot oko `asr._decode` ga zapiše. Ako se onnx-asr promijeni pa
-    se koraci ne poklope s tokenima, riječ traje jedan okvir (kao stariji sherpa-onnx), ništa ne pada."""
+    se koraci ne poklope s tokenima, riječ traje jedan okvir (kao stariji sherpa-onnx), ništa ne pada.
 
-    def __init__(self, model):
+    M20.1c1: `mjere` — koliko je vremena otišlo na značajke, koder i dekoder (broj poziva dekodera), samo
+    zapis. `cjevovod`: dok se dio N dekodira (Python petlja, jedan mali ONNX poziv po okviru), koder u drugoj
+    niti već računa dio N + 1; tekst je isti, samo se preklapaju."""
+
+    def __init__(self, model, cjevovod=False):
         self.model = model.with_timestamps()
         self.koraci = []
+        self.mjere = {"znacajke_s": 0.0, "koder_s": 0.0, "dekoder_s": 0.0, "dekoder_poziva": 0}
+        self.cjevovod = bool(cjevovod)
+        self._asr = None
         try:
             asr = model.asr
             izvorni, prazan = asr._decode, asr._blank_idx
+            izvorni_koder, izvorne_znacajke = asr._encode, asr._preprocessor
+            sat, m = time.perf_counter, self.mjere
 
             def _decode(prev_tokens, prev_state, encoder_out):
+                t = sat()
                 logits, korak, stanje = izvorni(prev_tokens, prev_state, encoder_out)
+                m["dekoder_s"] += sat() - t
+                m["dekoder_poziva"] += 1
                 if int(logits.argmax()) != prazan:
                     self.koraci.append(int(korak))
                 return logits, korak, stanje
-            asr._decode = _decode
+
+            def _encode(znacajke, duljine):
+                t = sat()
+                r = izvorni_koder(znacajke, duljine)
+                m["koder_s"] += sat() - t
+                return r
+
+            def _preprocessor(x, duljine):
+                t = sat()
+                r = izvorne_znacajke(x, duljine)
+                m["znacajke_s"] += sat() - t
+                return r
+            asr._decode, asr._encode, asr._preprocessor = _decode, _encode, _preprocessor
+            self._asr = asr
         except AttributeError:
             pass
+        if self._asr is None:
+            self.cjevovod = False
 
     def create_stream(self):
         from types import SimpleNamespace
@@ -271,18 +300,51 @@ class OnnxAsrRec:
         st.accept_waveform = lambda sr, x: setattr(st, "x", x)
         return st
 
-    def decode_streams(self, streams):
+    def _rezultat(self, r):
         from types import SimpleNamespace
-        for st in streams:            # jedan po jedan: koraci dekodera pripadaju točno tom dijelu
+        tokens = list(r.tokens or [])
+        traj = [k * OKVIR for k in self.koraci] if len(self.koraci) == len(tokens) else []
+        return SimpleNamespace(tokens=tokens, timestamps=list(r.timestamps or []), durations=traj,
+                               ys_log_probs=list(r.logprobs or []))
+
+    def decode_streams(self, streams, gotov=None):
+        """Prepozna dijelove redom; `gotov(i)` nakon svakog (napredak)."""
+        if self.cjevovod and len(streams) > 1:
+            return self._cjevovod(streams, gotov)
+        for i, st in enumerate(streams):   # jedan po jedan: koraci dekodera pripadaju točno tom dijelu
             self.koraci = []
-            r = self.model.recognize(st.x, sample_rate=SR)
-            tokens = list(r.tokens or [])
-            traj = [k * OKVIR for k in self.koraci] if len(self.koraci) == len(tokens) else []
-            st.result = SimpleNamespace(tokens=tokens, timestamps=list(r.timestamps or []), durations=traj,
-                                        ys_log_probs=list(r.logprobs or []))
+            st.result = self._rezultat(self.model.recognize(st.x, sample_rate=SR))
+            if gotov:
+                gotov(i)
+
+    def _cjevovod(self, streams, gotov=None):
+        """Isto što model.recognize (resampler → značajke → koder → TDT dekodiranje), ali koder sljedećeg
+        dijela radi u drugoj niti dok se ovaj dekodira. onnxruntime pusti GIL za vrijeme run()."""
+        from concurrent.futures import ThreadPoolExecutor
+        from onnx_asr.utils import read_wav_files
+        asr, model = self._asr, self.model
+
+        def koder(x):
+            wf, duljine = model.resampler(*read_wav_files(x, SR))
+            return asr._encode(*asr._preprocessor(wf, duljine))
+
+        with ThreadPoolExecutor(1, thread_name_prefix="parakeet-koder") as ex:
+            sljedeci = ex.submit(koder, streams[0].x)
+            for i, st in enumerate(streams):
+                izlaz, duljine = sljedeci.result()
+                if i + 1 < len(streams):
+                    sljedeci = ex.submit(koder, streams[i + 1].x)
+                self.koraci = []
+                r = next(map(asr._decode_tokens, *zip(*asr._decoding(izlaz, duljine, need_logprobs="yes"),
+                                                       strict=False)))
+                st.result = self._rezultat(r)
+                if gotov:
+                    gotov(i)
 
 
-def ucitaj(mapa, niti, kvant="int8"):
+def ucitaj(mapa, niti, kvant="int8", dek_niti=None, cjevovod=None):
+    """`dek_niti`: niti za mali ONNX dekoder+joiner (None = kao koder; DEK_NITI). `cjevovod`: koder sljedećeg
+    dijela uz dekodiranje ovog (None = CJEVOVOD). Oboje samo za fp32 (onnx-asr); tekst je isti (M20.1c1)."""
     if kvant == "fp32":
         import onnx_asr
         import onnxruntime as ort
@@ -291,7 +353,20 @@ def ucitaj(mapa, niti, kvant="int8"):
         so.inter_op_num_threads = 1
         model = onnx_asr.load_model("nemo-conformer-tdt", str(mapa), sess_options=so,
                                     providers=["CPUExecutionProvider"])
-        return OnnxAsrRec(model)
+        dek_niti = DEK_NITI if dek_niti is None else dek_niti
+        if dek_niti and int(dek_niti) != int(niti):
+            dso = ort.SessionOptions()
+            dso.intra_op_num_threads = int(dek_niti)
+            dso.inter_op_num_threads = 1
+            try:
+                model.asr._decoder_joint = ort.InferenceSession(
+                    str(Path(mapa) / "decoder_joint-model.onnx"), sess_options=dso,
+                    providers=["CPUExecutionProvider"])
+            except AttributeError:
+                dek_niti = None
+        rec = OnnxAsrRec(model, cjevovod=CJEVOVOD if cjevovod is None else cjevovod)
+        rec.niti, rec.dek_niti = int(niti), int(dek_niti or niti)
+        return rec
     import sherpa_onnx
     m = Path(mapa)
     return sherpa_onnx.OfflineRecognizer.from_transducer(
@@ -300,28 +375,48 @@ def ucitaj(mapa, niti, kvant="int8"):
         model_type="nemo_transducer", num_threads=int(niti))
 
 
+def mjere(rec):
+    """Kamo je otišlo vrijeme Parakeeta fp32 (M20.1c1) → dict ili None (int8 / stariji onnx-asr)."""
+    m = getattr(rec, "mjere", None)
+    if not m or not isinstance(rec, OnnxAsrRec):
+        return None
+    return {"znacajke_s": round(m["znacajke_s"], 1), "koder_s": round(m["koder_s"], 1),
+            "dekoder_s": round(m["dekoder_s"], 1), "dekoder_poziva": int(m["dekoder_poziva"]),
+            "niti": getattr(rec, "niti", None), "dek_niti": getattr(rec, "dek_niti", None),
+            "cjevovod": bool(rec.cjevovod)}
+
+
 def prepoznaj_dijelove(rec, audio, dijelovi, skupina=SKUPINA, tijek=None, pomak=0.0, izjednaci=True):
     """Prepozna dijelove (u sekundama, unutar `audio`) po `skupina` odjednom → [riječi svakog dijela] u vremenu
-    `audio` + pomak. `izjednaci`: glasnoća dijela na vrh 0,9 (M7.5b mjeri i bez toga)."""
+    `audio` + pomak. `izjednaci`: glasnoća dijela na vrh 0,9 (M7.5b mjeri i bez toga). Prepoznavač s
+    cjevovodom (fp32, M20.1c1) dobije sve dijelove odjednom, a napredak se javlja po dijelu kao i prije."""
     import numpy as np
+
+    def tok(od, do):
+        x = audio[int(round(od * SR)):int(round(do * SR))]
+        vrh = float(np.abs(x).max()) if len(x) else 0.0
+        if izjednaci and vrh > 1e-4:
+            x = x * (VRH / vrh)
+        st = rec.create_stream()
+        st.accept_waveform(SR, x.astype(np.float32))
+        return st
+
+    def rijeci_toka(od, st):
+        r = st.result
+        return rijeci_iz_tokena(list(r.tokens), list(r.timestamps), list(getattr(r, "durations", None) or []),
+                                list(getattr(r, "ys_log_probs", None) or []), pomak + od)
+
+    if getattr(rec, "cjevovod", False) and skupina == 1 and len(dijelovi) > 1:
+        streams = [tok(od, do) for od, do in dijelovi]
+        rec.decode_streams(streams, gotov=(lambda i: tijek.javi(pomak + dijelovi[i][1])) if tijek else None)
+        return [rijeci_toka(od, st) for (od, _do), st in zip(dijelovi, streams)]
     po_dijelu = []
     for k in range(0, len(dijelovi), skupina):
         grupa = dijelovi[k:k + skupina]
-        streams = []
-        for od, do in grupa:
-            x = audio[int(round(od * SR)):int(round(do * SR))]
-            vrh = float(np.abs(x).max()) if len(x) else 0.0
-            if izjednaci and vrh > 1e-4:
-                x = x * (VRH / vrh)
-            st = rec.create_stream()
-            st.accept_waveform(SR, x.astype(np.float32))
-            streams.append(st)
+        streams = [tok(od, do) for od, do in grupa]
         rec.decode_streams(streams)
         for (od, _do), st in zip(grupa, streams):
-            r = st.result
-            po_dijelu.append(rijeci_iz_tokena(list(r.tokens), list(r.timestamps),
-                                              list(getattr(r, "durations", None) or []),
-                                              list(getattr(r, "ys_log_probs", None) or []), pomak + od))
+            po_dijelu.append(rijeci_toka(od, st))
         if tijek:
             tijek.javi(pomak + grupa[-1][1])
     return po_dijelu

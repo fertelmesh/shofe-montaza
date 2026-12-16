@@ -309,6 +309,16 @@ def test_transcribe_motor_parakeet_fp32(tmp_path):
     assert t["model"] == "parakeet-tdt-0.6b-v3" and t["obrada"]["kvantizacija"] == "fp32"
     assert t["obrada"]["dijelova_modela"] == 2 and t["words"]
     assert all(0.85 - 1e-6 <= w["s"] < w["e"] <= 12 for w in t["words"])
+    f = t["obrada"]["parakeet_faze"]       # M20.1c1
+    assert f["dekoder_poziva"] > 0 and f["niti"] == 2 and f["dek_niti"] == 2 and f["cjevovod"] is False
+    # brzina (dekoder s 1 niti, cjevovod): iste riječi
+    r = subprocess.run([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--motor", "parakeet",
+                        "--niti", "2", "--pk-dek-niti", "1", "--pk-cjevovod", "da"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    t2 = json.loads((proj / "transcript.json").read_text(encoding="utf-8"))
+    assert t2["words"] == t["words"]
+    assert t2["obrada"]["parakeet_faze"]["dek_niti"] == 1 and t2["obrada"]["parakeet_faze"]["cjevovod"] is True
 
 
 def test_whisper_obrada_ima_motor():
@@ -413,3 +423,71 @@ def test_mjerenje_pravilo_za_zadano():
            "pravilo_zadano": mj.pravilo_zadano({"skupno": wh, "parakeet": dobar})}
     rez["presuda"] = mj.presuda(rez)
     assert "Pravilo za zadano (M7.5b4, parakeet): ispunjeno na ovom sustavu" in mj.tablica(rez)
+
+
+def test_onnx_asr_cjevovod_i_dek_niti_isti_tekst(tmp_path):
+    """M20.1c1: koder sljedećeg dijela u drugoj niti i dekoder s jednom niti daju posve iste riječi kao
+    serijski put kroz model.recognize; mjere (značajke, koder, dekoder, pozivi) se zapišu, napredak po dijelu."""
+    mapa = _lazni_fp32(tmp_path / "m")
+    audio = np.random.default_rng(3).normal(0, 0.1, 16000 * 12).astype(np.float32)
+    dijelovi = [(0.2, 2.5), (2.7, 6.0), (6.1, 8.0), (8.3, 11.9)]
+    serijski = parakeet.ucitaj(mapa, 2, "fp32")
+    assert serijski.cjevovod is False and serijski.dek_niti == 2
+    a = parakeet.prepoznaj_dijelove(serijski, audio, dijelovi, pomak=5.0)
+    javljeno = []
+    cijev = parakeet.ucitaj(mapa, 2, "fp32", dek_niti=1, cjevovod=True)
+    assert cijev.cjevovod is True and cijev.dek_niti == 1
+    b = parakeet.prepoznaj_dijelove(cijev, audio, dijelovi, pomak=5.0, tijek=NS(javi=javljeno.append))
+    assert a == b and all(a)
+    assert javljeno == [5.0 + do for _od, do in dijelovi]
+    for rec in (serijski, cijev):
+        m = parakeet.mjere(rec)
+        assert m["dekoder_poziva"] > 0 and m["koder_s"] >= 0 and m["znacajke_s"] >= 0
+    assert parakeet.mjere(cijev)["cjevovod"] is True and parakeet.mjere(cijev)["dek_niti"] == 1
+    # jedan dio: cjevovod se ne pali, rezultat isti
+    assert parakeet.prepoznaj_dijelove(cijev, audio, dijelovi[:1]) == parakeet.prepoznaj_dijelove(
+        serijski, audio, dijelovi[:1])
+
+
+def test_mjere_samo_za_onnx_asr():
+    assert parakeet.mjere(None) is None and parakeet.mjere(object()) is None
+
+
+def test_mjerenje_brzina_parakeeta_tablica():
+    """M20.1c1: mjerenje uspoređuje varijante samo za brzinu s „parakeet” na istom stroju i provjeri isti tekst."""
+    assert all(k in mj.POKUSI and k not in mj.NACINI for k in mj.BRZINA_PK)
+    assert mj.argumenti("parakeet-cjevovod") == ["--motor", "parakeet", "--pk-dek-niti", "1", "--pk-cjevovod", "da"]
+    f = {"znacajke_s": 2.0, "koder_s": 90.0, "dekoder_s": 20.0, "dekoder_poziva": 10000, "niti": 4, "dek_niti": 4,
+         "cjevovod": False, "parakeet_s": 115.0}
+    nac = {"parakeet": {"parakeet_faze": f},
+           "parakeet-dek1": {"parakeet_faze": dict(f, dekoder_s=10.0, dek_niti=1, parakeet_s=105.0)},
+           "parakeet-cjevovod": {"parakeet_faze": dict(f, dekoder_s=11.0, dek_niti=1, cjevovod=True,
+                                                       parakeet_s=92.0)}}
+    w = [{"w": "dobar", "s": 0.0}, {"w": "dan", "s": 0.5}]
+    bp = mj.brzina_parakeeta(nac, {"parakeet": w, "parakeet-dek1": w, "parakeet-cjevovod": w[:1]})
+    assert [r["nacin"] for r in bp] == ["parakeet", "parakeet-dek1", "parakeet-cjevovod"]
+    assert bp[0]["ms_po_pozivu"] == 2.0 and bp[0]["isti_tekst"] is None
+    assert bp[1]["ubrzanje"] == 1.095 and bp[1]["isti_tekst"] is True and bp[2]["isti_tekst"] is False
+    t = "\n".join(mj.tablica_brzine_parakeeta({"brzina_parakeeta": bp}))
+    assert "| parakeet-cjevovod | 4 (1) | da | 92 s |" in t and "**ne**" in t and "1,25×" in t
+    assert mj.brzina_parakeeta({"skupno": {}}, {}) is None
+
+
+def test_niti_parakeeta_fizicke_jezgre():
+    """M20.1c2: Parakeet fp32 = fizičke jezgre bez donje granice 4 (CI 4 vCPU: 2 niti 1,1–1,5× brže od 4)."""
+    import procesor
+    assert procesor.niti_parakeeta(4, 2) == 2          # CI: 4 vCPU = 2 fizičke
+    assert procesor.niti_parakeeta(4, 4) == 4          # 4 jezgre bez hyper-threadinga: kao prije
+    assert procesor.niti_parakeeta(12, 6) == 6 == procesor.broj_niti(12)   # laptop 6/12: isto kao prije
+    assert procesor.niti_parakeeta(4, None) == 2 and procesor.niti_parakeeta(1, None) == 1
+    assert procesor.niti_parakeeta(8, 16) == 4         # besmislen podatak → logičke // 2
+    cpuinfo = "".join(f"processor\t: {i}\nphysical id\t: 0\ncore id\t\t: {i // 2}\n\n" for i in range(4))
+    assert procesor._jezgre_linux(cpuinfo) == 2
+    assert procesor._jezgre_linux("processor : 0\n\nprocessor : 1\n") is None
+    f = procesor.fizicke_jezgre()
+    assert f is None or 1 <= f <= (os.cpu_count() or 1)
+    sys.path.insert(0, str(SCRIPTS))
+    import transcribe
+    assert transcribe.niti_parakeeta(NS(niti=3, pk_kvant="fp32")) == 3
+    assert transcribe.niti_parakeeta(NS(niti=None, pk_kvant="int8")) == transcribe.broj_niti()
+    assert transcribe.niti_parakeeta(NS(niti=None, pk_kvant="fp32")) == procesor.niti_parakeeta()

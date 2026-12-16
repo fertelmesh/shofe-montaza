@@ -398,7 +398,7 @@ def test_mjerenje_mreze():
         "--motor", "parakeet", "--bez-mreze"]
     wf = (ROOT / ".github" / "workflows" / "mjerenje.yml").read_text(encoding="utf-8")
     # FLEURS: Parakeet s mrežom i bez nje; sintetski glas: isto (ispuštene rečenice → ~0)
-    assert "|| 'skupno,parakeet,skupno-rjecnik,parakeet-bez-mreze,parakeet-mreza-bez-jezika' }}" in wf
+    assert "|| 'skupno,parakeet,skupno-rjecnik,parakeet-bez-mreze,parakeet-mreza-bez-jezika,parakeet-dek1,parakeet-cjevovod,parakeet-niti2' }}" in wf
     assert ("serijski,skupno,serijski-bez-popravka,skupno-bez-popravka,skupno-druga-biblioteka,parakeet,"
             "parakeet-bez-mreze,parakeet-mreza-bez-jezika\n") in wf
     assert "parakeet-mreza-bez-jezika" in mj.POKUSI and mj.argumenti("parakeet-mreza-bez-jezika") == [

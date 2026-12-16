@@ -1791,6 +1791,21 @@ def postavke_parakeeta(a):
             "izjednaci": not a.pk_bez_glasnoce}
 
 
+def niti_parakeeta(a):
+    """M20.1c2: niti Parakeeta fp32 = fizičke jezgre bez donje granice 4 (procesor.niti_parakeeta; `--niti`
+    nadjača). int8 (sherpa-onnx) nije mjeren → staro pravilo. Whisper u mreži ostaje na broj_niti."""
+    n = getattr(a, "niti", None)
+    if n and n > 0:
+        return n
+    return procesor.niti_parakeeta() if getattr(a, "pk_kvant", "fp32") == "fp32" else broj_niti()
+
+
+def brzina_parakeeta(a):
+    """M20.1c1: postavke koje mijenjaju samo brzinu Parakeeta fp32 (ne riječi, pa nisu u otisku nastavka)."""
+    c = getattr(a, "pk_cjevovod", None)
+    return {"dek_niti": getattr(a, "pk_dek_niti", None), "cjevovod": None if c is None else c == "da"}
+
+
 def imena_iz_rjecnika(a, words):
     """M7.5b4c2: Parakeet nema upit kao whisper — imena iz rječnika (rjecnik.txt + dodana + naučena, ili
     --prompt) poprave se u gotovom transkriptu po sličnosti. → (riječi, podaci za obrada.rjecnik ili None)."""
@@ -2017,8 +2032,9 @@ def drugi_slusatelj(a, audio, trajanje, niti, ispis=print, okolina=None, ucitaj=
         if not govor:
             return None
         mapa = parakeet.ensure_model(kvant=a.pk_kvant, ispis=ispis)
-        rec = (ucitaj or parakeet.ucitaj)(mapa, niti, a.pk_kvant)
-        words, _ = (prepoznaj or parakeet.transkribiraj)(audio, govor, niti, rec=rec, najvise=a.pk_dio,
+        pk_niti = niti_parakeeta(a)
+        rec = (ucitaj or parakeet.ucitaj)(mapa, pk_niti, a.pk_kvant)
+        words, _ = (prepoznaj or parakeet.transkribiraj)(audio, govor, pk_niti, rec=rec, najvise=a.pk_dio,
                                                         kvant=a.pk_kvant, rub=a.pk_rub, rez=a.pk_rez)
     except (Exception, SystemExit) as e:  # noqa: BLE001  (die() kod skidanja)
         ispis(f"Drugi slušatelj (Parakeet) nije uspio ({str(e)[:120] or type(e).__name__}) — transkript je "
@@ -2047,7 +2063,8 @@ def main_parakeet(a, proj, src):
     mapa_modela = parakeet.ensure_model(kvant=a.pk_kvant)
     audio, priprema = ucitaj_za_prepoznavanje(a, src)
     trajanje = len(audio) / SAMPLE_RATE
-    niti = a.niti if a.niti and a.niti > 0 else broj_niti()
+    niti = a.niti if a.niti and a.niti > 0 else broj_niti()      # whisper u sigurnosnoj mreži
+    pk_niti = niti_parakeeta(a)                                     # M20.1c2
     if a.jezik not in ("hr", "auto"):
         print(f"Napomena: Parakeet ne prima jezik (--jezik {a.jezik} se ne koristi) — sam ga prepozna.")
     duga = trajanje >= DUGA_OD
@@ -2071,7 +2088,7 @@ def main_parakeet(a, proj, src):
         dijelovi = [(0.0, trajanje)]
     n = len(dijelovi)
     print(f"Motor {parakeet.IME} ({a.pk_kvant}, pokus). Snimka {fmt_time(trajanje)[:-3]} · procesor "
-          f"{cpu.get('naziv') or '?'}, {niti} niti · govor {sum(b - x for x, b in govor) / 60:.1f} min.", flush=True)
+          f"{cpu.get('naziv') or '?'}, {pk_niti} niti · govor {sum(b - x for x, b in govor) / 60:.1f} min.", flush=True)
     javi_pocetak(dijelovi, gotovi, trajanje)
     pocetak = sum(dijelovi[i][1] - dijelovi[i][0] for i in gotovi)
     tijek = Tijek(trajanje, pocetak=pocetak) if duga else None
@@ -2082,11 +2099,11 @@ def main_parakeet(a, proj, src):
                 continue
             if rec is None:            # model se učita tek kad ima posla (sve spremljeno → bez učitavanja)
                 t1 = time.perf_counter()
-                rec = parakeet.ucitaj(mapa_modela, niti, a.pk_kvant)
+                rec = parakeet.ucitaj(mapa_modela, pk_niti, a.pk_kvant, **brzina_parakeeta(a))
                 ucitavanje_s = round(time.perf_counter() - t1, 1)
             t1 = time.perf_counter()
             isj = audio[int(round(od * SAMPLE_RATE)):int(round(do * SAMPLE_RATE))] if n > 1 else audio
-            words, info = parakeet.transkribiraj(isj, govor_u_dijelu(govor, od, do), niti, rec=rec, tijek=tijek,
+            words, info = parakeet.transkribiraj(isj, govor_u_dijelu(govor, od, do), pk_niti, rec=rec, tijek=tijek,
                                                  pomak=od, najvise=a.pk_dio, izjednaci=not a.pk_bez_glasnoce,
                                                  kvant=a.pk_kvant, rub=a.pk_rub, rez=a.pk_rez)
             dio = {"od": od, "do": do, "words": words, "dijelovi_modela": info["dijelovi"],
@@ -2108,6 +2125,7 @@ def main_parakeet(a, proj, src):
     words = sorted((w for d in redom for w in d["words"]), key=lambda w: (w["s"], w["e"]))
     dijelovi_modela = [x for d in redom for x in d["dijelovi_modela"]]
     mr = None
+    pk_mjere = parakeet.mjere(rec) if rec is not None else None   # M20.1c1: značajke / koder / dekoder
     if not a.bez_mreze and govor:
         rec = None                 # Parakeet (~2,8 GB) se pusti prije whispera: oba odjednom bi prešla 4 GB
         import gc
@@ -2126,7 +2144,7 @@ def main_parakeet(a, proj, src):
     if mr:
         sekundi += mr["ucitavanje_s"] + mr["whisper_s"] + mr.get("popravak_s", 0.0)
     brzina = trajanje / sekundi if sekundi > 0 else None
-    obrada = {"motor": "parakeet", "nacin": "skupno", "skupina": parakeet.SKUPINA, "uredaj": "cpu", "niti": niti,
+    obrada = {"motor": "parakeet", "nacin": "skupno", "skupina": parakeet.SKUPINA, "uredaj": "cpu", "niti": pk_niti,
               "trajanje_snimke": round(trajanje, 1), "sekundi": round(sekundi, 1),
               "brzina": round(brzina, 2) if brzina else None, "popravak": (mr or {}).get("popravak"), "dijelova": n,
               "nastavljeno": len(gotovi),
@@ -2138,6 +2156,7 @@ def main_parakeet(a, proj, src):
     obrada["priprema_zvuka"] = priprema
     obrada["vad_s"] = round(vad_sekundi, 1)          # M20.1a: faze transkripcije u lancu
     obrada["parakeet_s"] = round(sum(d["prepoznavanje_s"] for d in redom), 1)
+    obrada["parakeet_faze"] = pk_mjere
     zapisi_mjerno(obrada, govor)
     words = ocisti_bez_trajanja(words, obrada)
     obrada["ukupno_s"] = round(od_pocetka(), 1)   # M18.1c: cijeli korak (modeli, zvuk) za plan.py
@@ -2458,6 +2477,11 @@ def main():
                          "drugoj polovici dijela) | pohlepno (kad sljedeći komad ne stane) (pokus)")
     ap.add_argument("--pk-bez-glasnoce", action="store_true",
                     help="Parakeet/hibrid: ne izjednačuj glasnoću dijela (pokus)")
+    ap.add_argument("--pk-dek-niti", type=int, default=None,
+                    help="Parakeet fp32: niti za mali dekoder (zadano kao koder; mjerenje brzine, tekst isti)")
+    ap.add_argument("--pk-cjevovod", default=None, choices=("da", "ne"),
+                    help="Parakeet fp32: koder sljedećeg dijela radi dok se ovaj dekodira (mjerenje brzine, "
+                         "tekst isti)")
     ap.add_argument("--bez-rjecnika", action="store_true",
                     help="Parakeet/hibrid: ne popravljaj imena iz rječnika nakon transkripcije")
     ap.add_argument("--bez-mreze", action="store_true",

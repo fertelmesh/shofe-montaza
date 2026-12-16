@@ -2,6 +2,29 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-16 — M20.1c1/c2: Parakeet fp32 je 88–92 % koder; na 2 fizičke jezgre 2 niti su 1,1–1,5× brže od 4 (isti tekst) → Parakeet broji fizičke jezgre bez donje granice 4 (0.99.58)
+- **Pitanje (M20.1c):** sat epizode na sporom runneru (Xeon 8573C) 21,1 min do prvog prijedloga, transkripcija je 93 % Parakeet. Prije bilo kakve promjene točnosti: kamo ide vrijeme Parakeeta i što ga ubrzava **bez promjene teksta**?
+- **Metoda:** `parakeet.OnnxAsrRec` mjeri značajke (predobrada onnx-asra), koder (`asr._encode`) i dekoder (`asr._decode`: jedan mali ONNX poziv dekoder+joiner po okviru / tokenu) → `obrada.parakeet_faze`, lanac ispiše redak „Parakeet po dijelovima”. Varijante samo za brzinu (`mjerenje.yml` → `motori`, 10 min FLEURS hr, isti stroj, iza zadanog `parakeet`): `parakeet-dek1` (dekoder s 1 niti, `--pk-dek-niti 1`), `parakeet-cjevovod` (uz to koder sljedećeg dijela u drugoj niti dok se ovaj dekodira, `--pk-cjevovod da`), `parakeet-niti2` (`--niti 2`). Prije toga lokalno sintetski dekoder istih oblika (LSTM 2 × 640, joiner 1024/640 → 8198): 1,2–1,9 ms po pozivu na 2 vCPU.
+- **Rezultat (run 49844295008, PR #263):**
+
+  | prepoznavanje 10 min (s) | koder | dekoder (poziva, ms) | ukupno | ubrzanje | tekst |
+  |---|---|---|---|---|---|
+  | Linux EPYC 9V74 (Zen 4): parakeet, 4 niti | 75 | 6 (3153, 1,74) | 82 | 1,00× | – |
+  | dekoder 1 nit | 74 | 6 (1,87) | 80 | 1,02× | isti |
+  | cjevovod + dekoder 1 nit | 73 | 12 (3,90; preklopljeno) | 74 | 1,09× | isti |
+  | **2 niti** | **50** | 4 (1,17) | **55** | **1,49×** | isti |
+  | Windows EPYC 7763 (Zen 3): parakeet, 4 niti | 62 | 7 (3158, 2,22) | 70 | 1,00× | – |
+  | dekoder 1 nit | 59 | 7 | 67 | 1,05× | isti |
+  | cjevovod + dekoder 1 nit | 64 | 11 (preklopljeno) | 66 | 1,07× | isti |
+  | **2 niti** | **58** | 4 (1,39) | **63** | **1,11×** | isti |
+
+  WER svih varijanti isti (16,0 %), RAM isti (2,8–3,0 GB). Koder je 88–92 % prepoznavanja, dekoder 8–10 %, značajke < 1 %.
+- **Tumačenje:** runner ima 4 vCPU = 2 fizičke jezgre s hyper-threadingom; Shofeovo pravilo niti (`procesor.broj_niti`: fizičke jezgre, **barem 4**, iz M7.1 za whisper) daje Parakeetu 4 niti, pa dvije niti dijele isti AVX sklop jezgre i čekaju jedna drugu — na Zen 4 (AVX-512 kroz dvostruki 256-bitni put) jače nego na Zen 3. Dekoder i cjevovod donose samo 2–9 % jer je dekoder mali.
+- **Odluka (M20.1c2, 0.99.58):** Parakeet fp32 (`transcribe.py --motor parakeet` / auto za dugu snimku i drugi slušatelj reela) dobije `procesor.niti_parakeeta()` = **fizičke jezgre bez donje granice 4**. Fizičke jezgre `procesor.fizicke_jezgre()`: Linux parovi (physical id, core id) iz /proc/cpuinfo, Windows `GetLogicalProcessorInformationEx(RelationProcessorCore)` kroz ctypes, macOS `sysctl hw.physicalcpu`; nepoznato → logičke // 2. Laptop s ≥ 4 fizičke jezgre dobije isto kao prije (npr. 6 / 12 → 6), 4 jezgre bez hyper-threadinga ostaju na 4; mijenja se samo stroj s 2–3 fizičke jezgre (CI runner, slabi laptop). Whisper u mreži, int8 i hibrid ostaju na `broj_niti` (nemjereno). `--pk-dek-niti` i `--pk-cjevovod` ostaju kao mjerni prekidači (zadano isključeni: dobitak ≤ 9 %, a cjevovod drži dva dijela zvuka i izlaz kodera u memoriji). `--niti` i dalje nadjača sve.
+- **Očekivano na lancu:** transkripcija za 60 min na Xeonu 8573C 10,3 min, od toga Parakeet ~9,6 — ako je 8573C kao 9V74 (oba AVX-512, M17.2d2f isti razred), ~3 min manje → do prvog prijedloga ~18 min ✅. Provjera: lanac 15 min u istom PR-u ispisuje niti i faze; M20.1c3 čita lanac 60 min.
+- **Alternative:** (a) cjevovod / dekoder s 1 niti zadano — 2–9 %, isti tekst, ali dodatna nit i memorija; ostaje mjerni prekidač; (b) int8 koder (istupakov / sherpa) — ~6 bodova WER-a (M7.5b3), odbačeno; int8 **po kanalu** iz fp32 kodera nije mjeren (kandidat ako cilj i dalje ne prođe); (c) skupine dijelova (batch) — M7.5a: na procesoru 1 najbrže; (d) psutil za fizičke jezgre — nije u proizvodu (nova ovisnost za jednu brojku); (e) granica 2 niti i za poluglas / govornike — poluglas na 9V74 2 niti ≈ 4 (M17.2d2f: 20,2 ↔ 22,2 s / min), govornici (4,9 min na 8573C) nemjereni → zaseban zadatak.
+- **Nova ovisnost:** nema. Izvori: onnxruntime niti i SMT https://onnxruntime.ai/docs/performance/tune-performance/threading.html ; GetLogicalProcessorInformationEx https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getlogicalprocessorinformationex ; onnx-asr TDT dekodiranje (Python petlja po okviru) https://github.com/istupakov/onnx-asr ; run https://github.com/fertelmesh/shofe-montaza/actions/runs/49844295008 .
+
 ## 2026-12-16 — M20.1b5b: epizoda iz auta od 60 min s bučnim diktafonom (10 dB) — sve provjere lanca ✅ na oba runnera, do prvog prijedloga Windows 12,9 / Linux 19,9 min ✅; buka košta ~0,7–1,0 min karte (mjerenje, proizvod isti 0.99.57)
 - **Mjerenje:** `lanac.yml` ručno na grani PR-a #261 (run 49796097213, 0.99.57): 60 min FLEURS hr, kamere u autu 0 dB, **diktafon u buci auta 10 dB** (DEMAND TCAR mikrofon 13), Parakeet fp32, veliki poluglas. Prvi put cijela epizoda od sat vremena ide putem „govor u buci” (M19) na sva tri koraka (provjera iz #261: transkripcija, govornici, nastupi — tutnjava +23 dB).
 - **Rezultat i usporedba na istom procesoru** (čist diktafon: 0.99.42 run 49044524669 na 9V45, 0.99.56 run 49699359363 na 9V74):

@@ -14,8 +14,9 @@ u %LOCALAPPDATA%/Shofe/transkripcija.json i transcribe.py je odonda koristi sam 
 M17.2d2f: `int8_ubrzanje` — ima li procesor VNNI (int8 množenje u jednoj instrukciji), za ispis uz mjerenje
 velikog modela poluglasa (onnxruntime, int8). Brzina tog modela ovisi o generaciji procesora (CI, isti kod, 4 vCPU:
 AMD Zen 5 11,5 s, Intel Xeon 6975P 17 s, AMD Zen 4 / Xeon 8573C 22–23 s, AMD Zen 3 bez VNNI-ja ~30 s po minuti
-zvuka), više nego o samom VNNI-ju. `broj_niti` — isto pravilo niti za whisper, Parakeet i veliki model poluglasa
-(2 niti = 4 niti na 4 vCPU = 2 fizičke jezgre: broje se fizičke).
+zvuka), više nego o samom VNNI-ju. `broj_niti` — isto pravilo niti za whisper i veliki model poluglasa
+(2 niti = 4 niti na 4 vCPU = 2 fizičke jezgre: broje se fizičke). M20.1c2: Parakeet fp32 `niti_parakeeta` —
+fizičke jezgre bez donje granice 4 (na 2 fizičke jezgre 2 niti su brže od 4).
 
   python procesor.py          ispiše procesor, biblioteku i VNNI
 """
@@ -102,6 +103,79 @@ def broj_niti(logickih=None):
     od logičkih). faster-whisper sam uzme 4; laptop sa 6–8 jezgri tako ostaje napola prazan (M7.1)."""
     n = logickih if logickih is not None else (os.cpu_count() or 4)
     return max(1, min(n, max(4, n // 2)))
+
+
+def _jezgre_linux(tekst=None):
+    """Fizičke jezgre iz /proc/cpuinfo: različiti parovi (physical id, core id) → broj ili None."""
+    try:
+        tekst = tekst if tekst is not None else Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    parovi, fid, cid = set(), None, None
+    for line in tekst.splitlines() + [""]:
+        k, _, v = line.partition(":")
+        k = k.strip()
+        if k == "physical id":
+            fid = v.strip()
+        elif k == "core id":
+            cid = v.strip()
+        elif not k:
+            if cid is not None:
+                parovi.add((fid, cid))
+            fid, cid = None, None
+    return len(parovi) or None
+
+
+def _jezgre_windows():
+    """Fizičke jezgre kroz GetLogicalProcessorInformationEx(RelationProcessorCore) → broj ili None."""
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    f = k32.GetLogicalProcessorInformationEx
+    f.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD)]
+    f.restype = wintypes.BOOL
+    duljina = wintypes.DWORD(0)
+    f(0, None, ctypes.byref(duljina))            # 0 = RelationProcessorCore; prvi poziv kaže veličinu
+    if not duljina.value:
+        return None
+    buf = ctypes.create_string_buffer(duljina.value)
+    if not f(0, buf, ctypes.byref(duljina)):
+        return None
+    n, pomak = 0, 0
+    while pomak + 8 <= duljina.value:              # zapis: Relationship (DWORD), Size (DWORD), ...
+        vel = int.from_bytes(buf.raw[pomak + 4:pomak + 8], "little")
+        if vel <= 0:
+            break
+        n += 1
+        pomak += vel
+    return n or None
+
+
+def fizicke_jezgre():
+    """Broj fizičkih jezgri (bez hyper-threadinga) ili None kad se ne može saznati (M20.1c2)."""
+    try:
+        if sys.platform.startswith("linux"):
+            return _jezgre_linux()
+        if sys.platform == "win32":
+            return _jezgre_windows()
+        if sys.platform == "darwin":
+            r = subprocess.run(["sysctl", "-n", "hw.physicalcpu"], capture_output=True, text=True, timeout=5)
+            return int(r.stdout.strip()) or None
+    except Exception:  # noqa: BLE001 — samo procjena niti; bez nje vrijedi logičke // 2
+        return None
+    return None
+
+
+def niti_parakeeta(logickih=None, fizickih="?"):
+    """M20.1c2: niti za Parakeet fp32 (onnxruntime) = fizičke jezgre, **bez** donje granice 4 iz broj_niti.
+    CI (4 vCPU = 2 fizičke jezgre, isti tekst): 2 niti 1,49× brže od 4 na EPYC 9V74, 1,11× na EPYC 7763 —
+    dvije niti na istoj jezgri (AVX) jedna drugoj smetaju. Laptop s ≥ 4 fizičke jezgre dobije isto kao prije;
+    4 jezgre bez hyper-threadinga ostaju na 4 (prepoznato), a nepoznato → logičke // 2."""
+    n = logickih if logickih is not None else (os.cpu_count() or 4)
+    f = fizicke_jezgre() if fizickih == "?" else fizickih
+    if not f or f > n:
+        f = n // 2
+    return max(1, min(n, f))
 
 
 def _zastavice_linux():

@@ -829,3 +829,15 @@ def test_provjera_puta_u_buci(tmp_path):
     [p] = ML.provjera_puta_u_buci(bucno, tmp_path, {"transkripcija", "nastupi"})
     assert p["ok"] and p["opis"].startswith("nastupi da")
     assert ML.provjera_puta_u_buci(bucno, tmp_path, set()) == []
+
+
+def test_parakeet_faze_txt(tmp_path):
+    """M20.1c1: redak loga s vremenom kodera i dekodera Parakeeta."""
+    p = tmp_path / "transcript.json"
+    p.write_text(json.dumps({"obrada": {"parakeet_faze": {"znacajke_s": 3.2, "koder_s": 410.0, "dekoder_s": 60.0,
+                                                          "dekoder_poziva": 40000, "niti": 4, "dek_niti": 1,
+                                                          "cjevovod": True}}}), encoding="utf-8")
+    t = ML.parakeet_faze_txt(p)
+    assert "koder 410 s" in t and "dekoder 60 s (40000 poziva, 1.50 ms)" in t and "cjevovod" in t
+    p.write_text(json.dumps({"obrada": {"motor": "whisper"}}), encoding="utf-8")
+    assert ML.parakeet_faze_txt(p) is None and ML.parakeet_faze_txt(tmp_path / "nema.json") is None
