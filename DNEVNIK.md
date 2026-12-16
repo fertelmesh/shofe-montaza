@@ -2586,4 +2586,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - **M20.1 pokrenut odmah:** `lanac.yml` ručno na main (0.99.56), isti ulazi kao 49044524669 (60 min FLEURS u autu 0 dB, Parakeet, veliki poluglas) → run 49699359363 (~1 h 45 min).
 - Testovi: samo dokumenti (ROADMAP, ODLUKE, DNEVNIK); CI testovi Linux + Windows: u PR-u.
 - Za Marka: ništa novo (#253 i dalje vrijedi).
-- PR #PR. Sljedeće: M20.1 (pročitati run 49699359363), M20.2a.
+- PR #254. Sljedeće: M20.1 (pročitati run 49699359363), M20.2a.
