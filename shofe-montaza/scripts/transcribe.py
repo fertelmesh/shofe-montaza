@@ -1791,6 +1791,12 @@ def postavke_parakeeta(a):
             "izjednaci": not a.pk_bez_glasnoce}
 
 
+def brzina_parakeeta(a):
+    """M20.1c1: postavke koje mijenjaju samo brzinu Parakeeta fp32 (ne riječi, pa nisu u otisku nastavka)."""
+    c = getattr(a, "pk_cjevovod", None)
+    return {"dek_niti": getattr(a, "pk_dek_niti", None), "cjevovod": None if c is None else c == "da"}
+
+
 def imena_iz_rjecnika(a, words):
     """M7.5b4c2: Parakeet nema upit kao whisper — imena iz rječnika (rjecnik.txt + dodana + naučena, ili
     --prompt) poprave se u gotovom transkriptu po sličnosti. → (riječi, podaci za obrada.rjecnik ili None)."""
@@ -2082,7 +2088,7 @@ def main_parakeet(a, proj, src):
                 continue
             if rec is None:            # model se učita tek kad ima posla (sve spremljeno → bez učitavanja)
                 t1 = time.perf_counter()
-                rec = parakeet.ucitaj(mapa_modela, niti, a.pk_kvant)
+                rec = parakeet.ucitaj(mapa_modela, niti, a.pk_kvant, **brzina_parakeeta(a))
                 ucitavanje_s = round(time.perf_counter() - t1, 1)
             t1 = time.perf_counter()
             isj = audio[int(round(od * SAMPLE_RATE)):int(round(do * SAMPLE_RATE))] if n > 1 else audio
@@ -2108,6 +2114,7 @@ def main_parakeet(a, proj, src):
     words = sorted((w for d in redom for w in d["words"]), key=lambda w: (w["s"], w["e"]))
     dijelovi_modela = [x for d in redom for x in d["dijelovi_modela"]]
     mr = None
+    pk_mjere = parakeet.mjere(rec) if rec is not None else None   # M20.1c1: značajke / koder / dekoder
     if not a.bez_mreze and govor:
         rec = None                 # Parakeet (~2,8 GB) se pusti prije whispera: oba odjednom bi prešla 4 GB
         import gc
@@ -2138,6 +2145,7 @@ def main_parakeet(a, proj, src):
     obrada["priprema_zvuka"] = priprema
     obrada["vad_s"] = round(vad_sekundi, 1)          # M20.1a: faze transkripcije u lancu
     obrada["parakeet_s"] = round(sum(d["prepoznavanje_s"] for d in redom), 1)
+    obrada["parakeet_faze"] = pk_mjere
     zapisi_mjerno(obrada, govor)
     words = ocisti_bez_trajanja(words, obrada)
     obrada["ukupno_s"] = round(od_pocetka(), 1)   # M18.1c: cijeli korak (modeli, zvuk) za plan.py
@@ -2458,6 +2466,11 @@ def main():
                          "drugoj polovici dijela) | pohlepno (kad sljedeći komad ne stane) (pokus)")
     ap.add_argument("--pk-bez-glasnoce", action="store_true",
                     help="Parakeet/hibrid: ne izjednačuj glasnoću dijela (pokus)")
+    ap.add_argument("--pk-dek-niti", type=int, default=None,
+                    help="Parakeet fp32: niti za mali dekoder (zadano kao koder; mjerenje brzine, tekst isti)")
+    ap.add_argument("--pk-cjevovod", default=None, choices=("da", "ne"),
+                    help="Parakeet fp32: koder sljedećeg dijela radi dok se ovaj dekodira (mjerenje brzine, "
+                         "tekst isti)")
     ap.add_argument("--bez-rjecnika", action="store_true",
                     help="Parakeet/hibrid: ne popravljaj imena iz rječnika nakon transkripcije")
     ap.add_argument("--bez-mreze", action="store_true",

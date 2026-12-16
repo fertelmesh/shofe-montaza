@@ -170,6 +170,21 @@ def faze_transkripcije(path, ukupno_s):
     return faze
 
 
+def parakeet_faze_txt(path):
+    """M20.1c1: redak loga — vrijeme Parakeeta fp32 po dijelovima modela (značajke, koder, dekoder i poziva
+    dekodera); None bez zapisa (int8, whisper)."""
+    try:
+        f = (_load(path).get("obrada") or {}).get("parakeet_faze")
+    except (OSError, ValueError):
+        return None
+    if not f or not f.get("dekoder_poziva"):
+        return None
+    ms = f["dekoder_s"] * 1000 / f["dekoder_poziva"]
+    return (f"Parakeet po dijelovima: značajke {f['znacajke_s']:.0f} s, koder {f['koder_s']:.0f} s, dekoder "
+            f"{f['dekoder_s']:.0f} s ({f['dekoder_poziva']} poziva, {ms:.2f} ms) · niti {f.get('niti')} / dekoder "
+            f"{f.get('dek_niti')}" + (" · cjevovod" if f.get("cjevovod") else ""))
+
+
 def faze_iz_ispisa(line):
     """„Vrijeme rendera: lica 56.7 s, kodiranje 4:47 min" (render.py, M7.3d2) → {"lica": 56.7, "kodiranje": 287}."""
     out = {}
@@ -937,6 +952,9 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
             if ft:
                 k["faze"] = ft
                 ispis("   faze: " + ", ".join(f"{f} {v:.0f} s" for f, v in ft.items()), flush=True)
+            pf = parakeet_faze_txt(proj / "transcript.json")
+            if pf:
+                ispis("   " + pf, flush=True)
         if ime == "analiza" and k["ok"] and ref.get("teme"):
             ispis(f"   teme iz reference u analiza.json: {upisi_teme(ref, proj)} (kao Claude u koraku 5)", flush=True)
         if ime == "plan" and k["ok"] and ref.get("oznake"):
