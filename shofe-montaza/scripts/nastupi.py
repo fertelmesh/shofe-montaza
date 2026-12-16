@@ -113,6 +113,50 @@ def probabilities(samples, at, prozor=PROZOR, korak=KORAK):
     return out
 
 
+# ---------------------------------------------------------------- M20.1b2: zvuk za model glazbe u buci auta
+# U autu u vožnji tutnjava motora i ceste (ispod 250 Hz) nadjača sve ostalo: model glazbe tada vidi „vozilo”, a
+# vjerojatnost glazbe u pjesmi padne ispod praga (lanac 15 min s diktafonom na 10 dB DEMAND TCAR: 0 pjesama;
+# lokalno sintetska unutrašnjost 10 dB 0,86 → 0,45, 0 dB 0,20 → nema pjesme). Kao transkripcija (M7.5d2) i
+# govornici (M19.1b4b): **samo kad tutnjava nadjača govor** (transcribe.tutnjava_db ≥ TUTNJAVA_PRAG_DB) model
+# sluša filtar niskih 200 Hz + spektralno oduzimanje stacionarne buke (govornici.ocisti_spektar) + razinu glasnog
+# dijela −23 dBFS (bez razine filtar ostavi tih zvuk: 0 dB 0,34). Isto lokalno: 10 dB 0,45 → 0,76, 0 dB 0,20 → 0,71;
+# čista snimka se ne mijenja (isti objekt). SHOFE_NASTUPI_PRIPREMA=0 = bez pripreme (mjerenje „prije”).
+PRIPREMA_CILJ_DBFS = -23.0
+
+
+def _priprema_ukljucena():
+    import os
+    return os.environ.get("SHOFE_NASTUPI_PRIPREMA", "").strip().lower() not in ("0", "ne", "false", "off")
+
+
+def pripremi_zvuk(src, samples, ucitaj=None):
+    """Zvuk za model glazbe → (zvuk, podaci ili None). Bez jake tutnjave (ili uz SHOFE_NASTUPI_PRIPREMA=0) vrati
+    isti objekt `samples`. `ucitaj(src, sr, filtar)` = transcribe.load_audio (testovi ga zamijene)."""
+    import math
+    import govornici as G
+    import transcribe as T
+    if not _priprema_ukljucena():
+        return samples, None
+    x = samples.astype(np.float32) / 32768.0 if samples.dtype == np.int16 else np.asarray(samples, np.float32)
+    tut = T.tutnjava_db(x, SR)
+    if tut is None or tut < T.TUTNJAVA_PRAG_DB:
+        return samples, None
+    z = (ucitaj or T.load_audio)(src, SR, T.filtar_niskih(T.FILTAR_HZ))
+    z = G.ocisti_spektar(np.asarray(z, np.float32), SR)
+    podaci = {"tutnjava_db": round(float(tut), 1), "filtar_hz": T.FILTAR_HZ, "ciscenje": "spektar",
+              "pojacano_db": 0.0}
+    raz = T.razina_dbfs(z, SR)
+    if raz is not None:
+        poj = PRIPREMA_CILJ_DBFS - raz
+        vrh = float(np.percentile(np.abs(z), 99.99)) if len(z) else 0.0
+        if vrh > 0:
+            poj = min(poj, 20 * math.log10(0.99 / vrh))   # bez rezanja vrhova
+        if abs(poj) >= 0.5:
+            z = np.clip(z * np.float32(10 ** (poj / 20)), -1.0, 1.0).astype(np.float32)
+            podaci["pojacano_db"] = round(poj, 1)
+    return z, podaci
+
+
 # ---------------------------------------------------------------- od vjerojatnosti do pjesama
 
 def _median(v, k=5):
@@ -422,9 +466,13 @@ def detect(proj, a):
     trajanje = float(pj.get("duration") or len(samples) / SR)
     model = ensure_model()
     print(f"Tražim glazbu u {fmt_time(trajanje)} zvuka ...")
+    zvuk, priprema = pripremi_zvuk(src, samples)
+    if priprema:
+        print(f"Zvuk za model glazbe: jaka tutnjava (motor, cesta: +{priprema['tutnjava_db']:.0f} dB iznad govora) → "
+              f"filtar niskih {priprema['filtar_hz']} Hz i čišćenje buke (zvuk videa ostaje isti).", flush=True)
     at = tagger(model, a.dretve)
-    P = probabilities(samples, at)
-    found = [refine_edges(f, samples, at, trajanje) for f in find_songs(P, trajanje, min_len=a.min, prag=a.prag)]
+    P = probabilities(zvuk, at)
+    found = [refine_edges(f, zvuk, at, trajanje) for f in find_songs(P, trajanje, min_len=a.min, prag=a.prag)]
     words = load_json(proj / "transcript.json")["words"] if (proj / "transcript.json").exists() else []
     for f in found:
         f["od"], f["do"] = snap_to_words(f["od"], f["do"], words, trajanje)
@@ -434,6 +482,7 @@ def detect(proj, a):
         "model": {MODEL: MODEL_LIC},
         "trajanje": round(trajanje, 2),
         "postavke": {"min": a.min, "prag": a.prag, "prozor": PROZOR, "korak": KORAK},
+        "priprema": priprema,   # M20.1b2: None = model je slušao izvorni zvuk
         "nastupi": merge_detection(old, found),
         "krivulja": {"govor": [round(float(v), 2) for v in P[:, 0]],
                      "glazba": [round(float(v), 2) for v in np.maximum(P[:, 1], P[:, 2])]},
