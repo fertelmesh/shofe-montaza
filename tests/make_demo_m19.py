@@ -1,0 +1,314 @@
+"""Demo za pregled prekretnice M19 (govornik i tekst u buci auta; titl po govorniku s pravim prepoznavanjem) → demo/.
+
+  python tests/make_demo_m19.py                  sve (~1 min; bez interneta, bez modela, bez Claudea)
+  python tests/make_demo_m19.py --radna MAPA     radna mapa ostaje (za provjeru)
+  python tests/make_demo_m19.py pokreni AMI RAD [--minuta 8 --broj 4]   (CI, demo_m19.yml) Shofe prije i sada
+  python tests/make_demo_m19.py zvuk AMI RAD --izlaz MAPA               (CI) izbor isječka → Opus + podaci → log
+  python tests/make_demo_m19.py uvoz LOG                                log posla → tests/fixtures/demo_m19/
+
+Sve u demu je PRAVI razgovor i PRAVI rezultat alata, spremljen u tests/fixtures/demo_m19/:
+- zvuk: sastanak AMI Meeting Corpus EN2002a (četiri osobe, Mix-Headset; CC BY 4.0) s bukom auta DEMAND TCAR
+  (CC BY 4.0) na 10 dB u govornom pojasu (`make_buka_auta.py`, isto kao posao `asr` u `govornici.yml`), prvih
+  `--minuta` minuta; izrezan u CI-ju (`demo_m19.yml`) jer poslužitelj AMI-ja iz agentova okruženja nije dostupan;
+- tekst: transcribe.py (whisper large-v3-turbo, `--jezik en`, kao posao `asr`) — riječi koje Shofe stvarno napiše;
+- govornici: govornici.py `--broj 4` (podcast iz auta se radi s `--broj`, SKILL.md);
+- „prije” = isti Shofe s prekidačima koji vraćaju ponašanje do 0.99.48 (početak M19): grupiranje bez zamjene,
+  bez pravila različitih, bez filtra niskih / čišćenja za govornike, bez dopune propuštenog govora, Silero na
+  neočišćenom zvuku (`PRIJE`); „sada” = 0.99.56 zadano.
+- pravi govornik svake napisane riječi: poravnanje s ručnim oznakama AMI-ja (`mjerenje_govornika.poravnaj_asr`,
+  isto kao mjerenje M19.2); riječ bez para u blizini nikoga je siva.
+Isječak bira `izaberi` (u CI-ju): ~30–40 s s barem tri govornika u kojem je razlika prije → sada najveća. To je
+najbolji dio, ne prosjek — prosjek prvih minuta je u `ukupno` (i na kartici), prosjek mjerenja na kartici M19.
+"""
+import argparse
+import gzip
+import hashlib
+import html as _html
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "shofe-montaza" / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(ROOT / "tests"))
+import make_demo_m18 as M18  # noqa: E402
+
+FIX = ROOT / "tests" / "fixtures" / "demo_m19"
+ZVUK = FIX / "razgovor.opus"
+PODACI = FIX / "razgovor.json.gz"
+SR = M18.SR
+DULJINA = 35.0
+IZVOR = ("AMI Meeting Corpus (University of Edinburgh i partneri; https://groups.inf.ed.ac.uk/ami/corpus/), "
+         "Mix-Headset i ručne oznake riječi 1.6.2, CC BY 4.0; buka auta DEMAND TCAR (Thiemann, Ito, Vincent "
+         "2013; https://zenodo.org/records/1227121), CC BY 4.0, 10 dB u govornom pojasu")
+OD, DO = "=== DEMO M19 ZVUK POCETAK ===", "=== DEMO M19 ZVUK KRAJ ==="
+POD_OD, POD_DO = "=== DEMO M19 PODACI POCETAK ===", "=== DEMO M19 PODACI KRAJ ==="
+VERZIJE = ("prije", "sada")
+# ponašanje do 0.99.48 (početak M19); 0.99.54 (prozori ≤ 30 s mreže) i 0.99.56 (samo Parakeet) whisper ne mijenjaju
+PRIJE = {"SHOFE_GOVORNICI_GRUPIRANJE": "staro",     # 0.99.49 zamjena skupina
+         "SHOFE_GOVORNICI_RAZLICITI": "0",          # 0.99.51 mali govornik u buci
+         "SHOFE_GOVORNICI_PRIPREMA": "0",           # 0.99.52 filtar niskih + čišćenje za segmentaciju
+         "SHOFE_GOVORNICI_DOPUNA": "0",             # 0.99.53 dopuna propuštenog govora
+         "SHOFE_PREPOZNAVANJE_BUKA": "0"}           # 0.99.55 Silero na očišćenom zvuku
+ENV = {"prije": PRIJE, "sada": {}}
+
+
+def _mg():
+    import mjerenje_govornika as MG
+    return MG
+
+
+# ============================================================================ CI: Shofe prije i sada
+def pokreni(ami, rad, minuta=8.0, broj=4, jezik="en"):
+    """Za svaku verziju: projekt iz prvih `minuta` govor.wav, govornici.py --broj i transcribe.py (kao posao `asr`,
+    ali govornici na istom izrezu), s prekidačima verzije. rad/<verzija>/{govornici.json, transcript.json, vrijeme}."""
+    MG = _mg()
+    ami, rad = Path(ami), Path(rad)
+    out = {}
+    for v in VERZIJE:
+        proj = MG.asr_projekt(ami, rad / v, minuta)
+        t0 = time.time()
+        gov, sek_g, _ = MG.pokreni(proj, broj, env=ENV[v])
+        if not (proj / "transcript.json").exists():
+            t1 = time.time()
+            subprocess.run([sys.executable, str(SCRIPTS / "transcribe.py"), str(proj), "--jezik", jezik,
+                            "--bez-rjecnika"], check=True, env={**os.environ, "PYTHONUTF8": "1", **ENV[v]})
+            sek_t = time.time() - t1
+        else:
+            sek_t = None
+        out[v] = {"govornici_s": round(sek_g, 1), "prepoznavanje_s": round(sek_t, 1) if sek_t else None,
+                  "ukupno_s": round(time.time() - t0, 1), "govornika": len({o["govornik"] for o in gov["odsjecci"]})}
+        print(f"{v}: {out[v]}", flush=True)
+    (rad / "vrijeme.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    return out
+
+
+# ============================================================================ ocjena (CI i lokalno, bez modela)
+def _ref(r):
+    return {"t": _html.unescape(r["t"]), "s": float(r["s"]), "e": float(r["e"]), "govornik": str(r["govornik"])}
+
+
+def poravnaj(rijeci, asr):
+    """Riječi prepoznavanja s pravim govornikom (`_ref`, „?” = nitko blizu) i skup pogođenih riječi reference
+    (indeksi u poretku po (s, e))."""
+    ws, pog, _ = _mg().poravnaj_asr(asr, rijeci)
+    return ws, pog
+
+
+def mapa_govornika(rijeci, odsjecci):
+    """{G iz govornici.py: stvarni govornik po većini riječi reference}."""
+    return M18.mapa_govornika(rijeci, odsjecci)
+
+
+def skupine(ws, odsjecci):
+    import govornici
+    import titlovi
+    sa = govornici.assign_words([dict(w) for w in ws], odsjecci) if odsjecci else [dict(w) for w in ws]
+    return titlovi.group_words(sa, "izostavi")
+
+
+def ocjena(rijeci, asr, odsjecci, mapa=None):
+    """Isti prozor: napisano (riječi reference bez poštapalica koje prepoznavanje napiše), govornik točan (riječi
+    reference čiji odsječak govornici.py pripada pravom čovjeku, po `mapa`), titlovi i miješani (jedinica s riječima
+    ≥ 2 stvarna govornika; „?” se ne broji), riječi u tuđem titlu."""
+    MG = _mg()
+    rijeci = sorted((_ref(r) for r in rijeci), key=lambda r: (r["s"], r["e"]))
+    mapa = mapa if mapa is not None else mapa_govornika(rijeci, odsjecci)
+    ws, pog = poravnaj(rijeci, asr)
+    pravi = [i for i, r in enumerate(rijeci) if MG._norm_rijec(r["t"]) not in MG.POSTAPALICE]
+    napisano = sum(i in pog for i in pravi)
+    sa = M18.s_govornicima(rijeci, odsjecci)
+    tocnih = sum(mapa.get(w.get("g")) == w["_ref"] for w in sa)
+    bez = sum(not w.get("g") for w in sa)
+    gr = skupine(ws, odsjecci)
+    jed = M18.jedinice(gr)
+    mij = tudih = 0
+    for j in jed:
+        refs = [w["_ref"] for w in j if w["_ref"] != "?"]
+        if not refs:
+            continue
+        vecina = max(sorted(set(refs)), key=refs.count)
+        mij += len(set(refs)) > 1
+        tudih += sum(r != vecina for r in refs)
+    return {"rijeci": len(pravi), "napisano": napisano, "rijeci_svih": len(rijeci), "tocan_govornik": tocnih,
+            "bez_govornika": bez, "asr_rijeci": len(ws), "titlova": len(gr), "jedinica": len(jed),
+            "mijesanih": mij, "tudih_rijeci": tudih,
+            "s_crticom": sum(len({w.get("_gt") for w in g}) == 2 and all(w.get("_gt") for w in g) for g in gr)}
+
+
+def _pc(a, b):
+    return round(100.0 * a / b, 1) if b else None
+
+
+def izrezi(rijeci, asr, odsjecci, od, do):
+    """Riječi reference, riječi prepoznavanja (po početku) i odsječci u [od, do], pomaknuti na 0."""
+    rw, ods = M18.izrezi_podatke(rijeci, odsjecci, od, do)
+    aw = [{"t": (w.get("w") if w.get("w") is not None else w.get("t", "")).strip(),
+           "s": round(float(w["s"]) - od, 3), "e": round(min(float(w["e"]), do) - od, 3)}
+          for w in asr if od - 1e-6 <= float(w["s"]) < do]
+    return rw, [w for w in aw if w["t"]], ods
+
+
+def bodovi(o):
+    """Koliko je „sada” bolje od „prije” na isječku: napisane riječi + ½ riječi s točnim govornikom + 3 × manje
+    miješanih titlova."""
+    p, s = o["prije"], o["sada"]
+    return (s["napisano"] - p["napisano"]) + 0.5 * (s["tocan_govornik"] - p["tocan_govornik"]) + \
+        3 * (p["mijesanih"] - s["mijesanih"])
+
+
+def izaberi(rijeci, verzije, duljina=DULJINA, do_s=None):
+    """Isječak (od, do) ~duljina s (± 5 s), početak i kraj u tišini, ≥ 3 stvarna govornika i ≥ 40 riječi, s
+    najviše `bodovi`. `verzije` = {v: {"asr": [...], "odsjecci": [...], "mapa": {...}}}."""
+    gr = M18.granice([r for r in rijeci if do_s is None or float(r["e"]) <= do_s])
+    poceci, krajevi = [a for a, _ in gr], [k for _, k in gr]
+    naj = None
+    for od in poceci:
+        kand = [k for k in krajevi if duljina - 5 <= k - od <= duljina + 5]
+        if not kand:
+            continue
+        do = min(kand, key=lambda k: abs(k - od - duljina))
+        o = {}
+        for v, x in verzije.items():
+            rw, aw, ods = izrezi(rijeci, x["asr"], x["odsjecci"], od, do)
+            if len(rw) < 40 or len({r["govornik"] for r in rw}) < 3:
+                break
+            o[v] = ocjena(rw, aw, ods, x["mapa"])
+        if len(o) < len(verzije):
+            continue
+        b = bodovi(o)
+        if naj is None or b > naj[0]:
+            naj = (b, od, do, o)
+    if naj is None:
+        raise SystemExit("nema isječka s barem 3 govornika i 40 riječi")
+    b, od, do, o = naj
+    return {"od": round(od, 3), "do": round(do, 3), "bodova": round(b, 1), **o}
+
+
+# ============================================================================ zvuk (CI) i uvoz (lokalno)
+def zvuk(ami, rad, izlaz, sastanak="EN2002a", ispis=print, od_do=None, minuta=8.0):
+    """ami/<snimka> (s bukom) + rad/<verzija>/ (pokreni) → izbor isječka, izlaz/razgovor.opus (zvuk u buci) +
+    razgovor.json.gz (isječak: riječi reference, po verziji riječi prepoznavanja i odsječci; i cijeli izrez za
+    lokalni izbor i prosjek), oboje base64 u ispis."""
+    ami, rad, izlaz = Path(ami), Path(rad), Path(izlaz)
+    izlaz.mkdir(parents=True, exist_ok=True)
+    ref = json.loads((ami / "referenca.json").read_text(encoding="utf-8"))
+    ver = {}
+    do_s = float(minuta) * 60
+    for v in VERZIJE:
+        tr = json.loads((rad / v / "transcript.json").read_text(encoding="utf-8"))
+        g = json.loads((rad / v / "govornici.json").read_text(encoding="utf-8"))
+        asr = [{"t": (w.get("w") if w.get("w") is not None else w.get("t", "")).strip(), "s": round(float(w["s"]), 3),
+                "e": round(float(w["e"]), 3)} for w in tr.get("words") or []]
+        ver[v] = {"asr": [w for w in asr if w["t"]], "odsjecci": g.get("odsjecci", []),
+                  "postavke": g.get("postavke"), "obrada": {k: (tr.get("obrada") or {}).get(k)
+                                                            for k in ("priprema_zvuka", "sekundi", "ukupno_s")}}
+    rijeci = [_ref(r) for r in ref["rijeci"] if float(r["e"]) <= do_s]
+    for v, x in ver.items():
+        x["mapa"] = mapa_govornika(rijeci, x["odsjecci"])
+    ukupno = {v: ocjena(rijeci, x["asr"], x["odsjecci"], x["mapa"]) for v, x in ver.items()}
+    if od_do:
+        iz = {"od": od_do[0], "do": od_do[1], "bodova": None}
+        for v, x in ver.items():
+            rw, aw, ods = izrezi(rijeci, x["asr"], x["odsjecci"], *od_do)
+            iz[v] = ocjena(rw, aw, ods, x["mapa"])
+    else:
+        iz = izaberi(rijeci, ver, do_s=do_s)
+    od, do = max(0.0, iz["od"] - M18.RUB_PRIJE), min(do_s, iz["do"] + M18.RUB_POSLIJE)
+    out = izlaz / "razgovor.opus"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{od:.3f}", "-t", f"{do - od:.3f}",
+                    "-i", str((ami / "govor.wav").resolve()), "-ac", "1", "-ar", str(SR), "-c:a", "libopus",
+                    "-b:a", "40k", str(out.resolve())], check=True)
+    vrijeme = rad / "vrijeme.json"
+    d = {"sastanak": sastanak, "od": round(od, 3), "do": round(do, 3), "trajanje": round(do - od, 3),
+         "izvor": IZVOR, "shofe": (SCRIPTS.parent / "VERSION").read_text(encoding="utf-8").strip(),
+         "minuta": round(do_s / 60, 2), "izbor": {"bodova": iz["bodova"]},
+         "vrijeme": json.loads(vrijeme.read_text(encoding="utf-8")) if vrijeme.exists() else None,
+         "ukupno": ukupno, "isjecak": {v: iz[v] for v in VERZIJE}, "env_prije": PRIJE,
+         "cijeli": {"rijeci": rijeci, **{v: {k: x[k] for k in ("asr", "odsjecci", "mapa")} for v, x in ver.items()}}}
+    rw = None
+    for v, x in ver.items():
+        rw, aw, ods = izrezi(rijeci, x["asr"], x["odsjecci"], od, do)
+        d[v] = {"asr": aw, "odsjecci": ods, "mapa": x["mapa"], "postavke": x["postavke"], "obrada": x["obrada"],
+                "govornika": len({o["govornik"] for o in x["odsjecci"]})}
+    d["rijeci"] = rw
+    pod = izlaz / "razgovor.json.gz"
+    with gzip.open(pod, "wt", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False)
+    b = out.read_bytes()
+    ispis(f"{sastanak} {od:.2f}–{do:.2f} s ({do - od:.1f} s), bodova {iz['bodova']}; " + "; ".join(
+        f"{v}: napisano {iz[v]['napisano']}/{iz[v]['rijeci']}, govornik {iz[v]['tocan_govornik']}/"
+        f"{iz[v]['rijeci_svih']}, miješanih {iz[v]['mijesanih']}/{iz[v]['jedinica']}" for v in VERZIJE)
+        + f"; {len(b)} B, sha256 {hashlib.sha256(b).hexdigest()[:16]}", flush=True)
+    for v in VERZIJE:
+        u = ukupno[v]
+        ispis(f"  ukupno {v} ({d['minuta']} min): napisano {_pc(u['napisano'], u['rijeci'])} %, govornik točan "
+              f"{_pc(u['tocan_govornik'], u['rijeci_svih'])} % (bez govornika {u['bez_govornika']}), miješanih "
+              f"{u['mijesanih']}/{u['jedinica']}", flush=True)
+    M18._ispisi_b64(b, OD, DO, ispis)
+    M18._ispisi_b64(pod.read_bytes(), POD_OD, POD_DO, ispis)
+    return d
+
+
+def uvoz(log, zvuk_=ZVUK, podaci=PODACI):
+    """Log posla (gh api …/actions/jobs/N/logs) → tests/fixtures/demo_m19/razgovor.opus + razgovor.json.gz."""
+    tekst = Path(log).read_text(encoding="utf-8", errors="replace")
+    z, p = M18._iz_loga(tekst, OD, DO), M18._iz_loga(tekst, POD_OD, POD_DO)
+    if z is None or p is None:
+        sys.exit("u logu nema zvuka ili podataka demoa")
+    Path(zvuk_).parent.mkdir(parents=True, exist_ok=True)
+    Path(zvuk_).write_bytes(z)
+    Path(podaci).write_bytes(p)
+    return zvuk_, podaci
+
+
+def ucitaj(put=PODACI):
+    with gzip.open(put, "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "pokreni":
+        ap = argparse.ArgumentParser()
+        ap.add_argument("cmd")
+        ap.add_argument("ami")
+        ap.add_argument("rad")
+        ap.add_argument("--minuta", type=float, default=8.0)
+        ap.add_argument("--broj", type=int, default=4)
+        a = ap.parse_args()
+        pokreni(a.ami, a.rad, a.minuta, a.broj)
+        return
+    if len(sys.argv) > 1 and sys.argv[1] == "zvuk":
+        ap = argparse.ArgumentParser()
+        ap.add_argument("cmd")
+        ap.add_argument("ami", help="mapa make_buka_auta.py / make_ami_razgovor.py (govor.wav, referenca.json)")
+        ap.add_argument("rad", help="mapa `pokreni` (prije/, sada/)")
+        ap.add_argument("--izlaz", required=True)
+        ap.add_argument("--sastanak", default="EN2002a")
+        ap.add_argument("--od", type=float)
+        ap.add_argument("--do", type=float)
+        ap.add_argument("--minuta", type=float, default=8.0)
+        a = ap.parse_args()
+        zvuk(a.ami, a.rad, a.izlaz, a.sastanak, od_do=(a.od, a.do) if a.od is not None else None, minuta=a.minuta)
+        return
+    if len(sys.argv) > 1 and sys.argv[1] == "uvoz":
+        print(uvoz(sys.argv[2]))
+        return
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--radna", help="radna mapa (ostaje)")
+    a = ap.parse_args()
+    rad = Path(a.radna) if a.radna else Path(tempfile.mkdtemp(prefix="shofe_m19_"))
+    rad.mkdir(parents=True, exist_ok=True)
+    print(json.dumps(napravi_demo(rad, ucitaj()), ensure_ascii=False, indent=1))
+    if not a.radna:
+        shutil.rmtree(rad, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()
