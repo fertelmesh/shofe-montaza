@@ -72,7 +72,8 @@ def transkribiraj(proj, motor="auto", ispis=print):
     out = _pokreni(argv, ispis)
     redci = out.splitlines()
     # SHOFE_DIJAGNOZA=1 (M10.6): što je popravak rupa vidio i čuo — u log, uz zadnje retke
-    dijag = [x for x in redci[:-6] if "[rupa]" in x or "[kratka rupa]" in x]
+    dijag = [x for x in redci[:-6] if "[rupa]" in x or "[kratka rupa]" in x
+             or x.startswith(("Zvuk za prepoznavanje", "Govor u buci"))]   # M20.2b: put „govor u buci”
     ispis("\n".join("   " + x for x in dijag + redci[-6:]), flush=True)
     return time.perf_counter() - t0
 
@@ -325,6 +326,9 @@ def mjeri(reel, rad, motor="auto", transkribiraj=transkribiraj, ispis=print, bez
                 "motor": (t.get("obrada") or {}).get("motor") or t.get("model"),
                 "skriveno": (t.get("obrada") or {}).get("skriveno"),
                 "bez_trajanja": (t.get("obrada") or {}).get("bez_trajanja", 0)})
+    put = put_u_buci(t)
+    if put:
+        rez["put_u_buci"] = put
     kr = (t.get("obrada") or {}).get("kratke_rupe")
     if kr is not None:
         rez["kratke_rupe"] = ocijeni_kratke(kr.get("popis"), ref)
@@ -366,10 +370,29 @@ def _pc(x):
     return "–" if x is None else f"{100 * x:.0f} %"
 
 
+def put_u_buci(tr):
+    """M20.2b: je li transcribe.py išao putem „govor u buci” (filtar niskih uz jaku tutnjavu + VAD na očišćenom,
+    M19.2b2b) — iz `obrada.priprema_zvuka` u transcript.json. → {"tutnjava_db", "filtar_hz", "u_buci"} ili None."""
+    pr = ((tr or {}).get("obrada") or {}).get("priprema_zvuka")
+    if not pr:
+        return None
+    return {"tutnjava_db": pr.get("tutnjava_db"), "filtar_hz": pr.get("filtar_hz"), "u_buci": pr.get("u_buci")}
+
+
+def _opis_puta(put):
+    if not put:
+        return ""
+    tut = put.get("tutnjava_db")
+    tut = f"tutnjava {tut:+.0f} dB" if isinstance(tut, (int, float)) else "tutnjava ?"
+    if put.get("filtar_hz") and put.get("u_buci"):
+        return f" · govor u buci: da ({tut})"
+    return f" · govor u buci: ne ({tut}{', samo filtar' if put.get('filtar_hz') else ''})"
+
+
 def _sazetak(r):
     return (f"{r.get('ime', '?')}: pokušaja izbačeno {r['izbaceno']} / {r['pokusaja']} ({_pc(r['uhvaceno'])}), "
             f"krivo izbačenih misli {r['krivo']} / {r['zadrzanih']}, WER zadržano {_pc(r['wer_zadrzano'])} "
-            f"(bez izbacivanja {_pc(r['wer_sve'])}) {'✅' if r['prolazi'] else '❌'}")
+            f"(bez izbacivanja {_pc(r['wer_sve'])}) {'✅' if r['prolazi'] else '❌'}{_opis_puta(r.get('put_u_buci'))}")
 
 
 def _zbroj(zapisi, polje):
@@ -590,7 +613,9 @@ def izvoz(radovi, izlaz):
                          "obrada": {"motor": ob.get("motor"), "skriveno": ob.get("skriveno"),
                                     "bez_trajanja": ob.get("bez_trajanja", 0),
                                     **({"kratke_rupe": ob["kratke_rupe"]} if ob.get("kratke_rupe") else {}),
-                                    **({"izmisljotine": ob["izmisljotine"]} if ob.get("izmisljotine") else {})},
+                                    **({"izmisljotine": ob["izmisljotine"]} if ob.get("izmisljotine") else {}),
+                                    # M20.2b: put „govor u buci” (filtar + VAD na očišćenom) vidljiv i u paketu
+                                    **({"put_u_buci": put_u_buci(tr)} if put_u_buci(tr) else {})},
                          "words": [[w["w"], w["s"], w["e"], w.get("p", 1.0)] for w in tr.get("words") or []]}
         # M20.2a: drugi slušatelj (Parakeet, transcript.json "drugi") — iz njega plan.py piše oznake
         # `[Parakeet: …]` u transcript.txt, koje Claude u koraku 7 vidi kao kod Marka
