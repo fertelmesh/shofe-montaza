@@ -2685,4 +2685,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Odluka (ODLUKE.md):** korak 7 bez promjene; M20.2c = M20.3 (ponovljeni pokušaji u buci), pa M20.2b ponoviti na novom paketu. Agenti su prijavili nejasnoće (veliko slovo iza izbačenog uzimanja, ostaci izbačenog uzimanja u zadržanom odsječku, riječi koje čuje samo Parakeet, strana imena) — samo zadnje dvije vrijede 1–3 riječi, nije poluga.
 - Testovi: `test_mjerenje_ispravka.py` +5 (oznake i tekst Parakeeta, stupci razreda, pokušaj naspram izmišljenog, M20.2b brojke s ispravcima agenata, CLI), `test_pokusaji.py` +1 (put u buci u sažetku i paketu). Lokalno ispravak, pokusaji, titl govora, treći slušatelj 118 zelenih; CI testovi Linux + Windows: u PR-u.
 - Za Marka: ništa novo (#253: snimka iz auta s gostom i dalje bi bila pravi test).
-- PR #PR. Sljedeće: M20.1c3b (pročitati lanac 60 min), M20.3 (ponovljeni pokušaji u buci).
+- PR #265. Sljedeće: M20.1c3b (pročitati lanac 60 min), M20.3 (ponovljeni pokušaji u buci).
