@@ -2,6 +2,28 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-16 — M20.1b5b: epizoda iz auta od 60 min s bučnim diktafonom (10 dB) — sve provjere lanca ✅ na oba runnera, do prvog prijedloga Windows 12,9 / Linux 19,9 min ✅; buka košta ~0,7–1,0 min karte (mjerenje, proizvod isti 0.99.57)
+- **Mjerenje:** `lanac.yml` ručno na grani PR-a #261 (run 49796097213, 0.99.57): 60 min FLEURS hr, kamere u autu 0 dB, **diktafon u buci auta 10 dB** (DEMAND TCAR mikrofon 13), Parakeet fp32, veliki poluglas. Prvi put cijela epizoda od sat vremena ide putem „govor u buci” (M19) na sva tri koraka (provjera iz #261: transkripcija, govornici, nastupi — tutnjava +23 dB).
+- **Rezultat i usporedba na istom procesoru** (čist diktafon: 0.99.42 run 49044524669 na 9V45, 0.99.56 run 49699359363 na 9V74):
+
+  | za 60 min | 9V45 čist (Win, 0.99.42) | **9V45 buka (Win)** | 9V74 čist (Win, 0.99.56) | **9V74 buka (Linux)** |
+  |---|---|---|---|---|
+  | transkripcija | 3,5 min | 3,9 min | 7,5 min | 8,5 min |
+  | — od toga Parakeet / mreža (whisper + učitavanje) / priprema i čišćenje | — | 2,9 min / 38 s / 11 s | ~7,0 min (93 %, faze iz #256) / 0 / — | 7,4 min / 41 s / 11 s |
+  | govornici | 1,8 min | 2,1 min | 3,1 min | 3,3 min |
+  | nastupi + analiza | — | 44 s + 74 s | — + 1,9 min | 57 s + 1,6 min |
+  | **karta** (cilj SPEC 20 min) | 7,3 min | **8,0 min** | 13,4 min | **14,4 min** |
+  | plan (kaskada poluglasa) | 5,2 min (cijela) | 4,9 min (cijela) | 6,5 min (veliki na 65 %) | 5,5 min (veliki na 52 %) |
+  | **do prvog prijedloga** | 12,5 min | **12,9 min ✅** | 19,9 min | **19,9 min ✅** |
+  | WER | 11,8 % | 19,8 % | 11,8 % | 19,8 % |
+
+  Provjere lanca u buci na oba runnera ✅: govornik točan u 100 % rečenica (cilj 90 %), kamera prati govornika 95 % (tuđi krupni 0 %), sinkro 3 kamere ≤ 4,2 ms, pjesma benda nađena (pokriva 99 %), 13 poglavlja (12 tema + pjesma), slika − zvuk ≤ 33 ms (25 / 25 oznaka), gotov video 54,1–54,2 min (~0,91× govora, isto kao lanac 15 min), MP3, SRT, FCPXML; rezova poluglasa 1 (0,02 / min); RAM najviše 3,4 GB (transkripcija na Linuxu). Dopuna govornika u buci: 11 / 8 komada (13 / 9 s).
+- **Sigurnosna mreža po dijelovima:** 4 od 173 dijela (3 „riječi”, 1 „slova”; 1,2 min govora) na oba runnera; pogrešnih riječi u njima **Parakeet 45 → whisper 37 (Windows), 43 → 35 (Linux) — −18 %**. U jednom dijelu po runneru whisper je za jednu riječ lošiji (Windows „slova” 18 → 19, Linux „Sie” 9 → 10), ali dio sa stranom riječi („Sundarbanks is / and”) opet donosi najviše (10–11 → 5). Potvrđuje M20.1b4: mreža ostaje.
+- **Tumačenje:** buka auta na diktafonu na 60 min dodaje **~0,7 min karte na brzom procesoru i ~1,0 min na sporom** (mreža whisper ~40 s, priprema i čišćenje ~11 s, malo sporiji Parakeet i govornici) — karta ostaje daleko ispod SPEC-ova cilja 20 min (8,0 / 14,4). Do prvog prijedloga na 9V74 i dalje 19,9 min jer granica kaskade (M18.1c) skrati veliki model poluglasa (65 % → 52 % posla, 216 od 398 mjesta malim) — rezova poluglasa isto 1, ali rezerva je granica, ne procesor. Usporedba na 9V74 je Windows (čist) naspram Linuxa (buka), pa je +1,0 min tamo procjena; na 9V45 oba su Windows (ali 0.99.42 naspram 0.99.57).
+- **Odluka:** M20.1b gotov (lanac u buci od početka do kraja radi, sve provjere ✅). Ostaje **M20.1c**: Xeon 8573C s čistim diktafonom 21,1 min (karta 17,9) — na tom procesoru buka bi dodala još ~1 min karte; M20.1c mjeri i bučan diktafon. Proizvod se ne mijenja.
+- **Alternative:** (a) pokrenuti lanac 60 min na istom OS-u i procesoru još jednom za čistu usporedbu — runner se ne može izabrati (GitHub dodjeljuje stroj), a usporedba po fazama na istom procesoru već odvaja buku od stroja; (b) cilj „do prvog prijedloga” mjeriti bez poluglasa — SPEC cilj je karta, a prvi prijedlog je naš strožji cilj (M18), granica kaskade ga drži namjerno.
+- **Nova ovisnost:** nema. Izvori: run https://github.com/fertelmesh/shofe-montaza/actions/runs/49796097213 , čisti runovi https://github.com/fertelmesh/shofe-montaza/actions/runs/49699359363 i https://github.com/fertelmesh/shofe-montaza/actions/runs/49044524669 .
+
 ## 2026-12-16 — M20.1b5a: PR lanac vrti diktafon u buci auta (10 dB) zadano + provjera da je put „govor u buci” stvarno uključen
 - **Odluka:** `lanac.yml` na PR-u: `DIKTAFON_BUKA` = 10 (kamere u autu i dalje 0 dB); mjesečno i ručno bez ulaza ostaje čist diktafon. `mjerenje_lanca.py` dobiva provjeru `put „govor u buci”`: s bučnim diktafonom transkripcija (`obrada.priprema_zvuka`: filtar + `u_buci`), govornici (`postavke.priprema.filtar_hz`) i nastupi (`priprema.filtar_hz`) moraju ići putem u buci, inače posao pada; s čistim diktafonom samo zapis (⚠️, ne ruši).
 - **Zašto:** M20.1b2 (#259) i M20.1b4 (#260) — lanac 15 min s diktafonom na 10 dB prošao je sve provjere na oba runnera (pjesma 99 %, govornik 100 %, slika = zvuk ≤ 21 ms, poglavlja). Do sad je PR čuvao samo čist put; put u buci (M19, M20.1b2) mogao je regresirati neprimijećeno. Sama provjera WER-a ne bi to uhvatila: isključen filtar ili prag tutnjave samo podigne WER za nekoliko bodova, a pjesma se izgubi tek ponekad — zato se izravno provjerava je li svaki korak uključio pripremu.
