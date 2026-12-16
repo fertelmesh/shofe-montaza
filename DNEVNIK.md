@@ -2578,3 +2578,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Kraj M19 (demo).** Issue **#253** „Pregled M19”: snimka iz auta s gostom (govornici `--broj 2`, koliko riječi ispravlja), je li išta gore (prekidači za staro), `doctor.py --brzina` (#81).
 - Za Marka: #253.
 - PR #252. Sljedeće: M19.3b (plan M20: tablica „Gotovo kad” nakon M19).
+
+## 2026-12-16 02:10 — M19.3b Plan M20: epizoda iz auta od početka do kraja nakon M19
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. Nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212, #230, #253 bez Markova odgovora. M7.5b5 preskočen kao i dosad (uvjetan), M18.4b1c blokiran.
+- **Tablica „Gotovo kad” / „Radi” nakon M19** (ODLUKE.md): govornik u buci auta 64 → 81 % (cilj 90 % nije dosegnut, ostatak granica segmentacije), tekst u buci prije Claudea ~23 % WER na 10 dB (tišina ~15 %), titl po govorniku 1–4 % (EN2002a 12 %).
+- **Najveća rupa bez Marka: epizoda iz auta od početka do kraja.** (1) Lanac 60 min nije pokretan od 0.99.42 — cilj „karta ≤ 20 min” držan je s 0,1 min rezerve (19,9), a M19 u buci dodaje posao (priprema, dopuna, VAD na očišćenom, Parakeet na očišćenom) → moguća regresija, ide prva (M20.1). (2) Titl iz auta nakon Claudeova koraka 7 nikad mjeren (M20.2). Bolji tekst u buci izravno odgođen: čišćenje ulaza šteti modernim modelima (arXiv 2512.17562, 2603.04710; M19.2b2b1 isto).
+- **M20.1 pokrenut odmah:** `lanac.yml` ručno na main (0.99.56), isti ulazi kao 49044524669 (60 min FLEURS u autu 0 dB, Parakeet, veliki poluglas) → run 49699359363 (~1 h 45 min).
+- Testovi: samo dokumenti (ROADMAP, ODLUKE, DNEVNIK); CI testovi Linux + Windows: u PR-u.
+- Za Marka: ništa novo (#253 i dalje vrijedi).
+- PR #254. Sljedeće: M20.1 (pročitati run 49699359363), M20.2a.
