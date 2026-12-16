@@ -2048,6 +2048,24 @@ def drugi_slusatelj(a, audio, trajanje, niti, ispis=print, okolina=None, ucitaj=
                       for w in words]}
 
 
+def rupe_drugog_slusatelja(words, drugi, obrada, ispis=print, okolina=None):
+    """M20.3a: stanke whispera (≥ 1 s) u kojima je drugi slušatelj čuo barem 2 riječi → te riječi uđu u transkript
+    ("izvor": "parakeet"); zapis u `obrada.drugi_rupe`. U buci auta whisper tako ispusti ponovni početak, a VAD
+    na očišćenom zvuku tamo ne vidi dovoljno govora za popravak rupa. SHOFE_DRUGI_RUPE=0 isključi."""
+    import slusatelj
+    v = (os.environ.get("SHOFE_DRUGI_RUPE", "") if okolina is None else okolina).strip().lower()
+    if v in ("0", "ne"):
+        return words
+    nove, zapis = slusatelj.popuni_rupe(words, drugi.get("words") or [])
+    if zapis["rupa"]:
+        obrada["drugi_rupe"] = zapis
+        primjeri = "; ".join(f"{fmt_time(x['od'])} „{x['tekst'][:40]}”" for x in zapis["popis"][:3])
+        ispis(f"Drugi slušatelj: +{zapis['rijeci']} riječi iz stanki whispera (stanki: {zapis['rupa']}; {primjeri}) — "
+              f"whisper ih nije zapisao, a bez riječi bi se izrezale kao stanka (SHOFE_DRUGI_RUPE=0 isključi).",
+              flush=True)
+    return nove
+
+
 def main_parakeet(a, proj, src):
     """Transkripcija Parakeetom (parakeet.py): VAD → dijelovi ≤ 30 s → riječi; isti transcript.json kao whisper.
     Duga snimka (> 7,5 min) ide u ~5-min dijelovima koji se spremaju usput, pa prekinuta transkripcija
@@ -2644,6 +2662,7 @@ def main():
     drugi = drugi_slusatelj(a, audio, trajanje, niti)
     if drugi:
         obrada["drugi_slusatelj"] = {"motor": drugi["motor"], "kvant": drugi["kvant"], "sekundi": drugi["sekundi"]}
+        words = rupe_drugog_slusatelja(words, drugi, obrada)
     obrada["ukupno_s"] = round(od_pocetka(), 1)   # M18.1c
     save_json(proj / "transcript.json", {"language": redom[0]["jezik"], "model": a.model, "words": words,
                                          "obrada": obrada, **({"drugi": drugi} if drugi else {})})

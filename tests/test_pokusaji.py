@@ -356,3 +356,43 @@ def test_put_u_buci_u_sazetku_i_paketu(tmp_path):
                                                    encoding="utf-8")
     paket = mj.izvoz([r], tmp_path / "p.json.gz")
     assert paket["reel_x"]["obrada"]["put_u_buci"]["filtar_hz"] == 200
+
+
+def test_drugi_slusatelj_u_stankama_paket_ocjena_i_usporedba(tmp_path):
+    """M20.3a: riječi koje je drugi slušatelj dodao u stanku whispera ("izvor": "parakeet") idu kroz paket s
+    izvorom, ocijene se prema referenci (iz rečenice ili ne) i usporede s istim prijepisom bez njih (plan.py)."""
+    ref = {"trajanje": 10.0, "recenice": [{"t": "broj prisutnih bio je toliki", "s": 0.5, "e": 9.0}],
+           "uzimanja": [
+               {"s": 0.5, "e": 2.4, "misao": 1, "vrsta": "pocetak", "uloga": "pokusaj", "oblik": "pocetak",
+                "isto_citanje": False, "stanka_prije": 0.3, "recenica": "Broj prisutnih bio je toliki."},
+               {"s": 3.0, "e": 6.5, "misao": 1, "vrsta": "pocetak", "uloga": "zadrzi", "oblik": "cijelo",
+                "isto_citanje": False, "stanka_prije": 0.6, "recenica": "Broj prisutnih bio je toliki."}]}
+    words = [{"w": "Broj", "s": 0.6, "e": 1.0, "p": 0.9}, {"w": "prisutnih", "s": 1.0, "e": 1.6, "p": 0.9},
+             {"w": "bio", "s": 1.6, "e": 1.9, "p": 0.9}, {"w": "je", "s": 1.9, "e": 2.3, "p": 0.9},
+             {"w": "Broj", "s": 3.1, "e": 3.5, "p": 0.6, "izvor": "parakeet"},
+             {"w": "prisutnih", "s": 3.5, "e": 4.2, "p": 0.6, "izvor": "parakeet"},
+             {"w": "bio", "s": 4.6, "e": 4.9, "p": 0.9}, {"w": "je", "s": 4.9, "e": 5.2, "p": 0.9},
+             {"w": "toliki.", "s": 5.2, "e": 6.3, "p": 0.9}]
+    drugi_rupe = {"rupa": 1, "rijeci": 2, "popis": [{"od": 2.3, "do": 4.6, "tekst": "Broj prisutnih"}]}
+    r = tmp_path / "rad" / "reel_x"
+    (r / "projekt").mkdir(parents=True)
+    (r / "referenca.json").write_text(json.dumps(ref), encoding="utf-8")
+    (r / "projekt" / "transcript.json").write_text(json.dumps(
+        {"language": "hr", "words": words, "obrada": {"motor": "whisper", "drugi_rupe": drugi_rupe}}),
+        encoding="utf-8")
+    paket = mj.izvoz([r], tmp_path / "p.json.gz")
+    assert paket["reel_x"]["words"][4] == ["Broj", 3.1, 3.5, 0.6, "parakeet"] and len(paket["reel_x"]["words"][0]) == 4
+    assert paket["reel_x"]["obrada"]["drugi_rupe"] == drugi_rupe
+    novi = mj.uvoz(tmp_path / "p.json.gz", tmp_path / "novi")[0]
+    tr = json.loads((novi / "projekt" / "transcript.json").read_text(encoding="utf-8"))
+    assert tr["words"] == words
+    rez = mj.ponovi_plan(novi, ispis=lambda *a, **k: None)
+    assert rez["drugi_rupe"][0]["stvarno"] is True and rez["drugi_rupe"][0]["misao"] == 1
+    b = rez["bez_drugih"]
+    assert b["maknuto_rijeci"] == 2 and rez["izbaceno"] == 1 and b["izbaceno"] == 0     # bez njih pokušaj ostaje
+    assert (tmp_path / "novi_bez_drugih" / "reel_x" / "pokusaji_mjerenje.json").exists()
+    t = mj.tablica(mj._ucitaj([novi]))
+    assert "### Riječi drugog slušatelja u stankama whispera" in t and "| reel_x | 2 | 0 → 1 / 1 |" in t
+    assert "„Broj prisutnih“ · iz rečenice" in t
+    # bez drugog slušatelja tablica je kao prije
+    assert mj.tablica_drugih([{"ime": "a"}]) == []

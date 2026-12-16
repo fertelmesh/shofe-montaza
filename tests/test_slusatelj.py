@@ -159,3 +159,90 @@ def test_plan_upise_oznake(tmp_path):
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     assert r.returncode == 0 and "Parakeet" not in (proj / "transcript.txt").read_text(encoding="utf-8")
     assert "Drugi slušatelj" not in r.stdout
+
+
+# --- M20.3a: rupe u whisperu koje je čuo drugi slušatelj ----------------------------------------------------------
+
+def test_rupe_drugog_samo_stanke_s_dvije_rijeci():
+    w = _w("Nakon nesreće Gibson je privezan u") + _w("no ubrzo je umro.", od=7.0)          # stanka 2,3–7,0 s
+    d = (_w("Nakon nesreće Gibson je privezan u bolnicu.") + _w("Nakon nesreće je", od=4.6)
+         + _w("no ubrzo je umro.", od=7.0))
+    rupe = slusatelj.rupe_drugog(w, d)
+    assert len(rupe) == 1
+    a, b, idx = rupe[0]
+    assert (a, b) == (2.3, 7.0)
+    # „bolnicu.” (2,8 s) i „Nakon nesreće je”; rubna „u” whisper je već zapisao
+    assert [d[j]["w"] for j in idx] == ["bolnicu.", "Nakon", "nesreće", "je"]
+    # jedna riječ u stanci (često rub ili šum) — ništa; kraća stanka — ništa; poluglas se ne broji
+    assert slusatelj.rupe_drugog(w, _w("bolnicu.", od=3.0)) == []
+    assert slusatelj.rupe_drugog(w, _w("eee bolnicu.", od=3.0)) == []
+    assert slusatelj.rupe_drugog(_w("a b c") + _w("d e", od=1.8), _w("x y", od=1.05, korak=0.1)) == []
+    assert slusatelj.rupe_drugog(w, None) == [] and slusatelj.rupe_drugog(w, []) == []
+
+
+def test_rupe_drugog_rubna_rijec_koju_whisper_ima():
+    """Parakeet istu rubnu riječ stavi malo pomaknutu u stanku („sobi.” | „sobi”) — nije nova riječ."""
+    w = _w("ne nalaze se u sobi.") + _w("Gotovo sve", od=5.0)
+    assert slusatelj.rupe_drugog(w, _w("sobi Gotovo", od=1.9, korak=2.6)) == []
+    # na početku i kraju snimke isto (stanka bez riječi s jedne strane)
+    assert slusatelj.rupe_drugog(_w("kraj priče", od=3.0), _w("Na početku", od=0.5)) != []
+
+
+def test_popuni_rupe_izvor_vremena_i_zapis():
+    w = _w("Broj prisutnih bio je") + _w("bio je toliki.", od=5.0)
+    d = _w("Broj prisutnih bio je") + [{"w": "Broj", "s": 3.4, "e": 3.8}, {"w": "prisutnih", "s": 3.8, "e": 5.1}]
+    nove, z = slusatelj.popuni_rupe(w, d)
+    assert [x["w"] for x in nove] == "Broj prisutnih bio je Broj prisutnih bio je toliki.".split()
+    dodane = [x for x in nove if x.get("izvor") == "parakeet"]
+    assert [x["w"] for x in dodane] == ["Broj", "prisutnih"]
+    assert dodane[1]["e"] == 5.0                    # ne prelazi u whisperovu sljedeću riječ
+    assert all(x["s"] <= y["s"] for x, y in zip(nove, nove[1:]))
+    assert z == {"rupa": 1, "rijeci": 2, "popis": [{"od": 1.5, "do": 5.0, "tekst": "Broj prisutnih"}]}
+    assert slusatelj.popuni_rupe(w, [])[0] == w
+
+
+def test_oznaka_samo_drugi():
+    ws = [{"w": "bio"}, {"w": "Broj", "izvor": "parakeet"}, {"w": "prisutnih,", "izvor": "parakeet"}, {"w": "je"},
+          {"w": "toliki", "izvor": "parakeet"}]
+    assert slusatelj.oznaka_samo_drugi(ws) == "   [čuo samo Parakeet: „Broj prisutnih”, „toliki”]"
+    assert slusatelj.oznaka_samo_drugi([{"w": "bio"}]) == ""
+
+
+def test_rupe_drugog_slusatelja_u_transcribe():
+    import transcribe
+    w = _w("Koze su prvi puta") + _w("pripitomljene prije", od=6.0)
+    drugi = {"motor": "parakeet", "words": _w("Koze su prvi put", od=3.0, korak=0.5)}
+    obrada, ispis = {}, []
+    nove = transcribe.rupe_drugog_slusatelja(w, drugi, obrada, ispis=lambda *x, **k: ispis.append(x[0]),
+                                             okolina="")
+    assert sum(x.get("izvor") == "parakeet" for x in nove) == 4
+    assert obrada["drugi_rupe"]["rupa"] == 1 and obrada["drugi_rupe"]["rijeci"] == 4
+    assert "+4 riječi iz stanki whispera" in ispis[0] and "Koze su prvi put" in ispis[0]
+    obrada = {}
+    assert transcribe.rupe_drugog_slusatelja(w, drugi, obrada, okolina="0") == w and obrada == {}
+    assert transcribe.rupe_drugog_slusatelja(w, {"words": []}, obrada, okolina="") == w and obrada == {}
+
+
+def test_plan_ponovni_pocetak_koji_je_cuo_samo_parakeet(tmp_path):
+    """Reel iz auta (M20.3, run 49895371213, reel1): whisper je zapisao pokušaj, a ponovni početak preskočio;
+    bez riječi se taj zvuk reže kao stanka i pokušaj ostaje. S riječima drugog slušatelja plan.py ga izbaci."""
+    import transcribe
+    proj = tmp_path / "projekt"
+    proj.mkdir()
+    w = _w("Nakon nesreće Gibson je privezan u") + _w("no ubrzo je umro.", od=7.3)
+    d = _w("Nok nesreće gipca je prevezan u bolnice.") + _w("Nakon nesreća je gipsone je prevezano u bolnicu",
+                                                             od=3.7, korak=0.42)
+    d += _w("Opa je u.", od=7.3)
+    obrada = {}
+    nove = transcribe.rupe_drugog_slusatelja(w, {"words": d}, obrada, ispis=lambda *x, **k: None, okolina="")
+    for words, izbacen in ((w, False), (nove, True)):
+        (proj / "transcript.json").write_text(json.dumps({"language": "hr", "words": words, "drugi": {
+            "motor": "parakeet", "words": d}}, ensure_ascii=False), encoding="utf-8")
+        r = subprocess.run([sys.executable, str(SCRIPTS / "plan.py"), str(proj), "--bez-poluglasova", "--prepisi"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        assert r.returncode == 0, r.stdout + r.stderr
+        edit = json.loads((proj / "edit.json").read_text(encoding="utf-8"))
+        assert (not edit["odsjecci"][0]["zadrzi"]) is izbacen, edit["odsjecci"]
+    txt = (proj / "transcript.txt").read_text(encoding="utf-8")
+    assert "[čuo samo Parakeet: „Nakon nesreća je gipsone je prevezano u bolnicu”]" in txt, txt
+    assert "Riječi koje je čuo samo Parakeet" in r.stdout
