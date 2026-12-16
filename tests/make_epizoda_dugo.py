@@ -26,6 +26,10 @@ Uz to referenca dobije `teme` (granice tema na početku rečenice, za poglavlja)
 kabini „bljesne" (sve kamere: dvije bijele sličice) i diktafon čuje kratki ton 3 kHz — mjerenje u gotovom videu
 izravno vidi je li slika s govorom (bljesak naspram tona) i stoje li poglavlja na početku teme. `kamere` tada
 uzme zvuk iz `_auto/`, a vrijeme usta i bljeska preračuna satom kamere: t_kamera = (t_diktafon − pomak) × brzina.
+
+M20.1b — `--diktafon-buka 10`: i diktafon snima u kabini (jedan mikrofon za sve) — buka auta (`--buka`, drugi mikrofon
+DEMAND TCAR nego kamere) uz SNR u govornom pojasu, pa transkripcija i govornici u lancu idu putem „govor u buci” (M19).
+Bez toga je diktafon čist, a buka je samo u kamerama.
 """
 import argparse
 import json
@@ -241,7 +245,32 @@ def zvuk_kamera_auto(rad, y, ref, snr_db, buka="demand", izvor=None, sjeme=3, is
     return istina
 
 
-LICA = {"A": ((140, 170, 215), (40, 50, 60), (150, 80, 60)), "B": ((120, 150, 200), (30, 60, 110), (70, 110, 60)),
+DIKTAFON_KANAL = 13      # M20.1b: drugi mikrofon DEMAND TCAR nego kamere (1, 5, 9) — druga točka kabine
+DIKTAFON_VRH = 0.9       # buka auta je većinom ispod 300 Hz: uz SNR u govornom pojasu cijeli signal se smanji ispod 0 dBFS
+
+
+def buka_diktafona(y, ref, snr_db, buka="demand", izvor=None, sjeme=7, ispis=print):
+    """M20.1b: diktafon u kabini — buka auta (`buka`, mikrofon DIKTAFON_KANAL) uz SNR u govornom pojasu (300–3400 Hz)
+    mjeren na govoru rečenica, kao kamere (zvuk_kamera_auto) i buka.yml. Cijeli signal se po potrebi smanji
+    (bez rezanja vrhova) — kao diktafon s nižim pojačanjem. → (y s bukom, opis)."""
+    import make_buka_auta as MB
+    import mjerenje_sinkro as MS
+    y = np.asarray(y, np.float32)
+    b, opis = MS.buka_izvor(buka, DIKTAFON_KANAL, izvor, len(y) / SR, sjeme + 13)
+    b = MB.razvuci(b, len(y), sjeme + 1300)
+    akt = MS.aktivni_uzorak(y, ref["recenice"])
+    uz = b[: len(akt)] if len(b) >= len(akt) else b
+    sk = np.sqrt(MS.snaga_pojas(akt) / max(MS.snaga_pojas(uz), 1e-20) / 10 ** (snr_db / 10))
+    z = y + b * np.float32(sk)
+    vrh = float(np.abs(z).max())
+    if vrh > DIKTAFON_VRH:
+        z = z * np.float32(DIKTAFON_VRH / vrh)
+    ispis(f"  {GLAVNI}: buka {snr_db:g} dB u govornom pojasu ({opis}), "
+          f"razina × {min(1.0, DIKTAFON_VRH / max(vrh, 1e-9)):.2f}", flush=True)
+    return z.astype(np.float32), opis
+
+
+LICA = {"A":((140, 170, 215), (40, 50, 60), (150, 80, 60)), "B": ((120, 150, 200), (30, 60, 110), (70, 110, 60)),
         "C": ((110, 140, 190), (25, 25, 30), (60, 60, 150))}
 USTA = "0x8C323C"   # boja usta iz make_kadar_klip (BGR 60,50,140)
 
@@ -265,10 +294,12 @@ GOVOR = ("espeak", "fleurs")
 
 
 def zvuk(rad, minuta=60.0, sjeme=7, govor="espeak", izvor=None, auto=False, snr_db=None, buka="demand",
-         buka_izvor=None):
+         buka_izvor=None, diktafon_snr=None):
     """Diktafon (48 kHz) + referenca.json. Pjesma se umetne u stanku iza rečenice najbliže polovici.
     `govor` espeak = sintetski glas (make_dugi_govor, treba espeak-ng); fleurs = pravi hrvatski govor iz FLEURS-a
-    (make_fleurs_razgovor.napravi_epizodu, skida se s HuggingFacea u `izvor`; M7.5b4c3c)."""
+    (make_fleurs_razgovor.napravi_epizodu, skida se s HuggingFacea u `izvor`; M7.5b4c3c).
+    `diktafon_snr` (M20.1b): i diktafon snima u kabini — buka auta i u njemu (kamere se rade iz čistog govora i
+    imaju svoju buku, kao do sada), pa transkripcija i govornici idu putem „govor u buci” (M19)."""
     import make_nastup as MN
     rad = Path(rad)
     tmp = rad / "_govor"
@@ -310,6 +341,9 @@ def zvuk(rad, minuta=60.0, sjeme=7, govor="espeak", izvor=None, auto=False, snr_
         y = dodaj_tonove(y, ref["oznake"])
         ref["kamere"] = zvuk_kamera_auto(rad, y, ref, snr_db, buka, buka_izvor, sjeme)
         ref["auto"] = {"snr_db": snr_db, "buka": buka}
+    if diktafon_snr is not None:
+        y, opis = buka_diktafona(y, ref, diktafon_snr, buka, buka_izvor, sjeme)
+        ref["diktafon_buka"] = {"snr_db": diktafon_snr, "buka": opis, "kanal": DIKTAFON_KANAL}
     _wav(tmp / "dikt16.wav", y)
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(tmp / "dikt16.wav"), "-ar", "48000",
                     "-c:a", "pcm_s16le", str(snim / GLAVNI)], check=True)
@@ -485,15 +519,20 @@ def main():
     ap.add_argument("--auto", metavar="SNR",
                     help="M14.2: kamere u uvjetima auta — SNR buke u govornom pojasu (dB) ili 'bez'; uz to teme i "
                          "oznake (bljesak + ton)")
-    ap.add_argument("--buka", default="demand", help="--auto: demand (snimka auta), unutrasnjost ili sinteticka")
-    ap.add_argument("--buka-izvor", default="demand_izvor", help="--auto --buka demand: mapa DEMAND TCAR")
+    ap.add_argument("--buka", default="demand",
+                    help="--auto / --diktafon-buka: demand (snimka auta), unutrasnjost ili sinteticka")
+    ap.add_argument("--buka-izvor", default="demand_izvor", help="--buka demand: mapa DEMAND TCAR")
+    ap.add_argument("--diktafon-buka", metavar="SNR",
+                    help="M20.1b: buka auta i u diktafonu — SNR u govornom pojasu (dB, npr. 10) ili 'bez' (čist)")
     a = ap.parse_args()
     if a.sto in ("zvuk", "sve"):
         snr = None if a.auto in (None, "bez") else float(a.auto)
+        d_snr = None if a.diktafon_buka in (None, "", "bez") else float(a.diktafon_buka)
         ref = zvuk(a.rad, a.minuta, a.sjeme, a.govor, a.izvor, auto=a.auto is not None, snr_db=snr, buka=a.buka,
-                   buka_izvor=a.buka_izvor)
+                   buka_izvor=a.buka_izvor, diktafon_snr=d_snr)
         print(f"diktafon {ref['trajanje'] / 60:.1f} min, {len(ref['recenice'])} rečenica, "
-              f"pjesma {ref['pjesma']['od']:.0f}–{ref['pjesma']['do']:.0f} s → {a.rad}")
+              f"pjesma {ref['pjesma']['od']:.0f}–{ref['pjesma']['do']:.0f} s"
+              + (f", buka {d_snr:g} dB" if d_snr is not None else "") + f" → {a.rad}")
         if a.auto is not None:
             print(f"auto: {len(ref['teme'])} tema, {len(ref['oznake'])} oznaka (bljesak + ton)")
     if a.sto in ("kamere", "sve"):

@@ -416,13 +416,22 @@ def bljeskovi(video, prag=200.0):
     return [round(i / fps, 4) for i in poc], fps
 
 
+TON_POJAS = (1000.0, 7000.0)   # Hz: pojas oko tona oznake (3 kHz) za udio tona u snazi
+
+
 def tonovi(video, hz=None, sr=16000, blok_s=60.0):
-    """Početci tona oznake (s) u zvuku videa: udio uskog pojasa oko `hz` u snazi (prozor 10 ms) prijeđe 0,5."""
+    """Početci tona oznake (s) u zvuku videa: udio uskog pojasa oko `hz` u snazi (prozor 10 ms) prijeđe 0,5.
+    M20.1b: snaga se mjeri u pojasu TON_POJAS oko tona — tutnjava auta (većinom ispod 300 Hz) u bučnom diktafonu
+    inače nadjača ton od 3 kHz koji se jasno čuje (10 dB: 2 od 4 tona, 0 dB: nijedan)."""
     import numpy as np
+    import mjerenje_sinkro as MS
     hz = hz or ED.TON_HZ
     p = subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), "-vn", "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
                        capture_output=True)
-    x = np.frombuffer(p.stdout, np.float32).astype(np.float64)
+    x = np.frombuffer(p.stdout, np.float32)
+    if sr == MS.SR and len(x):
+        x = MS.pojas(x, *TON_POJAS)
+    x = x.astype(np.float64)
     L = int(0.010 * sr)
     out = []
     zadnji = -1.0
@@ -726,7 +735,8 @@ def tablica(rez):
     ep = rez["trajanje_epizode"]
     cpu = f" ({rez['procesor']})" if rez.get("procesor") else ""
     redci = [f"### Cijeli lanac podcasta — {rez['sustav']}, {rez['jezgre']} jezgri{cpu}, epizoda {ep / 60:.1f} min, "
-             f"{rez.get('motor_opis') or 'whisper ' + rez['model']}", "",
+             f"{rez.get('motor_opis') or 'whisper ' + rez['model']}"
+             + (f", **diktafon u buci {rez['diktafon_buka']['snr_db']:g} dB**" if rez.get("diktafon_buka") else ""), "",
              "| korak | što | vrijeme | × stvarno vrijeme | za 60 min | RAM vrh |", "|---|---|---|---|---|---|"]
     for k in rez["koraci"]:
         if k.get("preskoceno"):
@@ -858,7 +868,10 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
     rez = {"sustav": f"{platform.system()} {platform.release()}", "jezgre": os.cpu_count(), "model": model,
            "govor": "fleurs" if je_fleurs(ref) else "espeak", "motor": motor, "motor_opis": t_opis, "usporedi": usporedi,
            "procesor": procesor.podaci().get("naziv"), "poluglas": poluglas,
-           "trajanje_epizode": ref["trajanje"], "koraci": [], "provjere": []}
+           "trajanje_epizode": ref["trajanje"], "koraci": [], "provjere": [],
+           "diktafon_buka": ref.get("diktafon_buka")}
+    if ref.get("diktafon_buka"):
+        ispis(f"diktafon u buci: {ref['diktafon_buka']['snr_db']:g} dB ({ref['diktafon_buka']['buka']})", flush=True)
     ispis("== modeli (ne broji se u vrijeme)", flush=True)
     motori = tuple(m for m in MOTORI if m in (motor, usporedi))
     pripremi_modele(model, ispis, motori, poluglas=poluglas)   # greška se ovdje samo ispiše; korak koji treba model javi je sam
