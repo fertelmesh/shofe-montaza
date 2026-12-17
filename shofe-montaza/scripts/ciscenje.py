@@ -167,6 +167,34 @@ def niti_ciscenja():
     return max(1, min(4, os.cpu_count() or 1))
 
 
+def brzina(ime, prigusenje=None, niti=None, blok_s=10.0, sat=None):
+    """M21.1b5: sekundi rada po sekundi zvuka za `ocisti` na ovom stroju — proba na `niti` blokova sintetske
+    buke od `blok_s` (usporedno, istim modelima koje `ocisti` poslije koristi; DPDFNet / GTCRN rade isto po
+    okviru bez obzira na sadržaj). Prije mjerenja svaki model očisti 0,5 s (prvi poziv ONNX-a je sporiji).
+    Proba traje ~blok_s × brzina (DPDFNet2 ~1–2 s)."""
+    import time
+    import numpy as np
+    sat = sat or time.perf_counter
+    niti = niti or niti_ciscenja()
+    rng = np.random.default_rng(0)
+    buka = (rng.standard_normal(int(blok_s * SR)) * 0.05).astype(np.float32)
+    modeli = [_denoiser(ime, prigusenje)] if niti <= 1 else _denoiseri(ime, prigusenje, niti)
+    for d in modeli:
+        d.run(buka[:SR // 2], SR)
+
+    def jedan(d):
+        d.run(buka, SR)
+
+    t0 = sat()
+    if len(modeli) == 1:
+        jedan(modeli[0])
+    else:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(len(modeli)) as ex:
+            list(ex.map(jedan, modeli))
+    return max(0.0, sat() - t0) / (blok_s * len(modeli))
+
+
 def _ista_duljina(y, n):
     import numpy as np
     y = np.asarray(y, np.float32)

@@ -191,6 +191,28 @@ def parakeet_faze_txt(path):
             f"{f.get('dek_niti')}" + (" · cjevovod" if f.get("cjevovod") else ""))
 
 
+def ciscenje_txt(path):
+    """M21.1b5: redak loga — čime je put „govor u buci” čistio zvuk transkripcije (model / spektralno) i, za dugu
+    snimku, proba brzine (s po minuti zvuka, procjena prema granici); None bez puta u buci."""
+    try:
+        pr = ((_load(path).get("obrada") or {}).get("priprema_zvuka")) or {}
+    except (OSError, ValueError):
+        return None
+    n = pr.get("u_buci")
+    if not n:
+        return None
+    t = "čišćenje buke: " + (f"model {n['model']}" if n.get("model") else "spektralno oduzimanje")
+    if n.get("mijes"):
+        t += f" + {n['mijes'] * 100:.0f} % izvornog"
+    p = pr.get("ciscenje_procjena")
+    if p:
+        t += (f" · proba {p['s_po_min']:.1f} s / min zvuka ({p.get('niti')} niti, {p.get('proba_s')} s): procjena "
+              f"{p['procjena_s'] / 60:.1f} min, granica {p['granica_s'] / 60:.1f} min → {'da' if p['ok'] else 'ne'}")
+    if pr.get("ciscenje_s") is not None:
+        t += f" · čišćenje {pr['ciscenje_s']:.0f} s"
+    return t
+
+
 def faze_iz_ispisa(line):
     """„Vrijeme rendera: lica 56.7 s, kodiranje 4:47 min" (render.py, M7.3d2) → {"lica": 56.7, "kodiranje": 287}."""
     out = {}
@@ -966,6 +988,10 @@ def izmjeri(rad, model="large-v3-turbo", do=None, ispis=print, motor="whisper", 
             pf = parakeet_faze_txt(proj / "transcript.json")
             if pf:
                 ispis("   " + pf, flush=True)
+            ct = ciscenje_txt(proj / "transcript.json")
+            if ct:
+                k["ciscenje"] = ct
+                ispis("   " + ct, flush=True)
         if ime == "analiza" and k["ok"] and ref.get("teme"):
             ispis(f"   teme iz reference u analiza.json: {upisi_teme(ref, proj)} (kao Claude u koraku 5)", flush=True)
         if ime == "plan" and k["ok"] and ref.get("oznake"):

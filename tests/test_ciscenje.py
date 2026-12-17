@@ -14,7 +14,7 @@ import transcribe  # noqa: E402
 SR = 16000
 BUKA = {"filtar_hz": transcribe.FILTAR_HZ, "pojacano_db": 0.0, "tutnjava_db": 28.0}
 KLJUCEVI = ("SHOFE_CISCENJE_MODEL", "SHOFE_CISCENJE_PRIGUSENJE", "SHOFE_CISCENJE_MIJES", "SHOFE_BUKA_WHISPER_ULAZ",
-            "SHOFE_PREPOZNAVANJE_BUKA") + transcribe.MJERNI_PREKIDACI
+            "SHOFE_PREPOZNAVANJE_BUKA", "SHOFE_CISCENJE_DUGO") + transcribe.MJERNI_PREKIDACI
 
 
 @pytest.fixture
@@ -25,6 +25,7 @@ def cist(monkeypatch):
     monkeypatch.setitem(transcribe._MJ_VAD, "izvorni", None)
     monkeypatch.setitem(transcribe._U_BUCI, "nacin", None)
     monkeypatch.setattr(transcribe, "_MODEL_DOSTUPAN", {})
+    monkeypatch.setattr(transcribe, "_BRZINA", {})
 
 
 def _ulaz(sekundi=3, sjeme=5):
@@ -416,3 +417,174 @@ def test_pravi_gtcrn_usporedno_isto(tmp_path, monkeypatch):
     monkeypatch.setenv("SHOFE_CISCENJE_NITI", "2")
     dva = ciscenje.ocisti(x, "gtcrn")
     assert len(dva) == len(x) and np.allclose(dva, jedan, atol=1e-5)
+
+
+# --- M21.1b5: epizoda iz auta (Parakeet) s DPDFNet2 + 50 % kad ga računalo očisti dovoljno brzo -----------------
+
+STARI_PK = {"vad_zvuk": None, "vad_prag": None, "ulaz": "ciscenje"}          # 0.99.64 za dugu snimku
+NOVI_PK = {**STARI_PK, "mijes": 0.5, "model": "dpdfnet2"}
+
+
+def _proba(monkeypatch, brzina=0.05, greska=None):
+    """Lažna proba brzine (sekundi rada po sekundi zvuka); → popis poziva."""
+    pozivi = []
+
+    def b(ime, *a, **k):
+        pozivi.append(ime)
+        if greska:
+            raise greska
+        return brzina
+
+    monkeypatch.setattr(ciscenje, "brzina", b)
+    return pozivi
+
+
+def test_duga_parakeet_brzo_racunalo_dpdfnet2(cist, monkeypatch):
+    """Sat iz auta uz Parakeet: proba 3 s po minuti zvuka (5 %) ≤ 8 % → DPDFNet2 + 50 % izvornog, procjena
+    zapisana u podatke pripreme i ispisana; proba jednom po procesu."""
+    _dostupan(monkeypatch)
+    proba = _proba(monkeypatch, 0.05)
+    poruke, podaci = [], dict(BUKA)
+    n = transcribe.nacin_u_buci(podaci, motor="parakeet", trajanje=3600,
+                                ispis=lambda *a, **k: poruke.append(a[0]))
+    assert n == NOVI_PK
+    p = podaci["ciscenje_procjena"]
+    assert p["model"] == "dpdfnet2" and p["s_po_min"] == 3.0 and p["procjena_s"] == 180.0 and p["ok"] is True
+    assert p["granica_s"] == 288.0 and p["niti"] >= 1
+    assert any("procjena 3,0 min" in t and "granica 4,8 min" in t and "čistim modelom" in t for t in poruke)
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="hibrid", trajanje=5400)["model"] == "dpdfnet2"
+    assert proba == ["dpdfnet2"]
+    # otisak nastavka: duga snimka u buci ima novi način → spremljeni dijelovi 0.99.64 ne vrijede
+    assert transcribe.promjena_pripreme({**BUKA, "u_buci": n}) != transcribe.promjena_pripreme(
+        {**BUKA, "u_buci": STARI_PK})
+
+
+def test_duga_parakeet_sporo_racunalo_kao_prije(cist, monkeypatch):
+    """Proba 6 s po minuti (10 %) > 8 % → kao 0.99.64 (spektralno oduzimanje) i poruka zašto."""
+    _dostupan(monkeypatch)
+    _proba(monkeypatch, 0.1)
+    poruke, podaci = [], dict(BUKA)
+    assert transcribe.nacin_u_buci(podaci, motor="parakeet", trajanje=3600,
+                                   ispis=lambda *a, **k: poruke.append(a[0])) == STARI_PK
+    assert podaci["ciscenje_procjena"]["ok"] is False and any("presporo" in t for t in poruke)
+    # granica je udio trajanja: ista brzina, kraća snimka → isti zaključak
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet", trajanje=1200) == STARI_PK
+    # kratka snimka ne ovisi o probi
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet", trajanje=900) == NOVI_PK
+
+
+def test_duga_granica_tocno(cist, monkeypatch):
+    _dostupan(monkeypatch)
+    _proba(monkeypatch, transcribe.BUKA_MODEL_UDIO)
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet", trajanje=3600) == NOVI_PK
+    monkeypatch.setattr(transcribe, "_BRZINA", {})
+    _proba(monkeypatch, transcribe.BUKA_MODEL_UDIO * 1.01)
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet", trajanje=3600) == STARI_PK
+
+
+def test_duga_whisper_bez_probe_kao_prije(cist, monkeypatch):
+    """Whisper na dugoj snimci (NVIDIA, --motor whisper): kao 0.99.64, bez probe i bez skidanja modela."""
+    pozivi = _dostupan(monkeypatch)
+    proba = _proba(monkeypatch)
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="whisper", trajanje=3600) == {
+        "vad_zvuk": "ciscenje", "vad_prag": None, "ulaz": None}
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet") == STARI_PK      # trajanje nepoznato
+    assert proba == [] and pozivi == []
+
+
+def test_duga_prekidac(cist, monkeypatch):
+    _dostupan(monkeypatch)
+    proba = _proba(monkeypatch, 1.0)                     # i presporo računalo
+    monkeypatch.setenv("SHOFE_CISCENJE_DUGO", "da")
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet", trajanje=3600) == NOVI_PK
+    monkeypatch.setenv("SHOFE_CISCENJE_DUGO", "ne")
+    _proba(monkeypatch, 0.01)                           # i brzo računalo
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet", trajanje=3600) == STARI_PK
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet", trajanje=600) == NOVI_PK   # reel isti
+    assert proba == []
+
+
+def test_duga_bez_modela_ili_proba_padne(cist, monkeypatch):
+    pozivi = _dostupan(monkeypatch, da=False)
+    proba = _proba(monkeypatch)
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet", trajanje=3600,
+                                   ispis=lambda *a, **k: None) == STARI_PK
+    assert pozivi == ["dpdfnet2"] and proba == []        # bez modela nema probe
+    monkeypatch.setattr(transcribe, "_MODEL_DOSTUPAN", {})
+    _dostupan(monkeypatch)
+    proba = _proba(monkeypatch, greska=RuntimeError("onnx"))
+    poruke = []
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet", trajanje=3600,
+                                   ispis=lambda *a, **k: poruke.append(a[0])) == STARI_PK
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet", trajanje=3600,
+                                   ispis=lambda *a, **k: None) == STARI_PK
+    assert proba == ["dpdfnet2"] and any("Proba brzine" in t for t in poruke)
+
+
+def test_ucitaj_duga_parakeet(cist, monkeypatch):
+    """Parakeet na satu iz auta (brzo računalo): prepoznaje pola izvornog + pola DPDFNet2."""
+    _dostupan(monkeypatch)
+    _proba(monkeypatch, 0.05)
+    ulaz = _ulaz()
+    pozivi = []
+
+    def lazni(x, ime, prig=None, sr=SR):
+        pozivi.append(ime)
+        return (x * 0.25).astype(np.float32)
+
+    monkeypatch.setattr(ciscenje, "ocisti", lazni)
+    monkeypatch.setattr(transcribe, "load_audio", lambda src, *a, **k: ulaz.copy())
+    monkeypatch.setattr(transcribe, "pripremi_zvuk", lambda src, audio: (audio, dict(BUKA)))
+    monkeypatch.setattr(transcribe, "SAMPLE_RATE", 2)       # 3 s × 16 kHz / 2 = 6,7 h „snimke”
+
+    class A:
+        bez_pripreme = False
+        motor = "parakeet"
+
+    audio, podaci = transcribe.ucitaj_za_prepoznavanje(A(), "x.wav")
+    assert np.allclose(audio, 0.5 * ulaz + 0.5 * ulaz * 0.25, atol=1e-6)
+    assert podaci["u_buci"] == NOVI_PK and pozivi == ["dpdfnet2"] and podaci["ciscenje_procjena"]["ok"]
+
+
+def test_brzina_proba(monkeypatch):
+    """ciscenje.brzina: isti modeli kao `ocisti` (jedan po niti), svaki se prvo zagrije 0,5 s, pa svaki očisti
+    jedan blok usporedno; → vrijeme / (blokova × trajanje bloka)."""
+    import itertools
+    napravljeno, duljine = [], []
+
+    class Lazni:
+        def run(self, dio, sr):
+            duljine.append(len(dio))
+            return type("R", (), {"samples": dio})()
+
+    monkeypatch.setattr(ciscenje, "_DENOISERI", {})
+    monkeypatch.setattr(ciscenje, "_DENOISER", {})
+    monkeypatch.setattr(ciscenje, "_novi_denoiser",
+                        lambda ime, prig=None, niti=None: napravljeno.append(niti) or Lazni())
+    sat = itertools.count(0.0, 3.0).__next__                 # 3 s između dva očitanja
+    assert ciscenje.brzina("dpdfnet2", niti=2, blok_s=10.0, sat=sat) == pytest.approx(3.0 / 20)
+    assert napravljeno == [1, 1]
+    assert sorted(duljine) == [SR // 2, SR // 2, 10 * SR, 10 * SR]
+    # ocisti s 2 niti poslije koristi iste (već zagrijane) modele
+    monkeypatch.setenv("SHOFE_CISCENJE_NITI", "2")
+    ciscenje.ocisti(np.ones(SR * 70, np.float32), "dpdfnet2")
+    assert napravljeno == [1, 1]
+    duljine.clear()
+    assert ciscenje.brzina("dpdfnet2", niti=1, blok_s=5.0, sat=itertools.count(0.0, 1.0).__next__) == 0.2
+    assert napravljeno == [1, 1, None] and sorted(duljine) == [SR // 2, 5 * SR]
+
+
+def test_pravi_gtcrn_brzina(tmp_path, monkeypatch):
+    """Prava proba (GTCRN, 0,5 MB): pozitivna i manja od stvarnog vremena. Bez interneta se preskače."""
+    so = pytest.importorskip("sherpa_onnx")
+    if not hasattr(so, "OfflineSpeechDenoiser"):
+        pytest.skip("sherpa-onnx bez OfflineSpeechDenoiser")
+    monkeypatch.setenv("SHOFE_MODELI", str(tmp_path))
+    try:
+        ciscenje.ensure_model("gtcrn", ispis=lambda *a, **k: None)
+    except BaseException as e:
+        pytest.skip(f"model se ne može skinuti: {e}")
+    monkeypatch.setattr(ciscenje, "_DENOISER", {})
+    monkeypatch.setattr(ciscenje, "_DENOISERI", {})
+    b = ciscenje.brzina("gtcrn", blok_s=2.0)
+    assert 0 < b < 1

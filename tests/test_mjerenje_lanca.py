@@ -902,3 +902,23 @@ def test_lanac_yml_govornici_niti():
     yml = (Path(ML.__file__).resolve().parent.parent / ".github" / "workflows" / "lanac.yml").read_text(encoding="utf-8")
     assert "GOVORNICI_NITI: ${{ inputs.govornici_niti || (github.event_name == 'pull_request' && '4' || '') }}" in yml
     assert "format('--govornici-niti {0}', env.GOVORNICI_NITI)" in yml
+
+
+def test_ciscenje_txt(tmp_path):
+    """M21.1b5: redak loga — čime je transkripcija u buci čistila zvuk i proba brzine za dugu snimku."""
+    p = tmp_path / "transcript.json"
+    pr = {"filtar_hz": 200, "ciscenje_s": 231.4,
+          "u_buci": {"vad_zvuk": None, "vad_prag": None, "ulaz": "ciscenje", "mijes": 0.5, "model": "dpdfnet2"},
+          "ciscenje_procjena": {"model": "dpdfnet2", "s_po_min": 3.8, "procjena_s": 228.0, "granica_s": 288.0,
+                                "niti": 4, "proba_s": 1.6, "ok": True}}
+    p.write_text(json.dumps({"obrada": {"priprema_zvuka": pr}}), encoding="utf-8")
+    t = ML.ciscenje_txt(p)
+    assert t.startswith("čišćenje buke: model dpdfnet2 + 50 % izvornog")
+    assert "proba 3.8 s / min zvuka (4 niti, 1.6 s): procjena 3.8 min, granica 4.8 min → da" in t
+    assert t.endswith("čišćenje 231 s")
+    pr["u_buci"] = {"vad_zvuk": None, "vad_prag": None, "ulaz": "ciscenje"}
+    pr["ciscenje_procjena"]["ok"] = False
+    p.write_text(json.dumps({"obrada": {"priprema_zvuka": pr}}), encoding="utf-8")
+    assert ML.ciscenje_txt(p).startswith("čišćenje buke: spektralno oduzimanje · proba") and "→ ne" in ML.ciscenje_txt(p)
+    p.write_text(json.dumps({"obrada": {"priprema_zvuka": {"filtar_hz": None}}}), encoding="utf-8")
+    assert ML.ciscenje_txt(p) is None and ML.ciscenje_txt(tmp_path / "nema.json") is None
