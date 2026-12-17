@@ -332,6 +332,53 @@ BUKA_MODEL = "dpdfnet2"
 BUKA_MODEL_MIJES = 0.5
 BUKA_MODEL_DO_S = 15 * 60
 _MODEL_DOSTUPAN = {}
+# M21.1b5 (0.99.65): i dulja snimka (epizoda iz auta) uz Parakeet (zadani motor duge snimke) / hibrid dobije
+# DPDFNet2 + 50 % izvornog, ako ga ovo računalo očisti u BUKA_MODEL_UDIO trajanja snimke. Brzina se izmjeri
+# probom (ciscenje.brzina, ~1–2 s, istim modelima koji poslije čiste) — od 0.99.64 blokovi se čiste usporedno
+# (lokalno 2 jezgre 4,5 s po minuti zvuka = 0,075). Granica 8 %: karta 60 min na najsporijem runneru (Xeon 8573C,
+# M20.1b5b) 14,4 min + 4,8 min čišćenja ≤ 20 min (SPEC modul 2). Whisper na dugoj snimci ostaje na spektralnom
+# oduzimanju (na pomiješanom zvuku ~30–40 % sporiji). SHOFE_CISCENJE_DUGO=da (bez probe) / ne (kao 0.99.64).
+BUKA_MODEL_UDIO = 0.08
+BUKA_MODEL_DUGO_MOTORI = ("parakeet", "hibrid")
+_BRZINA = {}
+
+
+def ciscenje_duge(ime, trajanje, motor=None, ispis=print, podaci=None):
+    """Smije li snimka dulja od BUKA_MODEL_DO_S (uz `motor`) čistiti modelom `ime`: motor iz
+    BUKA_MODEL_DUGO_MOTORI i procjena (proba brzine × trajanje) ≤ BUKA_MODEL_UDIO × trajanje.
+    Proba jednom po procesu; procjena se zapiše u `podaci["ciscenje_procjena"]`."""
+    v = (os.environ.get("SHOFE_CISCENJE_DUGO") or "").strip().lower()
+    if v in ("ne", "0", "staro"):
+        return False
+    if motor not in BUKA_MODEL_DUGO_MOTORI:
+        return False
+    if not model_dostupan(ime, ispis=ispis):
+        return False
+    if v in ("da", "1"):
+        return True
+    import ciscenje
+    if ime not in _BRZINA:
+        t0 = time.perf_counter()
+        try:
+            _BRZINA[ime] = (ciscenje.brzina(ime), round(time.perf_counter() - t0, 2))
+        except Exception as e:  # noqa: BLE001
+            ispis(f"Proba brzine uklanjanja buke nije uspjela ({e}); u buci koristim oduzimanje stalne buke.",
+                  flush=True)
+            _BRZINA[ime] = (None, None)
+    b, proba_s = _BRZINA[ime]
+    if b is None:
+        return False
+    procjena, granica = b * trajanje, BUKA_MODEL_UDIO * trajanje
+    ok = procjena <= granica
+    if podaci is not None:
+        podaci["ciscenje_procjena"] = {"model": ime, "s_po_min": round(b * 60, 2), "procjena_s": round(procjena, 1),
+                                       "granica_s": round(granica, 1), "niti": ciscenje.niti_ciscenja(), "proba_s": proba_s,
+                                       "ok": ok}
+    zarez = lambda x: f"{x / 60:.1f}".replace(".", ",")  # noqa: E731
+    ispis(f"Uklanjanje buke ({ime}) za {trajanje / 60:.0f} min snimke: procjena {zarez(procjena)} min na ovom "
+          f"računalu (granica {zarez(granica)} min) → "
+          + ("čistim modelom." if ok else "presporo, koristim oduzimanje stalne buke."), flush=True)
+    return ok
 
 
 def model_dostupan(ime, ispis=print):
@@ -350,14 +397,17 @@ def model_dostupan(ime, ispis=print):
     return _MODEL_DOSTUPAN[ime]
 
 
-def model_ciscenja(trajanje=None):
+def model_ciscenja(trajanje=None, motor=None, podaci=None, ispis=print):
     """→ (ime modela ili None, prigušenje dB ili None, zadano). `zadano` = model nije izabran prekidačem.
-    Bez prekidača: BUKA_MODEL za snimku poznatog trajanja do BUKA_MODEL_DO_S (ako je model dostupan)."""
+    Bez prekidača: BUKA_MODEL za snimku poznatog trajanja do BUKA_MODEL_DO_S (ako je model dostupan); dulju
+    (M21.1b5) uz Parakeet / hibrid ako ga ovo računalo očisti dovoljno brzo (`ciscenje_duge`)."""
     import ciscenje
     zadano = not (os.environ.get("SHOFE_CISCENJE_MODEL") or "").strip()
     ime = ciscenje.model_iz_okoline()
-    if zadano and BUKA_MODEL and trajanje is not None and trajanje <= BUKA_MODEL_DO_S \
-            and model_dostupan(BUKA_MODEL):
+    if zadano and BUKA_MODEL and trajanje is not None and (
+            (trajanje <= BUKA_MODEL_DO_S and model_dostupan(BUKA_MODEL, ispis=ispis))
+            or (trajanje > BUKA_MODEL_DO_S
+                and ciscenje_duge(BUKA_MODEL, trajanje, motor=motor, ispis=ispis, podaci=podaci))):
         ime = BUKA_MODEL
     dpdf = ime and ciscenje.MODELI[ime][3] == "dpdfnet"      # granicu prigušenja ima samo DPDFNet
     return ime, (ciscenje.prigusenje_iz_okoline() if dpdf else None), zadano
@@ -400,7 +450,7 @@ def whisper_ulaz_u_buci(zadano=None):
     return "ciscenje" if v in ("ciscenje", "čišćenje", "spektar", "1") else None
 
 
-def nacin_u_buci(podaci, motor=None, trajanje=None):
+def nacin_u_buci(podaci, motor=None, trajanje=None, ispis=print):
     """Podaci pripreme → {"vad_zvuk", "vad_prag", "ulaz"} kad je tutnjava uključila filtar niskih; inače None.
     Whisper (i hibrid): VAD na očišćenom, prepoznavanje neočišćenog zvuka (ulaz None). Parakeet: i prepoznavanje
     očišćenog zvuka (ulaz "ciscenje"; VAD tada sluša isti, već očišćen zvuk, vad_zvuk None)."""
@@ -410,7 +460,7 @@ def nacin_u_buci(podaci, motor=None, trajanje=None):
         return None
     if mjerni_prekidaci():          # mjerenje: točno ono što je zadano prekidačima, bez ovoga
         return None
-    ime, prig, zadano = model_ciscenja(trajanje)
+    ime, prig, zadano = model_ciscenja(trajanje, motor=motor, podaci=podaci, ispis=ispis)
     neuronski = bool(ime and zadano)   # M21.1b3: zadani model → 50 % izvornog i whisper sluša pomiješan zvuk
     udio = udio_mijesanja(BUKA_MODEL_MIJES if neuronski else None)
     if motor == "parakeet" and BUKA_PARAKEET_ULAZ:
@@ -431,7 +481,7 @@ def ukljuci_u_buci(podaci, ispis=print, motor=None, trajanje=None):
     """Uz jaku tutnjavu zamijeni VAD (Silero na očišćenom zvuku) i zapiše način u podatke pripreme; inače vrati
     izvorni VAD (proces koji obradi više snimaka). Parakeet: VAD ostaje izvorni, a zvuk očisti pozivatelj
     (`ucitaj_za_prepoznavanje`, ulaz "ciscenje"). → način ili None."""
-    nacin = nacin_u_buci(podaci, motor=motor, trajanje=trajanje)
+    nacin = nacin_u_buci(podaci, motor=motor, trajanje=trajanje, ispis=ispis)
     _U_BUCI["nacin"] = nacin
     if not nacin:
         _U_BUCI["vad_prag"] = None
