@@ -193,6 +193,8 @@ def _najblizi_po_slovima(words, n, j, slova):
         rep = slova.od_rijeci(j, duljina)
         if len(rep) < duljina:           # ponovni početak kraći od pokušaja (kraj snimke): nije ponovljeno
             continue
+        if re.findall(r"\d+", att) != re.findall(r"\d+", rep):   # brojevi moraju biti isti (kao _same_word)
+            continue
         if _slicno_slova(att, rep, SLOVA_PRAG) and _kraj_slican(att, rep):
             return i
     return None

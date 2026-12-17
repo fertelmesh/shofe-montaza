@@ -111,6 +111,18 @@ def test_usporedne_fraze_nisu_pokusaj(a, b):
     assert plan._najblizi_po_slovima(ws, n, len(a.split()), plan._Slova(n)) is None
 
 
+def test_drugi_brojevi_nisu_pokusaj():
+    """Po slovima brojevi moraju biti isti, kao po riječima („riječ0 … riječ7” / „riječ8 … riječ15”: test_naslovna)."""
+    ws = [{"w": "Riječ." if i % 8 == 7 else f"riječ{i}", "s": round(i * 0.5 + 0.02, 3),
+           "e": round(i * 0.5 + 0.42, 3)} for i in range(20)]
+    assert plan.find_retakes(ws) == []
+    a = "Cijena je pala na 22 eura po komadu u svim trgovinama u gradu"
+    b = "Cijena je pala na 23 eura po komadu u svim trgovinama u gradu i okolici."
+    ws = rijeci(a) + rijeci(b, t0=6.0)
+    n = [plan.norm_word(w["w"]) for w in ws]
+    assert plan._najblizi_po_slovima(ws, n, len(a.split()), plan._Slova(n)) is None
+
+
 def test_kraj_snimke_nije_pokusaj():
     """Ponovni početak kraći od pokušaja (snimka tu završi) se po slovima ne uspoređuje."""
     ws = rijeci(FAA) + rijeci("F .A .A. tverdi dapis", t0=5.0)
