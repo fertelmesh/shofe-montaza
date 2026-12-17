@@ -1,0 +1,217 @@
+"""M21.1a: treći slušatelj u buci auta — čuje li Canary-1B-v2 ili puni whisper large-v3 TOČNO riječi koje ni
+whisper turbo ni Parakeet ne čuju (M20.3c: nakon Claudea u buci 10 dB ~6 krivih riječi u minuti, od toga oba
+motora krivo 3,4–4,3 / min, Parakeetovo točno 0)?
+
+Isti zvuk kao paket M20.3c (`tests/fixtures/ispravak_buka/m20_3c/skup_{tisina,buka}.json`, run 49920462302):
+pokusaji.yml reelovi (FLEURS hr test, sjeme 11 / isto 29) i ista buka (make_buka_auta.py, DEMAND TCAR 10 dB) —
+deterministički; `mjeri` provjeri da je referenca reela ista kao u skupu. Kandidat sluša ono što u reelu OSTANE
+(zadržani odsječci plan.py iz skupa, kao u proizvodu), spojeno u komade ≤ 30 s gdje su odsječci susjedni.
+
+Kandidati (ODLUKE 2026-12-17, M20.4b / M21.1a):
+  canary    NVIDIA Canary-1B-v2 (CC-BY-4.0), onnx-asr int8 — `treci_slusatelj.MODELI`
+  large-v3  OpenAI whisper large-v3 (MIT), faster-whisper int8, beam 5, bez upita i bez prethodnog teksta
+
+  python tests/treci_auto.py mjeri SKUP KORIJEN --model canary|large-v3 [--niti 4] --izlaz treci.json
+      KORIJEN = mapa s reel/reelN i isto/reelN (ključ skupa `reel_reel1` → KORIJEN/reel/reel1/govor.wav)
+  python tests/treci_auto.py izvoz treci.json            # base64 u log (oznake kao treci_slusatelj.py)
+  python tests/treci_auto.py uvoz LOG treci.json
+  python tests/treci_auto.py ocijeni SKUP treci.json [treci2.json …] [--md DAT] [--json DAT]
+      Pogreške whisperova titla prije Claudea po razredu (M17.3c / M20.3c: inačica, oba motora isto, Parakeet
+      točno, Parakeet drukčije krivo) i je li kandidat čuo točno; Parakeet = njegove oznake u transcript.txt
+      (`mjerenje_ispravka.parakeet_tokeni`, kao M20.3c). Prag za M21.2: od riječi koje oba motora čuju krivo
+      (isto + drukčije) kandidat točno ≥ 30 %, a šum (kandidat drukčije gdje je whisper točan) ≤ Parakeetovog.
+"""
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "shofe-montaza" / "scripts"))
+
+import mjerenje_ispravka as mi  # noqa: E402
+import treci_slusatelj as ts  # noqa: E402
+
+SR = ts.SR
+MODELI = {
+    "canary": ts.MODELI["canary"],
+    "large-v3": {"vrsta": "whisper", "ime": "large-v3",
+                 "opis": "Whisper large-v3 (OpenAI, MIT), faster-whisper int8, beam 5"},
+}
+NAJDULJE_KOMAD = 30.0
+SPOJI_STANKU = 1.0      # susjedni zadržani odsječci s manjom stankom su jedan komad (isti kontekst kao u videu)
+RUB = 0.15              # zvuk oko komada (odsječci plan.py su na rubu riječi)
+PRAG_TOCNO = 0.30       # M21.1a: od riječi „oba motora krivo” kandidat točno barem toliko
+OBA_KRIVO = ("oba motora isto", "oba krivo")
+
+
+def ucitaj(model, mapa=None, niti=4):
+    """→ funkcija(zvuk float32 16 kHz) → tekst."""
+    m = MODELI[model]
+    if m["vrsta"] != "whisper":
+        return ts.ucitaj(model, mapa, niti)
+    from faster_whisper import WhisperModel
+    w = WhisperModel(m["ime"], device="cpu", compute_type="int8", cpu_threads=niti)
+
+    def prepoznaj(x):
+        segs, _ = w.transcribe(x, language="hr", beam_size=5, condition_on_previous_text=False,
+                               vad_filter=False)
+        return " ".join(s.text.strip() for s in segs).strip()
+    return prepoznaj
+
+
+def komadi_odsjecaka(odsjecci, trajanje=None, najdulje=NAJDULJE_KOMAD, stanka=SPOJI_STANKU, rub=RUB):
+    """Zadržani odsječci [{od, do}] → komadi (od, do) za kandidata: susjedni (stanka ≤ `stanka`) spojeni dok komad
+    ne prijeđe `najdulje`; odsječak dulji od toga podijeli se na jednake dijelove; ± `rub` bez preklapanja."""
+    sn = sorted((float(s["od"]), float(s["do"])) for s in odsjecci if s["do"] > s["od"])
+    grupe = []
+    for a, b in sn:
+        if grupe and a - grupe[-1][1] <= stanka and b - grupe[-1][0] <= najdulje:
+            grupe[-1][1] = max(grupe[-1][1], b)
+        else:
+            grupe.append([a, b])
+    out = []
+    for a, b in grupe:
+        n = max(1, int(-(-(b - a) // najdulje)))
+        out += [(a + (b - a) * j / n, a + (b - a) * (j + 1) / n) for j in range(n)]
+    fin = []
+    for i, (a, b) in enumerate(out):
+        lijevo = max(0.0, a - rub)
+        if i and lijevo < fin[-1][1]:
+            lijevo = max(fin[-1][1], a - (a - out[i - 1][1]) / 2)
+        desno = b + rub
+        if i + 1 < len(out):
+            desno = min(desno, b + (out[i + 1][0] - b) / 2)
+        if trajanje is not None:
+            desno = min(desno, trajanje)
+        fin.append((round(lijevo, 3), round(desno, 3)))
+    return fin
+
+
+def mapa_reela(korijen, ime):
+    """`reel_reel1` → KORIJEN/reel/reel1, `isto_reel1` → KORIJEN/isto/reel1."""
+    a, _, b = ime.partition("_")
+    return Path(korijen) / a / b
+
+
+def provjeri_referencu(r, ref):
+    """Isti zvuk kao skup: referenca reela (zadržane rečenice) mora biti ista kao u skupu."""
+    tekst = " ".join(x["t"] for x in ref.get("recenice") or [])
+    if tekst != r["referenca"]:
+        raise SystemExit(f"referenca reela nije ista kao u skupu ({tekst[:60]!r} ≠ {r['referenca'][:60]!r}) — "
+                         "drukčiji reelovi (sjeme, FLEURS)?")
+
+
+def mjeri(skup, korijen, model, mapa=None, niti=4, ispis=print, prepoznaj=None):
+    import mjerenje_poluglasova as mp
+    t0 = time.time()
+    prepoznaj = prepoznaj or ucitaj(model, mapa, niti)
+    ucit = time.time() - t0
+    reelovi, sek, zvuk = {}, 0.0, 0.0
+    for ime, r in skup.items():
+        d = mapa_reela(korijen, ime)
+        provjeri_referencu(r, json.loads((d / "referenca.json").read_text(encoding="utf-8")))
+        x = mp.citaj_wav(d / "govor.wav")
+        komadi = komadi_odsjecaka(r["odsjecci"], len(x) / SR)
+        t = time.time()
+        tekstovi = [prepoznaj(x[int(a * SR):int(b * SR)]) for a, b in komadi]
+        dt = time.time() - t
+        trajanje = sum(b - a for a, b in komadi)
+        sek, zvuk = sek + dt, zvuk + trajanje
+        reelovi[ime] = {"tekst": " ".join(t for t in tekstovi if t), "komada": len(komadi), "s": round(dt, 2),
+                        "zvuka_s": round(trajanje, 1)}
+        ispis(f"{ime}: {trajanje:.0f} s zvuka, {len(komadi)} komada, {dt:.1f} s — {reelovi[ime]['tekst'][:90]}",
+              flush=True)
+    return {"model": model, "opis": MODELI[model]["opis"], "izvor": next(iter(skup.values())).get("izvor"),
+            "ucitavanje_s": round(ucit, 1), "sekundi": round(sek, 1), "minuta_zvuka": round(zvuk / 60, 2),
+            "s_po_minuti": round(sek / max(zvuk / 60, 1e-6), 2), "niti": niti, "reelovi": reelovi}
+
+
+def s_parakeetom(r):
+    """Reel skupa M20.3c s Parakeetom kao „drugim” za `treci_slusatelj.ocijeni_reel`: njegove riječi iz oznaka u
+    transcript.txt (whisperove gdje oznake nema — „isto kao whisper”, kao M20.3c)."""
+    pk, _, _ = mi.parakeet_tokeni(r)
+    return {**r, "druga_citanja": [{"recenica": 0, "tekst": " ".join(pk)}]}
+
+
+def ocijeni(skup, treci):
+    rez = ts.ocijeni({ime: s_parakeetom(r) for ime, r in skup.items()}, treci)
+    z = rez["zbroj"] or {}
+    oba = sum(z.get(k, 0) for k in OBA_KRIVO)
+    tocno = sum(z.get(k + "|treći točno", 0) for k in OBA_KRIVO)
+    bez = sum(z.get(k + "|treći bez kvačica", 0) for k in OBA_KRIVO)
+    sum_t, sum_p = z.get("treći krivo gdje whisper točno", 0), z.get("Parakeet krivo gdje whisper točno", 0)
+    rez["oba_krivo"] = {"rijeci": oba, "treci_tocno": tocno, "treci_bez_kvacica": bez,
+                        "udio": round(tocno / oba, 3) if oba else 0.0,
+                        "u_minuti": round(tocno / max(rez["minuta"], 1e-6), 2)}
+    rez["wer"] = {k: round(z.get(f"pogrešaka {k}", 0) / max(z.get("riječi", 0), 1), 3)
+                  for k in ("whisper", "Parakeet", "treći")}
+    rez["prolazi"] = bool(oba) and tocno / oba >= PRAG_TOCNO and sum_t <= sum_p
+    return rez
+
+
+def tablica(rezultati, primjera=12):
+    out = [ts.tablica(rezultati, primjera), "", "| M21.1a | " + " | ".join(r["model"] for r in rezultati) + " |",
+           "|---|" + "---|" * len(rezultati)]
+
+    def red(naziv, f):
+        out.append(f"| {naziv} | " + " | ".join(f(r) for r in rezultati) + " |")
+    red("WER (titl prije Claudea): whisper / Parakeet / treći",
+        lambda r: " / ".join(f"{100 * r['wer'][k]:.1f} %" for k in ("whisper", "Parakeet", "treći")))
+    red("oba motora krivo (isto + drukčije) → treći točno",
+        lambda r: f"{r['oba_krivo']['treci_tocno']} / {r['oba_krivo']['rijeci']} "
+                  f"(**{100 * r['oba_krivo']['udio']:.0f} %**, {r['oba_krivo']['u_minuti']} / min; bez kvačica "
+                  f"{r['oba_krivo']['treci_bez_kvacica']})")
+    red("šum u minuti: treći / Parakeet (krivo gdje je whisper točan)",
+        lambda r: f"{r['u_minuti']['treći krivo gdje whisper točno']} / "
+                  f"{r['u_minuti']['Parakeet krivo gdje whisper točno']}")
+    red(f"prag M21.2 (≥ {100 * PRAG_TOCNO:.0f} %, šum ≤ Parakeetovog)",
+        lambda r: "**prolazi**" if r["prolazi"] else "ne prolazi")
+    return "\n".join(out)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    m = sub.add_parser("mjeri")
+    m.add_argument("skup")
+    m.add_argument("korijen")
+    m.add_argument("--model", choices=sorted(MODELI), required=True)
+    m.add_argument("--mapa", default="slusatelji_modeli")
+    m.add_argument("--niti", type=int, default=4)
+    m.add_argument("--izlaz", required=True)
+    e = sub.add_parser("izvoz")
+    e.add_argument("treci")
+    u = sub.add_parser("uvoz")
+    u.add_argument("log")
+    u.add_argument("izlaz")
+    o = sub.add_parser("ocijeni")
+    o.add_argument("skup")
+    o.add_argument("treci", nargs="+")
+    o.add_argument("--md")
+    o.add_argument("--json")
+    a = ap.parse_args(argv)
+    if a.cmd == "mjeri":
+        skup = json.loads(Path(a.skup).read_text(encoding="utf-8"))
+        r = mjeri(skup, a.korijen, a.model, a.mapa, a.niti)
+        Path(a.izlaz).write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"{a.model}: {r['minuta_zvuka']} min zvuka, {r['sekundi']} s ({r['s_po_minuti']} s po minuti), "
+              f"učitavanje {r['ucitavanje_s']} s")
+    elif a.cmd == "izvoz":
+        ts.izvoz(a.treci)
+    elif a.cmd == "uvoz":
+        ts.uvoz(a.log, a.izlaz)
+    else:
+        skup = json.loads(Path(a.skup).read_text(encoding="utf-8"))
+        rez = [ocijeni(skup, json.loads(Path(t).read_text(encoding="utf-8"))) for t in a.treci]
+        md = tablica(rez)
+        print(md)
+        if a.md:
+            Path(a.md).write_text(md + "\n", encoding="utf-8")
+        if a.json:
+            Path(a.json).write_text(json.dumps(rez, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

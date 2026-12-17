@@ -1,0 +1,83 @@
+name: treći slušatelj u buci auta (M21.1a)
+
+# M21.1a: čuje li Canary-1B-v2 (NVIDIA, CC-BY-4.0, onnx-asr) ili puni whisper large-v3 (MIT, faster-whisper) TOČNO
+# riječi koje ni whisper turbo ni Parakeet ne čuju u buci auta (M20.3c: nakon Claudea ~6 / min, oba motora krivo
+# 3,4–4,3 / min)? Isti zvuk kao paket M20.3c: reelovi kao pokusaji.yml (FLEURS hr test, CC BY 4.0, sjeme 11 / 29) i
+# buka auta kao pokusaji.yml ulaz `buka` = 10 (DEMAND TCAR, CC BY 4.0) — deterministički; `treci_auto.py mjeri`
+# provjeri referencu prema skupu. Kandidat sluša zadržane odsječke plan.py iz skupa (tests/fixtures/ispravak_buka/
+# m20_3c/skup_*.json). Tekst po reelu u log kao base64 → lokalno `treci_auto.py uvoz` i `ocijeni`. Točnost ne
+# ovisi o sustavu → samo Linux. Ručno i PR koji mijenja ovo.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - tests/treci_auto.py
+      - .github/workflows/slusatelji_auto.yml
+
+concurrency:
+  group: slusatelji-auto-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+  HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+
+jobs:
+  slusatelj:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [canary, large-v3]
+        uvjet: [buka, tisina]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt -r requirements.txt
+      # isti ključevi kao pokusaji.yml (FLEURS hr test), buka.yml (DEMAND TCAR) i slusatelji.yml (Canary)
+      - uses: actions/cache@v5
+        with:
+          path: fleurs_izvor
+          key: fleurs-hr_hr-test-v1
+      - uses: actions/cache@v5
+        if: matrix.uvjet == 'buka'
+        with:
+          path: demand_izvor
+          key: demand-tcar-16k-v1
+      - uses: actions/cache@v5
+        if: matrix.model == 'canary'
+        with:
+          path: ~/.cache/huggingface/hub/models--istupakov--canary-1b-v2-onnx
+          key: hf-canary-1b-v2-onnx-v1
+      - uses: actions/cache@v5
+        if: matrix.model == 'large-v3'
+        with:
+          path: ~/.cache/huggingface/hub/models--Systran--faster-whisper-large-v3
+          key: hf-faster-whisper-large-v3-v1
+      - name: Reelovi s pokušajima (kao pokusaji.yml)
+        run: |
+          python tests/make_pokusaji.py reel --reelova 4 --minuta 3 --izvor fleurs_izvor --sjeme 11
+          python tests/make_pokusaji.py isto --reelova 1 --minuta 3 --izvor fleurs_izvor --isto-citanje --sjeme 29
+      - name: Isti reelovi s bukom auta 10 dB (kao pokusaji.yml, ulaz buka = 10)
+        if: matrix.uvjet == 'buka'
+        run: |
+          for d in reel/reel* isto/reel*; do
+            python tests/make_buka_auta.py napravi "$d" "buka/$(basename $(dirname $d))/$(basename $d)" --snr 10 --izvor demand_izvor
+          done
+      - name: Treći slušatelj (${{ matrix.model }}, ${{ matrix.uvjet }})
+        run: |
+          korijen=.
+          if [ "${{ matrix.uvjet }}" = "buka" ]; then korijen=buka; fi
+          python tests/treci_auto.py mjeri tests/fixtures/ispravak_buka/m20_3c/skup_${{ matrix.uvjet }}.json "$korijen" \
+            --model ${{ matrix.model }} --niti 4 --izlaz treci.json
+      - name: Ocjena i paket (base64 u logu)
+        if: always()
+        run: |
+          python tests/treci_auto.py ocijeni tests/fixtures/ispravak_buka/m20_3c/skup_${{ matrix.uvjet }}.json treci.json \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          python tests/treci_auto.py izvoz treci.json
