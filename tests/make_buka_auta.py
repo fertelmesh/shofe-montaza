@@ -34,6 +34,7 @@ import json
 import os
 import shutil
 import sys
+import time
 import urllib.request
 import wave
 import zipfile
@@ -49,6 +50,11 @@ PRETAPANJE_S = 1.0
 GOVORNI_POJAS = (300.0, 3400.0)
 PRAVILO_WER_BODOVA = 0.02      # isto kao pravilo za zadano (mjerenje_transkripcije.PRAVILO_WER_BODOVA)
 OBA_NE_WER = 0.5               # oba motora iznad ovoga: snimka je neupotrebljiva za oba, usporedba ne vrijedi
+# M21.1b6: Zenodo povremeno vrati 500 (run 50101907414: reel 1 tiho dobio sintetsku buku → drugi zvuk, mjerenje
+# neusporedivo). Skidanje se ponovi, a u CI-ju (GITHUB_ACTIONS) nema tihe zamjene: bolje pao posao nego krivi broj.
+DEMAND_POKUSAJA = 4
+DEMAND_CEKANJE_S = 30.0        # 30, 60, 90 s između pokušaja
+ZAMJENA_ENV = "SHOFE_DEMAND_ZAMJENA"   # 1 = i u CI-ju smije sintetska (izričito), 0 = ni lokalno
 
 
 def _transcribe():
@@ -142,20 +148,74 @@ def buka_unutrasnjost(trajanje_s, sjeme=11):
     return _norm(np.fft.irfft(X, n).astype(np.float32))
 
 
-def preuzmi_demand(mapa):
-    """TCAR_16k.zip u `mapa` (preskoči ako već postoji — predmemorija CI-ja)."""
+def _ispravan_zip(put):
+    """Cijeli DEMAND zip (prekinuto skidanje ili HTML stranica greške nisu)."""
+    try:
+        with zipfile.ZipFile(put) as z:
+            return any(i.lower().endswith(".wav") for i in z.namelist())
+    except (zipfile.BadZipFile, OSError):
+        return False
+
+
+def preuzmi_demand(mapa, pokusaja=None, cekanje_s=None):
+    """TCAR_16k.zip u `mapa` (preskoči ako već postoji — predmemorija CI-ja). Zenodo zna vratiti 500 ili prekinuti
+    vezu → do `pokusaja` puta s rastućim čekanjem; neispravan zip (i u predmemoriji) se ne prihvaća."""
     mapa = Path(mapa)
     mapa.mkdir(parents=True, exist_ok=True)
     cilj = mapa / DEMAND_ZIP
     if cilj.exists() and cilj.stat().st_size:
-        return cilj
-    print(f"skidam {DEMAND_URL}", flush=True)
+        if _ispravan_zip(cilj):
+            return cilj
+        print(f"UPOZORENJE: {cilj} nije ispravan zip → skidam ponovno", flush=True)
+        cilj.unlink()
+    pokusaja = DEMAND_POKUSAJA if pokusaja is None else max(1, int(pokusaja))
+    cekanje_s = DEMAND_CEKANJE_S if cekanje_s is None else float(cekanje_s)
     tmp = cilj.with_name(DEMAND_ZIP + ".dio")
-    with urllib.request.urlopen(urllib.request.Request(DEMAND_URL, headers={"User-Agent": "shofe-ci"}),
-                                timeout=300) as r, open(tmp, "wb") as f:
-        shutil.copyfileobj(r, f, 1 << 20)
-    tmp.replace(cilj)
-    return cilj
+    greska = None
+    for i in range(1, pokusaja + 1):
+        print(f"skidam {DEMAND_URL} (pokušaj {i} / {pokusaja})", flush=True)
+        try:
+            with urllib.request.urlopen(urllib.request.Request(DEMAND_URL, headers={"User-Agent": "shofe-ci"}),
+                                        timeout=300) as r, open(tmp, "wb") as f:
+                shutil.copyfileobj(r, f, 1 << 20)
+            if not _ispravan_zip(tmp):
+                raise ValueError("skinuta datoteka nije zip s WAV-ovima")
+            tmp.replace(cilj)
+            return cilj
+        except Exception as e:  # noqa: BLE001 — HTTP 500, prekid veze, krnji zip
+            greska = e
+            print(f"  DEMAND nije skinut ({e})", flush=True)
+            tmp.unlink(missing_ok=True)
+            if i < pokusaja and cekanje_s > 0:
+                time.sleep(cekanje_s * i)
+    raise OSError(f"DEMAND TCAR nije skinut ni nakon {pokusaja} pokušaja: {greska}")
+
+
+def zamjena_dopustena(env=None):
+    """Smije li se bez DEMAND-a tiho uzeti sintetska buka? Lokalno (bez interneta, testovi) da; u CI-ju ne —
+    sintetska buka je drugi zvuk i mjerenje se više ne može usporediti (M21.1b6). `SHOFE_DEMAND_ZAMJENA` = 1 / 0
+    izričito odlučuje."""
+    env = os.environ if env is None else env
+    v = (env.get(ZAMJENA_ENV) or "").strip().lower()
+    if v in ("1", "da", "true", "yes"):
+        return True
+    if v in ("0", "ne", "false", "no"):
+        return False
+    return (env.get("GITHUB_ACTIONS") or "").lower() != "true"
+
+
+def demand_ili_zamjena(izvor, kanal=1, zamjena=None, zamjena_opis="sintetska buka auta"):
+    """→ (buka RMS 1, ime WAV-a u zipu) ili None kad DEMAND nije dostupan, a zamjena je dopuštena (upozorenje).
+    Kad nije dopuštena (CI), prekida s jasnom porukom umjesto da mjerenje tiho dobije drugi zvuk."""
+    try:
+        return buka_demand(preuzmi_demand(izvor), kanal)
+    except Exception as e:  # noqa: BLE001 — bez interneta / Zenodo ne radi
+        if not (zamjena_dopustena() if zamjena is None else zamjena):
+            raise SystemExit(f"GREŠKA: DEMAND TCAR nije dostupan ({e}) — prekid umjesto sintetske buke "
+                             f"(drugi zvuk, mjerenje ne bi bilo usporedivo). Pokreni posao ponovno; "
+                             f"{ZAMJENA_ENV}=1 dopušta zamjenu.") from e
+        print(f"UPOZORENJE: DEMAND nije dostupan ({e}) → {zamjena_opis}", flush=True)
+        return None
 
 
 def buka_demand(zip_put, kanal=1):
@@ -265,12 +325,11 @@ def napravi(govor_dir, izlaz, snr_db, buka="demand", izvor=None, sjeme=11, mjera
     else:
         opis, datoteka = None, None
         if buka == "demand":
-            try:
-                zp = preuzmi_demand(Path(izvor) if izvor else izlaz.parent / "demand_izvor")
-                b, datoteka = buka_demand(zp)
+            d = demand_ili_zamjena(Path(izvor) if izvor else izlaz.parent / "demand_izvor")
+            if d:
+                b, datoteka = d
                 opis = DEMAND_IZVOR
-            except Exception as e:  # noqa: BLE001 — bez interneta / Zenodo ne radi → sintetska, ali zapisano
-                print(f"UPOZORENJE: DEMAND nije dostupan ({e}) → sintetska buka auta", flush=True)
+            else:                       # lokalno bez interneta → sintetska, ali zapisano u buka.json
                 buka = "sinteticka"
         if buka == "sinteticka":
             b = buka_sinteticka(min(len(x) / SR, 300.0), sjeme)
@@ -300,11 +359,11 @@ def umjeri(govor_dir, razine, buka="demand", izvor=None, sjeme=11):
     x = citaj_wav(govor_dir / "govor.wav")
     opis = None
     if buka == "demand":
-        try:
-            b, _ = buka_demand(preuzmi_demand(Path(izvor) if izvor else govor_dir.parent / "demand_izvor"))
+        d = demand_ili_zamjena(Path(izvor) if izvor else govor_dir.parent / "demand_izvor")
+        if d:
+            b, _ = d
             opis = DEMAND_IZVOR
-        except Exception as e:  # noqa: BLE001
-            print(f"UPOZORENJE: DEMAND nije dostupan ({e}) → sintetska buka auta", flush=True)
+        else:
             buka = "sinteticka"
     if buka != "demand":
         b = (buka_unutrasnjost if buka == "unutrasnjost" else buka_sinteticka)(min(len(x) / SR, 300.0), sjeme)
@@ -661,6 +720,9 @@ def main(argv=None):
     vt = sub.add_parser("varijante", help="M19.2b2b: tablica načina prema zadanom iz mapa artefakata razina")
     vt.add_argument("mape", nargs="+")
     vt.add_argument("--json")
+    pr = sub.add_parser("preuzmi", help="M21.1b6: samo skini DEMAND TCAR u MAPA (s ponavljanjem; greška = izlaz 1)")
+    pr.add_argument("mapa", nargs="?", default="demand_izvor")
+    pr.add_argument("--pokusaja", type=int, default=DEMAND_POKUSAJA)
     n = sub.add_parser("napravi")
     n.add_argument("govor")
     n.add_argument("izlaz")
@@ -694,6 +756,13 @@ def main(argv=None):
         if tab and os.environ.get("GITHUB_STEP_SUMMARY"):
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
                 f.write("\n" + tab + "\n")
+        return 0
+    if a.cmd == "preuzmi":
+        try:
+            print(f"DEMAND TCAR: {preuzmi_demand(a.mapa, a.pokusaja)}")
+        except OSError as e:
+            print(f"GREŠKA: {e}", flush=True)
+            return 1
         return 0
     if a.cmd == "napravi":
         snr = None if a.snr.strip().lower() in ("bez", "none", "inf") else float(a.snr)

@@ -129,15 +129,15 @@ def aktivni_uzorak(x, recenice, najvise_s=300.0):
 
 
 def buka_izvor(vrsta, kanal, izvor, trajanje_s, sjeme):
-    """→ (buka RMS 1, opis). DEMAND TCAR (CI) ili sintetska; bez interneta pada na sintetsku unutrašnjost."""
+    """→ (buka RMS 1, opis). DEMAND TCAR (CI) ili sintetska; lokalno bez interneta pada na sintetsku unutrašnjost,
+    u CI-ju (M21.1b6) prekid umjesto tihe zamjene (`make_buka_auta.demand_ili_zamjena`)."""
     if vrsta == "demand":
-        try:
-            zp = MB.preuzmi_demand(Path(izvor) if izvor else Path("demand_izvor"))
-            b, ime = MB.buka_demand(zp, kanal)
+        d = MB.demand_ili_zamjena(Path(izvor) if izvor else Path("demand_izvor"), kanal,
+                                  zamjena_opis="sintetska unutrašnjost auta")
+        if d:
+            b, ime = d
             return b, f"{MB.DEMAND_IZVOR.split(' (')[0]} {Path(ime).name}"
-        except Exception as e:  # noqa: BLE001
-            print(f"UPOZORENJE: DEMAND nije dostupan ({e}) → sintetska unutrašnjost auta", flush=True)
-            vrsta = "unutrasnjost"
+        vrsta = "unutrasnjost"
     if vrsta == "sinteticka":
         return MB.buka_sinteticka(min(trajanje_s, 300.0), sjeme), "sintetska (motor + cesta + vjetar)"
     return MB.buka_unutrasnjost(min(trajanje_s, 300.0), sjeme), "sintetska unutrašnjost (spektar kao DEMAND TCAR)"

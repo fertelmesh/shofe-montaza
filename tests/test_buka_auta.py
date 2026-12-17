@@ -129,7 +129,11 @@ def test_demand_iz_predmemorije(tmp_path, monkeypatch):
 
 
 def test_demand_nedostupan_pa_sinteticka(tmp_path, monkeypatch):
+    """Lokalno (izvan CI-ja) bez interneta: sintetska, zapisano. U CI-ju prekid — test_demand_obavezan.py."""
     d, _, _ = _govor_dir(tmp_path)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv(mb.ZAMJENA_ENV, raising=False)
+    monkeypatch.setattr(mb.time, "sleep", lambda s: None)
 
     def nema(*a, **k):
         raise OSError("nema interneta")
