@@ -1,0 +1,67 @@
+{
+ "model": "canary",
+ "opis": "Canary-1B-v2 (NVIDIA, CC-BY-4.0), onnx-asr",
+ "izvor": "FLEURS hr_hr test (CC BY 4.0) + buka auta 10.0 dB",
+ "ucitavanje_s": 9.7,
+ "sekundi": 60.2,
+ "minuta_zvuka": 9.31,
+ "s_po_minuti": 6.47,
+ "niti": 4,
+ "reelovi": {
+  "isto_reel1": {
+   "tekst": "",
+   "komada": 12,
+   "s": 9.51,
+   "zvuka_s": 96.0,
+   "priprema": {
+    "filtar_hz": 200,
+    "pojacano_db": 12.1,
+    "tutnjava_db": 22.3
+   }
+  },
+  "reel_reel1": {
+   "tekst": "",
+   "komada": 13,
+   "s": 10.24,
+   "zvuka_s": 103.7,
+   "priprema": {
+    "filtar_hz": 200,
+    "pojacano_db": 0.0,
+    "tutnjava_db": 21.8
+   }
+  },
+  "reel_reel2": {
+   "tekst": "",
+   "komada": 15,
+   "s": 13.24,
+   "zvuka_s": 124.0,
+   "priprema": {
+    "filtar_hz": 200,
+    "pojacano_db": 12.1,
+    "tutnjava_db": 21.5
+   }
+  },
+  "reel_reel3": {
+   "tekst": "",
+   "komada": 14,
+   "s": 11.51,
+   "zvuka_s": 120.3,
+   "priprema": {
+    "filtar_hz": 200,
+    "pojacano_db": 0.0,
+    "tutnjava_db": 21.8
+   }
+  },
+  "reel_reel4": {
+   "tekst": "O, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o, o,",
+   "komada": 16,
+   "s": 15.71,
+   "zvuka_s": 114.4,
+   "priprema": {
+    "filtar_hz": 200,
+    "pojacano_db": 0.0,
+    "tutnjava_db": 21.5
+   }
+  }
+ }
+}

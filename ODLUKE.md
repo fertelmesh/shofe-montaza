@@ -2,6 +2,23 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-17 — M21.1a: treći slušatelj u buci auta — Canary-1B-v2 **fp32** prolazi prag (31 % riječi koje oba motora čuju krivo, šum 4,1 / min < Parakeet 7,8), int8 u buci ne napiše ništa, whisper large-v3 25 % i 84 s po minuti zvuka → M21.2 s Canaryjem fp32
+- **Metoda:** `tests/treci_auto.py` + `slusatelji_auto.yml` (PR #272). Zvuk isti kao paket M20.3c (pokusaji.yml reelovi, sjeme 11 / 29, DEMAND TCAR 10 dB u govornom pojasu — u logu runa 49920462302 provjereno da je svih 5 reelova DEMAND; referenca reela = skup), kandidat sluša **zadržane odsječke plan.py iz skupa** (susjedni spojeni u komade ≤ 30 s, ± 0,15 s), zvuk **pripremljen kao za whisper i Parakeet** (`transcribe.pripremi_zvuk`: filtar niskih 200 Hz, pojačanje tihog). Ocjena: pogreške whisperova titla prije Claudea po razredima M20.3c (Parakeet iz oznaka u transcript.txt), 4 vCPU (GitHub). Tekstovi u `tests/fixtures/treci_auto/`.
+- **Rezultat, buka 10 dB** (10,1 min zadržanog govora, whisper turbo WER 25,2 %, Parakeet 26,2 %; riječi koje oba motora čuju krivo 24,6 / min):
+  | | Canary int8 | **Canary fp32** | whisper large-v3 |
+  |---|---|---|---|
+  | WER | 100,8 % (prazno / „O, o, o …”) | **15,7 %** | 19,8 % |
+  | oba krivo → kandidat točno | 2 % | **31 % (7,7 / min)** | 25 % (6,2 / min) |
+  | šum (krivo gdje je whisper točan) / min (Parakeet 7,8) | 95 | **4,1** | 4,0 |
+  | s po minuti zvuka (4 vCPU) | 6,5 | 17,5 | 83,6 |
+- **Tišina** (whisper 10,9 %, Parakeet 11,2 %): Canary int8 7,2 %, oba krivo → točno 14 %; large-v3 9,6 %, 7 % — u tišini ni jedan ne prolazi (kao M17.3d2 na Saboru).
+- **Nakon Claudea (gornja granica):** od ~6,6 / min pogrešaka koje ostanu nakon Claudea (M20.3c, opus1 / opus2) Canary fp32 čuje točno 1,5 / min (od toga „oba krivo” 1,3 / 0,6), large-v3 1,1 / 0,5 — ostatak Claude već sam popravi. Cilj M21.2 (≥ 1 / min manje) je dakle na rubu: Claude bi morao uzeti većinu.
+- **Uzrok int8:** isti model i isti zvuk u fp32 radi, a int8 (onnx-asr, kvantizacija po tenzoru) u buci auta piše prazno ili ponavlja „O,” — u tišini radi (7,2 %). int8 piše prazno i bez filtra niskih (prvo pokretanje, širokopojasno −21 dB) i s njim. Isto kao Parakeet int8 (−6 bodova, M7.5b3) i poluglas (M14, int8 po kanalu): kvantizacija po tenzoru ne podnosi neobičan ulaz.
+- **Odluka:** M21.1a gotov; **kandidat za M21.2 je Canary-1B-v2 fp32** kao oznaka `[Canary: …]` u koraku 7 samo na putu „govor u buci” (priprema je uključila filtar niskih). Whisper large-v3 odbačen: manje od Canaryja i 5× sporiji (reel od 2 min +2,8 min na 4 vCPU). Cijena Canaryja fp32: ~4 GB modela i 17,5 s po minuti zvuka (reel od 2 min ≈ +35 s; granica M21.2 je +30 s) → u M21.2 najprije **int8 po kanalu iz fp32** (kao poluglas, ~1 GB) i slušati samo odsječke s oznakom whisper ≠ Parakeet ili niskom sigurnošću; fp32 ostaje mjera.
+- **Licence / ovisnosti:** nema novih paketa (onnx-asr MIT, faster-whisper MIT već u Shofeu). Modeli samo u CI-ju: Canary-1B-v2 CC BY 4.0 (kao Parakeet, ODLUKE M7.5 / M17.3d1 — u proizvodu navesti izvor), whisper large-v3 MIT. Zvuk: FLEURS CC BY 4.0, DEMAND CC BY 4.0.
+- **Alternative:** kandidat sluša cijeli reel (M17.3d1 način) — odbačeno, u proizvodu bi slušao samo ono što ostane, a referenca su zadržane rečenice; large-v3 s upitom iz rječnika — nije mjereno (upit pomaže imenima, ne buci); Omnilingual (M17.3d1) — učen na ParlaSpeech, u tišini lošiji od Canaryja, nije ponovljen.
+- **Izvori:** https://arxiv.org/abs/2509.14128 (Canary-1B-v2 & Parakeet-TDT-0.6B-v3: FLEURS hr, robusnost u buci), https://huggingface.co/istupakov/canary-1b-v2-onnx (fp32 i int8 izvoz, onnx-asr), https://huggingface.co/nvidia/canary-1b-v2 (CC BY 4.0), https://huggingface.co/Systran/faster-whisper-large-v3 , https://github.com/openai/whisper (MIT), https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html (po tenzoru / po kanalu)
+
 ## 2026-12-17 — M21: plan nakon M20; najveća rupa bez Marka je titl iz auta — ~6,7 krivih riječi u minuti nakon Claudea (13–14 po reelu od 2 min, cilj 2), a ostatak su riječi koje ni whisper ni Parakeet ne čuju točno → M21 = treći slušatelj i miješanje zvuka u buci (M20.4b)
 - **Usporedba (M20.4b)** — tablica M19.3b osvježena izmjerenim u M20 (ostali retci isti):
   | modul | „Gotovo kad” / „Radi” | izmjereno (bez Marka) | što fali |
