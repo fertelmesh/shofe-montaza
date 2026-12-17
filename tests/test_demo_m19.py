@@ -126,10 +126,8 @@ def test_podaci_demoa():
 
 
 def test_readme_demoa():
+    # M20.4a: demo M19 zamijenjen demom M20; ostaje u povijesti (link u demo/README.md)
     import make_demo_m2 as M2
     t = (M2.DEMO / "README.md").read_text(encoding="utf-8")
-    assert "M19_buka_auta.mp4" in t and "CC BY 4.0" in t and "make_demo_m19.py" in t and "DEMAND" in t
-    assert "demo M18" in t
-    for ime in ("M19_buka_auta.mp4", "M19_buka_auta.png"):
-        f = M2.DEMO / ime
-        assert f.exists() and f.stat().st_size / 1e6 <= M2.MAX_MB, ime
+    assert "make_demo_m19.py" in t and "#253" in t and "4dd011a" in t
+    assert not list(M2.DEMO.glob("M19_*"))

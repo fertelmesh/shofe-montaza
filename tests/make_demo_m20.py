@@ -353,6 +353,15 @@ def broj(x, dec=0):
     return "0" if s in ("−0", "−0,0") else s
 
 
+def mnozina(n, jedan, dva, pet):
+    """Hrvatski: 1 kriva riječ, 2–4 krive riječi, 5+ krivih riječi (11–14 = pet)."""
+    if n % 10 == 1 and n % 100 != 11:
+        return jedan
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return dva
+    return pet
+
+
 def kartice(rad, d):
     import make_demo_m2 as M2
     import make_demo_m4 as M4
@@ -369,7 +378,7 @@ def kartice(rad, d):
     red = "".join(
         f"<div class='trr' style='grid-template-columns:{kol}'><span>{e(a)}</span><span>{e(b)} · <small "
         f"style='display:inline'>{e(c)}</small></span><span>{broj(kar, 1)} min</span><span><b class='ok'>"
-        f"{broj(m, 1)} min</b>{f' <small>prije {broj(p, 1)} ✗</small>' if p else ''}</span></div>"
+        f"{broj(m, 1)} min</b>{f' <small>prije {broj(p, 1)}</small>' if p else ''}</span></div>"
         for a, b, c, m, kar, p in BRZINA)
     tab = (f"<div class='tab'><div class='th' style='grid-template-columns:{kol}'><span>DIKTAFON</span>"
            f"<span>RAČUNALO (4 PROCESORA)</span><span>KARTA</span><span>DO PRVOG PRIJEDLOGA</span></div>{red}</div>")
@@ -414,11 +423,12 @@ def kartice(rad, d):
         oc = d[v]["ocjena"]
         korak = (f"ISTI REEL U BUCI AUTA · {i + 1} / 2 · "
                  + ("PRIJE M20 (0.99.56 + CLAUDE)" if v == "prije" else "SADA (0.99.61 + CLAUDE)"))
-        nasl = (f"{oc['pokusaja']} pokušaja u videu · {oc['krivih']} krivih riječi"
-                if oc["pokusaja"] else f"Bez pokušaja u videu · {oc['krivih']} krivih riječi")
+        nasl = ((f"{oc['pokusaja']} {mnozina(oc['pokusaja'], 'pokušaj', 'pokušaja', 'pokušaja')} u videu"
+                 if oc["pokusaja"] else "Bez pokušaja u videu")
+                + f" · {oc['krivih']} {mnozina(oc['krivih'], 'kriva riječ', 'krive riječi', 'krivih riječi')}")
         txt = (f"{broj(d['do'] - d['od'])} s snimke → {broj(oc['trajanje'])} s videa. Titl = Claudeov ispravak "
                f"teksta koji Shofe zadrži. Bijelo = kao izgovoreno, crveno = drukčije, narančasto = pokušaj ostao "
-               f"u videu ({oc['rijeci_pokusaja']} riječi).")
+               f"u videu" + (f" ({oc['rijeci_pokusaja']} riječi)." if oc["rijeci_pokusaja"] else "."))
         k.append(M4.kartica(korak, nasl, [f"<span style='font-size:20px;line-height:1.3'>{e(txt)}</span>"],
                             extra=trake(d, v)[0], top=TOP))
     # 6 probaj
@@ -500,13 +510,17 @@ def napravi_demo(rad, d=None):
     dijelovi = {v: reprodukcija(rad, d, x, v, png[4 + i], kraj) for i, v in enumerate(VERZIJE)}
     DEMO = M2.DEMO
     DEMO.mkdir(exist_ok=True)
-    # kadar „sada” usred odsječka s najviše riječi (Profesorica …) + kartica titla iz auta
-    iv = izlazna_vremena(d["sada"]["odsjecci"])
-    t0, o = max(iv, key=lambda p: len(p[1]["tekst"]))
-    kadar, tmp = rad / "kadar_sada.png", rad / "kadar_sada.mp4"
-    dijelovi["sada"](tmp)
-    M2.ff("-ss", f"{t0 + (o['do'] - o['od']) / 2:.2f}", "-i", tmp.resolve(), "-frames:v", "1", kadar.resolve())
-    M2.ff("-i", kadar.resolve(), "-i", png[3].resolve(), "-filter_complex", "vstack=inputs=2",
+    # slika: kadar „prije” usred prvog pokušaja koji je ostao u videu + kadar „sada” usred „Profesorica …”
+    kadrovi = []
+    for v, uvjet in (("prije", lambda o: o["uloga"] == "pokusaj"),
+                     ("sada", lambda o: o["tekst"].startswith("Profesorica"))):
+        iv = izlazna_vremena(d[v]["odsjecci"])
+        t0, o = next((p for p in iv if uvjet(p[1])), max(iv, key=lambda p: len(p[1]["tekst"])))
+        kadar, tmp = rad / f"kadar_{v}.png", rad / f"kadar_{v}.mp4"
+        dijelovi[v](tmp)
+        M2.ff("-ss", f"{t0 + (o['do'] - o['od']) / 2:.2f}", "-i", tmp.resolve(), "-frames:v", "1", kadar.resolve())
+        kadrovi.append(kadar)
+    M2.ff("-i", kadrovi[0].resolve(), "-i", kadrovi[1].resolve(), "-filter_complex", "vstack=inputs=2",
           (DEMO / "M20_auto.png").resolve())
     plan = [("k", png[0], 9.0), ("k", png[1], 14.0), ("k", png[2], 14.0), ("k", png[3], 14.0)]
     for i, v in enumerate(VERZIJE):
