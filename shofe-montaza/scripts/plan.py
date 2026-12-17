@@ -34,6 +34,20 @@ RETAKE_RATIO = 0.6       # cijeli pokušaj prema početku ponovnog (kao is_retak
 RETAKE_MIN_LETTERS = 6   # ponovljeni početak nije samo „i u", „da je"
 RETAKE_CLITIC = 3        # M10.5: spojena riječ — kratka riječ (≤ 3 slova: „je", „se", „li") koju whisper u
                          # jednom čitanju zapiše zasebno, a u drugom spoji s prethodnom („Tanji je" / „Tanije")
+# M20.3b: u buci auta whisper isti početak zapiše iskrivljeno i s drugim granicama riječi („da bi sustav" /
+# „dapis ustav", „FAA" / „F .A .A.", „Divlja djeca mogu" / „Divja dieća u") pa usporedba po riječima ne vidi
+# ponavljanje. Kad po riječima nema pokušaja, usporede se SLOVA (bez razmaka): početak pokušaja i ponovnog
+# početka i cijeli pokušaj prema jednako dugom početku ponovnog.
+SLOVA_POCETAK = 3        # prva tri slova moraju biti ista (jeftin filtar)
+SLOVA_GLAVA = 12         # prvih 12 slova sliči ≥ SLOVA_GLAVA_PRAG („divljadjecam" / „divjadiećaud" 0,67)
+SLOVA_GLAVA_PRAG = 0.65
+SLOVA_PRAG = 0.70        # cijeli pokušaj prema jednako dugom početku ponovnog (po slovima; po riječima je 0,6)
+SLOVA_KRAJ = 0.60        # …i druga polovica pokušaja: barem 60 % njenih slova nađe par u ponovnom (inače je
+                         # sličnost samo zajednički početak: „koje dolaze kroz terorizam, koje dolaze kroz …")
+SLOVA_MIN = 40           # pokušaj od barem 40 slova i 3 riječi: kratke usporedne fraze u govoru („Poštovani
+SLOVA_MIN_RIJECI = 3     # predsjedniče Hrvatskog sabora, poštovani predsjedniče hrvatske Vlade") nisu pokušaji
+SLOVA_MAX = 250          # najviše ~35 riječi: dulje ponovljene rečenice nađe usporedba po riječima, a difflib po
+                         # slovima je kvadratan (~10 000 riječi: +0,6 s umjesto +1,6 s)
 
 
 def _slicno(a, b, prag):
@@ -101,8 +115,11 @@ def find_retakes(words):
     Za svaku riječ j traži se najbliža ranija i (istog govornika, ≤ 40 riječi i 30 s unatrag) od koje počinje isto:
     prvih RETAKE_PREFIX riječi pokušaja ponovi se na j (dopuštena jedna kriva), a cijeli pokušaj sliči početku
     ponovnog (> 0,6, kao is_retake). Najbliža i: kod tri pokušaja svaki ponovni početak izbaci samo prethodni.
-    Riječi iza ponovnog početka ponavljaju riječi iza početka pokušaja — te pomaknute kopije se preskaču."""
+    Riječi iza ponovnog početka ponavljaju riječi iza početka pokušaja — te pomaknute kopije se preskaču.
+    M20.3b: kad po riječima nema pokušaja, traži se po slovima (iskrivljen tekst u buci, _najblizi_po_slovima), a
+    ponovni početak se pomakne na riječ istu kao prva riječ pokušaja ako je 1–2 riječi dalje (_tocan_pocetak)."""
     n = [norm_word(w["w"]) for w in words]
+    slova = _Slova(n)
     out = []
     for j in range(1, len(words)):
         if not n[j]:
@@ -112,10 +129,91 @@ def find_retakes(words):
         i = _najblizi_pokusaj(words, n, j)
         if i is None:
             i = _najblizi_pokusaj(words, n, j, spojene=True)
+        if i is None:
+            i = _najblizi_po_slovima(words, n, j, slova)
         # pomaknuta kopija već nađenog (riječ iza ponovnog početka ponavlja riječ iza početka pokušaja)
         if i is not None and not any(i0 <= i < j0 for i0, j0 in out):
-            out.append((i, j))
+            out.append((i, _tocan_pocetak(words, n, i, j)))
     return out
+
+
+def _tocan_pocetak(words, n, i, j):
+    """M20.3b: prva riječ ponovnog početka samo SLIČI prvoj riječi pokušaja („prašina." / „Površina"), a riječ ili
+    dvije dalje je ista → ponovni početak je tamo (inače kraj pokušaja ostane u videu ispred ponovnog početka)."""
+    if n[j] == n[i]:
+        return j
+    for d in (1, 2):
+        k = j + d
+        if k < len(n) and n[k] == n[i] and _najblizi_pokusaj(words, n, k) == i:
+            return k
+    return j
+
+
+class _Slova:
+    """M20.3b: sve riječi spojene u jedan niz slova + početak svake riječi u njemu (pokušaj = isječak niza)."""
+
+    def __init__(self, n):
+        self.niz = "".join(n)
+        self.od = [0]
+        for x in n:
+            self.od.append(self.od[-1] + len(x))
+
+    def izmedu(self, a, b):
+        return self.niz[self.od[a]:self.od[b]]
+
+    def od_rijeci(self, a, duljina):
+        return self.niz[self.od[a]:self.od[a] + duljina]
+
+
+def _najblizi_po_slovima(words, n, j, slova):
+    """M20.3b: najbliža ranija riječ i od koje pokušaj po SLOVIMA (bez razmaka) sliči početku ponovnog na j —
+    za iskrivljen tekst u buci gdje whisper iste glasove zapiše s drugim granicama riječi. Isti prozor i govornik
+    kao po riječima; pokušaj ≥ SLOVA_MIN slova i SLOVA_MIN_RIJECI riječi; prva 3 slova ista, prvih 12 ≥ 0,65;
+    cijeli pokušaj prema jednako dugom početku ponovnog ≥ 0,70 i druga polovica pokušaja ≥ 60 % uparena."""
+    if not n[j]:
+        return None
+    glava = slova.od_rijeci(j, SLOVA_GLAVA)
+    rijeci = 0
+    for i in range(j - 1, max(-1, j - RETAKE_MAX_WORDS - 1), -1):
+        if words[j]["s"] - words[i]["s"] > RETAKE_MAX_S or words[i].get("g") != words[j].get("g"):
+            return None
+        if not n[i]:
+            continue
+        rijeci += 1
+        duljina = slova.od[j] - slova.od[i]
+        if duljina > SLOVA_MAX:
+            return None
+        if rijeci < SLOVA_MIN_RIJECI or duljina < SLOVA_MIN or not glava.startswith(n[i][:SLOVA_POCETAK]):
+            continue
+        att = slova.izmedu(i, j)
+        if att[:SLOVA_POCETAK] != glava[:SLOVA_POCETAK]:      # prva riječ kraća od 3 slova
+            continue
+        if not _slicno_slova(att[:SLOVA_GLAVA], glava, SLOVA_GLAVA_PRAG):
+            continue
+        rep = slova.od_rijeci(j, duljina)
+        if len(rep) < duljina:           # ponovni početak kraći od pokušaja (kraj snimke): nije ponovljeno
+            continue
+        if re.findall(r"\d+", att) != re.findall(r"\d+", rep):   # brojevi moraju biti isti (kao _same_word)
+            continue
+        if _slicno_slova(att, rep, SLOVA_PRAG) and _kraj_slican(att, rep):
+            return i
+    return None
+
+
+def _kraj_slican(att, rep):
+    """Koliko slova druge polovice pokušaja difflib upari s ponovnim početkom ≥ SLOVA_KRAJ."""
+    pola = len(att) // 2
+    m = difflib.SequenceMatcher(None, att, rep, autojunk=False)
+    upareno = sum(max(0, min(a + k, len(att)) - max(a, pola)) for a, _b, k in m.get_matching_blocks())
+    return upareno >= SLOVA_KRAJ * (len(att) - pola)
+
+
+def _slicno_slova(a, b, prag):
+    """difflib omjer nizova slova ≥ prag, bez autojunka (u dugom nizu bi česta slova postala „smeće")."""
+    if 2 * min(len(a), len(b)) < prag * (len(a) + len(b)):
+        return False
+    m = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    return m.quick_ratio() >= prag and m.ratio() >= prag
 
 
 def _najblizi_pokusaj(words, n, j, spojene=False):
