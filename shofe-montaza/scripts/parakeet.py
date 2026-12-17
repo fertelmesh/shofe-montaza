@@ -48,6 +48,7 @@ LICENCA = "CC BY 4.0 (težine: NVIDIA, parakeet-tdt-0.6b-v3), izvoz sherpa-onnx 
 KVANTIZACIJE = ("fp32", "int8")
 HF_REPO = "istupakov/parakeet-tdt-0.6b-v3-onnx"
 HF_REV = "8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce"     # zakucano: isti model kao u mjerenju (ODLUKE M7.5b3)
+HF_REV_ZAMJENA = "main"  # kad zakucanog commita više nema (prepisana povijest na HuggingFaceu, 2026-12-17)
 MAPA_FP32 = "parakeet-tdt-0.6b-v3-fp32"
 DATOTEKE_FP32 = ("encoder-model.onnx", "encoder-model.onnx.data", "decoder_joint-model.onnx", "vocab.txt",
                  "config.json")
@@ -120,6 +121,13 @@ def _gb(x):
     return f"{x:.1f}".replace(".", ",")
 
 
+def nema_revizije(e):
+    """Je li greška skidanja „nema tog commita” (huggingface_hub RevisionNotFoundError ili 404 „Revision Not
+    Found”), a ne prekid veze — samo tada ima smisla skinuti trenutnu verziju."""
+    ime = type(e).__name__
+    return ime == "RevisionNotFoundError" or "Revision Not Found" in str(e) or "RevisionNotFound" in str(e)
+
+
 def ensure_model_fp32(d=None, ispis=print, skini=None):
     """fp32 model (onnx-asr) s HuggingFacea u `<modeli>/parakeet-tdt-0.6b-v3-fp32`. Skida se u mapu „.dio"
     (prekinuto skidanje se nastavlja), pa se preimenuje — napola skinut model nikad nije „gotov"."""
@@ -142,17 +150,30 @@ def ensure_model_fp32(d=None, ispis=print, skini=None):
         except ImportError:
             die("nema paketa huggingface_hub (dolazi s faster-whisperom). Pokreni: python doctor.py --popravi")
         skini = snapshot_download
+    rev = HF_REV
+    uzorci = [*DATOTEKE_FP32, "README.md"]
     try:
-        skini(HF_REPO, revision=HF_REV, local_dir=str(tmp), allow_patterns=[*DATOTEKE_FP32, "README.md"])
+        skini(HF_REPO, revision=rev, local_dir=str(tmp), allow_patterns=uzorci)
     except Exception as e:  # noqa: BLE001
-        die(f"ne mogu skinuti {HF_REPO}: {e}\nProvjeri internet (treba samo prvi put); "
-            f"ponovno pokretanje nastavlja gdje je stalo.")
+        if not nema_revizije(e):
+            die(f"ne mogu skinuti {HF_REPO}: {e}\nProvjeri internet (treba samo prvi put); "
+                f"ponovno pokretanje nastavlja gdje je stalo.")
+        # 2026-12-17: zakucani commit nestao s HuggingFacea (autor je prepisao povijest repozitorija) → trenutna
+        # verzija istog izvoza; provjera datoteka ispod ostaje (ODLUKE 2026-12-17)
+        rev = HF_REV_ZAMJENA
+        ispis(f"  Zakucana verzija modela ({HF_REV[:8]}) više ne postoji na HuggingFaceu — skidam trenutnu "
+              f"({rev}) istog izvoza.", flush=True)
+        try:
+            skini(HF_REPO, revision=rev, local_dir=str(tmp), allow_patterns=uzorci)
+        except Exception as e2:  # noqa: BLE001
+            die(f"ne mogu skinuti {HF_REPO}: {e2}\nProvjeri internet (treba samo prvi put); "
+                f"ponovno pokretanje nastavlja gdje je stalo.")
     nema = [f for f in DATOTEKE_FP32 if not (tmp / f).exists()]
     if nema:
         die(f"{HF_REPO} nema {', '.join(nema)} — model je promijenjen; javi agentu (issue).")
     shutil.rmtree(tmp / ".cache", ignore_errors=True)
     (tmp / "LICENCA.txt").write_text(LICENCA_FP32 + "\nhttps://creativecommons.org/licenses/by/4.0/\n"
-                                     f"https://huggingface.co/{HF_REPO}/tree/{HF_REV}\n", encoding="utf-8")
+                                     f"https://huggingface.co/{HF_REPO}/tree/{rev}\n", encoding="utf-8")
     shutil.rmtree(m, ignore_errors=True)
     tmp.replace(m)
     return m
