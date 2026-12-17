@@ -21,6 +21,9 @@ def cist(monkeypatch):
                                             "SHOFE_CISCENJE_PRIGUSENJE"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setitem(transcribe._U_BUCI, "vad_prag", None)
+    monkeypatch.setitem(transcribe._U_BUCI, "nacin", None)
+    # put u buci sa spektralnim oduzimanjem (M19.2b2b–M21.1b1); zadani DPDFNet2 za kratke snimke: test_ciscenje.py
+    monkeypatch.setattr(transcribe, "BUKA_MODEL", None)
     monkeypatch.setitem(transcribe._MJ_VAD, "izvorni", None)
     monkeypatch.setitem(transcribe._MJ_VAD, "ocisceno", None)
     try:
@@ -111,7 +114,7 @@ def test_ucitaj_za_prepoznavanje_poziva_u_buci(cist, monkeypatch):
     pozvano = []
     monkeypatch.setattr(transcribe, "load_audio", lambda src, *a, **k: np.zeros(SR, np.float32))
     monkeypatch.setattr(transcribe, "pripremi_zvuk", lambda src, audio: (audio, dict(BUKA)))
-    monkeypatch.setattr(transcribe, "ukljuci_u_buci", lambda p, motor=None: pozvano.append(p))
+    monkeypatch.setattr(transcribe, "ukljuci_u_buci", lambda p, motor=None, trajanje=None: pozvano.append(p))
 
     class A:
         bez_pripreme = False
@@ -284,7 +287,8 @@ def test_buka_varijante_m21_1b():
     import make_buka_auta as mb
     v = dict(mb.varijante(mb.VARIJANTE_M21_1B))
     assert list(v) == ["oa03", "oa05", "oa07"]
-    assert v["oa05"] == {"SHOFE_CISCENJE_MIJES": "0.5", "SHOFE_BUKA_WHISPER_ULAZ": "ciscenje"}
+    assert v["oa05"] == {"SHOFE_CISCENJE_MODEL": "spektar", "SHOFE_CISCENJE_MIJES": "0.5",
+                         "SHOFE_BUKA_WHISPER_ULAZ": "ciscenje"}
     assert {"SHOFE_CISCENJE_MIJES", "SHOFE_BUKA_WHISPER_ULAZ"} <= set(mb.MJERNI_KLJUCEVI)
 
 
