@@ -2707,4 +2707,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Rezultat:** buka **43 → 48 / 50 (96 % ✅)**, u videu dvaput 5 → 1, krivo izbačenih 0, okrnjenih 6; tišina 50 / 50; #170 / #175 90 / 92 isto; VoxPopuli 26 min, Sabor, reel napamet (M17) posve isti pokušaji (bez granice od 40 slova bilo bi 7 lažnih usporednih fraza). Jedina promjena u tišini točnija („Lavni / Lavlji čopor”). find_retakes na ~10 000 riječi 3,9 → 4,5 s.
 - Testovi: `test_pokusaji_buka.py` (16: FAA, Divlja djeca, „prašina / Površina”, usporedne fraze iz Sabora nisu pokušaj, kraj snimke, govor bez novih pokušaja, paketi u tišini, buka 48 / 50, tišina 50 / 50, tri uzimanja „Profesorica”). Lokalno 30 datoteka oko plana (pokušaji, naredbe, skrati, titl, ispravak, rupe, slušatelj, analiza) 546 zelenih; CI testovi Linux + Windows i pokusaji.yml (buka 10 + slušatelj): u PR-u.
 - Za Marka: ništa novo (#253: snimka iz auta s gostom bila bi pravi test).
-- PR #PR. Sljedeće: M20.3c (titl iz auta nakon Claudea na novom paketu), M20.4 zatvaranje M20.
+- PR #267. Sljedeće: M20.3c (titl iz auta nakon Claudea na novom paketu), M20.4 zatvaranje M20.
