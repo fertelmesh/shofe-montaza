@@ -153,3 +153,34 @@ def test_workflow_isti_zvuk_kao_pokusaji():
     assert "fleurs-hr_hr-test-v1" in wf and "demand-tcar-16k-v1" in wf
     for m in ta.MODELI:
         assert m in wf
+
+
+MJERENO = KORIJEN / "tests" / "fixtures" / "treci_auto"
+
+
+def _mjereno(ime):
+    return json.loads((MJERENO / ime).read_text(encoding="utf-8"))
+
+
+def test_m21_1a_rezultat_buka():
+    """M21.1a (PR #272): u buci samo Canary fp32 prolazi prag; int8 ne napiše ništa, large-v3 25 % i prespor."""
+    skup = _skup("buka")
+    fp32 = ta.ocijeni(skup, _mjereno("canary_fp32_buka.json"))
+    int8 = ta.ocijeni(skup, _mjereno("canary_int8_buka.json"))
+    lv3 = ta.ocijeni(skup, _mjereno("large-v3_buka.json"))
+    assert fp32["prolazi"] and fp32["oba_krivo"]["udio"] >= 0.30
+    assert fp32["wer"]["treći"] < 0.17 < 0.25 < fp32["wer"]["whisper"]
+    assert not int8["prolazi"] and int8["wer"]["treći"] > 0.9
+    assert sum(len(r["tekst"].split()) for r in _mjereno("canary_int8_buka.json")["reelovi"].values()) < 200
+    assert not lv3["prolazi"] and 0.2 <= lv3["oba_krivo"]["udio"] < 0.30
+    assert _mjereno("large-v3_buka.json")["s_po_minuti"] > 60 > 15 < _mjereno("canary_fp32_buka.json")["s_po_minuti"]
+    for ime in ("canary_fp32_buka.json", "large-v3_buka.json"):
+        assert all(r["priprema"]["filtar_hz"] == 200 for r in _mjereno(ime)["reelovi"].values())
+
+
+def test_m21_1a_rezultat_tisina():
+    skup = _skup("tisina")
+    int8 = ta.ocijeni(skup, _mjereno("canary_int8_tisina.json"))
+    lv3 = ta.ocijeni(skup, _mjereno("large-v3_tisina.json"))
+    assert int8["wer"]["treći"] < int8["wer"]["whisper"] and not int8["prolazi"]
+    assert lv3["oba_krivo"]["udio"] < 0.10
