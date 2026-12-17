@@ -461,3 +461,38 @@ def test_ocijeni_cli_razredi(tmp_path):
     d = json.loads(j.read_text(encoding="utf-8"))
     assert set(d) == {"reelovi", "razredi"}
     assert d["razredi"]["stanja"]["opus1"]["oznake"] == [173, 174]
+
+
+def test_m21_1b4_opus_nakon_ciscenja_u_buci():
+    """M21.1b4: titl iz auta nakon Claudea s 0.99.63 (DPDFNet2 + 50 % izvornog; paket runa 50074174734, dva nova
+    zasebna Opus agenta). Buka prije Claudea 341 → 273, nakon Claudea 95 / 97 → 79 / 63 pogrešnih riječi
+    (jednakovrijedno 6,6 / 6,8 → 4,9 / 3,5 / min); pokušaja u titlu 0. Razred „oba motora krivo isto” u zamjenama
+    pao je s 3,4–4,3 / min (M20.3c) na ~1,4 / min — to je ono što bi treći slušatelj (M21.2) još mogao popraviti."""
+    fix = Path(__file__).parent / "fixtures" / "ispravak_buka" / "m21_1b3"
+    skup = json.loads((fix / "skup_buka.json").read_text(encoding="utf-8"))
+    assert len(skup) == 5
+    isp = {f"opus{i}": json.loads((fix / f"ispravci_buka_opus{i}.json").read_text(encoding="utf-8")) for i in (1, 2)}
+    rez = mi.ocijeni(skup, isp)
+    assert [sum(o[s]["pogresaka"] for o in rez.values()) for s in ("prije", "opus1", "opus2")] == [273, 79, 63]
+    rz = mi.razredi(skup, isp)
+    minuta = rz["minuta"]
+    assert 10.0 < minuta < 10.2
+    for s in ("opus1", "opus2"):
+        z = rz["stanja"][s]["zbroj"]
+        assert sum(z["pokušaj u titlu"].values()) == 0                  # M20.3c: 5
+        assert sum(z["pokvareno"].values()) <= 3
+        assert z["zamjena"]["oba motora krivo isto"] / minuta < 2.0       # M20.3c: 3,4–4,3 / min
+        assert rz["stanja"][s]["u_minuti"] < 5.0                          # jednakovrijedno; M20.3c 6,6 / 6,8
+
+
+def test_m21_1b4_paket_je_skup(tmp_path):
+    """Paket iz loga runa 50074174734 → uvoz → plan → pripremi daje točno skup u repozitoriju."""
+    import mjerenje_pokusaja as mp
+    fix = Path(__file__).parent / "fixtures" / "ispravak_buka" / "m21_1b3"
+    mp.uvoz(str(fix / "paket_buka.json.gz"), str(tmp_path))
+    radovi = sorted(str(d) for d in tmp_path.iterdir() if d.is_dir())
+    assert len(radovi) == 5
+    for r in radovi:
+        mp.ponovi_plan(r, ispis=lambda *a, **k: None)
+    skup = json.loads((fix / "skup_buka.json").read_text(encoding="utf-8"))
+    assert json.loads(json.dumps(mi.pripremi(radovi), ensure_ascii=False)) == skup

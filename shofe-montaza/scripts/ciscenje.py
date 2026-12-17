@@ -77,25 +77,41 @@ def ensure_model(ime, d=None, skini=None, ispis=print):
 _DENOISER = {}
 
 
+def _novi_denoiser(ime, prigusenje=None, niti=None):
+    import sherpa_onnx as so
+    put = str(ensure_model(ime))
+    mc = so.OfflineSpeechDenoiserModelConfig(num_threads=int(niti or min(4, os.cpu_count() or 1)))
+    vrsta = MODELI[ime][3]
+    if vrsta == "gtcrn":
+        mc.gtcrn.model = put
+    else:
+        mc.dpdfnet.model = put
+        if prigusenje:
+            mc.dpdfnet.attenuation_limit_db = float(prigusenje)
+    cfg = so.OfflineSpeechDenoiserConfig(model=mc)
+    if not cfg.validate():
+        raise RuntimeError(f"sherpa-onnx ne prihvaća model {put}")
+    return so.OfflineSpeechDenoiser(cfg)
+
+
 def _denoiser(ime, prigusenje=None, niti=None):
     kljuc = (ime, prigusenje, niti)
     if kljuc not in _DENOISER:
-        import sherpa_onnx as so
-        put = str(ensure_model(ime))
-        mc = so.OfflineSpeechDenoiserModelConfig(num_threads=int(niti or min(4, os.cpu_count() or 1)))
-        vrsta = MODELI[ime][3]
-        if vrsta == "gtcrn":
-            mc.gtcrn.model = put
-        else:
-            mc.dpdfnet.model = put
-            if prigusenje:
-                mc.dpdfnet.attenuation_limit_db = float(prigusenje)
-        cfg = so.OfflineSpeechDenoiserConfig(model=mc)
-        if not cfg.validate():
-            raise RuntimeError(f"sherpa-onnx ne prihvaća model {put}")
         _DENOISER.clear()
-        _DENOISER[kljuc] = so.OfflineSpeechDenoiser(cfg)
+        _DENOISER[kljuc] = _novi_denoiser(ime, prigusenje, niti)
     return _DENOISER[kljuc]
+
+
+_DENOISERI = {}
+
+
+def _denoiseri(ime, prigusenje, n):
+    """n modela s po jednom niti (za usporedne blokove); pamti se zadnji skup."""
+    kljuc = (ime, prigusenje, n)
+    if kljuc not in _DENOISERI:
+        _DENOISERI.clear()
+        _DENOISERI[kljuc] = [_novi_denoiser(ime, prigusenje, 1) for _ in range(n)]
+    return _DENOISERI[kljuc]
 
 
 def provjeri(ime, prigusenje=None):
@@ -103,22 +119,36 @@ def provjeri(ime, prigusenje=None):
     _denoiser(ime, prigusenje)
 
 
-def po_blokovima(x, fn, sr=SR, blok_s=BLOK_S, preklop_s=PREKLOP_S):
+def _rasponi(n_uz, n, p):
+    """Rasponi blokova [a, b) kao prije M21.1b4: korak n, svaki blok p uzoraka dulji (preklop s idućim)."""
+    out, pocetak = [], 0
+    while pocetak < n_uz:
+        b = min(n_uz, pocetak + n + p)
+        out.append((pocetak, b))
+        pocetak = b if b == n_uz else b - p
+    return out
+
+
+def po_blokovima(x, fn, sr=SR, blok_s=BLOK_S, preklop_s=PREKLOP_S, niti=1):
     """fn(dio) → očišćen dio iste duljine, na blokovima `blok_s` s preklopom `preklop_s` (linearno pretapanje).
-    Ista duljina kao x, float32."""
+    Ista duljina kao x, float32. M21.1b4: blokovi su neovisni (model ih ionako čisti zasebno), pa ih `niti` > 1
+    čisti usporedno — isti rezultat, a DPDFNet (povratna mreža, jedna jezgra po pozivu) ~niti× brže."""
     import numpy as np
     x = np.asarray(x, np.float32)
     n, p = int(blok_s * sr), int(preklop_s * sr)
     if len(x) <= n + p:
         return _ista_duljina(fn(x), len(x))
+    rasponi = _rasponi(len(x), n, p)
+    posao = lambda r: _ista_duljina(fn(x[r[0]:r[1]]), r[1] - r[0])  # noqa: E731
+    if niti > 1 and len(rasponi) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(min(niti, len(rasponi))) as ex:
+            dijelovi = list(ex.map(posao, rasponi))
+    else:
+        dijelovi = [posao(r) for r in rasponi]
     out = np.zeros(len(x), np.float32)
-    korak = n
-    pocetak = 0
     prije = None                   # zadnjih p uzoraka prethodnog bloka (za pretapanje)
-    while pocetak < len(x):
-        a = pocetak
-        b = min(len(x), pocetak + korak + p)
-        y = _ista_duljina(fn(x[a:b]), b - a)
+    for (a, b), y in zip(rasponi, dijelovi):
         if prije is not None:
             k = min(p, len(y))
             w = np.linspace(0.0, 1.0, k, dtype=np.float32)
@@ -126,8 +156,15 @@ def po_blokovima(x, fn, sr=SR, blok_s=BLOK_S, preklop_s=PREKLOP_S):
         kraj = b if b == len(x) else b - p
         out[a:kraj] = y[:kraj - a]
         prije = y[kraj - a:] if b < len(x) else None
-        pocetak = kraj
     return out
+
+
+def niti_ciscenja():
+    """Koliko blokova se čisti usporedno: SHOFE_CISCENJE_NITI ili min(4, broj jezgri); 1 = jedan po jedan."""
+    v = (os.environ.get("SHOFE_CISCENJE_NITI") or "").strip()
+    if v.isdigit() and int(v) >= 1:
+        return int(v)
+    return max(1, min(4, os.cpu_count() or 1))
 
 
 def _ista_duljina(y, n):
@@ -142,5 +179,20 @@ def ocisti(x, ime, prigusenje=None, sr=SR):
     """Neuronsko uklanjanje buke modelom `ime` (16 kHz). Ista duljina, float32."""
     if sr != SR:
         raise ValueError(f"čišćenje očekuje {SR} Hz, dobilo {sr}")
-    d = _denoiser(ime, prigusenje)
-    return po_blokovima(x, lambda dio: d.run(dio, SR).samples)
+    niti = niti_ciscenja()
+    if niti <= 1:
+        d = _denoiser(ime, prigusenje)
+        return po_blokovima(x, lambda dio: d.run(dio, SR).samples)
+    # M21.1b4: jedan model po niti (jedna jezgra svaki), blokovi usporedno — isti zvuk kao jedan po jedan
+    import queue
+    slobodni = queue.SimpleQueue()
+    for d in _denoiseri(ime, prigusenje, niti):
+        slobodni.put(d)
+
+    def fn(dio):
+        d = slobodni.get()
+        try:
+            return d.run(dio, SR).samples
+        finally:
+            slobodni.put(d)
+    return po_blokovima(x, fn, niti=niti)

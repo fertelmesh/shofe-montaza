@@ -316,3 +316,103 @@ def test_buka_varijante_m21_1b3(cist, monkeypatch):
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
+
+
+def _stari_po_blokovima(x, fn, sr, blok_s, preklop_s):
+    """Petlja iz 0.99.63 (prije M21.1b4) — usporedni blokovi moraju dati točno isto."""
+    x = np.asarray(x, np.float32)
+    n, p = int(blok_s * sr), int(preklop_s * sr)
+    if len(x) <= n + p:
+        return ciscenje._ista_duljina(fn(x), len(x))
+    out = np.zeros(len(x), np.float32)
+    pocetak, prije = 0, None
+    while pocetak < len(x):
+        a, b = pocetak, min(len(x), pocetak + n + p)
+        y = ciscenje._ista_duljina(fn(x[a:b]), b - a)
+        if prije is not None:
+            k = min(p, len(y))
+            w = np.linspace(0.0, 1.0, k, dtype=np.float32)
+            y[:k] = prije[:k] * (1 - w) + y[:k] * w
+        kraj = b if b == len(x) else b - p
+        out[a:kraj] = y[:kraj - a]
+        prije = y[kraj - a:] if b < len(x) else None
+        pocetak = kraj
+    return out
+
+
+@pytest.mark.parametrize("duljina", [7_400, 7_500, 7_501, 20_000, 21_000, 70_123])
+@pytest.mark.parametrize("niti", [1, 2, 4])
+def test_po_blokovima_usporedno_isto_kao_prije(duljina, niti):
+    """M21.1b4: blokovi se čiste usporedno — isti rezultat kao petlja 0.99.63, za svaku duljinu i broj niti."""
+    rng = np.random.default_rng(duljina)
+    x = rng.standard_normal(duljina).astype(np.float32)
+
+    def fn(d):                     # ovisi o sadržaju i duljini bloka (kao model), ne o redoslijedu poziva
+        return np.tanh(d * 0.5 + len(d) * 1e-5)[: max(1, len(d) - 3)]
+
+    staro = _stari_po_blokovima(x, fn, 1000, 7.0, 0.5)
+    novo = ciscenje.po_blokovima(x, fn, sr=1000, blok_s=7.0, preklop_s=0.5, niti=niti)
+    assert novo.dtype == np.float32 and np.array_equal(novo, staro)
+
+
+def test_niti_ciscenja(monkeypatch):
+    monkeypatch.delenv("SHOFE_CISCENJE_NITI", raising=False)
+    monkeypatch.setattr(ciscenje.os, "cpu_count", lambda: 8)
+    assert ciscenje.niti_ciscenja() == 4
+    monkeypatch.setattr(ciscenje.os, "cpu_count", lambda: 2)
+    assert ciscenje.niti_ciscenja() == 2
+    monkeypatch.setattr(ciscenje.os, "cpu_count", lambda: None)
+    assert ciscenje.niti_ciscenja() == 1
+    monkeypatch.setenv("SHOFE_CISCENJE_NITI", "1")
+    assert ciscenje.niti_ciscenja() == 1
+    monkeypatch.setenv("SHOFE_CISCENJE_NITI", "x")
+    assert ciscenje.niti_ciscenja() == 1
+
+
+def test_ocisti_usporedno_jedan_model_po_niti(monkeypatch):
+    """ocisti s više niti: svaki blok očisti točno jedan model, nikad dvije niti isti model u isto vrijeme."""
+    import threading
+    import time
+
+    class Lazni:
+        def __init__(self):
+            self.zauzet = threading.Lock()
+
+        def run(self, dio, sr):
+            assert self.zauzet.acquire(blocking=False), "isti model u dvije niti"
+            try:
+                time.sleep(0.01)
+                return type("R", (), {"samples": dio * 0.5})()
+            finally:
+                self.zauzet.release()
+
+    napravljeno = []
+    monkeypatch.setattr(ciscenje, "_DENOISERI", {})
+    monkeypatch.setattr(ciscenje, "_novi_denoiser",
+                        lambda ime, prig=None, niti=None: napravljeno.append(niti) or Lazni())
+    monkeypatch.setenv("SHOFE_CISCENJE_NITI", "3")
+    x = np.ones(SR * 200, np.float32)
+    y = ciscenje.ocisti(x, "dpdfnet2")
+    assert napravljeno == [1, 1, 1] and len(y) == len(x) and np.allclose(y, 0.5)
+    ciscenje.ocisti(x, "dpdfnet2")            # drugi put isti modeli
+    assert napravljeno == [1, 1, 1]
+
+
+def test_pravi_gtcrn_usporedno_isto(tmp_path, monkeypatch):
+    """Pravi model: 2 niti daju točno isti zvuk kao jedna (blokovi su neovisni). Bez interneta se preskače."""
+    so = pytest.importorskip("sherpa_onnx")
+    if not hasattr(so, "OfflineSpeechDenoiser"):
+        pytest.skip("sherpa-onnx bez OfflineSpeechDenoiser")
+    monkeypatch.setenv("SHOFE_MODELI", str(tmp_path))
+    try:
+        ciscenje.ensure_model("gtcrn", ispis=lambda *a, **k: None)
+    except BaseException as e:
+        pytest.skip(f"model se ne može skinuti: {e}")
+    monkeypatch.setattr(ciscenje, "_DENOISER", {})
+    monkeypatch.setattr(ciscenje, "_DENOISERI", {})
+    x = np.concatenate([_ulaz(sekundi=4, sjeme=s) for s in range(18)])     # 72 s = 3 bloka
+    monkeypatch.setenv("SHOFE_CISCENJE_NITI", "1")
+    jedan = ciscenje.ocisti(x, "gtcrn")
+    monkeypatch.setenv("SHOFE_CISCENJE_NITI", "2")
+    dva = ciscenje.ocisti(x, "gtcrn")
+    assert len(dva) == len(x) and np.allclose(dva, jedan, atol=1e-5)
