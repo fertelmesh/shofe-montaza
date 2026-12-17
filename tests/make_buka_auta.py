@@ -524,13 +524,22 @@ def mjeri_varijante(govor, rad, tekst, nacini="skupno,parakeet", pokreni=_pokren
 # prekidači koji se ne smiju naslijediti iz okoline posla (zadano mora ostati zadano, način samo svoje)
 MJERNI_KLJUCEVI = ("SHOFE_VAD_PRAG", "SHOFE_VAD", "SHOFE_PRIPREMA_FILTAR_HZ", "SHOFE_PRIPREMA_CISCENJE",
                    "SHOFE_PRIPREMA_AF", "SHOFE_VAD_ZVUK", "SHOFE_VAD_ODSJECCI",
-                   "SHOFE_CISCENJE_MIJES", "SHOFE_BUKA_WHISPER_ULAZ")
+                   "SHOFE_CISCENJE_MIJES", "SHOFE_BUKA_WHISPER_ULAZ",
+                   "SHOFE_CISCENJE_MODEL", "SHOFE_CISCENJE_PRIGUSENJE")
 
 # M21.1b: miješanje izvornog i očišćenog zvuka (observation adding) na putu „govor u buci” (ne isključuje ga kao
 # prekidači M19.2b1): udio izvornog 0,3 / 0,5 / 0,7 za oba motora (Parakeet zadano 0 = potpuno očišćen, whisper
 # zadano neočišćen = 1). `buka.yml` ručno s `varijante` = ovo.
 VARIJANTE_M21_1B = ";".join(f"oa{int(u * 10):02d}:ciscenje_mijes={u},buka_whisper_ulaz=ciscenje"
                             for u in (0.3, 0.5, 0.7))
+
+# M21.1b2: neuronsko čišćenje (ciscenje.py, sherpa-onnx) umjesto spektralnog oduzimanja na putu „govor u buci”,
+# oba motora prepoznaju očišćen zvuk: GTCRN (MIT, 48 K parametara), DPDFNet-2 (Apache-2.0, 2,5 M) potpuno,
+# s 50 % izvornog (observation adding — uz artefakte neuronskog čišćenja ima smisla) i s granicom prigušenja 12 dB.
+VARIJANTE_M21_1B2 = ("gtcrn:ciscenje_model=gtcrn,buka_whisper_ulaz=ciscenje;"
+                     "dpdf2:ciscenje_model=dpdfnet2,buka_whisper_ulaz=ciscenje;"
+                     "dpdf2oa05:ciscenje_model=dpdfnet2,ciscenje_mijes=0.5,buka_whisper_ulaz=ciscenje;"
+                     "dpdf2p12:ciscenje_model=dpdfnet2,ciscenje_prigusenje=12,buka_whisper_ulaz=ciscenje")
 
 
 def ucitaj_varijante(mapa):
