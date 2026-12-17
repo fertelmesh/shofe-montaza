@@ -275,12 +275,12 @@ def ucitaj_za_prepoznavanje(a, src):
     else:
         audio, podaci = pripremi_zvuk(src, audio)
     if not ukljuci_mjerni_vad():      # M19.2b2: samo uz mjerne prekidače VAD-a
-        nacin = ukljuci_u_buci(podaci, motor=getattr(a, "motor", None))
+        nacin = ukljuci_u_buci(podaci, motor=getattr(a, "motor", None), trajanje=len(audio) / SAMPLE_RATE)
         if nacin and nacin.get("ulaz") == "ciscenje":   # M19.2b2b2: Parakeet uz tutnjavu prepoznaje očišćen zvuk
             import govornici
             import numpy as np
             t1 = time.perf_counter()
-            cist = ocisti_u_buci(audio)
+            cist = ocisti_u_buci(audio, nacin)
             udio = nacin.get("mijes") or 0.0
             if udio > 0:               # M21.1b: dio izvornog zvuka natrag (observation adding)
                 audio = govornici.pomijesaj_s_izvornim(audio, cist, udio)
@@ -308,7 +308,7 @@ BUKA_VAD_PRAG = None             # Silero zadano 0,5; 0,3 na FLEURS-u u buci whi
 # (+0,3 / +0,4); AMI u buci auta isto napisanih riječi, krivih ne više. ODLUKE 2026-12-15 (M19.2b2b2).
 # None = Parakeet kao whisper (samo VAD na očišćenom).
 BUKA_PARAKEET_ULAZ = "ciscenje"
-_U_BUCI = {"vad_prag": None}
+_U_BUCI = {"vad_prag": None, "nacin": None}
 # M21.1b: miješanje izvornog i očišćenog zvuka (observation adding, Iwamoto i sur. 2022): motor dobije
 # udio·izvorni + (1 − udio)·očišćeni — isto kao pojačanje po binu udio + (1 − udio)·G (STFT je linearan), pa
 # artefakti spektralnog oduzimanja (glazbeni šum, izbrisani tihi suglasnici) ostanu prigušeni ispod izvornog govora.
@@ -318,21 +318,59 @@ _U_BUCI = {"vad_prag": None}
 BUKA_MIJES = 0.0
 
 
-# M21.1b2: mjerni prekidač SHOFE_CISCENJE_MODEL=gtcrn | dpdfnet_baseline | dpdfnet2 | dpdfnet4 — put „govor u buci”
-# čisti neuronskim modelom (ciscenje.py, sherpa-onnx OfflineSpeechDenoiser) umjesto spektralnog oduzimanja;
-# SHOFE_CISCENJE_PRIGUSENJE=dB granica prigušenja DPDFNet-a. Bez prekidača isto kao prije (ništa se ne skida).
-def model_ciscenja():
-    """→ (ime modela ili None, prigušenje dB ili None)."""
+# M21.1b2: SHOFE_CISCENJE_MODEL=gtcrn | dpdfnet_baseline | dpdfnet2 | dpdfnet4 — put „govor u buci” čisti
+# neuronskim modelom (ciscenje.py, sherpa-onnx OfflineSpeechDenoiser) umjesto spektralnog oduzimanja;
+# SHOFE_CISCENJE_PRIGUSENJE=dB granica prigušenja DPDFNet-a; SHOFE_CISCENJE_MODEL=spektar = spektralno oduzimanje.
+# M21.1b3 (0.99.63): bez prekidača snimka do BUKA_MODEL_DO_S čisti se DPDFNet2-om i OBA motora prepoznaju
+# 50 % izvornog + 50 % očišćenog (VAD whispera sluša potpuno očišćen). FLEURS hr + DEMAND (buka.yml run
+# 50051536970, isti stroj), WER whisper / Parakeet prema 0.99.62 na 10 / 7,5 / 5 dB: −0,4 / −0,5, −2,5 / −2,1,
+# −5,7 / −1,7 (prag M21.1b: prosjek ≤ −1 bod, nijedna razina gora od +1). Čisti DPDFNet2 bez izvornog i GTCRN
+# gori (+1,6 do +16,8). Dulje snimke ostaju na spektralnom oduzimanju: DPDFNet2 na procesoru ~0,1–0,15 × stvarnog
+# vremena, a karta 60 min mora ostati ≤ 20 min (SPEC modul 2). Model (10 MB, Apache-2.0) se skine prvi put; ako
+# se ne može, put u buci ostaje kao u 0.99.62 (spektralno oduzimanje, whisper neočišćen).
+BUKA_MODEL = "dpdfnet2"
+BUKA_MODEL_MIJES = 0.5
+BUKA_MODEL_DO_S = 15 * 60
+_MODEL_DOSTUPAN = {}
+
+
+def model_dostupan(ime, ispis=print):
+    """Zadani model na disku (skine ga prvi put) i sherpa-onnx ga može učitati; inače (bez mreže, stariji
+    sherpa-onnx bez DPDFNet-a) → False i jedna poruka po procesu."""
+    if ime not in _MODEL_DOSTUPAN:
+        import ciscenje
+        try:
+            ciscenje.ensure_model(ime, ispis=ispis)
+            ciscenje.provjeri(ime)
+            _MODEL_DOSTUPAN[ime] = True
+        except (Exception, SystemExit) as e:  # noqa: BLE001  (govornici._download / die bez mreže)
+            ispis(f"Model za uklanjanje buke ({ime}) nije dostupan ({e}); u buci koristim oduzimanje stalne "
+                  "buke.", flush=True)
+            _MODEL_DOSTUPAN[ime] = False
+    return _MODEL_DOSTUPAN[ime]
+
+
+def model_ciscenja(trajanje=None):
+    """→ (ime modela ili None, prigušenje dB ili None, zadano). `zadano` = model nije izabran prekidačem.
+    Bez prekidača: BUKA_MODEL za snimku poznatog trajanja do BUKA_MODEL_DO_S (ako je model dostupan)."""
     import ciscenje
+    zadano = not (os.environ.get("SHOFE_CISCENJE_MODEL") or "").strip()
     ime = ciscenje.model_iz_okoline()
+    if zadano and BUKA_MODEL and trajanje is not None and trajanje <= BUKA_MODEL_DO_S \
+            and model_dostupan(BUKA_MODEL):
+        ime = BUKA_MODEL
     dpdf = ime and ciscenje.MODELI[ime][3] == "dpdfnet"      # granicu prigušenja ima samo DPDFNet
-    return ime, (ciscenje.prigusenje_iz_okoline() if dpdf else None)
+    return ime, (ciscenje.prigusenje_iz_okoline() if dpdf else None), zadano
 
 
-def ocisti_u_buci(audio):
-    """Zvuk za put „govor u buci”: govornici.ocisti_spektar (zadano) ili neuronski model (M21.1b2). float32."""
+def ocisti_u_buci(audio, nacin=None):
+    """Zvuk za put „govor u buci”: model iz načina (`nacin_u_buci`) ili, bez načina, iz prekidača; inače
+    govornici.ocisti_spektar. float32."""
     import numpy as np
-    ime, prig = model_ciscenja()
+    if nacin is not None:
+        ime, prig = nacin.get("model"), nacin.get("prigusenje_db")
+    else:
+        ime, prig, _ = model_ciscenja()
     if ime:
         import ciscenje
         return ciscenje.ocisti(audio, ime, prig).astype(np.float32)
@@ -340,25 +378,29 @@ def ocisti_u_buci(audio):
     return govornici.ocisti_spektar(audio).astype(np.float32)
 
 
-def udio_mijesanja():
-    """SHOFE_CISCENJE_MIJES (0–1, zarez ili točka) → udio izvornog zvuka; inače BUKA_MIJES."""
+def udio_mijesanja(zadano=None):
+    """SHOFE_CISCENJE_MIJES (0–1, zarez ili točka) → udio izvornog zvuka; inače `zadano` (None → BUKA_MIJES)."""
+    zadano = BUKA_MIJES if zadano is None else zadano
     v = (os.environ.get("SHOFE_CISCENJE_MIJES") or "").strip().replace(",", ".")
     if not v:
-        return BUKA_MIJES
+        return zadano
     try:
         u = float(v)
     except ValueError:
-        return BUKA_MIJES
+        return zadano
     return min(1.0, max(0.0, u))
 
 
-def whisper_ulaz_u_buci():
-    """SHOFE_BUKA_WHISPER_ULAZ=ciscenje → "ciscenje" (mjerenje M21.1b); inače None (whisper sluša neočišćen)."""
+def whisper_ulaz_u_buci(zadano=None):
+    """SHOFE_BUKA_WHISPER_ULAZ=ciscenje → "ciscenje" (whisper prepoznaje očišćen / pomiješan zvuk);
+    =izvorni → None (neočišćen); bez prekidača `zadano`."""
     v = (os.environ.get("SHOFE_BUKA_WHISPER_ULAZ") or "").strip().lower()
+    if not v:
+        return zadano
     return "ciscenje" if v in ("ciscenje", "čišćenje", "spektar", "1") else None
 
 
-def nacin_u_buci(podaci, motor=None):
+def nacin_u_buci(podaci, motor=None, trajanje=None):
     """Podaci pripreme → {"vad_zvuk", "vad_prag", "ulaz"} kad je tutnjava uključila filtar niskih; inače None.
     Whisper (i hibrid): VAD na očišćenom, prepoznavanje neočišćenog zvuka (ulaz None). Parakeet: i prepoznavanje
     očišćenog zvuka (ulaz "ciscenje"; VAD tada sluša isti, već očišćen zvuk, vad_zvuk None)."""
@@ -368,26 +410,29 @@ def nacin_u_buci(podaci, motor=None):
         return None
     if mjerni_prekidaci():          # mjerenje: točno ono što je zadano prekidačima, bez ovoga
         return None
-    udio = udio_mijesanja()
+    ime, prig, zadano = model_ciscenja(trajanje)
+    neuronski = bool(ime and zadano)   # M21.1b3: zadani model → 50 % izvornog i whisper sluša pomiješan zvuk
+    udio = udio_mijesanja(BUKA_MODEL_MIJES if neuronski else None)
     if motor == "parakeet" and BUKA_PARAKEET_ULAZ:
         n = {"vad_zvuk": None, "vad_prag": BUKA_VAD_PRAG, "ulaz": BUKA_PARAKEET_ULAZ}
     else:
-        n = {"vad_zvuk": BUKA_VAD_ZVUK, "vad_prag": BUKA_VAD_PRAG, "ulaz": whisper_ulaz_u_buci()}
+        n = {"vad_zvuk": BUKA_VAD_ZVUK, "vad_prag": BUKA_VAD_PRAG,
+             "ulaz": whisper_ulaz_u_buci("ciscenje" if neuronski else None)}
     if n["ulaz"] and udio > 0:     # M21.1b: samo kad postoji (otisak nastavka zadanog puta ostaje isti)
         n["mijes"] = round(udio, 3)
-    ime, prig = model_ciscenja()   # M21.1b2: isto — samo kad je postavljen
-    if ime:
+    if ime:                        # M21.1b2: isto — samo kad je model izabran
         n["model"] = ime
         if prig:
             n["prigusenje_db"] = prig
     return n
 
 
-def ukljuci_u_buci(podaci, ispis=print, motor=None):
+def ukljuci_u_buci(podaci, ispis=print, motor=None, trajanje=None):
     """Uz jaku tutnjavu zamijeni VAD (Silero na očišćenom zvuku) i zapiše način u podatke pripreme; inače vrati
     izvorni VAD (proces koji obradi više snimaka). Parakeet: VAD ostaje izvorni, a zvuk očisti pozivatelj
     (`ucitaj_za_prepoznavanje`, ulaz "ciscenje"). → način ili None."""
-    nacin = nacin_u_buci(podaci, motor=motor)
+    nacin = nacin_u_buci(podaci, motor=motor, trajanje=trajanje)
+    _U_BUCI["nacin"] = nacin
     if not nacin:
         _U_BUCI["vad_prag"] = None
         vrati_vad()
@@ -405,6 +450,7 @@ def ukljuci_u_buci(podaci, ispis=print, motor=None):
         return nacin
     if not _zamijeni_vad(nacin["vad_zvuk"]):
         _U_BUCI["vad_prag"] = None
+        _U_BUCI["nacin"] = None
         return None
     podaci["u_buci"] = nacin
     tekst = (f"iz zvuka s oduzetom stalnom bukom{mijes}" if nacin.get("ulaz") == "ciscenje"
@@ -499,7 +545,7 @@ def _ocisceno(audio):
     z = _MJ_VAD.get("ocisceno")
     if z and z[0] is audio:
         return z[1]
-    c = ocisti_u_buci(audio)
+    c = ocisti_u_buci(audio, _U_BUCI.get("nacin"))   # isti model kao glavni zvuk puta u buci
     _MJ_VAD["ocisceno"] = (audio, c)
     return c
 

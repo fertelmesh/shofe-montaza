@@ -98,6 +98,11 @@ def _denoiser(ime, prigusenje=None, niti=None):
     return _DENOISER[kljuc]
 
 
+def provjeri(ime, prigusenje=None):
+    """sherpa-onnx učita model (OfflineSpeechDenoiser s GTCRN / DPDFNet-om); inače iznimka."""
+    _denoiser(ime, prigusenje)
+
+
 def po_blokovima(x, fn, sr=SR, blok_s=BLOK_S, preklop_s=PREKLOP_S):
     """fn(dio) → očišćen dio iste duljine, na blokovima `blok_s` s preklopom `preklop_s` (linearno pretapanje).
     Ista duljina kao x, float32."""

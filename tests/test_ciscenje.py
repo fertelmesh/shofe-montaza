@@ -23,6 +23,8 @@ def cist(monkeypatch):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setitem(transcribe._MJ_VAD, "ocisceno", None)
     monkeypatch.setitem(transcribe._MJ_VAD, "izvorni", None)
+    monkeypatch.setitem(transcribe._U_BUCI, "nacin", None)
+    monkeypatch.setattr(transcribe, "_MODEL_DOSTUPAN", {})
 
 
 def _ulaz(sekundi=3, sjeme=5):
@@ -93,11 +95,12 @@ def test_ensure_model_skine_jednom_i_zapise_licencu(tmp_path):
 
 
 def test_zadano_spektar_isto(cist, monkeypatch):
-    """Bez prekidača: put u buci čisti spektralnim oduzimanjem, način i otisak nastavka kao prije."""
+    """Bez prekidača i bez trajanja (ili dulja snimka): spektralno oduzimanje, način i otisak kao 0.99.62."""
     import govornici as G
     x = _ulaz()
     assert np.array_equal(transcribe.ocisti_u_buci(x), G.ocisti_spektar(x).astype(np.float32))
-    assert transcribe.model_ciscenja() == (None, None)
+    assert transcribe.model_ciscenja() == (None, None, True)
+    assert transcribe.model_ciscenja(trajanje=transcribe.BUKA_MODEL_DO_S + 1) == (None, None, True)
     assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet") == {"vad_zvuk": None, "vad_prag": None,
                                                                      "ulaz": "ciscenje"}
     assert transcribe.nacin_u_buci(dict(BUKA)) == {"vad_zvuk": "ciscenje", "vad_prag": None, "ulaz": None}
@@ -157,6 +160,115 @@ def test_ispis_imenuje_model(cist, monkeypatch):
     assert "[model dpdfnet2, najviše 12 dB]" in ispis[-1]
 
 
+def _dostupan(monkeypatch, da=True):
+    pozivi = []
+
+    def ensure(ime, ispis=print, **k):
+        pozivi.append(ime)
+        if not da:
+            raise SystemExit("nema mreže")
+        return Path("x.onnx")
+
+    monkeypatch.setattr(ciscenje, "ensure_model", ensure)
+    monkeypatch.setattr(ciscenje, "provjeri", lambda ime, prigusenje=None: None)
+    return pozivi
+
+
+def test_zadano_stari_sherpa_onnx_kao_prije(cist, monkeypatch):
+    """sherpa-onnx bez OfflineSpeechDenoiser (ili model koji ne učita) → poruka i put u buci kao 0.99.62."""
+    monkeypatch.setattr(ciscenje, "ensure_model", lambda ime, ispis=print, **k: Path("x.onnx"))
+    monkeypatch.setitem(sys.modules, "sherpa_onnx", type(sys)("sherpa_onnx"))       # prazan modul
+    monkeypatch.setattr(ciscenje, "_DENOISER", {})
+    poruke = []
+    assert transcribe.model_dostupan("dpdfnet2", ispis=lambda *a, **k: poruke.append(a[0])) is False
+    assert "nije dostupan" in poruke[0]
+    assert "model" not in transcribe.nacin_u_buci(dict(BUKA), motor="whisper", trajanje=60)
+
+
+def test_zadano_kratka_snimka_dpdfnet2_pola_izvornog(cist, monkeypatch):
+    """M21.1b3: snimka do 15 min uz tutnjavu → DPDFNet2, oba motora 50 % izvornog; dulja / nepoznata kao prije."""
+    pozivi = _dostupan(monkeypatch)
+    assert transcribe.BUKA_MODEL == "dpdfnet2" and transcribe.BUKA_MODEL_MIJES == 0.5
+    assert transcribe.model_ciscenja(trajanje=120) == ("dpdfnet2", None, True)
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet", trajanje=120) == {
+        "vad_zvuk": None, "vad_prag": None, "ulaz": "ciscenje", "mijes": 0.5, "model": "dpdfnet2"}
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="whisper", trajanje=120) == {
+        "vad_zvuk": "ciscenje", "vad_prag": None, "ulaz": "ciscenje", "mijes": 0.5, "model": "dpdfnet2"}
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="hibrid", trajanje=900)["model"] == "dpdfnet2"
+    stari = {"vad_zvuk": "ciscenje", "vad_prag": None, "ulaz": None}
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="whisper", trajanje=901) == stari     # epizoda: karta ≤ 20 min
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="whisper") == stari
+    assert transcribe.nacin_u_buci({"filtar_hz": None, "pojacano_db": 0.0}, motor="whisper", trajanje=60) is None
+    assert pozivi == ["dpdfnet2"]                                 # dostupnost se provjeri jednom po procesu
+    # otisak nastavka: kratka snimka u buci ima novi način → stari spremljeni dijelovi ne vrijede
+    a = transcribe.promjena_pripreme({**BUKA, "u_buci": transcribe.nacin_u_buci(dict(BUKA), trajanje=60)})
+    assert a != transcribe.promjena_pripreme({**BUKA, "u_buci": stari})
+
+
+def test_zadano_prekidaci_imaju_prednost(cist, monkeypatch):
+    _dostupan(monkeypatch)
+    monkeypatch.setenv("SHOFE_CISCENJE_MODEL", "spektar")       # staro ponašanje i za kratku snimku
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="whisper", trajanje=60) == {
+        "vad_zvuk": "ciscenje", "vad_prag": None, "ulaz": None}
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet", trajanje=60) == {
+        "vad_zvuk": None, "vad_prag": None, "ulaz": "ciscenje"}
+    monkeypatch.delenv("SHOFE_CISCENJE_MODEL")
+    monkeypatch.setenv("SHOFE_CISCENJE_MIJES", "0")
+    assert "mijes" not in transcribe.nacin_u_buci(dict(BUKA), motor="parakeet", trajanje=60)
+    monkeypatch.delenv("SHOFE_CISCENJE_MIJES")
+    monkeypatch.setenv("SHOFE_BUKA_WHISPER_ULAZ", "izvorni")
+    n = transcribe.nacin_u_buci(dict(BUKA), motor="whisper", trajanje=60)
+    assert n["ulaz"] is None and "mijes" not in n and n["model"] == "dpdfnet2"   # VAD i dalje na modelu
+    monkeypatch.delenv("SHOFE_BUKA_WHISPER_ULAZ")
+    # izričit model prekidačem (mjerenje M21.1b2): udio i ulaz whispera ostaju kako ih prekidači kažu
+    monkeypatch.setenv("SHOFE_CISCENJE_MODEL", "dpdfnet2")
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="whisper", trajanje=60) == {
+        "vad_zvuk": "ciscenje", "vad_prag": None, "ulaz": None, "model": "dpdfnet2"}
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="whisper", trajanje=3600)["model"] == "dpdfnet2"
+
+
+def test_zadano_bez_modela_kao_prije(cist, monkeypatch):
+    """Model se ne može skinuti (bez mreže): jedna poruka, put u buci kao 0.99.62."""
+    pozivi = _dostupan(monkeypatch, da=False)
+    poruke = []
+    assert transcribe.model_dostupan("dpdfnet2", ispis=lambda *a, **k: poruke.append(a[0])) is False
+    assert "nije dostupan" in poruke[0] and "oduzimanje stalne buke" in poruke[0]
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="whisper", trajanje=60) == {
+        "vad_zvuk": "ciscenje", "vad_prag": None, "ulaz": None}
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet", trajanje=60) == {
+        "vad_zvuk": None, "vad_prag": None, "ulaz": "ciscenje"}
+    assert pozivi == ["dpdfnet2"]
+
+
+def test_ucitaj_kratka_snimka_zadano(cist, monkeypatch):
+    """Whisper na kratkoj snimci u buci: prepoznaje pola izvornog + pola DPDFNet2; VAD (i popravak rupa na
+    drugom zvuku) sluša potpuno očišćen istim modelom, ne spektralnim oduzimanjem."""
+    _dostupan(monkeypatch)
+    ulaz = _ulaz()
+    pozivi = []
+
+    def lazni(x, ime, prig=None, sr=SR):
+        pozivi.append(ime)
+        return (x * 0.25).astype(np.float32)
+
+    monkeypatch.setattr(ciscenje, "ocisti", lazni)
+    monkeypatch.setattr(transcribe, "load_audio", lambda src, *a, **k: ulaz.copy())
+    monkeypatch.setattr(transcribe, "pripremi_zvuk", lambda src, audio: (audio, dict(BUKA)))
+    monkeypatch.setattr(transcribe, "_zamijeni_vad", lambda *a, **k: True)
+
+    class A:
+        bez_pripreme = False
+        motor = "whisper"
+
+    audio, podaci = transcribe.ucitaj_za_prepoznavanje(A(), "x.wav")
+    assert np.allclose(audio, 0.5 * ulaz + 0.5 * ulaz * 0.25, atol=1e-6)
+    assert podaci["u_buci"] == {"vad_zvuk": "ciscenje", "vad_prag": None, "ulaz": "ciscenje", "mijes": 0.5,
+                                "model": "dpdfnet2"}
+    assert transcribe._ocisceno(audio) is transcribe._MJ_VAD["ocisceno"][1] and pozivi == ["dpdfnet2"]
+    drugi = _ulaz(sjeme=9)
+    assert np.allclose(transcribe._ocisceno(drugi), drugi * 0.25) and pozivi == ["dpdfnet2", "dpdfnet2"]
+
+
 def test_buka_varijante_m21_1b2():
     import make_buka_auta as mb
     v = dict(mb.varijante(mb.VARIJANTE_M21_1B2))
@@ -184,6 +296,22 @@ def test_pravi_gtcrn_smanji_buku(tmp_path, monkeypatch):
     assert y.dtype == np.float32 and len(y) == len(x)
     pola = len(x) // 2
     assert np.abs(y[:pola - SR // 4]).mean() < 0.5 * np.abs(x[:pola - SR // 4]).mean()
+
+
+def test_buka_varijante_m21_1b3(cist, monkeypatch):
+    """Ponovljeno mjerenje: varijanta `spektar` je točno stari put 0.99.62 (i za kratku snimku)."""
+    import make_buka_auta as mb
+    v = dict(mb.varijante(mb.VARIJANTE_M21_1B3))
+    assert v == {"spektar": {"SHOFE_CISCENJE_MODEL": "spektar"}}
+    _dostupan(monkeypatch)
+    for k, val in v["spektar"].items():
+        monkeypatch.setenv(k, val)
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="whisper", trajanje=600) == {
+        "vad_zvuk": "ciscenje", "vad_prag": None, "ulaz": None}
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet", trajanje=600) == {
+        "vad_zvuk": None, "vad_prag": None, "ulaz": "ciscenje"}
+    # M21.1b1 varijante ostaju na spektralnom oduzimanju
+    assert all(e["SHOFE_CISCENJE_MODEL"] == "spektar" for _, e in mb.varijante(mb.VARIJANTE_M21_1B))
 
 
 if __name__ == "__main__":
