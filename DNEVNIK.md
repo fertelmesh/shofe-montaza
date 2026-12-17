@@ -2717,4 +2717,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Odluka (ODLUKE.md):** korak 7 bez promjene; M20.3 gotov. Kandidat za M21: prepoznavanje riječi u buci auta (čišćenje zvuka prije motora, jači model na odlomcima s niskim SNR-om) + dva preostala propuštena pokušaja.
 - Testovi: `test_mjerenje_ispravka.py` +1 (M20.3c brojke, razredi, pokušaj u titlu 5, Parakeetovo točno 0). Lokalno `test_mjerenje_ispravka.py` 81 zelen; CI testovi Linux + Windows: u PR-u.
 - Za Marka: ništa novo (#253: snimka iz auta s gostom i dalje bi bila pravi test).
-- PR #PR. Sljedeće: M20.4 zatvaranje M20 (demo, „Pregled M20”, plan M21).
+- PR #268. Sljedeće: M20.4 zatvaranje M20 (demo, „Pregled M20”, plan M21).
