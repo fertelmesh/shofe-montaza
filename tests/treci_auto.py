@@ -5,7 +5,9 @@ motora krivo 3,4–4,3 / min, Parakeetovo točno 0)?
 Isti zvuk kao paket M20.3c (`tests/fixtures/ispravak_buka/m20_3c/skup_{tisina,buka}.json`, run 49920462302):
 pokusaji.yml reelovi (FLEURS hr test, sjeme 11 / isto 29) i ista buka (make_buka_auta.py, DEMAND TCAR 10 dB) —
 deterministički; `mjeri` provjeri da je referenca reela ista kao u skupu. Kandidat sluša ono što u reelu OSTANE
-(zadržani odsječci plan.py iz skupa, kao u proizvodu), spojeno u komade ≤ 30 s gdje su odsječci susjedni.
+(zadržani odsječci plan.py iz skupa, kao u proizvodu), spojeno u komade ≤ 30 s gdje su odsječci susjedni, iz
+zvuka pripremljenog kao za whisper i Parakeet (`transcribe.pripremi_zvuk`: u buci auta filtar niskih 200 Hz — bez
+njega Canary na DEMAND TCAR, širokopojasno −21 dB, ne napiše ništa). Buka mora biti DEMAND (`provjeri_buku`).
 
 Kandidati (ODLUKE 2026-12-17, M20.4b / M21.1a):
   canary    NVIDIA Canary-1B-v2 (CC-BY-4.0), onnx-asr int8 — `treci_slusatelj.MODELI`
@@ -103,8 +105,24 @@ def provjeri_referencu(r, ref):
                          "drukčiji reelovi (sjeme, FLEURS)?")
 
 
+def provjeri_buku(d):
+    """Buka mora biti DEMAND TCAR kao u paketu M20.3c (make_buka_auta.py bez Zenoda tiho uzme sintetsku)."""
+    b = Path(d) / "buka.json"
+    if b.exists():
+        izvor = json.loads(b.read_text(encoding="utf-8")).get("izvor_buke") or ""
+        if "DEMAND" not in izvor:
+            raise SystemExit(f"{d}: buka nije DEMAND TCAR ({izvor!r}) — nije isti zvuk kao paket M20.3c")
+
+
+def zvuk_kao_proizvod(wav, ispis=print):
+    """Zvuk koji u proizvodu dobiju motori (transcribe.pripremi_zvuk: filtar niskih 200 Hz kod tutnjave auta,
+    pojačanje tihe snimke) — i treći slušatelj bi slušao njega. → (zvuk float32 16 kHz, podaci pripreme)."""
+    import transcribe as tr
+    x = tr.load_audio(wav)
+    return tr.pripremi_zvuk(wav, x, ispis=lambda *a, **k: ispis(*a, **k))
+
+
 def mjeri(skup, korijen, model, mapa=None, niti=4, ispis=print, prepoznaj=None):
-    import mjerenje_poluglasova as mp
     t0 = time.time()
     prepoznaj = prepoznaj or ucitaj(model, mapa, niti)
     ucit = time.time() - t0
@@ -112,7 +130,8 @@ def mjeri(skup, korijen, model, mapa=None, niti=4, ispis=print, prepoznaj=None):
     for ime, r in skup.items():
         d = mapa_reela(korijen, ime)
         provjeri_referencu(r, json.loads((d / "referenca.json").read_text(encoding="utf-8")))
-        x = mp.citaj_wav(d / "govor.wav")
+        provjeri_buku(d)
+        x, priprema = zvuk_kao_proizvod(d / "govor.wav", ispis)
         komadi = komadi_odsjecaka(r["odsjecci"], len(x) / SR)
         t = time.time()
         tekstovi = [prepoznaj(x[int(a * SR):int(b * SR)]) for a, b in komadi]
@@ -120,7 +139,8 @@ def mjeri(skup, korijen, model, mapa=None, niti=4, ispis=print, prepoznaj=None):
         trajanje = sum(b - a for a, b in komadi)
         sek, zvuk = sek + dt, zvuk + trajanje
         reelovi[ime] = {"tekst": " ".join(t for t in tekstovi if t), "komada": len(komadi), "s": round(dt, 2),
-                        "zvuka_s": round(trajanje, 1)}
+                        "zvuka_s": round(trajanje, 1),
+                        "priprema": {k: priprema.get(k) for k in ("filtar_hz", "pojacano_db", "tutnjava_db")}}
         ispis(f"{ime}: {trajanje:.0f} s zvuka, {len(komadi)} komada, {dt:.1f} s — {reelovi[ime]['tekst'][:90]}",
               flush=True)
     return {"model": model, "opis": MODELI[model]["opis"], "izvor": next(iter(skup.values())).get("izvor"),

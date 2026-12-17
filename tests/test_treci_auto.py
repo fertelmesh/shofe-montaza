@@ -77,8 +77,31 @@ def test_mjeri_slusa_samo_zadrzano(tmp_path):
     r = ta.mjeri(skup, tmp_path, "canary", prepoznaj=prepoznaj, ispis=lambda *a, **k: None)
     assert r["reelovi"]["reel_reel1"]["tekst"] == "jedan dva"
     assert r["reelovi"]["reel_reel1"]["komada"] == 2
+    assert r["reelovi"]["reel_reel1"]["priprema"]["filtar_hz"] is None
     assert duljine == pytest.approx([1.3, 1.3], abs=0.01)
     assert r["model"] == "canary" and r["minuta_zvuka"] == pytest.approx(2.6 / 60, abs=0.01)
+
+
+def test_provjeri_buku(tmp_path):
+    ta.provjeri_buku(tmp_path)                                            # tišina: nema buka.json
+    (tmp_path / "buka.json").write_text(json.dumps({"izvor_buke": "DEMAND TCAR (auto u vožnji)"}), encoding="utf-8")
+    ta.provjeri_buku(tmp_path)
+    (tmp_path / "buka.json").write_text(json.dumps({"izvor_buke": "sintetska (motor)"}), encoding="utf-8")
+    with pytest.raises(SystemExit):
+        ta.provjeri_buku(tmp_path)
+
+
+def test_zvuk_kao_proizvod_filtrira_tutnjavu(tmp_path):
+    t = np.arange(ta.SR * 6) / ta.SR
+    govor = 0.05 * np.sin(2 * np.pi * 1000 * t) * (np.sin(2 * np.pi * 3 * t) > 0)
+    tut = 0.5 * np.sin(2 * np.pi * 40 * t)
+    mp.pisi_wav(tmp_path / "cist.wav", govor.astype(np.float32))
+    mp.pisi_wav(tmp_path / "auto.wav", (govor + tut).astype(np.float32))
+    _, p = ta.zvuk_kao_proizvod(tmp_path / "cist.wav", ispis=lambda *a, **k: None)
+    assert not p["filtar_hz"]
+    x, p = ta.zvuk_kao_proizvod(tmp_path / "auto.wav", ispis=lambda *a, **k: None)
+    assert p["filtar_hz"] == 200
+    assert np.sqrt(np.mean(x ** 2)) < 0.2                               # tutnjava 40 Hz (RMS 0,35) skoro nestala
 
 
 def test_ocjena_na_skupu_m20_3c():
