@@ -43,8 +43,8 @@ on:
       - .github/workflows/isjecci.yml
 
 concurrency:
-  group: isjecci-${{ github.ref }}-${{ inputs.izvor || 'oba' }}
-  cancel-in-progress: true
+  group: isjecci-${{ github.ref }}-${{ inputs.izvor || 'oba' }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   mjeri:

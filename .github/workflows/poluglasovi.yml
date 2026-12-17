@@ -58,8 +58,8 @@ on:
       - .github/workflows/poluglasovi.yml
 
 concurrency:
-  group: poluglasovi-${{ github.ref }}-${{ inputs.datoteka || '60' }}-${{ inputs.buka || 'bez' }}
-  cancel-in-progress: true
+  group: poluglasovi-${{ github.ref }}-${{ inputs.datoteka || '60' }}-${{ inputs.buka || 'bez' }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PYTHONUTF8: "1"

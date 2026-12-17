@@ -30,8 +30,8 @@ on:
       - .github/workflows/smijeh.yml
 
 concurrency:
-  group: smijeh-${{ github.ref }}
-  cancel-in-progress: true
+  group: smijeh-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   mjeri:

@@ -16,8 +16,8 @@ on:
       - .github/workflows/slusatelji_auto.yml
 
 concurrency:
-  group: slusatelji-auto-${{ github.ref }}
-  cancel-in-progress: true
+  group: slusatelji-auto-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PYTHONUTF8: "1"

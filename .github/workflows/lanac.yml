@@ -90,8 +90,8 @@ env:
   GOVORNICI_NITI: ${{ inputs.govornici_niti || (github.event_name == 'pull_request' && '4' || '') }}
 
 concurrency:
-  group: lanac-${{ github.ref }}
-  cancel-in-progress: true
+  group: lanac-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   zvuk:

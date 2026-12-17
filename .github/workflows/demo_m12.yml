@@ -16,8 +16,8 @@ on:
       - .github/workflows/demo_m12.yml
 
 concurrency:
-  group: demo-m12-${{ github.ref }}
-  cancel-in-progress: true
+  group: demo-m12-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   govor:

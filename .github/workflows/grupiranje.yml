@@ -25,8 +25,8 @@ on:
       - .github/workflows/grupiranje.yml
 
 concurrency:
-  group: grupiranje-${{ github.ref }}
-  cancel-in-progress: true
+  group: grupiranje-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   paketi:

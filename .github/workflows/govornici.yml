@@ -92,8 +92,8 @@ on:
       - .github/workflows/govornici.yml
 
 concurrency:
-  group: govornici-${{ github.ref }}
-  cancel-in-progress: true
+  group: govornici-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   SHOFE_GOVORNICI_GLAS: ${{ inputs.glas || '' }}

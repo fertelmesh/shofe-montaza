@@ -23,8 +23,8 @@ on:
       - tests/poluglas_preuzimanje.py
 
 concurrency:
-  group: poluglas-preuzimanje-${{ github.ref }}
-  cancel-in-progress: true
+  group: poluglas-preuzimanje-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

@@ -81,8 +81,8 @@ on:
       - .github/workflows/pokusaji.yml
 
 concurrency:
-  group: pokusaji-${{ github.ref }}-${{ inputs.upit || '' }}-${{ inputs.buka || '' }}
-  cancel-in-progress: true
+  group: pokusaji-${{ github.ref }}-${{ inputs.upit || '' }}-${{ inputs.buka || '' }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   mjeri:
