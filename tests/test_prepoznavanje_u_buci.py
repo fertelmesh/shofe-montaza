@@ -16,7 +16,8 @@ BUKA = {"filtar_hz": transcribe.FILTAR_HZ, "pojacano_db": 0.0, "tutnjava_db": 28
 @pytest.fixture
 def cist(monkeypatch):
     """Bez mjernih prekidača i bez SHOFE_PREPOZNAVANJE_BUKA; VAD i prag se nakon testa vrate."""
-    for k in transcribe.MJERNI_PREKIDACI + ("SHOFE_PREPOZNAVANJE_BUKA",):
+    for k in transcribe.MJERNI_PREKIDACI + ("SHOFE_PREPOZNAVANJE_BUKA", "SHOFE_CISCENJE_MIJES",
+                                            "SHOFE_BUKA_WHISPER_ULAZ"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setitem(transcribe._U_BUCI, "vad_prag", None)
     monkeypatch.setitem(transcribe._MJ_VAD, "izvorni", None)
@@ -187,6 +188,103 @@ def test_ucitaj_za_prepoznavanje_parakeet_cisti_zvuk(cist, monkeypatch):
     # M20.1a: vrijeme dekodiranja i čišćenja zapisano za faze transkripcije u lancu (otisak nastavka isti)
     assert podaci["ucitavanje_s"] >= 0 and podaci["ciscenje_s"] >= 0 and "ciscenje_s" not in podaci2
     assert "ucitavanje_s" not in str(transcribe.promjena_pripreme(podaci))
+
+
+# --- M21.1b: miješanje izvornog i očišćenog zvuka (observation adding), mjerni prekidači ------------------------
+def _ulaz_s_tonom():
+    rng = np.random.default_rng(5)
+    t = np.arange(3 * SR) / SR
+    buka = (rng.standard_normal(3 * SR) * 0.05).astype(np.float32)
+    ton = (0.3 * np.sin(2 * np.pi * 440 * t) * (t > 1.5)).astype(np.float32)
+    return buka + ton
+
+
+def test_mijesanje_zadano_isto_i_prekidaci(cist, monkeypatch):
+    """Bez prekidača način je točno kao prije (otisak nastavka isti); SHOFE_CISCENJE_MIJES doda udio samo gdje
+    motor prepoznaje očišćen zvuk, SHOFE_BUKA_WHISPER_ULAZ=ciscenje i whisperu (VAD i dalje na očišćenom)."""
+    assert transcribe.BUKA_MIJES == 0.0 and transcribe.udio_mijesanja() == 0.0
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet") == {"vad_zvuk": None, "vad_prag": None,
+                                                                     "ulaz": "ciscenje"}
+    monkeypatch.setenv("SHOFE_CISCENJE_MIJES", "0,5")
+    assert transcribe.udio_mijesanja() == 0.5
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet")["mijes"] == 0.5
+    assert "mijes" not in transcribe.nacin_u_buci(dict(BUKA), motor="whisper")      # whisper neočišćen: nema čega
+    monkeypatch.setenv("SHOFE_BUKA_WHISPER_ULAZ", "ciscenje")
+    n = transcribe.nacin_u_buci(dict(BUKA), motor="whisper")
+    assert n == {"vad_zvuk": "ciscenje", "vad_prag": None, "ulaz": "ciscenje", "mijes": 0.5}
+    assert transcribe.nacin_u_buci(dict(BUKA), motor="hibrid")["ulaz"] == "ciscenje"
+    # put u buci ostaje uključen (to se mjeri), ali ne bez tutnjave
+    assert transcribe.mjerni_prekidaci() == {}
+    assert transcribe.nacin_u_buci({"filtar_hz": None, "pojacano_db": 0.0}, motor="whisper") is None
+    # otisak nastavka: drugi udio → drugi spremljeni dijelovi
+    a = transcribe.promjena_pripreme({**BUKA, "u_buci": n})
+    monkeypatch.setenv("SHOFE_CISCENJE_MIJES", "0.3")
+    assert a != transcribe.promjena_pripreme({**BUKA, "u_buci": transcribe.nacin_u_buci(dict(BUKA))})
+    for los, u in (("abc", 0.0), ("1.7", 1.0), ("-2", 0.0)):
+        monkeypatch.setenv("SHOFE_CISCENJE_MIJES", los)
+        assert transcribe.udio_mijesanja() == u
+
+
+def test_pomijesaj_s_izvornim_je_pojacanje_po_binu():
+    """udio·x + (1 − udio)·čisto = pojačanje po binu udio + (1 − udio)·G (linearan STFT): krajevi i sredina."""
+    import govornici as G
+    x = _ulaz_s_tonom()
+    c = G.ocisti_spektar(x)
+    assert np.array_equal(G.pomijesaj_s_izvornim(x, c, 0.0), c)
+    assert np.allclose(G.pomijesaj_s_izvornim(x, c, 1.0), x)
+    m = G.pomijesaj_s_izvornim(x, c, 0.5)
+    assert m.dtype == np.float32 and len(m) == len(x)
+    b = lambda z: float(np.abs(z[: SR]).mean())       # noqa: E731  (samo buka prije tona)
+    assert b(c) < b(m) < b(x)
+    assert np.allclose(G.pomijesaj_s_izvornim(x, c, 7), x)       # izvan 0–1 se ograniči
+
+
+def test_ucitaj_za_prepoznavanje_mijesa(cist, monkeypatch):
+    import govornici as G
+    ulaz = _ulaz_s_tonom()
+    cisto = G.ocisti_spektar(ulaz)
+    monkeypatch.setattr(transcribe, "load_audio", lambda src, *a, **k: ulaz.copy())
+    monkeypatch.setattr(transcribe, "pripremi_zvuk", lambda src, audio: (audio, dict(BUKA)))
+    monkeypatch.setattr(transcribe, "_zamijeni_vad", lambda *a, **k: True)
+    monkeypatch.setenv("SHOFE_CISCENJE_MIJES", "0.5")
+
+    class A:
+        bez_pripreme = False
+        motor = "parakeet"
+
+    audio, podaci = transcribe.ucitaj_za_prepoznavanje(A(), "x.wav")
+    assert podaci["u_buci"]["mijes"] == 0.5 and np.allclose(audio, 0.5 * ulaz + 0.5 * cisto, atol=1e-6)
+    assert transcribe._MJ_VAD["ocisceno"] is None             # Parakeet: VAD sluša isti zvuk koji prepoznaje
+    A.motor = "whisper"
+    audio2, podaci2 = transcribe.ucitaj_za_prepoznavanje(A(), "x.wav")
+    assert np.array_equal(audio2, ulaz)                       # bez SHOFE_BUKA_WHISPER_ULAZ whisper kao prije
+    monkeypatch.setenv("SHOFE_BUKA_WHISPER_ULAZ", "ciscenje")
+    audio3, podaci3 = transcribe.ucitaj_za_prepoznavanje(A(), "x.wav")
+    assert podaci3["u_buci"]["ulaz"] == "ciscenje" and np.allclose(audio3, audio, atol=1e-6)
+    z = transcribe._MJ_VAD["ocisceno"]                        # VAD whispera: potpuno očišćen, bez ponovnog čišćenja
+    assert z[0] is audio3 and np.allclose(z[1], cisto, atol=1e-6)
+    assert transcribe._ocisceno(audio3) is z[1]
+
+
+def test_ukljuci_u_buci_whisper_mijesano_ispis(cist, monkeypatch):
+    pytest.importorskip("faster_whisper.vad")
+    monkeypatch.setenv("SHOFE_CISCENJE_MIJES", "0.3")
+    monkeypatch.setenv("SHOFE_BUKA_WHISPER_ULAZ", "ciscenje")
+    ispis = []
+    n = transcribe.ukljuci_u_buci(dict(BUKA), ispis=lambda *a, **k: ispis.append(a[0]), motor="whisper")
+    assert n["vad_zvuk"] == "ciscenje" and "pomiješan s 30 % izvornog" in ispis[0]
+    assert "govor se traži u zvuku s oduzetom" in ispis[0]
+    n = transcribe.ukljuci_u_buci(dict(BUKA), ispis=lambda *a, **k: ispis.append(a[0]), motor="parakeet")
+    assert "Parakeet prepoznaje zvuk s oduzetom stalnom bukom (pomiješan s 30 % izvornog)" in ispis[-1]
+
+
+def test_buka_varijante_m21_1b():
+    sys.path.insert(0, str(ROOT / "tests"))
+    import make_buka_auta as mb
+    v = dict(mb.varijante(mb.VARIJANTE_M21_1B))
+    assert list(v) == ["oa03", "oa05", "oa07"]
+    assert v["oa05"] == {"SHOFE_CISCENJE_MIJES": "0.5", "SHOFE_BUKA_WHISPER_ULAZ": "ciscenje"}
+    assert {"SHOFE_CISCENJE_MIJES", "SHOFE_BUKA_WHISPER_ULAZ"} <= set(mb.MJERNI_KLJUCEVI)
 
 
 def test_skill_i_readme():

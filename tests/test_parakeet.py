@@ -289,6 +289,37 @@ def test_ensure_model_fp32_prekinuto_i_nepotpuno(tmp_path):
     assert "nastavljam" in ispis[0] and not (tmp_path / parakeet.MAPA_FP32).exists()
 
 
+
+def test_ensure_model_fp32_zakucana_verzija_nestala(tmp_path):
+    """2026-12-17: zakucani commit istupakov/parakeet-tdt-0.6b-v3-onnx više ne postoji (prepisana povijest) →
+    skine se trenutna verzija istog izvoza i zapiše u LICENCA.txt; prekid veze i dalje ne skida „main”."""
+    class RevisionNotFoundError(Exception):
+        pass
+
+    pozivi = []
+
+    def skini(repo, revision, local_dir, allow_patterns):
+        pozivi.append(revision)
+        if revision == parakeet.HF_REV:
+            raise RevisionNotFoundError("404 Client Error. Revision Not Found for url: …")
+        for f in [*parakeet.DATOTEKE_FP32, "README.md"]:
+            (Path(local_dir) / f).write_text("x")
+    ispis = []
+    m = parakeet.ensure_model_fp32(tmp_path, ispis=lambda *a, **k: ispis.append(a[0]), skini=skini)
+    assert pozivi == [parakeet.HF_REV, parakeet.HF_REV_ZAMJENA == "main" and "main"]
+    assert "više ne postoji" in ispis[1] and parakeet.model_na_disku(tmp_path, "fp32")
+    assert "/tree/main" in (m / "LICENCA.txt").read_text(encoding="utf-8")
+    assert parakeet.nema_revizije(OSError("404 Client Error. Revision Not Found for url: x"))
+    assert not parakeet.nema_revizije(OSError("veza prekinuta"))
+    pozivi.clear()
+
+    def prekid(repo, revision, local_dir, allow_patterns):
+        pozivi.append(revision)
+        raise OSError("veza prekinuta")
+    with pytest.raises(SystemExit):
+        parakeet.ensure_model_fp32(tmp_path / "drugi", ispis=lambda *a, **k: None, skini=prekid)
+    assert pozivi == [parakeet.HF_REV]
+
 def test_transcribe_motor_parakeet_fp32(tmp_path):
     """Cijeli transcribe.py --motor parakeet (zadano fp32) kroz pravi onnx-asr i lažni sićušni model."""
     modeli = tmp_path / "modeli"

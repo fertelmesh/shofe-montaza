@@ -240,6 +240,16 @@ def ocisti_spektar(x, sr=SR, n=CISCENJE_N, blok_s=CISCENJE_BLOK_S, tihi=CISCENJE
     return out[:len(x)]
 
 
+def pomijesaj_s_izvornim(izvorni, ocisceni, udio):
+    """M21.1b (observation adding): udio·izvorni + (1 − udio)·očišćeni, float32, ista duljina. Za ocisti_spektar
+    to je isto što i pojačanje po binu udio + (1 − udio)·G (STFT sa savršenom rekonstrukcijom je linearan)."""
+    import numpy as np
+    u = np.float32(min(1.0, max(0.0, float(udio))))
+    x = np.asarray(izvorni, np.float32)
+    c = np.asarray(ocisceni, np.float32)
+    return (u * x + (np.float32(1.0) - u) * c).astype(np.float32)
+
+
 def ocisti_za_segmentaciju(src, samples, ucitaj=None, u_buci=False):
     """Zvuk za segmentaciju (SHOFE_GOVORNICI_CISCENJE, ili zadano u_buci — M19.1b4b) → (zvuk_segmentacije,
     zvuk_glasa, podaci ili None). Bez čišćenja oba su isti objekt `samples`."""
