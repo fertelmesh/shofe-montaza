@@ -29,8 +29,8 @@ on:
       - .github/workflows/mjerenje.yml
 
 concurrency:
-  group: mjerenje-${{ github.ref }}
-  cancel-in-progress: true
+  group: mjerenje-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   govor:

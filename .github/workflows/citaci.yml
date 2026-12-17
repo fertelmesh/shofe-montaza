@@ -14,8 +14,8 @@ on:
       - .github/workflows/citaci.yml
 
 concurrency:
-  group: citaci-${{ github.ref }}
-  cancel-in-progress: true
+  group: citaci-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   citaci:

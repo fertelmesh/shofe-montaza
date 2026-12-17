@@ -33,8 +33,8 @@ on:
       - .github/workflows/buka.yml
 
 concurrency:
-  group: buka-${{ github.ref }}
-  cancel-in-progress: true
+  group: buka-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   govor:

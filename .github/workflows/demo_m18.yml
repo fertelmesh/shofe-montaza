@@ -14,8 +14,8 @@ on:
       - .github/workflows/demo_m18.yml
 
 concurrency:
-  group: demo-m18-${{ github.ref }}
-  cancel-in-progress: true
+  group: demo-m18-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PYTHONUTF8: "1"
