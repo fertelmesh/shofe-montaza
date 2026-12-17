@@ -11,9 +11,10 @@ njega Canary na DEMAND TCAR, širokopojasno −21 dB, ne napiše ništa). Buka m
 
 Kandidati (ODLUKE 2026-12-17, M20.4b / M21.1a):
   canary    NVIDIA Canary-1B-v2 (CC-BY-4.0), onnx-asr int8 — `treci_slusatelj.MODELI`
+  canary-fp32  isti model bez kvantizacije (int8 u buci auta ne napiše ništa — provjera je li to model ili int8)
   large-v3  OpenAI whisper large-v3 (MIT), faster-whisper int8, beam 5, bez upita i bez prethodnog teksta
 
-  python tests/treci_auto.py mjeri SKUP KORIJEN --model canary|large-v3 [--niti 4] --izlaz treci.json
+  python tests/treci_auto.py mjeri SKUP KORIJEN --model canary|canary-fp32|large-v3 [--niti 4] --izlaz treci.json
       KORIJEN = mapa s reel/reelN i isto/reelN (ključ skupa `reel_reel1` → KORIJEN/reel/reel1/govor.wav)
   python tests/treci_auto.py izvoz treci.json            # base64 u log (oznake kao treci_slusatelj.py)
   python tests/treci_auto.py uvoz LOG treci.json
@@ -38,6 +39,8 @@ import treci_slusatelj as ts  # noqa: E402
 SR = ts.SR
 MODELI = {
     "canary": ts.MODELI["canary"],
+    "canary-fp32": {"vrsta": "canary-fp32", "ime": "nemo-canary-1b-v2",
+                    "opis": "Canary-1B-v2 fp32 (NVIDIA, CC-BY-4.0), onnx-asr"},
     "large-v3": {"vrsta": "whisper", "ime": "large-v3",
                  "opis": "Whisper large-v3 (OpenAI, MIT), faster-whisper int8, beam 5"},
 }
@@ -51,6 +54,16 @@ OBA_KRIVO = ("oba motora isto", "oba krivo")
 def ucitaj(model, mapa=None, niti=4):
     """→ funkcija(zvuk float32 16 kHz) → tekst."""
     m = MODELI[model]
+    if m["vrsta"] == "canary-fp32":       # int8 (per-tensor) u buci auta napiše prazno / „O, o, o …” (M21.1a)
+        import onnx_asr
+        import onnxruntime as rt
+        so = rt.SessionOptions()
+        so.intra_op_num_threads = niti
+        asr = onnx_asr.load_model(m["ime"], sess_options=so)
+
+        def prepoznaj(x):
+            return str(asr.recognize(x, sample_rate=SR, language="hr")).strip()
+        return prepoznaj
     if m["vrsta"] != "whisper":
         return ts.ucitaj(model, mapa, niti)
     from faster_whisper import WhisperModel

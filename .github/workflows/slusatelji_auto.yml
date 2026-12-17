@@ -30,8 +30,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [canary, large-v3]
+        model: [canary, canary-fp32, large-v3]
         uvjet: [buka, tisina]
+        # fp32 samo u buci: int8 u buci ne napiše ništa (prvo pokretanje), u tišini radi (WER 7,2 %)
+        exclude:
+          - model: canary-fp32
+            uvjet: tisina
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -54,6 +58,7 @@ jobs:
         with:
           path: ~/.cache/huggingface/hub/models--istupakov--canary-1b-v2-onnx
           key: hf-canary-1b-v2-onnx-v1
+      # canary-fp32 (~4 GB) bez predmemorije — jednokratno mjerenje, ne istiskuje FLEURS / Parakeet iz 10 GB
       - uses: actions/cache@v5
         if: matrix.model == 'large-v3'
         with:
