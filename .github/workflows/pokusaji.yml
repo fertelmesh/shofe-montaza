@@ -138,6 +138,11 @@ jobs:
         run: |
           python tests/make_pokusaji.py reel --reelova "$REELOVA" --minuta "$MINUTA" --izvor fleurs_izvor --sjeme "$SJEME"
           python tests/make_pokusaji.py isto --reelova 1 --minuta "$MINUTA" --izvor fleurs_izvor --isto-citanje --sjeme 29
+      # M21.1b6: Zenodo zna vratiti 500 (run 50101907414: reel 1 tiho dobio sintetsku buku) → skini prije, do 4
+      # pokušaja; ako ne uspije, posao pada (u CI-ju `napravi` ne uzima sintetsku buku umjesto DEMAND-a)
+      - name: DEMAND TCAR (Zenodo, do 4 pokušaja)
+        if: env.BUKA != ''
+        run: python tests/make_buka_auta.py preuzmi demand_izvor
       - name: Isti reelovi s bukom auta (M20.2a)
         if: env.BUKA != ''
         run: |

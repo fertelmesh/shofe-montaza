@@ -68,16 +68,11 @@ jobs:
         run: |
           python tests/make_pokusaji.py reel --reelova 4 --minuta 3 --izvor fleurs_izvor --sjeme 11
           python tests/make_pokusaji.py isto --reelova 1 --minuta 3 --izvor fleurs_izvor --isto-citanje --sjeme 29
-      # Zenodo zna vratiti 500 — bez DEMAND-a make_buka_auta.py tiho uzme sintetsku buku (drugi zvuk) → skini prije,
-      # do 4 pokušaja; `treci_auto.py mjeri` odbije reel kojemu buka nije DEMAND
+      # Zenodo zna vratiti 500 — skini prije, do 4 pokušaja (M21.1b6: `make_buka_auta.py preuzmi`; u CI-ju ni
+      # `napravi` više ne uzima tiho sintetsku buku); `treci_auto.py mjeri` i dalje odbije reel kojemu buka nije DEMAND
       - name: DEMAND TCAR (Zenodo, do 4 pokušaja)
         if: matrix.uvjet == 'buka'
-        run: |
-          for i in 1 2 3 4; do
-            python -c "import sys; sys.path.insert(0, 'tests'); import make_buka_auta as b; b.preuzmi_demand('demand_izvor')" && break
-            sleep 30
-          done
-          test -s demand_izvor/TCAR_16k.zip
+        run: python tests/make_buka_auta.py preuzmi demand_izvor
       - name: Isti reelovi s bukom auta 10 dB (kao pokusaji.yml, ulaz buka = 10)
         if: matrix.uvjet == 'buka'
         run: |
