@@ -280,7 +280,14 @@ def ucitaj_za_prepoznavanje(a, src):
             import govornici
             import numpy as np
             t1 = time.perf_counter()
-            audio = govornici.ocisti_spektar(audio).astype(np.float32)
+            cist = govornici.ocisti_spektar(audio).astype(np.float32)
+            udio = nacin.get("mijes") or 0.0
+            if udio > 0:               # M21.1b: dio izvornog zvuka natrag (observation adding)
+                audio = govornici.pomijesaj_s_izvornim(audio, cist, udio)
+                if nacin.get("vad_zvuk") == "ciscenje":
+                    _MJ_VAD["ocisceno"] = (audio, cist)   # VAD i dalje sluša potpuno očišćen zvuk
+            else:
+                audio = cist
             podaci["ciscenje_s"] = round(time.perf_counter() - t1, 2)   # M20.1a: faze transkripcije u lancu
     if podaci is not None:
         podaci["ucitavanje_s"] = ucitavanje_s      # M20.1a: dekodiranje zvuka (ffmpeg) prije pripreme
@@ -302,6 +309,31 @@ BUKA_VAD_PRAG = None             # Silero zadano 0,5; 0,3 na FLEURS-u u buci whi
 # None = Parakeet kao whisper (samo VAD na očišćenom).
 BUKA_PARAKEET_ULAZ = "ciscenje"
 _U_BUCI = {"vad_prag": None}
+# M21.1b: miješanje izvornog i očišćenog zvuka (observation adding, Iwamoto i sur. 2022): motor dobije
+# udio·izvorni + (1 − udio)·očišćeni — isto kao pojačanje po binu udio + (1 − udio)·G (STFT je linearan), pa
+# artefakti spektralnog oduzimanja (glazbeni šum, izbrisani tihi suglasnici) ostanu prigušeni ispod izvornog govora.
+# Zadano 0 (Parakeet prepoznaje potpuno očišćen zvuk, kao do sada). Mjerni prekidači (ne isključuju put u buci — mjeri se baš on):
+# SHOFE_CISCENJE_MIJES=0.5 (udio izvornog u zvuku koji motor prepoznaje, 0–1) i SHOFE_BUKA_WHISPER_ULAZ=ciscenje
+# (whisper / hibrid u buci prepoznaju očišćen ili pomiješan zvuk, VAD i dalje sluša potpuno očišćen).
+BUKA_MIJES = 0.0
+
+
+def udio_mijesanja():
+    """SHOFE_CISCENJE_MIJES (0–1, zarez ili točka) → udio izvornog zvuka; inače BUKA_MIJES."""
+    v = (os.environ.get("SHOFE_CISCENJE_MIJES") or "").strip().replace(",", ".")
+    if not v:
+        return BUKA_MIJES
+    try:
+        u = float(v)
+    except ValueError:
+        return BUKA_MIJES
+    return min(1.0, max(0.0, u))
+
+
+def whisper_ulaz_u_buci():
+    """SHOFE_BUKA_WHISPER_ULAZ=ciscenje → "ciscenje" (mjerenje M21.1b); inače None (whisper sluša neočišćen)."""
+    v = (os.environ.get("SHOFE_BUKA_WHISPER_ULAZ") or "").strip().lower()
+    return "ciscenje" if v in ("ciscenje", "čišćenje", "spektar", "1") else None
 
 
 def nacin_u_buci(podaci, motor=None):
@@ -314,9 +346,14 @@ def nacin_u_buci(podaci, motor=None):
         return None
     if mjerni_prekidaci():          # mjerenje: točno ono što je zadano prekidačima, bez ovoga
         return None
+    udio = udio_mijesanja()
     if motor == "parakeet" and BUKA_PARAKEET_ULAZ:
-        return {"vad_zvuk": None, "vad_prag": BUKA_VAD_PRAG, "ulaz": BUKA_PARAKEET_ULAZ}
-    return {"vad_zvuk": BUKA_VAD_ZVUK, "vad_prag": BUKA_VAD_PRAG, "ulaz": None}
+        n = {"vad_zvuk": None, "vad_prag": BUKA_VAD_PRAG, "ulaz": BUKA_PARAKEET_ULAZ}
+    else:
+        n = {"vad_zvuk": BUKA_VAD_ZVUK, "vad_prag": BUKA_VAD_PRAG, "ulaz": whisper_ulaz_u_buci()}
+    if n["ulaz"] and udio > 0:     # M21.1b: samo kad postoji (otisak nastavka zadanog puta ostaje isti)
+        n["mijes"] = round(udio, 3)
+    return n
 
 
 def ukljuci_u_buci(podaci, ispis=print, motor=None):
@@ -330,17 +367,20 @@ def ukljuci_u_buci(podaci, ispis=print, motor=None):
         return None
     _U_BUCI["vad_prag"] = nacin["vad_prag"]
     prag = f", prag govora {nacin['vad_prag']:g}".replace(".", ",") if nacin["vad_prag"] else ""
-    if nacin.get("ulaz") == "ciscenje":
+    mijes = (f" (pomiješan s {nacin['mijes'] * 100:.0f} % izvornog)" if nacin.get("mijes") else "")
+    if nacin.get("ulaz") == "ciscenje" and not nacin.get("vad_zvuk"):
         vrati_vad()                 # zvuk je već očišćen — VAD ga ne čisti još jednom
         podaci["u_buci"] = nacin
-        ispis(f"Govor u buci: Parakeet prepoznaje zvuk s oduzetom stalnom bukom{prag}.", flush=True)
+        ispis(f"Govor u buci: Parakeet prepoznaje zvuk s oduzetom stalnom bukom{mijes}{prag}.", flush=True)
         return nacin
     if not _zamijeni_vad(nacin["vad_zvuk"]):
         _U_BUCI["vad_prag"] = None
         return None
     podaci["u_buci"] = nacin
-    ispis(f"Govor u buci: govor se traži u zvuku s oduzetom stalnom bukom{prag}; tekst se prepoznaje iz "
-          "neočišćenog zvuka.", flush=True)
+    tekst = (f"iz zvuka s oduzetom stalnom bukom{mijes}" if nacin.get("ulaz") == "ciscenje"
+             else "iz neočišćenog zvuka")
+    ispis(f"Govor u buci: govor se traži u zvuku s oduzetom stalnom bukom{prag}; tekst se prepoznaje {tekst}.",
+          flush=True)
     return nacin
 
 

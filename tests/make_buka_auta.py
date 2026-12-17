@@ -523,7 +523,14 @@ def mjeri_varijante(govor, rad, tekst, nacini="skupno,parakeet", pokreni=_pokren
 
 # prekidači koji se ne smiju naslijediti iz okoline posla (zadano mora ostati zadano, način samo svoje)
 MJERNI_KLJUCEVI = ("SHOFE_VAD_PRAG", "SHOFE_VAD", "SHOFE_PRIPREMA_FILTAR_HZ", "SHOFE_PRIPREMA_CISCENJE",
-                   "SHOFE_PRIPREMA_AF", "SHOFE_VAD_ZVUK", "SHOFE_VAD_ODSJECCI")
+                   "SHOFE_PRIPREMA_AF", "SHOFE_VAD_ZVUK", "SHOFE_VAD_ODSJECCI",
+                   "SHOFE_CISCENJE_MIJES", "SHOFE_BUKA_WHISPER_ULAZ")
+
+# M21.1b: miješanje izvornog i očišćenog zvuka (observation adding) na putu „govor u buci” (ne isključuje ga kao
+# prekidači M19.2b1): udio izvornog 0,3 / 0,5 / 0,7 za oba motora (Parakeet zadano 0 = potpuno očišćen, whisper
+# zadano neočišćen = 1). `buka.yml` ručno s `varijante` = ovo.
+VARIJANTE_M21_1B = ";".join(f"oa{int(u * 10):02d}:ciscenje_mijes={u},buka_whisper_ulaz=ciscenje"
+                            for u in (0.3, 0.5, 0.7))
 
 
 def ucitaj_varijante(mapa):
