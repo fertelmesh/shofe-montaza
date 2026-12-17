@@ -2,6 +2,36 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-17 — M20.3c: titl iz auta nakon Claudea poslije M20.3 — buka 11,5 / 12,0 → 9,4 / 9,6 pogrešnih riječi u minuti, ponovljeni pokušaj u titlu 30 → 5 riječi; ostatak (~6 / min) su riječi koje ni jedan motor nije čuo točno → korak 7 bez promjene, sljedeća poluga je prepoznavanje u buci
+- **Pitanje (M20.2c):** nakon M20.3a + b (riječi drugog slušatelja u stankama whispera, pokušaj po slovima) — koliko pogrešnih riječi ostane u titlu reela iz auta nakon Claudeova koraka 7 i što je sada najveći razred?
+- **Metoda:** isto kao M20.2b. Paket PAKET / PAKET BUKA runa 49920462302 (`tests/fixtures/pokusaji_buka/`, whisper turbo + Parakeet fp32, s riječima drugog slušatelja u stankama, 0.99.60) → `mjerenje_pokusaja.py uvoz` + `plan` **s plan.py 0.99.61** (pokušaji: buka 48 / 50, tišina 50 / 50) → `mjerenje_ispravka.py pripremi` / `zadatak` (korak 7 iz SKILL.md doslovno, s uputom o `[čuo samo Parakeet: …]`). **Četiri nova zasebna Opus agenta**, dva po skupu, svaki vidi samo svoj zadatak (bez reference, bez repozitorija), prvi prolaz. Ocjena `ocijeni --razredi`. Paketi i ispravci: `tests/fixtures/ispravak_buka/m20_3c/`.
+- **Rezultat (pogrešne riječi, 10,1 min, 1243 riječi reference):**
+
+  | | prije Claudea | Opus 1 | Opus 2 | M20.2b (Opus 1 / 2) |
+  |---|---|---|---|---|
+  | tišina | 163 (16,2 / min) | 45 (4,5) | 44 (4,4) | 44 / 45 |
+  | tišina, bez jednakovrijednih zapisa | 135 (13,4) | 19 (1,9) | 18 (1,8) | 17 / 20 |
+  | buka 10 dB | 341 (33,9) | **95 (9,4)** | **97 (9,6)** | 116 / 121 (11,5 / 12,0) |
+  | buka, bez jednakovrijednih zapisa | 313 (31,1) | **66 (6,6)** | **68 (6,8)** | 85 / 90 (8,4 / 8,9) |
+
+  Razredi u buci nakon Claudea (jednakovrijedno, riječi, Opus 1 / 2):
+
+  | vrsta | Parakeet točno | oba motora krivo isto | Parakeet drukčije krivo | ukupno | M20.2b |
+  |---|---|---|---|---|---|
+  | pokušaj u titlu | 0 / 0 | 5 / 5 | 0 / 0 | **5 / 5** | 30 / 30 |
+  | zamjena | **0 / 0** | 30 / 22 | 11 / 13 | 41 / 35 | 36 / 39 |
+  | ispušteno | 2 / 2 | 12 / 11 | 4 / 5 | 18 / 18 | 13 / 15 |
+  | izmišljeno | 0 / 6 | 1 / 1 | 0 / 0 | 1 / 7 | 5 / 4 |
+  | pokvareno | 1 / 2 | 0 / 0 | 0 / 1 | 1 / 3 | 1 / 2 |
+
+  Opus u buci promijeni 109 / 112 odsječaka (popravi 247 / 246 riječi, pokvari 1), u tišini 71 / 75 (popravi 119 / 120, pokvari 1). Preostali pokušaj u titlu: „ako znate neki romanski jezik” (reel 4, jedan od 2 propuštena u M20.3b). Opus 2 „izmišljeno” 6 = imena koja je pogodio na mjestu whisperova „Hvala” (lažni početak koji whisper u buci zapiše kao „Hvala”, drugi propušteni iz M20.3b).
+- **Što to znači:**
+  1. **M20.3 je pogodio najveći razred:** pokušaj u titlu 30 → 5 riječi (3,0 → 0,5 / min), u oba agenta isto. Buka nakon Claudea 8,4 / 8,9 → 6,6 / 6,8 jednakovrijedno (−22 %); tišina ista (unutar razlike dva agenta).
+  2. **Ostatak je ~6 / min i nije pomaknut** (zamjena + ispušteno + izmišljeno + pokvareno 55 / 60 → 61 / 63; paket je drugo pokretanje whispera, razlika je u šumu mjerenja). Od toga **„oba motora krivo isto” 34–43 riječi (3,4–4,3 / min)** i „Parakeet drukčije krivo” 15–19: Parakeetovo točno je u zamjenama ostalo 0 puta (Claude ga uvijek uzme). Primjeri: „blokirati funkciju bubrega velika piramida” (ni jedan motor), „najbolji originalni scenarij” → „najbolju uradu”, „emisije ugljika” → „što pratite kanal glika” (whisperova halucinacija u buci). To Claude bez zvuka ne može popraviti — to je prepoznavanje govora u buci (M19), ne korak 7.
+  3. Titl iz auta je i dalje ~3,6× lošiji od tišine (6,7 naspram 1,85 / min jednakovrijedno); cilj „≤ 2 riječi po reelu” (SPEC modul 4) u buci je daleko (13–14 po reelu od 2 min), u tišini ~3,7 po reelu.
+- **Odluka:** korak 7 (SKILL.md) **bez promjene**; M20.3 gotov. Proizvod isti (samo mjerenje). Kandidat za plan M21 (M20.4): **bolje prepoznavanje riječi u buci auta** — mjeriti WER pojedinog motora na reelu u buci po uzroku (čišćenje zvuka prije whispera / Parakeeta, jači model za odlomke s niskim SNR-om), jer je to sada jedina velika rupa titla iz auta; uz to dva preostala propuštena pokušaja („Hvala” na lažnom početku, kraći srednji pokušaj).
+- **Alternative:** (a) još jedan prolaz po rečenicama — drugo čitanje (M11.1i) već je dio koraka 7, a ostatak u buci nije gramatika nego krivo čuto (oba motora isto), pa tekstu nema čime; (b) dopustiti Claudeu da pogađa imena na nečitljivom mjestu — odbačeno: Opus 2 je tako dodao 6 izmišljenih riječi („Dravid i Sachin Tendulkar”) na mjestu lažnog početka; korak 7 već kaže „ne dodaj riječi osim kad je whisper očito ispustio”.
+
 ## 2026-12-17 — M20.3b: ponovljeni pokušaj u buci auta i po slovima — iskrivljen tekst s drugim granicama riječi; ponovni početak na istoj riječi; buka 86 → 96 %, tišina i govor bez promjene (0.99.61)
 - **Pitanje:** preostalih 7 propuštenih pokušaja u buci (paket PAKET BUKA runa 49920462302, 0.99.60: 43 / 50 = 86 %) — što ih drži u videu.
 - **Uzrok (riječi whispera, `find_retakes` korak po korak):** (a) **3 pokušaja (2 misli)**: whisper u buci isti početak zapiše iskrivljeno i s drugim granicama riječi — „FAA tvrdi da bi sustav NetGen …” / „F .A .A. tverdi dapis ustav netgen …” (glava po riječima 2 od 3), „Profesoreća Pamela Ferguson se su učili što u dan diju napominje …” / „Profesorica Pamela Ferguson sa sve učilišta u Dandiju …” (LCS 0,585 ≤ 0,6; zatim pomaknuto poravnanje „napominje … / napominje …” zauzme mjesto i drugi pokušaj iste misli ostane), „Divlja djeca mogu …” / „Divja dieća u …” („djeca” / „dieća” 0,6 < 0,75 po riječi). (b) **1**: „… stijena i prašina. Površina mjeseca …” — „prašina” je po riječi 0,8 slična „Površina” pa je ponovni početak krenuo riječ prerano; „prašina.” je ostala ispred ponovnog početka (26 % pokušaja u videu, prag 25 %). (c) **2 ostaju**: whisper u buci izmisli „Hvala i … Hvala i” umjesto pokušaja; „dva početka” gdje je srednji kraći od prvog („Ako znate neki romanski jezik, naravno ako znate neki, naravno ako znate neki romanski jezik, …”).

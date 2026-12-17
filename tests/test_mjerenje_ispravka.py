@@ -426,6 +426,33 @@ def test_m20_2b_opus_u_tisini_i_u_buci():
     assert out == {"tisina": [167, 44, 45], "buka": [361, 116, 121]}
 
 
+def test_m20_3c_opus_nakon_pokusaja_u_buci():
+    """M20.3c: M20.2b ponovljen nakon M20.3 (paket runa 49920462302 = `fixtures/pokusaji_buka`, plan 0.99.61; dva
+    nova zasebna Opus agenta po skupu). Buka nakon Claudea 116 / 121 → 95 / 97 pogrešnih riječi (9,4 / 9,6 / min),
+    ponovljeni pokušaj u titlu 30 → 5 riječi; tišina ista (45 / 44). Najveći razred u buci sada je zamjena gdje su
+    oba motora krivo isto — Claude bez zvuka tu nema odgovor, a Parakeetovo točno opet nije ostalo nijednom."""
+    fix = Path(__file__).parent / "fixtures" / "ispravak_buka" / "m20_3c"
+    out = {}
+    for k in ("tisina", "buka"):
+        skup = json.loads((fix / f"skup_{k}.json").read_text(encoding="utf-8"))
+        assert len(skup) == 5
+        isp = {f"opus{i}": json.loads((fix / f"ispravci_{k}_opus{i}.json").read_text(encoding="utf-8"))
+               for i in (1, 2)}
+        rez = mi.ocijeni(skup, isp)
+        out[k] = [sum(o[s]["pogresaka"] for o in rez.values()) for s in ("prije", "opus1", "opus2")]
+        rz = mi.razredi(skup, isp)
+        for s in ("opus1", "opus2"):
+            z = rz["stanja"][s]["zbroj"]
+            assert z["zamjena"]["Parakeet točno"] == 0
+            assert sum(z["pokvareno"].values()) <= 3
+            if k == "buka":
+                assert sum(z["pokušaj u titlu"].values()) == 5  # M20.2b: 30
+                najveci = max(z, key=lambda v: sum(z[v].values()))
+                assert najveci == "zamjena"
+                assert z["zamjena"]["oba motora krivo isto"] > z["zamjena"]["Parakeet drukčije krivo"]
+    assert out == {"tisina": [163, 45, 44], "buka": [341, 95, 97]}
+
+
 def test_ocijeni_cli_razredi(tmp_path):
     fix = Path(__file__).parent / "fixtures" / "ispravak_buka"
     j = tmp_path / "o.json"
