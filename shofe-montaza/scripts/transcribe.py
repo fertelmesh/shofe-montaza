@@ -280,7 +280,7 @@ def ucitaj_za_prepoznavanje(a, src):
             import govornici
             import numpy as np
             t1 = time.perf_counter()
-            cist = govornici.ocisti_spektar(audio).astype(np.float32)
+            cist = ocisti_u_buci(audio)
             udio = nacin.get("mijes") or 0.0
             if udio > 0:               # M21.1b: dio izvornog zvuka natrag (observation adding)
                 audio = govornici.pomijesaj_s_izvornim(audio, cist, udio)
@@ -318,6 +318,28 @@ _U_BUCI = {"vad_prag": None}
 BUKA_MIJES = 0.0
 
 
+# M21.1b2: mjerni prekidač SHOFE_CISCENJE_MODEL=gtcrn | dpdfnet_baseline | dpdfnet2 | dpdfnet4 — put „govor u buci”
+# čisti neuronskim modelom (ciscenje.py, sherpa-onnx OfflineSpeechDenoiser) umjesto spektralnog oduzimanja;
+# SHOFE_CISCENJE_PRIGUSENJE=dB granica prigušenja DPDFNet-a. Bez prekidača isto kao prije (ništa se ne skida).
+def model_ciscenja():
+    """→ (ime modela ili None, prigušenje dB ili None)."""
+    import ciscenje
+    ime = ciscenje.model_iz_okoline()
+    dpdf = ime and ciscenje.MODELI[ime][3] == "dpdfnet"      # granicu prigušenja ima samo DPDFNet
+    return ime, (ciscenje.prigusenje_iz_okoline() if dpdf else None)
+
+
+def ocisti_u_buci(audio):
+    """Zvuk za put „govor u buci”: govornici.ocisti_spektar (zadano) ili neuronski model (M21.1b2). float32."""
+    import numpy as np
+    ime, prig = model_ciscenja()
+    if ime:
+        import ciscenje
+        return ciscenje.ocisti(audio, ime, prig).astype(np.float32)
+    import govornici
+    return govornici.ocisti_spektar(audio).astype(np.float32)
+
+
 def udio_mijesanja():
     """SHOFE_CISCENJE_MIJES (0–1, zarez ili točka) → udio izvornog zvuka; inače BUKA_MIJES."""
     v = (os.environ.get("SHOFE_CISCENJE_MIJES") or "").strip().replace(",", ".")
@@ -353,6 +375,11 @@ def nacin_u_buci(podaci, motor=None):
         n = {"vad_zvuk": BUKA_VAD_ZVUK, "vad_prag": BUKA_VAD_PRAG, "ulaz": whisper_ulaz_u_buci()}
     if n["ulaz"] and udio > 0:     # M21.1b: samo kad postoji (otisak nastavka zadanog puta ostaje isti)
         n["mijes"] = round(udio, 3)
+    ime, prig = model_ciscenja()   # M21.1b2: isto — samo kad je postavljen
+    if ime:
+        n["model"] = ime
+        if prig:
+            n["prigusenje_db"] = prig
     return n
 
 
@@ -368,6 +395,9 @@ def ukljuci_u_buci(podaci, ispis=print, motor=None):
     _U_BUCI["vad_prag"] = nacin["vad_prag"]
     prag = f", prag govora {nacin['vad_prag']:g}".replace(".", ",") if nacin["vad_prag"] else ""
     mijes = (f" (pomiješan s {nacin['mijes'] * 100:.0f} % izvornog)" if nacin.get("mijes") else "")
+    if nacin.get("model"):         # M21.1b2: neuronski model umjesto spektralnog oduzimanja
+        mijes += f" [model {nacin['model']}" + (f", najviše {nacin['prigusenje_db']:g} dB" if
+                                                nacin.get("prigusenje_db") else "") + "]"
     if nacin.get("ulaz") == "ciscenje" and not nacin.get("vad_zvuk"):
         vrati_vad()                 # zvuk je već očišćen — VAD ga ne čisti još jednom
         podaci["u_buci"] = nacin
@@ -465,13 +495,11 @@ def mjerni_vad_pomak(audio, pomak):
 
 
 def _ocisceno(audio):
-    """govornici.ocisti_spektar uz predmemoriju zadnjeg zvuka (VAD cijele snimke pa popravak rupa na istom zvuku)."""
-    import govornici
-    import numpy as np
+    """ocisti_u_buci uz predmemoriju zadnjeg zvuka (VAD cijele snimke pa popravak rupa na istom zvuku)."""
     z = _MJ_VAD.get("ocisceno")
     if z and z[0] is audio:
         return z[1]
-    c = govornici.ocisti_spektar(audio).astype(np.float32)
+    c = ocisti_u_buci(audio)
     _MJ_VAD["ocisceno"] = (audio, c)
     return c
 

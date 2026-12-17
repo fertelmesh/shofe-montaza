@@ -17,7 +17,8 @@ BUKA = {"filtar_hz": transcribe.FILTAR_HZ, "pojacano_db": 0.0, "tutnjava_db": 28
 def cist(monkeypatch):
     """Bez mjernih prekidača i bez SHOFE_PREPOZNAVANJE_BUKA; VAD i prag se nakon testa vrate."""
     for k in transcribe.MJERNI_PREKIDACI + ("SHOFE_PREPOZNAVANJE_BUKA", "SHOFE_CISCENJE_MIJES",
-                                            "SHOFE_BUKA_WHISPER_ULAZ"):
+                                            "SHOFE_BUKA_WHISPER_ULAZ", "SHOFE_CISCENJE_MODEL",
+                                            "SHOFE_CISCENJE_PRIGUSENJE"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setitem(transcribe._U_BUCI, "vad_prag", None)
     monkeypatch.setitem(transcribe._MJ_VAD, "izvorni", None)
