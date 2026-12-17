@@ -207,3 +207,24 @@ def test_skica_zajednicka_i_preseljena(tmp_path, monkeypatch):
     assert (a.parent / "Sunčani4M snimke" / "kamA.mp4").read_bytes() == b"a"
     assert json.loads((a / "sinkro.json").read_text(encoding="utf-8"))["izvori"][0]["datoteka"].startswith(
         str(a.parent))
+
+
+def test_jednom_za_sve_oznaka_privremeno_zakljucana(tmp_path, monkeypatch):
+    """Windows: čitanje `_gotovo` odmah nakon os.replace zna vratiti PermissionError (PR #280) → čeka i ponovi."""
+    from pathlib import Path as P
+    z = tmp_path / "z"
+    z.mkdir()
+    (z / "_brava").write_text("", encoding="utf-8")
+    (z / "_gotovo").write_text(str(z / "ep"), encoding="utf-8")
+    pravi = P.read_text
+    pokusaji = []
+
+    def zakljucano(self, *a, **k):
+        if self.name == "_gotovo" and len(pokusaji) < 2:
+            pokusaji.append(1)
+            raise PermissionError(13, "Permission denied", str(self))
+        return pravi(self, *a, **k)
+
+    monkeypatch.setattr(P, "read_text", zakljucano)
+    assert conftest.jednom_za_sve(z, lambda d: None, cekaj=5, korak=0.01) == z / "ep"
+    assert len(pokusaji) == 2

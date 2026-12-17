@@ -122,7 +122,13 @@ def jednom_za_sve(zajednicko, napravi, cekaj=1800.0, korak=0.5):
         kraj = time.monotonic() + cekaj
         while time.monotonic() < kraj:
             if gotovo.exists():
-                return Path(gotovo.read_text(encoding="utf-8"))
+                try:
+                    return Path(gotovo.read_text(encoding="utf-8"))
+                except PermissionError:
+                    # Windows: oznaka upravo preimenovana (os.replace) ili je antivirus drži otvorenu →
+                    # kratko „access denied” (PR #280, test_jednom_za_sve_radi_samo_prvi); pokušaj ponovo
+                    time.sleep(korak)
+                    continue
             if greska.exists():
                 return None
             time.sleep(korak)
