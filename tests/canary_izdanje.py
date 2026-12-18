@@ -33,7 +33,11 @@ import canary  # noqa: E402
 
 # M21.2b mjeren na ovoj reviziji (fixtures/treci_auto/m21_2b/*.json „revizija”); nova revizija = novo izdanje
 REVIZIJA = "dde2d9c2f15edb274b8751790c1437e361594838"
-SLAGANJE = 0.97          # isti model i kvantizacija: razlika je samo drugi procesor (int8 jezgre s / bez VNNI-ja)
+SLAGANJE = 0.97          # isti model i kvantizacija, isti razred procesora (VNNI, AVX-512) → tekst skoro isti
+# M21.2c1c1 (PR #286, run 50274669646): v2 na EPYC 7763 (AVX2, bez VNNI-ja i AVX-512) prema Xeonu 6973P / EPYC
+# 9V74 (VNNI + AVX-512): 96,2 % isti tekst uz jednaku kvalitetu (34 % / 31 %, WER 13,1 / 13,4 %; „Koze” / „Goze”) —
+# druge fp32 i int8 jezgre mijenjaju pokoju riječ pohlepnog dekodiranja. Pokvaren izlaz („tone, tone”) je ~0 %.
+SLAGANJE_DRUGI_RAZRED = 0.93
 WER_VISE = 0.02          # v2 (7 bita) smije biti najviše 2 postotna boda lošiji od M21.2b (int8, 12,6 %)
 TEZINE = "s7"            # zadano za nova izdanja (v2+): bez zasićenja na procesoru bez VNNI-ja (PR #285)
 NIJE_MODEL = {"kvantizacija.json", "README.md", "LICENSE", canary.POPIS}
@@ -80,9 +84,14 @@ def provjeri(izlaz, skup, korijen, usporedi, niti=4, ispis=print, prepoznaj=None
              slaganje_min=SLAGANJE, procesor=None):
     """→ (prolazi, rezultat). `prepoznaj` / `procesor` samo za test (inače `canary.ucitaj(izlaz)` — proizvodni
     kod — i procesor ovog stroja). `slaganje_min` 0: slaganje s M21.2b se samo ispiše (v2 je druga kvantizacija)."""
+    import time
+
     import treci_auto as ta
+    t = time.perf_counter()
     prepoznaj = prepoznaj or canary.ucitaj(izlaz, niti)
+    ucit = time.perf_counter() - t
     r = ta.mjeri(skup, korijen, "canary-int8pc", prepoznaj=prepoznaj, ispis=ispis, zvuk="mijes")
+    r["ucitavanje_s"] = round(ucit + r.get("ucitavanje_s", 0), 1)       # mjeri dobije već učitan model
     r["opis"] = f"Canary-1B-v2 int8 po kanalu — izdanje {izdanje} (canary.py)"
     ocj = ta.ocijeni(skup, r)
     stari = usporedi["reelovi"]
@@ -136,8 +145,9 @@ def tablica(rez):
 
 def sazetak(provjere, slaganje_min=SLAGANJE):
     """M21.2c1c: [(ime posla, rezultat provjeri)] s različitih runnera → (markdown, [greške], podaci).
-    Svaki posao prolazi; barem jedan s VNNI-jem i jedan bez (zbog toga postoji v2); tekst svakog posla po
-    riječima ≥ `slaganje_min` isti kao prvi posao s VNNI-jem."""
+    Svaki posao prolazi (prag M21.2, WER); barem jedan s VNNI-jem i jedan bez (zbog toga postoji v2); tekst svakog
+    posla po riječima isti kao prvi posao s VNNI-jem: ≥ `slaganje_min` u istom razredu procesora (VNNI, AVX-512),
+    ≥ `SLAGANJE_DRUGI_RAZRED` u drugom (druge jezgre, pokoja druga riječ — kvalitetu ionako mjeri svaki posao)."""
     greske = []
     if not provjere:
         return "nema provjera", ["nema nijedne provjere"], {}
@@ -151,21 +161,24 @@ def sazetak(provjere, slaganje_min=SLAGANJE):
            "| posao | procesor | VNNI | oba krivo → točno | WER | s po minuti zvuka | tekst isti kao "
            f"{ref[0]} | prolazi |", "|---|---|---|---|---|---|---|---|"]
     podaci = {"poslovi": [], "ref": ref[0]}
+    def razred(r):
+        return (r.get("vnni"), r.get("avx512"))
     for ime, r in provjere:
         sl = slaganje(spoji(r), spoji(ref[1]))
+        granica = slaganje_min if razred(r) == razred(ref[1]) else min(slaganje_min, SLAGANJE_DRUGI_RAZRED)
         o = r["oba_krivo"]
         ok = bool(r.get("prolazi"))
         if not ok:
             greske.append(f"{ime}: ne prolazi ({'; '.join(r.get('razlozi') or [])})")
-        if sl < slaganje_min:
+        if sl < granica:
             greske.append(f"{ime} ({r.get('procesor')}, VNNI {_vnni(r.get('vnni'))}): tekst {100 * sl:.1f} % "
-                          f"isti kao {ref[0]} < {100 * slaganje_min:.0f} %")
+                          f"isti kao {ref[0]} < {100 * granica:.0f} %")
         red.append(f"| {ime} | {r.get('procesor') or '?'} | {_vnni(r.get('vnni'))} | {o['treci_tocno']} / "
                    f"{o['rijeci']} ({100 * o['udio']:.0f} %) | {100 * r['wer']['treći']:.1f} % | "
-                   f"{r['s_po_minuti']} | {100 * sl:.1f} % | {'✅' if ok else '❌'} |")
+                   f"{r['s_po_minuti']} | {100 * sl:.1f} % (≥ {100 * granica:.0f}) | {'✅' if ok else '❌'} |")
         podaci["poslovi"].append({"ime": ime, "procesor": r.get("procesor"), "vnni": r.get("vnni"),
                                   "oba_krivo": o, "wer": r["wer"]["treći"], "s_po_minuti": r["s_po_minuti"],
-                                  "slaganje": round(sl, 4), "prolazi": ok})
+                                  "slaganje": round(sl, 4), "granica": granica, "prolazi": ok})
     if not s_vnni:
         greske.append("nijedan posao nije dobio procesor s VNNI-jem — ponovi pokretanje")
     if not bez:

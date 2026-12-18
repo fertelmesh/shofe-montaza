@@ -514,6 +514,10 @@ S_VNNI = {"procesor": "AMD EPYC 9V74 80-Core Processor", "vnni": True, "avx512":
 BEZ_VNNI = {"procesor": "AMD EPYC 7763 64-Core Processor", "vnni": False, "avx512": False}
 
 
+def _promijeni(tekstovi, svaka):
+    return {i: " ".join(w if j % svaka else w + "a" for j, w in enumerate(t.split())) for i, t in tekstovi.items()}
+
+
 def _provjera(monkeypatch, tekstovi, procesor=S_VNNI, **k):
     import treci_auto as ta
     stari = json.loads(M21_2B.read_text(encoding="utf-8"))
@@ -625,3 +629,21 @@ def test_datoteke_v2_readme(tmp_path):
 def _pisi(put, podaci):
     put.write_text(json.dumps(podaci), encoding="utf-8")
     return put
+
+
+def test_sazetak_drugi_razred_procesora_blaza_granica():
+    """PR #286 (run 50274669646): v2 na EPYC 7763 (AVX2) 96,2 % isti tekst kao na Xeonu / EPYC 9V74 (AVX-512 +
+    VNNI) uz istu kvalitetu → u drugom razredu procesora granica 93 %, u istom i dalje 97 %."""
+    stari = json.loads(M21_2B.read_text(encoding="utf-8"))
+    t = {i: r["tekst"] for i, r in stari["reelovi"].items()}
+    oko_96 = _promijeni(t, 16)                       # ~ svaka 16. riječ drukčija ≈ 96 % isto
+    _, greske, podaci = ci.sazetak([("posao-1", _rez(t, S_VNNI)), ("posao-2", _rez(oko_96, BEZ_VNNI))])
+    assert 0.93 < podaci["poslovi"][1]["slaganje"] < 0.97 and podaci["poslovi"][1]["granica"] == 0.93
+    assert greske == [], greske
+    # isti razred (oba VNNI + AVX-512): 96 % nije dosta
+    _, greske, _ = ci.sazetak([("posao-1", _rez(t, S_VNNI)), ("posao-2", _rez(oko_96, S_VNNI)),
+                               ("posao-3", _rez(t, BEZ_VNNI))])
+    assert len(greske) == 1 and "posao-2" in greske[0] and "< 97 %" in greske[0]
+    # drugi razred, ali puno drukčije (~ svaka 6. riječ): ni 93 % nije
+    _, greske, _ = ci.sazetak([("posao-1", _rez(t, S_VNNI)), ("posao-2", _rez(_promijeni(t, 6), BEZ_VNNI))])
+    assert len(greske) == 1 and "< 93 %" in greske[0]
