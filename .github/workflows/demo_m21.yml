@@ -1,0 +1,60 @@
+name: demo M21 (titl iz auta, prije i sada)
+
+# M21.4a: demo pregleda M21 pokazuje titl iz auta nakon Claudea prije M21 (0.99.61) i sada (0.99.63+) — riječi,
+# odsječci i Claudeovi ispravci su već u repozitoriju (tests/fixtures/ispravak_buka/m20_3c, m21_1b3), nedostaje
+# ZVUK: reel 1 iz pokusaji.yml (FLEURS hr test, CC BY 4.0, sjeme 11) s bukom auta DEMAND TCAR (CC BY 4.0) na 10 dB
+# — isti zvuk kao runovi 49920462302 i 50074174734 (deterministički) — i ono što Shofe od 0.99.63 sluša (proizvodni
+# put „govor u buci”: DPDFNet2 + 50 % izvornog; model se skine kao kod Marka). FLEURS i DEMAND iz agentova
+# okruženja nisu dostupni, log jest: `make_demo_m21.py zvuk` izreže isječak u Opus i ispiše ga kao base64.
+# Lokalno: `python tests/make_demo_m21.py uvoz LOG` → tests/fixtures/demo_m21/, pa `python tests/make_demo_m21.py`.
+# Samo Linux. Ručno i PR koji mijenja ovo.
+
+on:
+  workflow_dispatch:
+    inputs:
+      od:
+        description: "početak isječka u reelu 1 (s)"
+        default: "14"
+      do:
+        description: "kraj isječka (s)"
+        default: "88"
+  pull_request:
+    paths:
+      - .github/workflows/demo_m21.yml
+
+concurrency:
+  group: demo-m21-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  zvuk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt -r requirements.txt
+      # isti ključevi kao pokusaji.yml (FLEURS hr test) i buka.yml (DEMAND TCAR)
+      - uses: actions/cache@v5
+        with:
+          path: fleurs_izvor
+          key: fleurs-hr_hr-test-v1
+      - uses: actions/cache@v5
+        with:
+          path: demand_izvor
+          key: demand-tcar-16k-v1
+      - name: Reelovi s pokušajima (kao pokusaji.yml) i reel 1 s bukom auta 10 dB
+        run: |
+          python tests/make_buka_auta.py preuzmi demand_izvor
+          python tests/make_pokusaji.py reel --reelova 4 --minuta 3 --izvor fleurs_izvor --sjeme 11
+          python tests/make_buka_auta.py napravi reel/reel1 buka/reel/reel1 --snr 10 --izvor demand_izvor
+      - name: Isječak demoa i zvuk koji Shofe sluša → Opus + vremena uzimanja → base64 u log
+        env:
+          SHOFE_MODELI: ${{ runner.temp }}/modeli
+        run: python tests/make_demo_m21.py zvuk buka/reel/reel1 --izlaz demo_zvuk --od "${{ inputs.od || '14' }}" --do "${{ inputs.do || '88' }}"

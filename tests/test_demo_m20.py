@@ -108,13 +108,11 @@ def test_zvuk_i_uvoz(tmp_path, capsys):
 
 
 def test_readme_demoa():
+    # M21.4a: demo M20 zamijenjen demom M21; ostaje u povijesti (link u demo/README.md)
     import make_demo_m2 as M2
     t = (M2.DEMO / "README.md").read_text(encoding="utf-8")
-    assert "M20_auto.mp4" in t and "CC BY 4.0" in t and "make_demo_m20.py" in t and "FLEURS" in t and "DEMAND" in t
-    assert "demo M19" in t
-    for ime in ("M20_auto.mp4", "M20_auto.png"):
-        f = M2.DEMO / ime
-        assert f.exists() and f.stat().st_size / 1e6 <= M2.MAX_MB, ime
+    assert "make_demo_m20.py" in t and "#270" in t and "92ce0f3" in t
+    assert not list(M2.DEMO.glob("M20_*"))
 
 
 def test_zvuk_u_fixtures():
