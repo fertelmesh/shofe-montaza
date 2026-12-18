@@ -434,6 +434,8 @@ def test_provjeri_naredba_pise_u_novu_mapu(tmp_path, monkeypatch):
 def test_upisana_suma_popisa_objavljenog_izdanja():
     """Suma u canary.py = popis izdanja canary-int8pc-v1 (run 50247545985, kopija u fixtures) i popis je potpun."""
     sirovo = PRAVI_POPIS.read_bytes()
+    assert b"\r" not in sirovo, "git je pretvorio kraj retka (Windows) — .gitattributes: SHA256SUMS -text"
+    assert "tests/fixtures/canary/SHA256SUMS -text" in (KORIJEN / ".gitattributes").read_text(encoding="utf-8")
     assert re.fullmatch(r"[0-9a-f]{64}", PRAVA_SUMA_POPISA)
     assert hashlib.sha256(sirovo).hexdigest() == PRAVA_SUMA_POPISA
     popis = canary.citaj_popis(sirovo.decode("utf-8"))
