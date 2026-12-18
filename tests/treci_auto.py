@@ -62,14 +62,20 @@ CANARY_DIJELOVI = ("encoder", "decoder")
 KVANT = "int8pc"         # onnx-asr traži `<dio>-model?<kvantizacija>.onnx` → `encoder-model.int8pc.onnx`
 
 
-def skini_canary_fp32():
-    """fp32 izvoz istupakov (~4 GB; koder s vanjskim podacima) u predmemoriju HuggingFacea — iste datoteke koje
-    `onnx_asr.load_model("nemo-canary-1b-v2")` traži, pa canary-fp32 na istom stroju ne skida ponovo.
-    → (mapa, revizija)."""
-    from huggingface_hub import snapshot_download
+def skini_canary_fp32(mapa=None):
+    """fp32 izvoz istupakov (~4 GB; koder s vanjskim podacima) u `mapa/canary-fp32` kao PRAVE datoteke
+    (`local_dir`): predmemorija HuggingFacea drži simboličke poveznice, a onnx vanjske podatke kroz poveznicu odbija
+    (PR #283, prvi pokret). Ponovni poziv ne skida ono što već postoji. Isto čita i `canary-fp32` (M21.2b: fp32 i
+    int8 po kanalu na istom stroju iz istih datoteka). → (mapa, revizija ili None)."""
+    from huggingface_hub import HfApi, snapshot_download
     obrasci = ["config.json", "config.yaml", "vocab.txt"] + [f"{d}-model.onnx*" for d in CANARY_DIJELOVI]
-    mapa = Path(snapshot_download(CANARY_REPO, allow_patterns=obrasci))
-    return mapa, mapa.name
+    cilj = Path(mapa or "slusatelji_modeli") / "canary-fp32"
+    snapshot_download(CANARY_REPO, allow_patterns=obrasci, local_dir=cilj)
+    try:
+        revizija = HfApi().model_info(CANARY_REPO).sha
+    except Exception:  # noqa: BLE001 — revizija je samo zapis
+        revizija = None
+    return cilj, revizija
 
 
 def _kopiraj(izvor, cilj):
@@ -91,6 +97,11 @@ def kvantiziraj_canary(fp32, cilj, dijelovi=CANARY_DIJELOVI, ispis=print):
     nepoznati = set(dijelovi) - set(CANARY_DIJELOVI)
     if nepoznati:
         raise ValueError(f"nepoznati dijelovi Canaryja: {sorted(nepoznati)}")
+    for d in dijelovi:
+        for p in (fp32 / f"{d}-model.onnx", fp32 / f"{d}-model.onnx.data"):
+            if p.is_symlink():
+                raise ValueError(f"{p}: simbolička poveznica (predmemorija HuggingFacea?) — onnx takve vanjske "
+                                 "podatke odbija; skini s `local_dir` (skini_canary_fp32)")
     cilj.mkdir(parents=True, exist_ok=True)
     for ime in ("config.json", "vocab.txt"):
         if (fp32 / ime).exists():
@@ -136,7 +147,7 @@ def ucitaj(model, mapa=None, niti=4):
         info = {}
         if not gotovo.exists():
             t = time.perf_counter()
-            fp32, revizija = skini_canary_fp32()
+            fp32, revizija = skini_canary_fp32(mapa)
             info = {"revizija": revizija, "skidanje_s": round(time.perf_counter() - t, 1)}
             info["dijelovi"] = kvantiziraj_canary(fp32, cilj, m["dijelovi"])
         else:
@@ -154,7 +165,8 @@ def ucitaj(model, mapa=None, niti=4):
         import onnxruntime as rt
         so = rt.SessionOptions()
         so.intra_op_num_threads = niti
-        asr = onnx_asr.load_model(m["ime"], sess_options=so)
+        fp32, _ = skini_canary_fp32(mapa)          # M21.2b: iste prave datoteke iz kojih se kvantizira
+        asr = onnx_asr.load_model(m["ime"], path=fp32, sess_options=so)
 
         def prepoznaj(x):
             return str(asr.recognize(x, sample_rate=SR, language="hr")).strip()

@@ -407,7 +407,8 @@ def test_ucitaj_int8pc_kvantizira_jednom(tmp_path, monkeypatch):
     import types
     poziva = {"skini": 0, "kvant": [], "load": []}
 
-    def skini():
+    def skini(mapa=None):
+        assert Path(mapa) == tmp_path / "modeli"
         poziva["skini"] += 1
         return tmp_path / "fp32", "abc123"
 
@@ -460,3 +461,41 @@ def test_mjeri_zapise_kvantizaciju_i_brzinu(tmp_path):
     assert a["s_po_minuti"] == 7.5 and b["s_po_minuti"] is None
     md = ta.tablica([a, b])
     assert "s po minuti zvuka" in md and "| 7.5 | — |" in md and "canary-int8pc (mijes)" in md
+
+
+def test_kvantiziraj_odbije_simbolicku_poveznicu(tmp_path):
+    """Prvi pokret PR #283: predmemorija HuggingFacea ima simboličke poveznice, onnx ih za vanjske podatke odbija
+    usred kvantizacije → jasna greška prije, a skidanje ide u `local_dir` (prave datoteke)."""
+    fp32 = tmp_path / "fp32"
+    _mali_canary(fp32)
+    blob = tmp_path / "blob"
+    (fp32 / "encoder-model.onnx.data").rename(blob)
+    try:
+        (fp32 / "encoder-model.onnx.data").symlink_to(blob)
+    except OSError:
+        pytest.skip("simboličke poveznice nisu dopuštene (Windows bez prava)")
+    with pytest.raises(ValueError, match="simbolička poveznica"):
+        ta.kvantiziraj_canary(fp32, tmp_path / "int8pc", ("encoder",), ispis=lambda *a, **k: None)
+
+
+def test_skini_canary_fp32_prave_datoteke(tmp_path, monkeypatch):
+    import types
+    poziv = {}
+
+    def snapshot_download(repo, allow_patterns=None, local_dir=None):
+        poziv.update(repo=repo, obrasci=allow_patterns, local_dir=Path(local_dir))
+        return str(local_dir)
+
+    class Api:
+        def model_info(self, repo):
+            return types.SimpleNamespace(sha="dde2d")
+    monkeypatch.setitem(sys.modules, "huggingface_hub",
+                        types.SimpleNamespace(snapshot_download=snapshot_download, HfApi=Api))
+    mapa, rev = ta.skini_canary_fp32(tmp_path)
+    assert mapa == tmp_path / "canary-fp32" == poziv["local_dir"] and rev == "dde2d"
+    assert poziv["repo"] == "istupakov/canary-1b-v2-onnx"
+    import fnmatch
+    for ime in ("encoder-model.onnx", "encoder-model.onnx.data", "decoder-model.onnx", "vocab.txt", "config.json"):
+        assert any(fnmatch.fnmatch(ime, o) for o in poziv["obrasci"]), ime
+    for ime in ("encoder-model.int8.onnx", "decoder-model.int8.onnx"):        # int8 po tenzoru se ne skida
+        assert not any(fnmatch.fnmatch(ime, o) for o in poziv["obrasci"]), ime
