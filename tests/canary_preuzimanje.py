@@ -10,11 +10,16 @@ procesoru + provjere:
     zato pokrivenost (difflib po riječima), ne WER,
   - svi poslovi se slažu po riječima ≥ `slaganje` (isti model; razlika je samo procesor),
   - skinuto ~1,37 GB i drugi poziv bez skidanja (to provjerava već `skini`).
+`--samo-vnni` (PRIVREMENO, samo za izdanje v1): provjere teksta samo na poslovima s VNNI-jem; ostali se ispišu kao
+poznata greška. PR #285 (run 50255358684): izdanje v1 na AMD EPYC 7763 (AVX2, bez VNNI-ja) piše „tone, tone, …”
+(0 % reference) na Linuxu i Windowsu, na Xeonu 8573C (VNNI) 80 % — zasićenje U8S8 (VPMADDUBSW) bez VNNI-ja,
+onnxruntime dokumentacija. Popravak: izdanje v2 (`reduce_range`, M21.2c1c); test traži da se zastavica makne čim
+`canary.IZDANJE` nije v1.
 
   python tests/canary_preuzimanje.py skini MAPA        doctor.py --preuzmi canary (→ MAPA/skidanje.json),
                                                      pa još jednom: drugi put ne smije skidati
   python tests/canary_preuzimanje.py sazetak MAPA [MAPA …] --referenca referenca.json [--pokrivenost 0.75]
-                                                     [--slaganje 0.97] [--md sazetak.md]
+                                                     [--slaganje 0.97] [--samo-vnni] [--md sazetak.md]
 """
 from __future__ import annotations
 
@@ -87,8 +92,9 @@ def po_procesoru(mjerenja):
     return sorted(out, key=lambda r: (r[4] is None, r[4] or 0))
 
 
-def sazetak(mjerenja, ref, pokr_min=POKRIVENOST, slaganje_min=SLAGANJE):
-    """→ (markdown, [greške])."""
+def sazetak(mjerenja, ref, pokr_min=POKRIVENOST, slaganje_min=SLAGANJE, samo_vnni=False):
+    """→ (markdown, [greške]). `samo_vnni`: provjere teksta samo na poslovima s VNNI-jem (poznata greška izdanja v1
+    bez VNNI-ja); tada mora biti barem jedan takav posao."""
     red = ["| posao | procesor | VNNI | jezgri / niti | skidanje | drugi poziv | učitavanje | s po minuti zvuka | "
            "vrh RAM-a | pokrivenost reference |",
            "|---|---|---|---|---|---|---|---|---|---|"]
@@ -106,7 +112,7 @@ def sazetak(mjerenja, ref, pokr_min=POKRIVENOST, slaganje_min=SLAGANJE):
                    f"{m.get('jezgri')} / {m.get('niti')} | {skid} | {_br(sk.get('drugi_s'))} s | "
                    f"{_br(m.get('ucitavanje_s'))} s | {_br(m.get('s_po_minuti'))} s | {_br(ram)} GB | "
                    f"{_br(100 * m['_pokr'], '{:.0f}')} % ({_br(m.get('minuta_zvuka'), '{:.2f}')} min) |")
-        if m["_pokr"] < pokr_min:
+        if m["_pokr"] < pokr_min and not (samo_vnni and m.get("vnni") is not True):
             greske.append(f"{m['ime']}: pokrivenost reference {m['_pokr']:.2f} < {pokr_min}")
         if sk.get("mb") is not None and not MB_MIN <= sk["mb"] <= MB_MAX:
             greske.append(f"{m['ime']}: skinuto {sk['mb']} MB (očekivano {MB_MIN}–{MB_MAX})")
@@ -117,8 +123,19 @@ def sazetak(mjerenja, ref, pokr_min=POKRIVENOST, slaganje_min=SLAGANJE):
     for cpu, vnni, sustavi, n, s, ram in po_procesoru(mjerenja):
         red.append(f"| {cpu} | {_vnni(vnni)} | {', '.join(sustavi)} | {n} | {_br(s)} s | "
                    f"{_br(None if ram is None else ram / 1024)} GB |")
+    provjereni = [m for m in mjerenja if m.get("vnni") is True] if samo_vnni else mjerenja
+    if samo_vnni:
+        bez = [m for m in mjerenja if m.get("vnni") is not True]
+        if mjerenja and not provjereni:
+            greske.append("nijedan posao nije dobio procesor s VNNI-jem — tekst nije provjeren (ponovi pokretanje)")
+        if bez:
+            red += ["", "**Poznato (izdanje v1, M21.2c1c):** na procesoru bez VNNI-ja (ili nepoznato) int8 U8S8 "
+                    "zasiti (VPMADDUBSW) i tekst je neupotrebljiv — tekst se ovdje ne provjerava:"]
+            red += [f"- {m['ime']}: {m.get('procesor') or '?'}, VNNI {_vnni(m.get('vnni'))}, pokrivenost "
+                    f"{_br(100 * m['_pokr'], '{:.0f}')} %, početak „{' '.join(str(m.get('tekst', '')).split()[:6])}”"
+                    for m in bez]
     parovi = []
-    for a, b in itertools.combinations(mjerenja, 2):
+    for a, b in itertools.combinations(provjereni, 2):
         sl = slaganje(a.get("tekst", ""), b.get("tekst", ""))
         parovi.append((sl, a["ime"], b["ime"]))
         if sl < slaganje_min:
@@ -183,12 +200,13 @@ def main(argv=None):
     s2.add_argument("--referenca", required=True)
     s2.add_argument("--pokrivenost", type=float, default=POKRIVENOST)
     s2.add_argument("--slaganje", type=float, default=SLAGANJE)
+    s2.add_argument("--samo-vnni", action="store_true", help="privremeno za izdanje v1 (M21.2c1c)")
     s2.add_argument("--md")
     a = ap.parse_args(argv)
     if a.naredba == "skini":
         return skini(a.mapa)
     mjerenja = [ucitaj(m) for m in a.mape if (Path(m) / "mjerenje.json").is_file()]
-    md, greske = sazetak(mjerenja, referenca_tekst(a.referenca), a.pokrivenost, a.slaganje)
+    md, greske = sazetak(mjerenja, referenca_tekst(a.referenca), a.pokrivenost, a.slaganje, a.samo_vnni)
     nema = [Path(m).name for m in a.mape if not (Path(m) / "mjerenje.json").is_file()]
     if nema:
         greske += [f"{ime}: nema mjerenje.json" for ime in nema]

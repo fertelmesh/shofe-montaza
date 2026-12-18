@@ -140,3 +140,43 @@ def test_workflow():
     assert "--snr 10" in t and "make_buka_auta.py preuzmi" in t                 # pravi DEMAND, u CI-ju obavezan
     assert "--referenca auto/referenca.json" in t
     assert "contents: read" in t
+
+
+# --- PR #285: izdanje v1 bez VNNI-ja ---------------------------------------------------------------------------
+
+def test_samo_vnni_bez_vnni_poznato_ne_pada():
+    L = [_mj("Linux-1", tekst="tone, " * 200), _mj("Windows-1", sustav="win32", tekst="tone, " * 200),
+         _mj("Windows-2", sustav="win32", procesor="INTEL(R) XEON(R) PLATINUM 8573C")]
+    L[0]["vnni"] = False
+    L[1]["vnni"] = None
+    assert cp.sazetak(L, REF)[1]                                      # bez zastavice: pada (kao run 50255358684)
+    md, greske = cp.sazetak(L, REF, samo_vnni=True)
+    assert greske == []
+    assert "Poznato (izdanje v1, M21.2c1c)" in md and "- Linux-1: AMD EPYC 9V74, VNNI ne, pokrivenost 0 %" in md
+    assert "početak „tone, tone, tone, tone, tone, tone,”" in md
+
+
+def test_samo_vnni_i_dalje_provjerava_vnni_i_skidanje():
+    L = [_mj("Linux-1"), _mj("Windows-1", sustav="win32", tekst="")]
+    L[0]["vnni"] = False
+    L[0]["skidanje"]["mb"] = 10
+    _, greske = cp.sazetak(L, REF, samo_vnni=True)
+    assert any("Windows-1: pokrivenost" in g for g in greske)       # VNNI posao mora proći
+    assert any("Linux-1: skinuto 10 MB" in g for g in greske)       # skidanje svugdje
+
+
+def test_samo_vnni_bez_ijednog_vnni_posla_je_greska():
+    L = [_mj("Linux-1"), _mj("Linux-2")]
+    for m in L:
+        m["vnni"] = False
+    assert any("nijedan posao" in g for g in cp.sazetak(L, REF, samo_vnni=True)[1])
+
+
+def test_samo_vnni_samo_dok_je_izdanje_v1():
+    """Zastavica je privremena: novo izdanje (v2, M21.2c1c) mora proći i bez VNNI-ja."""
+    import canary
+    t = WF.read_text(encoding="utf-8")
+    if canary.IZDANJE == "canary-int8pc-v1":
+        assert "--samo-vnni" in t
+    else:
+        assert "--samo-vnni" not in t
