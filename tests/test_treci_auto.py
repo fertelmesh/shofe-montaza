@@ -484,3 +484,63 @@ def test_m21_2b_rezultat():
     # sesija (bez skidanja i kvantizacije) se učita za par sekundi
     assert sirovo["ucitavanje_s"] - k["skidanje_s"] - sum(d["s"] for d in k["dijelovi"].values()) < 5
     assert _mjereno("m21_2b/canary_int8pc_koder_mijes_buka.json")["kvantizacija"]["dijelovi"]["decoder"]["nacin"] == "fp32"
+
+
+# --- M21.2c1c: težine bez zasićenja na procesoru bez VNNI-ja ------------------------------------------------------
+
+def _kvant_tezine(put):
+    """{ime: int težine} MatMul-a iz kvantiziranog modela (s vanjskim podacima)."""
+    import onnx
+    from onnx import numpy_helper
+    q = onnx.load(str(put))
+    return {i.name: numpy_helper.to_array(i).astype(np.int32) for i in q.graph.initializer
+            if i.name.endswith("_quantized")}
+
+
+def _najgori_par(w):
+    """Najveći |zbroj para| koji VPMADDUBSW (AVX2 / AVX-512 bez VNNI-ja) zbroji u int16: parovi po ulaznoj
+    dimenziji (K), aktivacije u8 0…255 odabrane najgore (255 gdje je težina istog predznaka)."""
+    k = w.shape[0] - w.shape[0] % 2
+    a, b = w[0:k:2], w[1:k:2]
+    poz = 255 * (np.maximum(a, 0) + np.maximum(b, 0))
+    neg = 255 * (np.minimum(a, 0) + np.minimum(b, 0))
+    return int(max(poz.max(), -neg.min()))
+
+
+@pytest.mark.parametrize("tezine,zasicuje", [("s8", True), ("s7", False)])
+def test_kvantiziraj_canary_tezine_i_zasicenje(tmp_path, tezine, zasicuje):
+    """PR #285: v1 (s8) na EPYC 7763 bez VNNI-ja piše „tone, tone” — par u8 × int8 prelazi int16. s7 (reduce_range):
+    sve težine u −64…64 → nijedan par ne može prijeći 32767, isti rezultat sa i bez VNNI-ja."""
+    fp32, cilj = tmp_path / "fp32", tmp_path / "q"
+    _mali_canary(fp32)
+    info = ta.kvantiziraj_canary(fp32, cilj, ta.CANARY_DIJELOVI, ispis=lambda *a, **k: None, tezine=tezine)
+    assert info["encoder"]["tezine"] == tezine and info["encoder"]["nacin"] == ta.TEZINE[tezine][2]
+    najgori = 0
+    for dio, n in (("encoder", 48), ("decoder", 24)):
+        put = cilj / f"{dio}-model.int8pc.onnx"
+        for ime, w in _kvant_tezine(put).items():
+            if tezine == "s7":
+                assert w.min() >= -64 and w.max() <= 64, ime
+            else:
+                assert w.max() == 127 or w.min() <= -127, ime           # puni raspon po kanalu
+            najgori = max(najgori, _najgori_par(w))
+        y, y0 = _izlaz(put, n), _izlaz(fp32 / f"{dio}-model.onnx", n)
+        assert np.abs(y - y0).max() < 0.05 * np.abs(y0).max()
+    assert (najgori > ta.INT16_MAX) == zasicuje
+    assert ta.najveci_par(-64, 64) == 32640 <= ta.INT16_MAX < ta.najveci_par(-127, 127)
+
+
+def test_kvantiziraj_canary_u8(tmp_path):
+    """Rezerva U8U8: težine uint8 s nultom točkom po kanalu, izlaz blizu fp32."""
+    import onnx
+    fp32, cilj = tmp_path / "fp32", tmp_path / "q"
+    _mali_canary(fp32)
+    info = ta.kvantiziraj_canary(fp32, cilj, ("encoder",), ispis=lambda *a, **k: None, tezine="u8")
+    assert info["encoder"]["tezine"] == "u8" and "tezine" not in info["decoder"]
+    q = onnx.load(str(cilj / "encoder-model.int8pc.onnx"))
+    vrste = {i.name: i.data_type for i in q.graph.initializer if i.name.endswith("_quantized")}
+    assert vrste and set(vrste.values()) == {onnx.TensorProto.UINT8}
+    y, y0 = _izlaz(cilj / "encoder-model.int8pc.onnx", 48), _izlaz(fp32 / "encoder-model.onnx", 48)
+    assert np.abs(y - y0).max() < 0.05 * np.abs(y0).max()
+    with pytest.raises(ValueError):
+        ta.kvantiziraj_canary(fp32, cilj, ("encoder",), ispis=lambda *a, **k: None, tezine="s4")

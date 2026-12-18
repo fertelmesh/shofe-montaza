@@ -373,18 +373,33 @@ def test_datoteke_odbija_nepotpuno(tmp_path):
 
 
 def test_workflow_izdanja():
+    import yaml
     t = WF.read_text(encoding="utf-8")
-    assert "TAG: canary-int8pc-v1" in t and canary.IZDANJE == "canary-int8pc-v1"
+    wf = yaml.safe_load(t)
+    # M21.2c1c1: workflow gradi v2; proizvod do M21.2c1c2 i dalje skida v1 (v2 još nije objavljen)
+    assert wf["env"]["TAG"] == "canary-int8pc-v2" and canary.IZDANJE == "canary-int8pc-v1"
+    assert "--tezine \"$TEZINE\"" in t and wf["env"]["TEZINE"] == "${{ inputs.tezine || 's7' }}"
     assert "canary_izdanje.py kvantiziraj" in t and "canary_izdanje.py provjeri" in t
     assert "--usporedi tests/fixtures/treci_auto/m21_2b/canary_int8pc_mijes_buka.json" in t
-    assert "skup_buka.json\" buka" in t
-    # objava samo s main, ne na PR-u; SHA256SUMS posljednji
-    objava = t[t.index("- name: Objava"):]
-    assert "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'" in objava
-    assert objava.index("--clobber SHA256SUMS") > objava.index("$(awk '{print $2}' SHA256SUMS) README.md LICENSE")
-    # provjera prije datoteka i objave (pad provjere = ništa se ne objavi)
-    assert t.index("canary_izdanje.py provjeri") < t.index("canary_izdanje.py datoteke") < t.index("- name: Objava")
+    assert "skup_buka.json\" buka" in t and "--izdanje \"$TAG\" --slaganje-m21-2b 0" in t
+    # izvoz jednom → provjera na 5 runnera → sažetak (s VNNI-jem i bez) → datoteke → objava
+    j = wf["jobs"]
+    assert list(j) == ["izvoz", "provjera", "objava"]
+    assert j["provjera"]["needs"] == "izvoz" and len(j["provjera"]["strategy"]["matrix"]["posao"]) >= 4
+    assert j["provjera"]["strategy"]["fail-fast"] is False
+    assert j["objava"]["needs"] == ["izvoz", "provjera"] and "always()" in j["objava"]["if"]
+    koraci = [k.get("name", "") + k.get("run", "") for k in j["objava"]["steps"]]
+    i_saz = next(i for i, k in enumerate(koraci) if "canary_izdanje.py sazetak" in k)
+    i_dat = next(i for i, k in enumerate(koraci) if "canary_izdanje.py datoteke" in k)
+    i_obj = next(i for i, k in enumerate(koraci) if k.startswith("Objava"))
+    assert i_saz < i_dat < i_obj                       # pad sažetka = ništa se ne objavi
+    objava = j["objava"]["steps"][i_obj]
+    assert objava["if"] == "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"
+    assert objava["run"].index("--clobber SHA256SUMS") > objava["run"].index(
+        "$(awk '{print $2}' SHA256SUMS) README.md LICENSE")
     assert "licenses/by/4.0" in t
+    # model iz izvoza ide u provjere i objavu nepromijenjen (bez kompresije, ista mapa)
+    assert t.count("name: canary-izdanje-model") == 3
 
 
 def test_kvantiziraj_zakucana_revizija(tmp_path, monkeypatch):
@@ -404,20 +419,23 @@ def test_kvantiziraj_zakucana_revizija(tmp_path, monkeypatch):
 
     dijelovi = []
 
-    def kvant(f, cilj, d, ispis=print):
-        dijelovi.append(tuple(d))
+    def kvant(f, cilj, d, ispis=print, tezine="s8"):
+        dijelovi.append((tuple(d), tezine))
         Path(cilj).mkdir(parents=True, exist_ok=True)
         return {"encoder": {"nacin": "int8 po kanalu"}, "decoder": {"nacin": "int8 po kanalu"}}
     monkeypatch.setattr(ta, "kvantiziraj_canary", kvant)
     info = ci.kvantiziraj(tmp_path / "izdanje", skini=lambda mapa: (tmp_path / "fp32", ci.REVIZIJA), **TIHO)
-    assert dijelovi == [("encoder", "decoder")] and info["revizija"] == ci.REVIZIJA
+    assert dijelovi == [(("encoder", "decoder"), "s7")] and info["revizija"] == ci.REVIZIJA
+    assert info["tezine"] == ci.TEZINE == "s7"          # nova izdanja (v2+): bez zasićenja bez VNNI-ja
+    ci.kvantiziraj(tmp_path / "v1", skini=lambda mapa: (tmp_path / "fp32", ci.REVIZIJA), tezine="s8", **TIHO)
+    assert dijelovi[-1] == (("encoder", "decoder"), "s8")
     assert json.loads((tmp_path / "izdanje" / "kvantizacija.json").read_text(encoding="utf-8")) == info
 
 
 def test_provjeri_naredba_pise_u_novu_mapu(tmp_path, monkeypatch):
     """PR #284, prvi pokret: `--json p/provjera.json` u mapi koje još nema pukao je nakon cijele provjere."""
     stari = json.loads(M21_2B.read_text(encoding="utf-8"))
-    monkeypatch.setattr(ci, "provjeri", lambda izlaz, skup, korijen, usporedi, niti=4: (False, {
+    monkeypatch.setattr(ci, "provjeri", lambda izlaz, skup, korijen, usporedi, niti=4, **k: (False, {
         "prolazi": False, "razlozi": ["x"], "slaganje": 0.5, "po_reelu": {"a": 0.5}, "s_po_minuti": 1,
         "ucitavanje_s": 1, "wer": {"treći": 0.1, "whisper": 0.2, "Parakeet": 0.2},
         "oba_krivo": {"treci_tocno": 1, "rijeci": 2, "udio": 0.5},
@@ -488,3 +506,144 @@ def test_cli_mjeri_zapisuje_ram(tmp_path, monkeypatch, capsys):
     mj = json.loads(izlaz.read_text(encoding="utf-8"))
     assert mj["tekst"] == "proba" and mj["niti"] == 2 and "vrh_ram_mb" in mj and "procesor" in mj
     assert "vrh RAM-a" in capsys.readouterr().err
+
+
+# --- M21.2c1c1: izdanje v2 (7 bita) provjereno s VNNI-jem i bez njega ---------------------------------------------
+
+S_VNNI = {"procesor": "AMD EPYC 9V74 80-Core Processor", "vnni": True, "avx512": True}
+BEZ_VNNI = {"procesor": "AMD EPYC 7763 64-Core Processor", "vnni": False, "avx512": False}
+
+
+def _promijeni(tekstovi, svaka):
+    return {i: " ".join(w if j % svaka else w + "a" for j, w in enumerate(t.split())) for i, t in tekstovi.items()}
+
+
+def _provjera(monkeypatch, tekstovi, procesor=S_VNNI, **k):
+    import treci_auto as ta
+    stari = json.loads(M21_2B.read_text(encoding="utf-8"))
+    skup = json.loads(SKUP.read_text(encoding="utf-8"))
+    monkeypatch.setattr(ta, "mjeri", _mjeri_kao(tekstovi))
+    return ci.provjeri("izdanje", skup, "buka", stari, prepoznaj=lambda x: "", procesor=procesor, **k)
+
+
+def test_provjeri_v2_procesor_i_bez_slaganja_s_m21_2b(monkeypatch):
+    """v2 je druga kvantizacija: slaganje s M21.2b se samo zapiše (0 = ne traži se); procesor posla u rezultatu."""
+    stari = json.loads(M21_2B.read_text(encoding="utf-8"))
+    # svaka 60. riječ drukčija: s M21.2b ~98 % isto, prag i WER (+2 boda) i dalje u granici
+    drukcije = {}
+    for i, r in stari["reelovi"].items():
+        rijeci = r["tekst"].split()
+        drukcije[i] = " ".join(w if j % 60 else w + "a" for j, w in enumerate(rijeci))
+    ok, rez = _provjera(monkeypatch, drukcije, izdanje="canary-int8pc-v2", slaganje_min=0)
+    assert rez["slaganje"] < 0.99
+    assert ok, rez["razlozi"]
+    assert rez["izdanje"] == "canary-int8pc-v2" and rez["vnni"] is True and "9V74" in rez["procesor"]
+    assert rez["tekstovi"] == drukcije
+    md = ci.tablica(rez)
+    assert "canary-int8pc-v2" in md and "VNNI da" in md
+    ok, rez = _provjera(monkeypatch, drukcije, slaganje_min=0.99)          # traženo slaganje → ne prolazi
+    assert not ok and any("slaže" in r for r in rez["razlozi"])
+    # WER: svaka 25. riječ drukčija = ~4 boda lošije od M21.2b → ne prolazi ni bez slaganja
+    losije = {i: " ".join(w if j % 25 else w + "a" for j, w in enumerate(r["tekst"].split()))
+              for i, r in stari["reelovi"].items()}
+    ok, rez = _provjera(monkeypatch, losije, slaganje_min=0)
+    assert not ok and rez["razlozi"] == [r for r in rez["razlozi"] if "WER" in r] != []
+
+
+def test_provjeri_wer_puno_losiji_ne_prolazi(monkeypatch):
+    """Smeće s procesora bez VNNI-ja („tone, tone, …”) ili 7 bita koji jako pokvare tekst → ne objavi se."""
+    stari = json.loads(M21_2B.read_text(encoding="utf-8"))
+    ok, rez = _provjera(monkeypatch, {i: "tone, tone, tone" for i in stari["reelovi"]}, procesor=BEZ_VNNI,
+                        slaganje_min=0)
+    assert not ok and any("WER" in r for r in rez["razlozi"]) and any("prag" in r for r in rez["razlozi"])
+    assert "VNNI **ne**" in ci.tablica(rez)
+
+
+def _rez(tekstovi, procesor, prolazi=True):
+    return {"prolazi": prolazi, "razlozi": [] if prolazi else ["prag"], **procesor, "tekstovi": tekstovi,
+            "oba_krivo": {"treci_tocno": 63, "rijeci": 193, "udio": 0.326}, "wer": {"treći": 0.13},
+            "s_po_minuti": 7.0, "m21_2b": {"oba_krivo": {"treci_tocno": 63, "rijeci": 193}, "wer": 0.126,
+                                           "s_po_minuti": 11.6}}
+
+
+def test_sazetak_s_vnni_i_bez_isti_tekst():
+    stari = json.loads(M21_2B.read_text(encoding="utf-8"))
+    t = {i: r["tekst"] for i, r in stari["reelovi"].items()}
+    malo = dict(t, reel_reel1=t["reel_reel1"].replace(" je ", " su ", 1))
+    md, greske, podaci = ci.sazetak([("posao-1", _rez(t, BEZ_VNNI)), ("posao-2", _rez(t, S_VNNI)),
+                                     ("posao-3", _rez(malo, BEZ_VNNI))])
+    assert greske == [] and podaci["prolazi"] and podaci["ref"] == "posao-2"       # usporedba s prvim VNNI
+    assert podaci["s_vnni"] == 1 and podaci["bez_vnni"] == 2
+    assert [p["slaganje"] for p in podaci["poslovi"]][:2] == [1.0, 1.0] and podaci["poslovi"][2]["slaganje"] > 0.99
+    assert "**prolazi**" in md and "7763" in md and "| **ne** |" in md
+
+
+def test_sazetak_ne_prolazi():
+    stari = json.loads(M21_2B.read_text(encoding="utf-8"))
+    t = {i: r["tekst"] for i, r in stari["reelovi"].items()}
+    # samo procesori s VNNI-jem: ne zna se radi li v2 bez njega → ponovi
+    md, greske, _ = ci.sazetak([("posao-1", _rez(t, S_VNNI)), ("posao-2", _rez(t, S_VNNI))])
+    assert len(greske) == 1 and "BEZ VNNI-ja" in greske[0] and "ne prolazi" in md
+    _, greske, _ = ci.sazetak([("posao-1", _rez(t, BEZ_VNNI))])
+    assert any("s VNNI-jem" in g for g in greske)
+    # bez VNNI-ja drugi tekst (v1: „tone, tone”) i pad praga
+    smece = {i: "tone, tone, tone" for i in t}
+    _, greske, podaci = ci.sazetak([("posao-1", _rez(t, S_VNNI)), ("posao-2", _rez(smece, BEZ_VNNI, False))])
+    assert any("posao-2: ne prolazi" in g for g in greske) and any("tekst" in g and "posao-2" in g for g in greske)
+    assert not podaci["prolazi"]
+    assert ci.sazetak([])[1]
+
+
+def test_sazetak_naredba(tmp_path):
+    stari = json.loads(M21_2B.read_text(encoding="utf-8"))
+    t = {i: r["tekst"] for i, r in stari["reelovi"].items()}
+    for ime, proc in (("posao-1", S_VNNI), ("posao-2", BEZ_VNNI)):
+        (tmp_path / "p" / ime).mkdir(parents=True)
+        (tmp_path / "p" / ime / "provjera.json").write_text(json.dumps(_rez(t, proc)), encoding="utf-8")
+    j = tmp_path / "s" / "sazetak.json"
+    rc = ci.main(["sazetak", *(str(tmp_path / "p" / i / "provjera.json") for i in ("posao-2", "posao-1")),
+                  "--json", str(j), "--md", str(tmp_path / "s" / "sazetak.md")])
+    podaci = json.loads(j.read_text(encoding="utf-8"))
+    assert rc == 0 and podaci["ref"] == "posao-1" and [p["ime"] for p in podaci["poslovi"]] == ["posao-1", "posao-2"]
+    (tmp_path / "p" / "posao-1" / "provjera.json").write_text(json.dumps(_rez(t, BEZ_VNNI)), encoding="utf-8")
+    assert ci.main(["sazetak", str(tmp_path / "p" / "posao-1" / "provjera.json")]) == 1
+
+
+def test_datoteke_v2_readme(tmp_path):
+    for ime, b in DATOTEKE.items():
+        (tmp_path / ime).write_bytes(b)
+    (tmp_path / "kvantizacija.json").write_text(json.dumps({"revizija": ci.REVIZIJA, "tezine": "s7",
+                                                            "dijelovi": {}}), encoding="utf-8")
+    provjera = {"oba_krivo": {"treci_tocno": 64, "rijeci": 193, "udio": 0.33}, "wer": {"treći": 0.13},
+                "slaganje": 0.95}
+    saz = {"poslovi": [{"procesor": BEZ_VNNI["procesor"], "vnni": False, "slaganje": 0.995},
+                       {"procesor": S_VNNI["procesor"], "vnni": True, "slaganje": 1.0}]}
+    ci.datoteke(tmp_path, provjera, izdanje="canary-int8pc-v2", sazetak_=saz)
+    readme = (tmp_path / "README.md").read_text(encoding="utf-8")
+    for s in ("canary-int8pc-v2", "7 bita", "reduce_range", "VNNI ne", "VNNI da", "2 runnera", "99.5 %"):
+        assert s in readme, s
+    assert ci.main(["datoteke", str(tmp_path), "--provjera", str(_pisi(tmp_path / "pr.json", provjera)),
+                    "--izdanje", "canary-int8pc-v2", "--sazetak", str(_pisi(tmp_path / "s.json", saz))]) == 0
+
+
+def _pisi(put, podaci):
+    put.write_text(json.dumps(podaci), encoding="utf-8")
+    return put
+
+
+def test_sazetak_drugi_razred_procesora_blaza_granica():
+    """PR #286 (run 50274669646): v2 na EPYC 7763 (AVX2) 96,2 % isti tekst kao na Xeonu / EPYC 9V74 (AVX-512 +
+    VNNI) uz istu kvalitetu → u drugom razredu procesora granica 93 %, u istom i dalje 97 %."""
+    stari = json.loads(M21_2B.read_text(encoding="utf-8"))
+    t = {i: r["tekst"] for i, r in stari["reelovi"].items()}
+    oko_96 = _promijeni(t, 16)                       # ~ svaka 16. riječ drukčija ≈ 96 % isto
+    _, greske, podaci = ci.sazetak([("posao-1", _rez(t, S_VNNI)), ("posao-2", _rez(oko_96, BEZ_VNNI))])
+    assert 0.93 < podaci["poslovi"][1]["slaganje"] < 0.97 and podaci["poslovi"][1]["granica"] == 0.93
+    assert greske == [], greske
+    # isti razred (oba VNNI + AVX-512): 96 % nije dosta
+    _, greske, _ = ci.sazetak([("posao-1", _rez(t, S_VNNI)), ("posao-2", _rez(oko_96, S_VNNI)),
+                               ("posao-3", _rez(t, BEZ_VNNI))])
+    assert len(greske) == 1 and "posao-2" in greske[0] and "< 97 %" in greske[0]
+    # drugi razred, ali puno drukčije (~ svaka 6. riječ): ni 93 % nije
+    _, greske, _ = ci.sazetak([("posao-1", _rez(t, S_VNNI)), ("posao-2", _rez(_promijeni(t, 6), BEZ_VNNI))])
+    assert len(greske) == 1 and "< 93 %" in greske[0]

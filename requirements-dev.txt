@@ -13,3 +13,4 @@ fonttools
 onnx-asr>=0.12,<0.13
 onnx
 onnxruntime  # MIT; u proizvodu dolazi s faster-whisperom
+pyyaml>=6  # MIT — testovi čitaju GitHub workflowe (M21.2c1c1)
