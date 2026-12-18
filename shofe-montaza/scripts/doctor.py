@@ -7,6 +7,9 @@
                               izmjeri koliko brzo ovo računalo radi kartu videa i procijeni epizodu od 60 min
   python doctor.py --preuzmi poluglas
                               skini veliki model poluglasa (w2v-BERT, ~815 MB, jednom) — „eee” u reelu točnije
+  python doctor.py --preuzmi canary
+                              skini Canary-1B-v2 int8 (~1,4 GB, jednom) — treći slušatelj za titl iz auta
+                              (priprema; montaža ga još ne koristi)
 """
 import argparse
 import os
@@ -16,7 +19,7 @@ import sys
 from common import FONTS_DIR, REQUIREMENTS, STYLES_DIR, find_tool, ffmpeg_major, version
 
 OK, BAD = "[OK]", "[!!]"
-PREUZIMANJA = ("poluglas",)
+PREUZIMANJA = ("poluglas", "canary")
 
 
 def preuzmi(sto, ispis=print):
@@ -30,6 +33,16 @@ def preuzmi(sto, ispis=print):
             return 1
         ispis(f"{OK} poluglas: {poluglas_bert.stanje()[1]}")
         ispis(f"   {put}")
+        return 0
+    if sto == "canary":
+        import canary
+        try:
+            mapa = canary.ensure_model(ispis=ispis)
+        except canary.Greska as ex:
+            ispis(f"{BAD} canary: {ex}")
+            return 1
+        ispis(f"{OK} canary: {canary.stanje()[1]}")
+        ispis(f"   {mapa}")
         return 0
     ispis(f"{BAD} ne znam preuzeti „{sto}” (mogu: {', '.join(PREUZIMANJA)})")
     return 1
@@ -100,7 +113,7 @@ def main():
                     help="izmjeri brzinu karte videa na uzorku govora (snimka/projekt; zadano: zapamćeni projekt)")
     ap.add_argument("--model", default="large-v3-turbo", help="model za --brzina (zadano large-v3-turbo)")
     ap.add_argument("--uzorak", type=float, default=None, help="duljina uzorka za --brzina u sekundama (zadano 120)")
-    ap.add_argument("--preuzmi", choices=PREUZIMANJA, help="skini model koji se ne skida sam (poluglas: ~815 MB)")
+    ap.add_argument("--preuzmi", choices=PREUZIMANJA, help="skini model koji se ne skida sam (poluglas: ~815 MB, canary: ~1,4 GB)")
     a = ap.parse_args()
 
     print(f"Shofe {version()}")
@@ -143,6 +156,10 @@ def main():
     import poluglas_bert
     pb_ok, pb_msg = poluglas_bert.stanje()
     print(f"{OK if pb_ok else '[--]'} poluglas: {pb_msg}")
+    # Canary-1B-v2 int8 (M21.2c1): treći slušatelj za titl iz auta, samo po želji
+    import canary
+    c_ok, c_msg = canary.stanje()
+    print(f"{OK if c_ok else '[--]'} canary: {c_msg}")
 
     if a.popravi:
         if not (checks["whisper"][0] and checks["govornici"][0] and checks["lica"][0] and checks["slike"][0]
