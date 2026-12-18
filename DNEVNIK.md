@@ -2881,4 +2881,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Lokalno (Xeon s VNNI-jem, 2 niti): pravo skidanje v2 kroz `doctor.py --preuzmi canary` — veza pukla na 70 % kodera, ista naredba nastavila i provjerila sume (13 s); `canary.py --mjeri` na reelu iz auta (demo M20): 4,7 s po minuti zvuka, vrh RAM-a 2,0 GB, tekst smislen.
 - Testovi: `test_canary.py` +2 (proizvod = v2 = tag workflowa, napomena o staroj mapi), suma popisa v2; `test_canary_preuzimanje.py` +6 (smeće bez VNNI-ja pada, drugi razred 93 %, isti razred 97 %, razred = VNNI + AVX-512, bez posla bez VNNI-ja samo napomena, nema `--samo-vnni`). Lokalno canary / preuzimanje / treći slušatelj / verzija / istodobnost / čišćenje / poluglas 252 zelena; CI: u PR-u.
 - Za Marka: Canary sad **smiješ** skinuti (`python doctor.py --preuzmi canary`, ~1,4 GB), ali ne treba — montaža ga još ne koristi. Ostalo kao prije (#270, #253, #81).
-- Sljedeće: M21.2c2 (oznaka `[Canary: …]` u koraku 7 + dva Opus agenta na skupu m21_1b3).
+- PR #288. Sljedeće: M21.2c2 (oznaka `[Canary: …]` u koraku 7 + dva Opus agenta na skupu m21_1b3).
