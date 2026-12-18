@@ -440,7 +440,7 @@ def _proba(monkeypatch, brzina=0.05, greska=None):
 
 
 def test_duga_parakeet_brzo_racunalo_dpdfnet2(cist, monkeypatch):
-    """Sat iz auta uz Parakeet: proba 3 s po minuti zvuka (5 %) ≤ 8 % → DPDFNet2 + 50 % izvornog, procjena
+    """Sat iz auta uz Parakeet: proba 3 s po minuti zvuka (5 %) ≤ 6 % → DPDFNet2 + 50 % izvornog, procjena
     zapisana u podatke pripreme i ispisana; proba jednom po procesu."""
     _dostupan(monkeypatch)
     proba = _proba(monkeypatch, 0.05)
@@ -450,8 +450,8 @@ def test_duga_parakeet_brzo_racunalo_dpdfnet2(cist, monkeypatch):
     assert n == NOVI_PK
     p = podaci["ciscenje_procjena"]
     assert p["model"] == "dpdfnet2" and p["s_po_min"] == 3.0 and p["procjena_s"] == 180.0 and p["ok"] is True
-    assert p["granica_s"] == 288.0 and p["niti"] >= 1
-    assert any("procjena 3,0 min" in t and "granica 4,8 min" in t and "čistim modelom" in t for t in poruke)
+    assert p["granica_s"] == 216.0 and p["niti"] >= 1
+    assert any("procjena 3,0 min" in t and "granica 3,6 min" in t and "čistim modelom" in t for t in poruke)
     assert transcribe.nacin_u_buci(dict(BUKA), motor="hibrid", trajanje=5400)["model"] == "dpdfnet2"
     assert proba == ["dpdfnet2"]
     # otisak nastavka: duga snimka u buci ima novi način → spremljeni dijelovi 0.99.64 ne vrijede
@@ -460,7 +460,7 @@ def test_duga_parakeet_brzo_racunalo_dpdfnet2(cist, monkeypatch):
 
 
 def test_duga_parakeet_sporo_racunalo_kao_prije(cist, monkeypatch):
-    """Proba 6 s po minuti (10 %) > 8 % → kao 0.99.64 (spektralno oduzimanje) i poruka zašto."""
+    """Proba 6 s po minuti (10 %) > 6 % → kao 0.99.64 (spektralno oduzimanje) i poruka zašto."""
     _dostupan(monkeypatch)
     _proba(monkeypatch, 0.1)
     poruke, podaci = [], dict(BUKA)
@@ -480,6 +480,19 @@ def test_duga_granica_tocno(cist, monkeypatch):
     monkeypatch.setattr(transcribe, "_BRZINA", {})
     _proba(monkeypatch, transcribe.BUKA_MODEL_UDIO * 1.01)
     assert transcribe.nacin_u_buci(dict(BUKA), motor="parakeet", trajanje=3600) == STARI_PK
+
+
+def test_duga_granica_6_posto_lanac_m21_1b5b2(cist, monkeypatch):
+    """0.99.66: granica 6 % (bila 8 %). Lanac 60 min (run 50170020742, AMD EPYC 9V74): proba 3,2 s / min →
+    do prvog prijedloga 19,9 min (čisti); 3,9 s / min → 21,0 min (preko 20) → sad spektralno."""
+    assert transcribe.BUKA_MODEL_UDIO == 0.06
+    _dostupan(monkeypatch)
+    for s_po_min, ocekivano in ((3.2, NOVI_PK), (3.5, NOVI_PK), (3.9, STARI_PK), (4.3, STARI_PK)):
+        monkeypatch.setattr(transcribe, "_BRZINA", {})
+        _proba(monkeypatch, s_po_min / 60)
+        podaci = dict(BUKA)
+        assert transcribe.nacin_u_buci(podaci, motor="parakeet", trajanje=3729) == ocekivano, s_po_min
+        assert podaci["ciscenje_procjena"]["ok"] is (ocekivano == NOVI_PK)
 
 
 def test_duga_whisper_bez_probe_kao_prije(cist, monkeypatch):

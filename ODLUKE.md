@@ -2,6 +2,22 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-18 — M21.1b5b2: lanac 60 min s bučnim diktafonom na 0.99.65 → granica čišćenja duge snimke 8 → 6 % trajanja (0.99.66)
+- **Mjerenje (run 50170020742, `lanac.yml` na `main` 0.99.65: 62,2 min FLEURS, diktafon 10 dB DEMAND, Parakeet, poluglas veliki; oba runnera AMD EPYC 9V74, 4 jezgre):**
+
+  | | Linux | Windows | isti procesor bez čišćenja (M20.1b5b, 0.99.5x) |
+  |---|---|---|---|
+  | proba / stvarno čišćenje | 3,2 / 3,3 s po min zvuka (203 s) | 3,9 / 3,9 s po min (245 s) | — |
+  | karta za 60 min | 16,2 min ✅ | 17,8 min ✅ | 14,4 min |
+  | do prvog prijedloga | **19,9 min ✅** (veliki poluglas na 34 %) | **21,0 min ✗** (granica kaskade na dnu 3 s / min, veliki na 30 %) | 19,9 min (52 %) |
+  | WER Parakeet | 18,4 % | 18,7 % | 19,8 % |
+
+  Sve ostale provjere ✅ na oba: govornik 100 %, kamera prati govornika 95 % (tuđi krupni 0), pjesma 99 %, 13 poglavlja, slika − zvuk ≤ 35 ms, sinkro ≤ 4,2 ms, put „govor u buci” na sva tri koraka; mreža 6 od 167 dijelova (Parakeet 48–49 % → whisper 32–35 % pogrešnih).
+- **Zaključak:** proba je točna (±0,1 s / min) i čišćenje stvarno pomaže (−1,1 do −1,4 boda WER-a), ali košta karte 1,8–3,4 min, a kaskada poluglasa to pokriva samo dok ne dođe do svoje donje granice. Sporije čišćenje dolazi sa sporijim svim ostalim (Windows na istom procesoru i bez čišćenja +0,9 min karte), pa je brzina probe dobar znak cijelog računala.
+- **Odluka (unaprijed zapisano pravilo M21.1b5b: „ako prvi prijedlog probije → `BUKA_MODEL_UDIO` niže”):** **6 %** (proba ≤ 3,6 s po minuti zvuka). Između 3,2 (✅ 19,9 min) i 3,9 (✗ 21,0 min); 9V45 (2,5–2,8) i Linux 9V74 i dalje čiste, Windows 9V74 i Xeon 8573C (4,3, PR lanac 22,7 min) idu spektralno kao 0.99.64. Pogreška na sigurnu stranu = samo bez −1 boda WER-a, ne duže čekanje.
+- **Alternative:** (1) ostaviti 8 % jer SPEC cilj (karta ≤ 20) prolazi na oba — odbijeno: prvi prijedlog ≤ 20 min je naš strožiji cilj od M18 i čišćenje bi ga probilo na računalu koje bez njega prolazi; (2) 5 % (≤ 3 s / min) — odbijeno: isključilo bi Linux 9V74 koji s čišćenjem stane u 19,9 min; (3) spustiti donju granicu kaskade poluglasa ispod 3 s / min — odbijeno: mijenja točnost poluglasa bez mjerenja, a WER dobitak je malen; (4) predvidjeti cijelu kartu iz probe (omjer karta / proba 3,2–4,4 na tri procesora) — premalo točaka, vratiti se ako #81 pokaže Markov laptop blizu granice.
+- Izvori: logovi poslova `lanac` runa 50170020742 (154717062320 Linux, 154717062353 Windows); ODLUKE 2026-12-17 (M21.1b5), M20.1b5b (#262).
+
 ## 2026-12-17 — CI: ručno i mjesečno mjerenje ima svoju skupinu istodobnosti (ne otkazuje drugo)
 - **Problem:** 25 mjernih workflowa imalo je `concurrency: group: <ime>-${{ github.ref }}` s `cancel-in-progress: true`. Ručno pokretanje `lanac.yml` na `main` (M21.1b5b, run 50170020742) zato je otkazalo isti lanac 60 min pokrenut sat ranije (run 50159068601, ~55 min posla, 2 runnera) — sat i pol posla bačeno, a krug koji ga je pokrenuo to nije zapisao.
 - **Odluka:** skupina = dosadašnja + `-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}`, `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`. U PR-u se ništa ne mijenja (novi push otkaže stariji pokret iste grane, manje minuta, #36); ručno i zakazano pokretanje dobije jedinstvenu skupinu pa se ne otkazuje i ne čeka u redu. `test.yml` isti (push na main ide u red).
