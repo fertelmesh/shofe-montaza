@@ -1,13 +1,13 @@
 name: Canary int8 — skidanje i rad na Linuxu i Windowsu
 
 # M21.2c1b: ono što Marko radi na laptopu, na čistom stroju (kao poluglas_preuzimanje.yml): `doctor.py --preuzmi
-# canary` stvarno skine objavljeno izdanje `canary-int8pc-v1` (~1,37 GB; kontrolna suma popisa upisana u
-# canary.py — run 50247545985), drugi poziv ne skida ponovo, pa `canary.py --mjeri` na reelu iz auta (FLEURS hr +
+# canary` stvarno skine objavljeno izdanje (`canary.IZDANJE`; od 0.99.69 `canary-int8pc-v2`, ~1,37 GB; kontrolna
+# suma popisa upisana u canary.py), drugi poziv ne skida ponovo, pa `canary.py --mjeri` na reelu iz auta (FLEURS hr +
 # DEMAND TCAR 10 dB, ~3 min): učitavanje, s po minuti zvuka, vrh RAM-a, tekst. Na kraju tablica i provjere: tekst
-# pokrije reference (≥ 75 % riječi zadržanih rečenica), svi poslovi se slažu po riječima (≥ 97 %), skinuto
-# 1,30–1,45 GB. Svaki sustav 2 puta (drugi runner = možda drugi procesor).
-# PR #285: izdanje v1 bez VNNI-ja (AMD EPYC 7763) piše smeće (zasićenje U8S8) → dok ne izađe v2 (M21.2c1c) tekst se
-# provjerava samo na poslovima s VNNI-jem (barem jedan mora biti), ostali se ispišu kao poznata greška.
+# pokrije reference (≥ 75 % riječi zadržanih rečenica) na SVAKOM poslu, poslovi se slažu po riječima (≥ 97 % u istom
+# razredu procesora — VNNI, AVX-512 — ≥ 93 % u drugom), skinuto 1,30–1,45 GB. Svaki sustav 2 puta (drugi runner =
+# možda drugi procesor). PR #285: izdanje v1 bez VNNI-ja (AMD EPYC 7763) pisalo je smeće (zasićenje U8S8) → v2
+# (težine u 7 bita, M21.2c1c) radi i tamo; sažetak napiše koliko je poslova bilo bez VNNI-ja.
 
 on:
   workflow_dispatch:
@@ -146,7 +146,6 @@ jobs:
         run: |
           ls -R mjerenje
           rc=0
-          # --samo-vnni: PRIVREMENO za izdanje v1 (PR #285: bez VNNI-ja tekst „tone, tone, …”); v2 (M21.2c1c) ga makne
-          python tests/canary_preuzimanje.py sazetak mjerenje/mjerenje-* --referenca auto/referenca.json --samo-vnni --md sazetak.md || rc=$?
+          python tests/canary_preuzimanje.py sazetak mjerenje/mjerenje-* --referenca auto/referenca.json --md sazetak.md || rc=$?
           cat sazetak.md >> "$GITHUB_STEP_SUMMARY"
           exit $rc

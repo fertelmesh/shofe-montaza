@@ -376,8 +376,8 @@ def test_workflow_izdanja():
     import yaml
     t = WF.read_text(encoding="utf-8")
     wf = yaml.safe_load(t)
-    # M21.2c1c1: workflow gradi v2; proizvod do M21.2c1c2 i dalje skida v1 (v2 još nije objavljen)
-    assert wf["env"]["TAG"] == "canary-int8pc-v2" and canary.IZDANJE == "canary-int8pc-v1"
+    # M21.2c1c1: workflow gradi v2; od M21.2c1c2 (0.99.69) ga proizvod i skida
+    assert wf["env"]["TAG"] == "canary-int8pc-v2" == canary.IZDANJE
     assert "--tezine \"$TEZINE\"" in t and wf["env"]["TEZINE"] == "${{ inputs.tezine || 's7' }}"
     assert "canary_izdanje.py kvantiziraj" in t and "canary_izdanje.py provjeri" in t
     assert "--usporedi tests/fixtures/treci_auto/m21_2b/canary_int8pc_mijes_buka.json" in t
@@ -450,7 +450,7 @@ def test_provjeri_naredba_pise_u_novu_mapu(tmp_path, monkeypatch):
 # --- M21.2c1b: objavljeno izdanje -------------------------------------------------------------------------------
 
 def test_upisana_suma_popisa_objavljenog_izdanja():
-    """Suma u canary.py = popis izdanja canary-int8pc-v1 (run 50247545985, kopija u fixtures) i popis je potpun."""
+    """Suma u canary.py = popis objavljenog izdanja (v2: run 50291641830; kopija u fixtures) i popis je potpun."""
     sirovo = PRAVI_POPIS.read_bytes()
     assert b"\r" not in sirovo, "git je pretvorio kraj retka (Windows) — .gitattributes: SHA256SUMS -text"
     assert "tests/fixtures/canary/SHA256SUMS -text" in (KORIJEN / ".gitattributes").read_text(encoding="utf-8")
@@ -647,3 +647,52 @@ def test_sazetak_drugi_razred_procesora_blaza_granica():
     # drugi razred, ali puno drukčije (~ svaka 6. riječ): ni 93 % nije
     _, greske, _ = ci.sazetak([("posao-1", _rez(t, S_VNNI)), ("posao-2", _rez(_promijeni(t, 6), BEZ_VNNI))])
     assert len(greske) == 1 and "< 93 %" in greske[0]
+
+
+# --- M21.2c1c2: izdanje v2 u proizvodu, staro izdanje v1 -------------------------------------------------------
+
+def test_proizvod_skida_izdanje_v2():
+    """0.99.69: proizvod pokazuje na v2 (radi i bez VNNI-ja, PR #286), isto ime kao tag koji gradi workflow."""
+    import yaml
+    assert canary.IZDANJE == "canary-int8pc-v2" == yaml.safe_load(WF.read_text(encoding="utf-8"))["env"]["TAG"]
+    assert canary.URL.endswith("/releases/download/canary-int8pc-v2")
+    assert canary.mapa_modela("x").name == "canary-int8pc-v2"
+
+
+def test_staro_izdanje_v1_napomena(tmp_path, monkeypatch):
+    """Tko je skinuo v1 (0.99.67–0.99.68), doctor mu kaže da tu mapu može obrisati; v1 se nikad ne učita."""
+    assert canary.stara_izdanja(tmp_path / "nema") == []
+    ok, poruka = canary.stanje(tmp_path)
+    assert not ok and "staro izdanje" not in poruka
+    stara = tmp_path / "canary-int8pc-v1"
+    stara.mkdir()
+    (stara / "SHA256SUMS").write_text("x", encoding="utf-8")
+    (tmp_path / "canary-int8pc-v1.txt").write_text("nije mapa", encoding="utf-8")
+    (tmp_path / "parakeet").mkdir()
+    assert canary.stara_izdanja(tmp_path) == [stara]
+    ok, poruka = canary.stanje(tmp_path)
+    assert not ok and "staro izdanje možeš obrisati" in poruka and str(stara) in poruka
+    assert not canary.ima_model(tmp_path)          # v1 nije v2: model nije „preuzet”
+
+
+def test_sazetak_na_pr_razred_koji_nedostaje_samo_napomena(tmp_path):
+    """PR #288 (run 50305447035): svih 5 runnera s VNNI-jem → na PR-u napomena, objava s main i dalje pada."""
+    stari = json.loads(M21_2B.read_text(encoding="utf-8"))
+    t = {i: r["tekst"] for i, r in stari["reelovi"].items()}
+    L = [("posao-1", _rez(t, S_VNNI)), ("posao-2", _rez(t, S_VNNI))]
+    assert ci.sazetak(L)[1]                                               # objava: ne prolazi
+    md, greske, podaci = ci.sazetak(L, oba_razreda=False)
+    assert greske == [] and podaci["prolazi"] and "BEZ VNNI-ja" in podaci["napomene"][0]
+    assert "**prolazi**" in md and "Napomena (PR, ne objavljuje se)" in md
+    # pokvaren tekst i na PR-u pada
+    smece = {i: "tone, tone, tone" for i in t}
+    _, greske, _ = ci.sazetak([("posao-1", _rez(t, S_VNNI)), ("posao-2", _rez(smece, S_VNNI, False))],
+                              oba_razreda=False)
+    assert any("posao-2" in g for g in greske)
+    for ime, (_, r) in zip(("posao-1", "posao-2"), L):
+        (tmp_path / ime).mkdir()
+        (tmp_path / ime / "provjera.json").write_text(json.dumps(r), encoding="utf-8")
+    argv = ["sazetak", str(tmp_path / "posao-1" / "provjera.json"), str(tmp_path / "posao-2" / "provjera.json")]
+    assert ci.main(argv) == 1 and ci.main(argv + ["--pr"]) == 0
+    wf = WF.read_text(encoding="utf-8")
+    assert "${{ github.event_name == 'pull_request' && '--pr' || '' }}" in wf

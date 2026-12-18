@@ -1,4 +1,4 @@
-"""M21.2c1b: sažetak `canary_preuzimanje.yml` (pravo skidanje izdanja canary-int8pc-v1 na Linuxu i Windowsu)."""
+"""M21.2c1b / M21.2c1c2: sažetak `canary_preuzimanje.yml` (pravo skidanje izdanja `canary.IZDANJE` na Linuxu i Windowsu)."""
 import json
 import sys
 import types
@@ -142,41 +142,68 @@ def test_workflow():
     assert "contents: read" in t
 
 
-# --- PR #285: izdanje v1 bez VNNI-ja ---------------------------------------------------------------------------
+# --- M21.2c1c2: izdanje v2 — tekst na svakom poslu, slaganje po razredu procesora --------------------------------
 
-def test_samo_vnni_bez_vnni_poznato_ne_pada():
-    L = [_mj("Linux-1", tekst="tone, " * 200), _mj("Windows-1", sustav="win32", tekst="tone, " * 200),
-         _mj("Windows-2", sustav="win32", procesor="INTEL(R) XEON(R) PLATINUM 8573C")]
-    L[0]["vnni"] = False
-    L[1]["vnni"] = None
-    assert cp.sazetak(L, REF)[1]                                      # bez zastavice: pada (kao run 50255358684)
-    md, greske = cp.sazetak(L, REF, samo_vnni=True)
+DUGI = " ".join(f"rijec{i}" for i in range(50))   # 50 različitih riječi (ponavljanje zbuni difflib)
+DVIJE_DRUGE = DUGI.replace("rijec7 ", "Koze ").replace("rijec31 ", "Goze ")   # 2 / 50 drukčije → 96 %
+
+
+def _bez_vnni(m, avx512=False):
+    m.update(vnni=False, avx512=avx512, procesor="AMD EPYC 7763 64-Core Processor")
+    return m
+
+
+def _s_vnni(m):
+    m.update(vnni=True, avx512=True)
+    return m
+
+
+def test_bez_vnni_smece_uvijek_pada():
+    """v1 na EPYC 7763 („tone, tone, …”, run 50255358684): pokrivenost se provjerava i na poslu bez VNNI-ja."""
+    L = [_s_vnni(_mj("Linux-1", tekst=DUGI)), _bez_vnni(_mj("Windows-1", sustav="win32", tekst="tone, " * 200))]
+    _, greske = cp.sazetak(L, DUGI)
+    assert any("Windows-1: pokrivenost" in g for g in greske)
+    assert any("Linux-1 ↔ Windows-1" in g and "drugi razred procesora" in g for g in greske)
+
+
+def test_drugi_razred_procesora_blaza_granica():
+    """v2 (run 50276718757): EPYC 7763 ↔ VNNI 96,2 % — pokoja riječ, prolazi granicu drugog razreda (93 %)."""
+    assert 0.93 < cp.slaganje(DUGI, DVIJE_DRUGE) < 0.97
+    L = [_s_vnni(_mj("Linux-1", tekst=DUGI)), _s_vnni(_mj("Linux-2", tekst=DUGI)),
+         _bez_vnni(_mj("Windows-1", sustav="win32", tekst=DVIJE_DRUGE)),
+         _bez_vnni(_mj("Windows-2", sustav="win32", tekst=DVIJE_DRUGE))]
+    md, greske = cp.sazetak(L, DUGI)
+    assert greske == [], greske
+    assert "Poslova bez VNNI-ja: 2 (AMD EPYC 7763 64-Core Processor)" in md
+
+
+def test_isti_razred_procesora_stroga_granica():
+    L = [_s_vnni(_mj("Linux-1", tekst=DUGI)), _s_vnni(_mj("Linux-2", tekst=DVIJE_DRUGE))]
+    _, greske = cp.sazetak(L, DUGI)
+    assert any("Linux-1 ↔ Linux-2" in g and "isti razred procesora" in g for g in greske)
+
+
+def test_razred_je_vnni_i_avx512():
+    """Bez VNNI-ja s AVX-512 (npr. Skylake) i bez AVX-512 (Zen 3) su drugi razredi: druge int8 jezgre."""
+    a = _bez_vnni(_mj("A"), avx512=True)
+    b = _bez_vnni(_mj("B"), avx512=False)
+    assert cp.razred(a) != cp.razred(b) and cp.razred(a) == (False, True)
+    _, greske = cp.sazetak([a | {"tekst": DUGI}, b | {"tekst": DVIJE_DRUGE}], DUGI)
     assert greske == []
-    assert "Poznato (izdanje v1, M21.2c1c)" in md and "- Linux-1: AMD EPYC 9V74, VNNI ne, pokrivenost 0 %" in md
-    assert "početak „tone, tone, tone, tone, tone, tone,”" in md
 
 
-def test_samo_vnni_i_dalje_provjerava_vnni_i_skidanje():
-    L = [_mj("Linux-1"), _mj("Windows-1", sustav="win32", tekst="")]
-    L[0]["vnni"] = False
-    L[0]["skidanje"]["mb"] = 10
-    _, greske = cp.sazetak(L, REF, samo_vnni=True)
-    assert any("Windows-1: pokrivenost" in g for g in greske)       # VNNI posao mora proći
-    assert any("Linux-1: skinuto 10 MB" in g for g in greske)       # skidanje svugdje
+def test_bez_ijednog_posla_bez_vnni_napise_ali_ne_pada():
+    md, greske = cp.sazetak([_s_vnni(_mj("Linux-1")), _s_vnni(_mj("Windows-1", sustav="win32"))], REF)
+    assert greske == []
+    assert "Poslova bez VNNI-ja: 0 — GitHub nije dao procesor bez VNNI-ja" in md
 
 
-def test_samo_vnni_bez_ijednog_vnni_posla_je_greska():
-    L = [_mj("Linux-1"), _mj("Linux-2")]
-    for m in L:
-        m["vnni"] = False
-    assert any("nijedan posao" in g for g in cp.sazetak(L, REF, samo_vnni=True)[1])
-
-
-def test_samo_vnni_samo_dok_je_izdanje_v1():
-    """Zastavica je privremena: novo izdanje (v2, M21.2c1c) mora proći i bez VNNI-ja."""
+def test_nema_vise_zastavice_samo_vnni():
+    """Zastavica `--samo-vnni` bila je samo za izdanje v1; v2 mora proći i bez VNNI-ja."""
     import canary
-    t = WF.read_text(encoding="utf-8")
-    if canary.IZDANJE == "canary-int8pc-v1":
-        assert "--samo-vnni" in t
-    else:
-        assert "--samo-vnni" not in t
+    assert canary.IZDANJE != "canary-int8pc-v1"
+    assert "--samo-vnni" not in WF.read_text(encoding="utf-8")
+    with pytest.raises(SystemExit):
+        cp.main(["sazetak", "--referenca", "x.json", "--samo-vnni"])
+    with pytest.raises(TypeError):
+        cp.sazetak([], REF, samo_vnni=True)

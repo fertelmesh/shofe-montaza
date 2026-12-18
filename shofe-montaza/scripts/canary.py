@@ -1,11 +1,14 @@
-"""Treći slušatelj za titl iz auta: NVIDIA Canary-1B-v2, int8 po kanalu (M21.2c1, 0.99.67; suma popisa 0.99.68).
+"""Treći slušatelj za titl iz auta: NVIDIA Canary-1B-v2, int8 po kanalu (M21.2c1, 0.99.67; izdanje v2 0.99.69).
 
 Mjerenje M21.2b (run 50224618271): u buci auta 10 dB, na zvuku koji whisper u proizvodu sluša (DPDFNet2 + 50 %
 izvornog), Canary od riječi koje ni whisper ni Parakeet ne čuju točno pogodi 33 %, WER 12,6 % (whisper 19,7,
 Parakeet 21,7), ~11,6 s po minuti zvuka na 4 vCPU, 1,37 GB. onnx-asr-ov int8 (po tenzoru) u buci ne napiše ništa,
 zato Shofe ima svoj izvoz: fp32 (istupakov/canary-1b-v2-onnx, revizija zakucana) → `quantize_dynamic(MatMul,
 per_channel=True)` u CI-ju (`.github/workflows/canary_izdanje.yml`), provjeren kroz OVAJ kod na skupu m21_1b3 i
-objavljen kao datoteke izdanja `canary-int8pc-v1` na GitHubu, uz SHA256SUMS, LICENSE (CC BY 4.0) i README.
+objavljen kao datoteke izdanja na GitHubu, uz SHA256SUMS, LICENSE (CC BY 4.0) i README. Od 0.99.69 izdanje
+`canary-int8pc-v2`: težine u 7 bita (`reduce_range`) — v1 (puni int8) je na procesoru bez VNNI-ja (AMD Zen 3,
+Intel prije Ice Lakea) pisao „tone, tone, …” jer onnxruntime U8S8 tamo zasiti zbroj u int16 (PR #285); v2 je prije
+objave provjeren na 5 runnera s VNNI-jem i bez njega (PR #286).
 
 Model se ne skida sam (velik je): samo `python doctor.py --preuzmi canary`. Montaža ga još ne koristi (M21.2c2:
 oznaka `[Canary: …]` u koraku 7 na putu „govor u buci”). Bez njega sve radi kao prije.
@@ -29,14 +32,16 @@ from pathlib import Path
 
 SR = 16000
 KOMAD = 30              # s: najdulji komad za naredbeni redak
-IZDANJE = "canary-int8pc-v1"
+IZDANJE = "canary-int8pc-v2"
 REPO = "fertelmesh/shofe-montaza"
 URL = f"https://github.com/{REPO}/releases/download/{IZDANJE}"
 POPIS = "SHA256SUMS"
-# kontrolna suma datoteke SHA256SUMS objavljenog izdanja (kao poluglas_bert.SHA256): izdanje objavio run
-# 50247545985 (`canary_izdanje.yml` s main, b58b7d7, provjera kroz ovaj kod: oba krivo → točno 63 / 193, tekst
-# 100 % isti kao M21.2b); kopija popisa u tests/fixtures/canary/SHA256SUMS. Drugi popis na istom tagu = odbijeno.
-POPIS_SHA256 = "63e08ab0d9932a1509f99bdef83e01ae865634d2c4c1a4051c9938be08410d4c"
+# kontrolna suma datoteke SHA256SUMS objavljenog izdanja (kao poluglas_bert.SHA256): izdanje v2 objavio run
+# 50296635074 (`canary_izdanje.yml` s main, cec2c92, težine u 7 bita; provjera kroz ovaj kod na 5 runnera: AMD EPYC
+# 7763 bez VNNI-ja ×3 oba krivo → točno 66 / 193, WER 13,1 %; EPYC 9V74 i Xeon 6973P-C s VNNI-jem 59 / 193, WER
+# 13,4 %; tekst ≥ 96,2 % isti); kopija popisa u tests/fixtures/canary/SHA256SUMS. Drugi popis na istom tagu =
+# odbijeno. (v1, 0.99.67–0.99.68: 63e08ab0…0d4c — bez VNNI-ja „tone, tone, …”.)
+POPIS_SHA256 = "6c2304693532cc178264e9443c4c3cebc9048c003258d137b80c8f634fea2fa1"
 ONNX_ASR_IME = "nemo-canary-1b-v2"
 KVANT = "int8pc"        # onnx-asr traži `<dio>-model.<kvantizacija>.onnx`
 NUZNE = ("config.json", "vocab.txt", f"encoder-model.{KVANT}.onnx", f"decoder-model.{KVANT}.onnx")
@@ -106,13 +111,24 @@ def velicina(d=None):
     return sum((m / ime).stat().st_size for ime in popis if (m / ime).is_file())
 
 
+def stara_izdanja(d=None):
+    """Mape starih izdanja uz trenutno (v1 do 0.99.68: bez VNNI-ja piše „tone, tone, …”) — samo zauzimaju mjesto."""
+    m = mapa_modela(d)
+    if not m.parent.is_dir():
+        return []
+    return sorted(p for p in m.parent.glob("canary-int8pc-v*") if p.is_dir() and p.name != IZDANJE)
+
+
 def stanje(d=None):
     """(ok, poruka) za doctor.py. Bez modela nije greška: sve radi kao prije."""
+    stara = stara_izdanja(d)
+    napomena = ("" if not stara else
+                f"; staro izdanje možeš obrisati (ne koristi se): {', '.join(str(s) for s in stara)}")
     if ima_model(d):
         return True, (f"Canary-1B-v2 int8 {velicina(d) / 1e6:.0f} MB ({mapa_modela(d)}) — treći slušatelj za titl "
-                      "iz auta (montaža ga još ne koristi)")
+                      "iz auta (montaža ga još ne koristi)" + napomena)
     return False, (f"Canary nije preuzet (~{VELICINA_MB / 1000:.1f} GB; `python doctor.py --preuzmi canary`) — "
-                   "zasad ne treba, montaža radi i bez njega")
+                   "zasad ne treba, montaža radi i bez njega" + napomena)
 
 
 # --- preuzimanje -----------------------------------------------------------------------------------------------
