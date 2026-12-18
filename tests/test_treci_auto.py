@@ -273,11 +273,16 @@ def test_ocjena_razlikuje_zvuk():
     assert "canary-fp32 (mijes)" in ta.tablica([f, m])
 
 
-def test_workflow_m21_2a_zadano():
+def test_workflow_m21_2b_zadano():
+    """M21.2a je zadano mjerio fp32 na `filtar` i `mijes`; M21.2b zadano int8 po kanalu (oba načina) na `mijes`,
+    a na istom stroju i fp32 (omjer brzine). M21.2a ponovo: ulazi modeli / zvukovi."""
     wf = (KORIJEN / ".github" / "workflows" / "slusatelji_auto.yml").read_text(encoding="utf-8")
     assert "inputs.skup || 'm21_1b3'" in wf
-    assert """fromJSON(inputs.zvukovi || '["filtar","mijes"]')""" in wf
-    assert """fromJSON(inputs.modeli || '["canary-fp32"]')""" in wf
+    assert """fromJSON(inputs.zvukovi || '["mijes"]')""" in wf
+    assert """fromJSON(inputs.modeli || '["canary-int8pc","canary-int8pc-koder"]')""" in wf
+    assert "startsWith(matrix.model, 'canary-int8pc')" in wf
+    assert "--model canary-fp32 --zvuk ${{ matrix.zvuk }} --niti 4 --izlaz treci_fp32.json" in wf
+    assert "treci.json $usporedba" in wf
     assert "--zvuk ${{ matrix.zvuk }}" in wf and '"$SKUP/skup_${{ matrix.uvjet }}.json"' in wf
     assert (KORIJEN / "tests" / "fixtures" / "ispravak_buka" / "m21_1b3" / "skup_buka.json").exists()
     assert set(ta.ZVUKOVI) == {"filtar", "mijes"}
@@ -313,3 +318,169 @@ def test_m21_2a_rezultat():
                for r in sirovo["reelovi"].values())
     filtar = _mjereno("m21_2a/canary_fp32_filtar_buka.json")
     assert all("u_buci" not in r["priprema"] for r in filtar["reelovi"].values())
+
+
+# --- M21.2b: Canary int8 po kanalu iz fp32 ----------------------------------------------------------------------
+
+def _mali_canary(mapa, vanjski=True):
+    """Mapa kao fp32 izvoz istupakov: `encoder-model.onnx` s vanjskim podacima (pravi koder > 2 GB),
+    `decoder-model.onnx`, config.json, vocab.txt — dva MatMul-a po dijelu, stupci različitih raspona (po kanalu)."""
+    import onnx
+    from onnx import TensorProto, helper, numpy_helper
+    mapa.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(3)
+    for dio, (a, b, c) in {"encoder": (48, 32, 24), "decoder": (24, 16, 8)}.items():
+        w1 = (rng.normal(size=(a, b)) * np.geomspace(0.01, 4, b)).astype(np.float32)
+        w2 = rng.normal(size=(b, c)).astype(np.float32)
+        g = helper.make_graph(
+            [helper.make_node("MatMul", ["x", "w1"], ["h"]), helper.make_node("Relu", ["h"], ["r"]),
+             helper.make_node("MatMul", ["r", "w2"], ["y"])], dio,
+            [helper.make_tensor_value_info("x", TensorProto.FLOAT, ["n", a])],
+            [helper.make_tensor_value_info("y", TensorProto.FLOAT, ["n", c])],
+            [numpy_helper.from_array(w1, "w1"), numpy_helper.from_array(w2, "w2")])
+        m = helper.make_model(g, opset_imports=[helper.make_opsetid("", 17)], ir_version=9)
+        put = mapa / f"{dio}-model.onnx"
+        if vanjski:
+            onnx.save_model(m, str(put), save_as_external_data=True, all_tensors_to_one_file=True,
+                            location=put.name + ".data", size_threshold=0)
+        else:
+            onnx.save_model(m, str(put))
+    (mapa / "config.json").write_text('{"model_type": "nemo-conformer-aed"}', encoding="utf-8")
+    (mapa / "vocab.txt").write_text("<unk> 0\n", encoding="utf-8")
+
+
+def _izlaz(put, n):
+    import onnxruntime as rt
+    s = rt.InferenceSession(str(put), providers=["CPUExecutionProvider"])
+    x = np.random.default_rng(7).normal(size=(5, n)).astype(np.float32)
+    return s.run(None, {"x": x})[0]
+
+
+@pytest.mark.parametrize("model", ["canary-int8pc", "canary-int8pc-koder"])
+def test_kvantiziraj_canary_po_kanalu(tmp_path, model):
+    import onnx
+    fp32, cilj = tmp_path / "fp32", tmp_path / "int8pc"
+    _mali_canary(fp32)
+    dijelovi = ta.MODELI[model]["dijelovi"]
+    info = ta.kvantiziraj_canary(fp32, cilj, dijelovi, ispis=lambda *a, **k: None)
+    assert set(info) == {"encoder", "decoder"}
+    # onnx-asr nađe točno jednu datoteku po dijelu za kvantizaciju „int8pc” (isti obrazac kao Canary AED)
+    from onnx_asr.models.nemo import NemoConformerAED
+    for kljuc, obrazac in NemoConformerAED._get_model_files(ta.KVANT).items():
+        assert len(list(cilj.glob(obrazac))) == 1, (kljuc, obrazac)
+    for dio, n in (("encoder", 48), ("decoder", 24)):
+        put = cilj / f"{dio}-model.int8pc.onnx"
+        q = onnx.load(str(put))
+        vrste = [c.op_type for c in q.graph.node]
+        y, y0 = _izlaz(put, n), _izlaz(fp32 / f"{dio}-model.onnx", n)
+        if dio in dijelovi:
+            assert info[dio]["nacin"] == "int8 po kanalu"
+            assert "MatMulInteger" in vrste and "MatMul" not in vrste
+            skale = {i.name: list(i.dims) for i in q.graph.initializer if i.name.endswith("_scale")}
+            assert skale == {"w1_scale": [32 if dio == "encoder" else 16], "w2_scale": [24 if dio == "encoder" else 8]}
+            assert np.abs(y - y0).max() < 0.05 * np.abs(y0).max()        # int8: blizu, ne isto
+            assert not np.array_equal(y, y0)
+        else:
+            assert info[dio]["nacin"] == "fp32" and vrste == ["MatMul", "Relu", "MatMul"]
+            np.testing.assert_array_equal(y, y0)
+        assert info[dio]["bajtova"] > 0
+    assert json.loads((cilj / "kvantizacija.json").read_text(encoding="utf-8")) == info
+    assert (cilj / "vocab.txt").exists() and (cilj / "config.json").exists()
+
+
+def test_kvantiziraj_canary_ponovo_i_bez_vanjskih(tmp_path):
+    """Drugi put preko iste mape (prekinut posao) i dekoder bez vanjskih podataka — bez ostataka i grešaka."""
+    fp32, cilj = tmp_path / "fp32", tmp_path / "int8pc"
+    _mali_canary(fp32, vanjski=False)
+    tiho = dict(ispis=lambda *a, **k: None)
+    ta.kvantiziraj_canary(fp32, cilj, ("encoder",), **tiho)
+    info = ta.kvantiziraj_canary(fp32, cilj, ("encoder",), **tiho)
+    assert info["encoder"]["nacin"] == "int8 po kanalu" and info["decoder"]["nacin"] == "fp32"
+    assert not (cilj / "decoder-model.onnx.data").exists()
+    np.testing.assert_array_equal(_izlaz(cilj / "decoder-model.int8pc.onnx", 24),
+                                  _izlaz(fp32 / "decoder-model.onnx", 24))
+    with pytest.raises(ValueError):
+        ta.kvantiziraj_canary(fp32, cilj, ("joint",), **tiho)
+
+
+def test_ucitaj_int8pc_kvantizira_jednom(tmp_path, monkeypatch):
+    import types
+    poziva = {"skini": 0, "kvant": [], "load": []}
+
+    def skini(mapa=None):
+        assert Path(mapa) == tmp_path / "modeli"
+        poziva["skini"] += 1
+        return tmp_path / "fp32", "abc123"
+
+    def kvant(fp32, cilj, dijelovi, ispis=print):
+        poziva["kvant"].append(tuple(dijelovi))
+        Path(cilj).mkdir(parents=True, exist_ok=True)
+        info = {"encoder": {"nacin": "int8 po kanalu"}, "decoder": {"nacin": "fp32"}}
+        (Path(cilj) / "kvantizacija.json").write_text(json.dumps(info), encoding="utf-8")
+        return info
+
+    class Asr:
+        def recognize(self, x, sample_rate, language):
+            assert sample_rate == ta.SR and language == "hr"
+            return " dobar dan "
+
+    def load_model(ime, path=None, quantization=None, sess_options=None):
+        poziva["load"].append((ime, Path(path), quantization, sess_options.intra_op_num_threads))
+        return Asr()
+    monkeypatch.setattr(ta, "skini_canary_fp32", skini)
+    monkeypatch.setattr(ta, "kvantiziraj_canary", kvant)
+    monkeypatch.setitem(sys.modules, "onnx_asr", types.SimpleNamespace(load_model=load_model))
+    f = ta.ucitaj("canary-int8pc-koder", tmp_path / "modeli", niti=3)
+    assert f(np.zeros(ta.SR, np.float32)) == "dobar dan"
+    assert f.info["revizija"] == "abc123" and f.info["dijelovi"]["encoder"]["nacin"] == "int8 po kanalu"
+    g = ta.ucitaj("canary-int8pc-koder", tmp_path / "modeli", niti=3)          # drugi put: bez skidanja
+    assert poziva["skini"] == 1 and poziva["kvant"] == [("encoder",)]
+    assert "revizija" not in g.info and g.info["dijelovi"]["decoder"]["nacin"] == "fp32"
+    assert poziva["load"] == [("nemo-canary-1b-v2", tmp_path / "modeli" / "canary-int8pc-koder", "int8pc", 3)] * 2
+
+
+def test_mjeri_zapise_kvantizaciju_i_brzinu(tmp_path):
+    skup = {"reel_reel1": {"referenca": "Jedan dva.", "izvor": "test",
+                           "odsjecci": [{"id": 1, "od": 1.0, "do": 2.0}]}}
+    d = tmp_path / "reel" / "reel1"
+    d.mkdir(parents=True)
+    (d / "referenca.json").write_text(json.dumps({"recenice": [{"t": "Jedan dva."}]}), encoding="utf-8")
+    mp.pisi_wav(d / "govor.wav", np.zeros(ta.SR * 4, np.float32))
+
+    def prepoznaj(x):
+        return "jedan dva"
+    prepoznaj.info = {"dijelovi": {"encoder": {"nacin": "int8 po kanalu"}}}
+    r = ta.mjeri(skup, tmp_path, "canary-int8pc", prepoznaj=prepoznaj, ispis=lambda *a, **k: None)
+    assert r["kvantizacija"]["dijelovi"]["encoder"]["nacin"] == "int8 po kanalu"
+    assert "kvantizacija" not in ta.mjeri(skup, tmp_path, "canary", prepoznaj=lambda x: "x",
+                                          ispis=lambda *a, **k: None)
+    sk = _skup("buka")
+    md = ta.tablica([ta.ocijeni(sk, {"model": "canary-int8pc", "zvuk": "mijes", "s_po_minuti": 7.5,
+                                     "ucitavanje_s": 2.0,
+                                     "reelovi": {i: {"tekst": rr["referenca"]} for i, rr in sk.items()}})])
+    assert "| s po minuti zvuka (učitavanje) | 7.5 (2.0 s) |" in md and md.count("s po minuti zvuka") == 1
+
+
+def test_m21_2b_rezultat():
+    """M21.2b (PR #283, run 50224618271, isti stroj za int8 po kanalu i fp32): Canary int8 po kanalu na zvuku `mijes`
+    prolazi kao fp32 — od riječi koje oba motora čuju krivo točno 63 / 193 = 33 %, WER 12,6 % (fp32 13,5), šum 4,1 /
+    min (Parakeet 8,5); 11,6 s po minuti zvuka prema fp32 17,6 na istom stroju (−34 %), cilj ~9 nije dosegnut.
+    Samo koder int8 (dekoder fp32) isti tekst i brzina (11,1) → kvantizirani dekoder ne šteti."""
+    skup = json.loads((KORIJEN / "tests" / "fixtures" / "ispravak_buka" / "m21_1b3" / "skup_buka.json")
+                      .read_text(encoding="utf-8"))
+    pc = ta.ocijeni(skup, _mjereno("m21_2b/canary_int8pc_mijes_buka.json"))
+    ko = ta.ocijeni(skup, _mjereno("m21_2b/canary_int8pc_koder_mijes_buka.json"))
+    fp = ta.ocijeni(skup, _mjereno("m21_2a/canary_fp32_mijes_buka.json"))
+    for r in (pc, ko):
+        assert r["prolazi"] and r["oba_krivo"]["treci_tocno"] == 63 and r["oba_krivo"]["rijeci"] == 193
+        assert r["wer"]["treći"] < fp["wer"]["treći"] + 0.005 and r["wer"]["treći"] < 0.13
+        assert r["zbroj"]["treći krivo gdje whisper točno"] <= fp["zbroj"]["treći krivo gdje whisper točno"]
+    assert pc["model"] == "canary-int8pc (mijes)"
+    sirovo = _mjereno("m21_2b/canary_int8pc_mijes_buka.json")
+    k = sirovo["kvantizacija"]
+    assert k["revizija"].startswith("dde2d") and {d["nacin"] for d in k["dijelovi"].values()} == {"int8 po kanalu"}
+    assert sum(d["bajtova"] for d in k["dijelovi"].values()) < 1.5e9           # fp32 ~4 GB
+    assert 10 < sirovo["s_po_minuti"] < 13 and sirovo["niti"] == 4
+    # sesija (bez skidanja i kvantizacije) se učita za par sekundi
+    assert sirovo["ucitavanje_s"] - k["skidanje_s"] - sum(d["s"] for d in k["dijelovi"].values()) < 5
+    assert _mjereno("m21_2b/canary_int8pc_koder_mijes_buka.json")["kvantizacija"]["dijelovi"]["decoder"]["nacin"] == "fp32"

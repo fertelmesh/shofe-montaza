@@ -13,8 +13,12 @@ Kandidati (ODLUKE 2026-12-17, M20.4b / M21.1a):
   canary    NVIDIA Canary-1B-v2 (CC-BY-4.0), onnx-asr int8 — `treci_slusatelj.MODELI`
   canary-fp32  isti model bez kvantizacije (int8 u buci auta ne napiše ništa — provjera je li to model ili int8)
   large-v3  OpenAI whisper large-v3 (MIT), faster-whisper int8, beam 5, bez upita i bez prethodnog teksta
+  canary-int8pc        M21.2b: Canary int8 PO KANALU iz fp32 (MatMul, `quantize_dynamic(per_channel=True)` kao
+                       poluglas), koder i dekoder — kvantizira se jednom u `--mapa`/<model> (`kvantiziraj_canary`)
+  canary-int8pc-koder  isto, samo koder (dekoder fp32) — je li za tekst kriv kvantizirani dekoder
 
-  python tests/treci_auto.py mjeri SKUP KORIJEN --model canary|canary-fp32|large-v3 [--zvuk filtar|mijes]
+  python tests/treci_auto.py mjeri SKUP KORIJEN --model canary|canary-fp32|canary-int8pc|canary-int8pc-koder|large-v3
+                                  [--zvuk filtar|mijes]
                                   [--niti 4] --izlaz treci.json
       KORIJEN = mapa s reel/reelN i isto/reelN (ključ skupa `reel_reel1` → KORIJEN/reel/reel1/govor.wav)
       --zvuk filtar (zadano, M21.1a): zvuk nakon `pripremi_zvuk` (filtar niskih) — whisper i Parakeet do 0.99.62.
@@ -47,7 +51,84 @@ MODELI = {
                     "opis": "Canary-1B-v2 fp32 (NVIDIA, CC-BY-4.0), onnx-asr"},
     "large-v3": {"vrsta": "whisper", "ime": "large-v3",
                  "opis": "Whisper large-v3 (OpenAI, MIT), faster-whisper int8, beam 5"},
+    # M21.2b: int8 PO KANALU iz fp32 (kao poluglas M17.2d2b) — onnx-asr int8 je po tenzoru i u buci ne piše ništa
+    "canary-int8pc": {"vrsta": "canary-int8pc", "ime": "nemo-canary-1b-v2", "dijelovi": ("encoder", "decoder"),
+                      "opis": "Canary-1B-v2 int8 po kanalu (koder + dekoder, MatMul), onnx-asr"},
+    "canary-int8pc-koder": {"vrsta": "canary-int8pc", "ime": "nemo-canary-1b-v2", "dijelovi": ("encoder",),
+                            "opis": "Canary-1B-v2 int8 po kanalu samo koder (dekoder fp32), onnx-asr"},
 }
+CANARY_REPO = "istupakov/canary-1b-v2-onnx"
+CANARY_DIJELOVI = ("encoder", "decoder")
+KVANT = "int8pc"         # onnx-asr traži `<dio>-model?<kvantizacija>.onnx` → `encoder-model.int8pc.onnx`
+
+
+def skini_canary_fp32(mapa=None):
+    """fp32 izvoz istupakov (~4 GB; koder s vanjskim podacima) u `mapa/canary-fp32` kao PRAVE datoteke
+    (`local_dir`): predmemorija HuggingFacea drži simboličke poveznice, a onnx vanjske podatke kroz poveznicu odbija
+    (PR #283, prvi pokret). Ponovni poziv ne skida ono što već postoji. Isto čita i `canary-fp32` (M21.2b: fp32 i
+    int8 po kanalu na istom stroju iz istih datoteka). → (mapa, revizija ili None)."""
+    from huggingface_hub import HfApi, snapshot_download
+    obrasci = ["config.json", "config.yaml", "vocab.txt"] + [f"{d}-model.onnx*" for d in CANARY_DIJELOVI]
+    cilj = Path(mapa or "slusatelji_modeli") / "canary-fp32"
+    snapshot_download(CANARY_REPO, allow_patterns=obrasci, local_dir=cilj)
+    try:
+        revizija = HfApi().model_info(CANARY_REPO).sha
+    except Exception:  # noqa: BLE001 — revizija je samo zapis
+        revizija = None
+    return cilj, revizija
+
+
+def _kopiraj(izvor, cilj):
+    """Prava kopija (predmemorija HuggingFacea ima simboličke poveznice; onnx odbija vanjske podatke s više tvrdih
+    poveznica kao mogući napad, pa ni `os.link`)."""
+    import shutil
+    Path(cilj).unlink(missing_ok=True)       # ponovo preko iste mape (prekinut posao): stara kopija
+    shutil.copyfile(izvor, cilj)
+
+
+def kvantiziraj_canary(fp32, cilj, dijelovi=CANARY_DIJELOVI, ispis=print):
+    """fp32 mapa onnx-asr (config.json, vocab.txt, `<dio>-model.onnx` [+ `.onnx.data`]) → `cilj` s
+    `<dio>-model.int8pc.onnx` za svaki dio Canaryja: dijelovi iz `dijelovi` MatMul int8 PO KANALU
+    (`quantize_dynamic(per_channel=True)`, kao poluglas), ostali fp32 pod istim imenom (onnx-asr traži oba s istom
+    kvantizacijom; vanjski podaci ostaju pod izvornim imenom na koje model pokazuje). Vanjski podaci i za izlaz
+    (koder fp32 > 2 GB). → podaci {dio: {nacin, bajtova, s}}."""
+    from onnxruntime.quantization import QuantType, quantize_dynamic
+    fp32, cilj = Path(fp32), Path(cilj)
+    nepoznati = set(dijelovi) - set(CANARY_DIJELOVI)
+    if nepoznati:
+        raise ValueError(f"nepoznati dijelovi Canaryja: {sorted(nepoznati)}")
+    for d in dijelovi:
+        for p in (fp32 / f"{d}-model.onnx", fp32 / f"{d}-model.onnx.data"):
+            if p.is_symlink():
+                raise ValueError(f"{p}: simbolička poveznica (predmemorija HuggingFacea?) — onnx takve vanjske "
+                                 "podatke odbija; skini s `local_dir` (skini_canary_fp32)")
+    cilj.mkdir(parents=True, exist_ok=True)
+    for ime in ("config.json", "vocab.txt"):
+        if (fp32 / ime).exists():
+            _kopiraj(fp32 / ime, cilj / ime)
+    info = {}
+    for d in CANARY_DIJELOVI:
+        izvor, izlaz = fp32 / f"{d}-model.onnx", cilj / f"{d}-model.{KVANT}.onnx"
+        for stari in (izlaz, izlaz.with_name(izlaz.name + ".data")):
+            stari.unlink(missing_ok=True)
+        t = time.perf_counter()
+        if d in dijelovi:
+            quantize_dynamic(str(izvor), str(izlaz), op_types_to_quantize=["MatMul"], per_channel=True,
+                             weight_type=QuantType.QInt8, use_external_data_format=True)
+            nacin = "int8 po kanalu"
+            datoteke = [izlaz, izlaz.with_name(izlaz.name + ".data")]
+        else:
+            _kopiraj(izvor, izlaz)
+            podaci = izvor.with_name(izvor.name + ".data")
+            if podaci.exists():
+                _kopiraj(podaci, cilj / podaci.name)
+            nacin = "fp32"
+            datoteke = [izlaz, cilj / podaci.name]
+        info[d] = {"nacin": nacin, "bajtova": sum(p.stat().st_size for p in datoteke if p.exists()),
+                   "s": round(time.perf_counter() - t, 1)}
+        ispis(f"Canary {d}: {nacin}, {info[d]['bajtova'] / 1e6:.0f} MB, {info[d]['s']} s", flush=True)
+    (cilj / "kvantizacija.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
+    return info
 NAJDULJE_KOMAD = 30.0
 SPOJI_STANKU = 1.0      # susjedni zadržani odsječci s manjom stankom su jedan komad (isti kontekst kao u videu)
 RUB = 0.15              # zvuk oko komada (odsječci plan.py su na rubu riječi)
@@ -58,12 +139,34 @@ OBA_KRIVO = ("oba motora isto", "oba krivo")
 def ucitaj(model, mapa=None, niti=4):
     """→ funkcija(zvuk float32 16 kHz) → tekst."""
     m = MODELI[model]
+    if m["vrsta"] == "canary-int8pc":     # M21.2b: kvantizira se jednom iz fp32 u `mapa/<model>`
+        import onnx_asr
+        import onnxruntime as rt
+        cilj = Path(mapa or "slusatelji_modeli") / model
+        gotovo = cilj / "kvantizacija.json"
+        info = {}
+        if not gotovo.exists():
+            t = time.perf_counter()
+            fp32, revizija = skini_canary_fp32(mapa)
+            info = {"revizija": revizija, "skidanje_s": round(time.perf_counter() - t, 1)}
+            info["dijelovi"] = kvantiziraj_canary(fp32, cilj, m["dijelovi"])
+        else:
+            info["dijelovi"] = json.loads(gotovo.read_text(encoding="utf-8"))
+        so = rt.SessionOptions()
+        so.intra_op_num_threads = niti
+        asr = onnx_asr.load_model(m["ime"], path=cilj, quantization=KVANT, sess_options=so)
+
+        def prepoznaj(x):
+            return str(asr.recognize(x, sample_rate=SR, language="hr")).strip()
+        prepoznaj.info = info
+        return prepoznaj
     if m["vrsta"] == "canary-fp32":       # int8 (per-tensor) u buci auta napiše prazno / „O, o, o …” (M21.1a)
         import onnx_asr
         import onnxruntime as rt
         so = rt.SessionOptions()
         so.intra_op_num_threads = niti
-        asr = onnx_asr.load_model(m["ime"], sess_options=so)
+        fp32, _ = skini_canary_fp32(mapa)          # M21.2b: iste prave datoteke iz kojih se kvantizira
+        asr = onnx_asr.load_model(m["ime"], path=fp32, sess_options=so)
 
         def prepoznaj(x):
             return str(asr.recognize(x, sample_rate=SR, language="hr")).strip()
@@ -185,6 +288,7 @@ def mjeri(skup, korijen, model, mapa=None, niti=4, ispis=print, prepoznaj=None, 
               flush=True)
     return {"model": model, "opis": MODELI[model]["opis"], "zvuk": zvuk,
             "izvor": next(iter(skup.values())).get("izvor"),
+            **({"kvantizacija": prepoznaj.info} if getattr(prepoznaj, "info", None) else {}),
             "ucitavanje_s": round(ucit, 1), "sekundi": round(sek, 1), "minuta_zvuka": round(ukupno / 60, 2),
             "s_po_minuti": round(sek / max(ukupno / 60, 1e-6), 2), "niti": niti, "reelovi": reelovi}
 
