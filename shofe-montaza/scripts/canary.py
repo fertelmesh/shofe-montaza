@@ -10,8 +10,10 @@ objavljen kao datoteke izdanja na GitHubu, uz SHA256SUMS, LICENSE (CC BY 4.0) i 
 Intel prije Ice Lakea) pisao „tone, tone, …” jer onnxruntime U8S8 tamo zasiti zbroj u int16 (PR #285); v2 je prije
 objave provjeren na 5 runnera s VNNI-jem i bez njega (PR #286).
 
-Model se ne skida sam (velik je): samo `python doctor.py --preuzmi canary`. Montaža ga još ne koristi (M21.2c2:
-oznaka `[Canary: …]` u koraku 7 na putu „govor u buci”). Bez njega sve radi kao prije.
+Model se ne skida sam (velik je): samo `python doctor.py --preuzmi canary`. Montaža ga ne koristi: oznaka
+`[Canary: …]` u koraku 7 na putu „govor u buci” (M21.2c2a, tests/canary_oznake.py, 4 + 4 Opus agenta na skupu
+m21_1b3) smanji titl iz auta nakon Claudea za samo ~0,4–0,8 krive riječi u minuti (prag 1 / min). Bez njega sve
+radi kao prije.
 
   python canary.py                   stanje modela
   python canary.py snimka.wav|mp4    tekst snimke (hrvatski) [--od S --do S] [--niti N] [--mjeri m.json]
