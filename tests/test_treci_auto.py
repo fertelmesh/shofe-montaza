@@ -274,12 +274,13 @@ def test_ocjena_razlikuje_zvuk():
 
 
 def test_workflow_m21_2b_zadano():
-    """M21.2a je zadano mjerio fp32 na `filtar` i `mijes`; M21.2b zadano int8 po kanalu (oba načina) na `mijes`,
-    a na istom stroju i fp32 (omjer brzine). M21.2a ponovo: ulazi modeli / zvukovi."""
+    """M21.2a je zadano mjerio fp32 na `filtar` i `mijes`; M21.2b int8 po kanalu (oba načina) na `mijes`, a na
+    istom stroju i fp32 (omjer brzine); M21.2c2a zadano model iz proizvoda (izdanje v2). Ulazi modeli / zvukovi."""
     wf = (KORIJEN / ".github" / "workflows" / "slusatelji_auto.yml").read_text(encoding="utf-8")
     assert "inputs.skup || 'm21_1b3'" in wf
     assert """fromJSON(inputs.zvukovi || '["mijes"]')""" in wf
-    assert """fromJSON(inputs.modeli || '["canary-int8pc","canary-int8pc-koder"]')""" in wf
+    assert """fromJSON(inputs.modeli || '["canary-v2"]')""" in wf
+    assert "canary-int8pc-koder, canary-v2" in wf
     assert "startsWith(matrix.model, 'canary-int8pc')" in wf
     assert "--model canary-fp32 --zvuk ${{ matrix.zvuk }} --niti 4 --izlaz treci_fp32.json" in wf
     assert "treci.json $usporedba" in wf
@@ -544,3 +545,43 @@ def test_kvantiziraj_canary_u8(tmp_path):
     assert np.abs(y - y0).max() < 0.05 * np.abs(y0).max()
     with pytest.raises(ValueError):
         ta.kvantiziraj_canary(fp32, cilj, ("encoder",), ispis=lambda *a, **k: None, tezine="s4")
+
+
+def test_canary_v2_je_model_proizvoda(monkeypatch, tmp_path):
+    """M21.2c2a: `canary-v2` skine izdanje kroz `canary.ensure_model` (u `--mapa`) i prepoznaje kroz
+    `canary.ucitaj` — isti kod i iste datoteke kao proizvod 0.99.69+; zapis izdanja u rezultatu."""
+    import canary
+    pozivi = {}
+
+    def ensure(d=None, ispis=print, **kw):
+        pozivi["ensure"] = Path(d)
+        return Path(d) / canary.IZDANJE
+
+    def ucitaj(mapa=None, niti=None):
+        pozivi["ucitaj"] = (Path(mapa), niti)
+        return lambda x: "Dobar dan."
+    monkeypatch.setattr(canary, "ensure_model", ensure)
+    monkeypatch.setattr(canary, "ucitaj", ucitaj)
+    p = ta.ucitaj("canary-v2", tmp_path, niti=3)
+    assert pozivi["ensure"] == tmp_path and pozivi["ucitaj"] == (tmp_path / canary.IZDANJE, 3)
+    assert p(None) == "Dobar dan." and p.info["izdanje"] == canary.IZDANJE == "canary-int8pc-v2"
+    assert "canary-int8pc-v2" in ta.MODELI["canary-v2"]["opis"]
+
+
+def test_mjeri_zapise_tekst_po_komadu(monkeypatch, tmp_path):
+    """M21.2c2a: uz tekst reela i komadi (od, do, tekst) — oznaka `[Canary: …]` pripada odsječcima svog komada."""
+    import numpy as np
+    skup = {"reel_reel1": {"referenca": "a b", "izvor": "x",
+                           "odsjecci": [{"id": 1, "od": 0.5, "do": 2.0}, {"id": 2, "od": 2.2, "do": 3.0},
+                                        {"id": 3, "od": 6.0, "do": 7.0}]}}
+    d = tmp_path / "reel" / "reel1"
+    d.mkdir(parents=True)
+    (d / "referenca.json").write_text(json.dumps({"recenice": [{"t": "a b"}]}), encoding="utf-8")
+    monkeypatch.setattr(ta, "zvuk_kao_proizvod", lambda wav, ispis=print, zvuk="filtar":
+                        (np.zeros(8 * ta.SR, np.float32), {}))
+    teksti = iter(["Prvi komad.", "Drugi."])
+    r = ta.mjeri(skup, tmp_path, "canary-v2", prepoznaj=lambda x: next(teksti), ispis=lambda *a, **k: None)
+    k = r["reelovi"]["reel_reel1"]["komadi"]
+    assert [x["tekst"] for x in k] == ["Prvi komad.", "Drugi."]
+    assert k[0]["od"] < 0.5 < 3.0 < k[0]["do"] <= 6.0 - 0.1 and k[1]["od"] < 6.0 < 7.0 < k[1]["do"]
+    assert r["reelovi"]["reel_reel1"]["tekst"] == "Prvi komad. Drugi."

@@ -26,3 +26,10 @@ test CC BY 4.0 + DEMAND TCAR 10 dB, isti zvuk kao run 49920462302), zvuk priprem
 
     python tests/treci_auto.py ocijeni tests/fixtures/ispravak_buka/m21_1b3/skup_buka.json \
         tests/fixtures/treci_auto/m21_2a/canary_fp32_filtar_buka.json tests/fixtures/treci_auto/m21_2a/canary_fp32_mijes_buka.json
+
+## M21.2c2a — izdanje `canary-int8pc-v2` (proizvod) na skupu `m21_1b3`
+
+`m21_2c2a/canary_v2_mijes_buka.json`: `treci_auto.py mjeri --model canary-v2 --zvuk mijes` (isti kod i datoteke kao
+`canary.py` 0.99.69), s tekstom po komadu (`komadi`) za oznake `[Canary: …]`; `slusatelji_auto.yml` run 50312870486,
+Xeon 6975P-C (VNNI), 4 vCPU: WER 13,4 % (whisper 19,7, Parakeet 21,7), oba krivo → Canary točno 59 / 193 = 31 %,
+šum 4,2 / min (Parakeet 8,5), 10,7 s po minuti zvuka.

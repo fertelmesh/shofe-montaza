@@ -722,7 +722,8 @@ VRSTE_RAZREDA = (
     ("pokvareno", "Claude je promijenio riječ koja je bila točna"),
 )
 PARAKEET_STUPCI = ("Parakeet točno", "oba motora krivo isto", "Parakeet drukčije krivo")
-_OZNAKA_PK = re.compile(r"\[Parakeet: (.*?)\]\s*$")
+# M21.2c2a: iza oznake Parakeeta smije doći oznaka Canaryja (`[Canary: …]`)
+_OZNAKA_PK = re.compile(r"\[Parakeet: (.*?)\](?=\s*(?:\[|$))")
 _PAR_PK = re.compile(r"„(.*?)” → „(.*?)”")
 _RED_TXT = re.compile(r"^\s*(X\s+)?#(\d+)\s")
 
