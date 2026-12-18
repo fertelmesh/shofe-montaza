@@ -16,6 +16,8 @@ Kandidati (ODLUKE 2026-12-17, M20.4b / M21.1a):
   canary-int8pc        M21.2b: Canary int8 PO KANALU iz fp32 (MatMul, `quantize_dynamic(per_channel=True)` kao
                        poluglas), koder i dekoder — kvantizira se jednom u `--mapa`/<model> (`kvantiziraj_canary`)
   canary-int8pc-koder  isto, samo koder (dekoder fp32) — je li za tekst kriv kvantizirani dekoder
+  canary-v2            M21.2c2a: model iz PROIZVODA — izdanje `canary-int8pc-v2` (`canary.ensure_model` u `--mapa`,
+                       `canary.ucitaj`); rezultat ima i tekst po komadu (`komadi`: od, do, tekst) za oznake `[Canary: …]`
 
   python tests/treci_auto.py mjeri SKUP KORIJEN --model canary|canary-fp32|canary-int8pc|canary-int8pc-koder|large-v3
                                   [--zvuk filtar|mijes]
@@ -56,6 +58,9 @@ MODELI = {
                       "opis": "Canary-1B-v2 int8 po kanalu (koder + dekoder, MatMul), onnx-asr"},
     "canary-int8pc-koder": {"vrsta": "canary-int8pc", "ime": "nemo-canary-1b-v2", "dijelovi": ("encoder",),
                             "opis": "Canary-1B-v2 int8 po kanalu samo koder (dekoder fp32), onnx-asr"},
+    # M21.2c2a: isti model i isti kod kao proizvod 0.99.69+ (izdanje v2, težine u 7 bita — radi i bez VNNI-ja)
+    "canary-v2": {"vrsta": "izdanje", "ime": "nemo-canary-1b-v2",
+                  "opis": "Canary-1B-v2 izdanje canary-int8pc-v2 (proizvod: canary.py), onnx-asr"},
 }
 CANARY_REPO = "istupakov/canary-1b-v2-onnx"
 CANARY_DIJELOVI = ("encoder", "decoder")
@@ -158,6 +163,19 @@ OBA_KRIVO = ("oba motora isto", "oba krivo")
 def ucitaj(model, mapa=None, niti=4):
     """→ funkcija(zvuk float32 16 kHz) → tekst."""
     m = MODELI[model]
+    if m["vrsta"] == "izdanje":           # M21.2c2a: proizvod (doctor.py --preuzmi canary → canary.ucitaj)
+        import canary
+        t = time.perf_counter()
+        cilj = canary.ensure_model(Path(mapa or "slusatelji_modeli"), ispis=lambda *a, **k: print(*a, **k))
+        info = {"izdanje": canary.IZDANJE, "skidanje_s": round(time.perf_counter() - t, 1)}
+        try:
+            import poluglas_bert
+            info["procesor"] = poluglas_bert.opis_procesora()
+        except Exception:  # noqa: BLE001 — samo zapis
+            pass
+        prepoznaj = canary.ucitaj(cilj, niti)
+        prepoznaj.info = info
+        return prepoznaj
     if m["vrsta"] == "canary-int8pc":     # M21.2b: kvantizira se jednom iz fp32 u `mapa/<model>`
         import onnx_asr
         import onnxruntime as rt
@@ -300,6 +318,7 @@ def mjeri(skup, korijen, model, mapa=None, niti=4, ispis=print, prepoznaj=None, 
         trajanje = sum(b - a for a, b in komadi)
         sek, ukupno = sek + dt, ukupno + trajanje
         reelovi[ime] = {"tekst": " ".join(t for t in tekstovi if t), "komada": len(komadi), "s": round(dt, 2),
+                        "komadi": [{"od": a, "do": b, "tekst": t} for (a, b), t in zip(komadi, tekstovi)],
                         "zvuka_s": round(trajanje, 1),
                         "priprema": {k: priprema.get(k) for k in ("filtar_hz", "pojacano_db", "tutnjava_db",
                                                                   "u_buci", "ciscenje_s") if k in priprema}}
