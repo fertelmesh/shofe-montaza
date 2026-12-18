@@ -2894,4 +2894,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Odluka (ODLUKE.md):** Canary ne ide u korak 7 ni u transcribe/plan; M21.2c3 i M21.2c4 otpadaju; granica titla iz auta (FLEURS + DEMAND 10 dB) ~5,8–6,5 / min nakon Claudea zapisana; dalje tek s Markovom snimkom iz auta (#253, #270). README / SKILL.md / `canary.py`: montaža ga ne koristi, ne treba ga skidati.
 - Testovi: `tests/test_canary_oznake.py` (9: poravnanje teksta bez vremena, oznake po komadu i odsječku, stari zapis bez komada, transcript s obje oznake i Parakeet čitljiv, korisnost, zamjena po tokenima, uputa iza Parakeeta, rezultat v1 i v2 na m21_1b3, 4 + 4 agenta i proročanski ostatak), `test_treci_auto.py` +2 (canary-v2 = model proizvoda, tekst po komadu). Lokalno canary / oznake / treći slušatelj / ispravak / preuzimanje / slušatelj 203 zelena; CI: u PR-u.
 - Za Marka: ništa novo — Canary ne treba skidati (ako jesi, mapu `canary-int8pc-v2` možeš obrisati, ~1,4 GB). Titl iz auta sad najviše ovisi o tvojoj snimci iz auta (#270, #253; i #81).
-- PR #PR. Sljedeće: M21.3 (dva preostala propuštena pokušaja u buci).
+- PR #289. Sljedeće: M21.3 (dva preostala propuštena pokušaja u buci).
