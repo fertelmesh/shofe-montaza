@@ -196,7 +196,7 @@ CSS21 = """
 .ab div{background:#0b0f14;border-radius:10px;padding:10px 16px;font-size:21px;color:#e9eef3;line-height:1.35}
 .ab small{display:block;font-size:14px;letter-spacing:.06em;color:#9fb0bf;font-weight:800}
 .ab .los{color:#ff6b5b}.ab .ok{color:#4caf7a}
-.svira{display:inline-block;margin-top:6px;padding:6px 14px;border-radius:20px;background:#f4a259;color:#0b0f14;
+.svira{display:inline-block;align-self:flex-start;margin-top:6px;padding:6px 14px;border-radius:20px;background:#f4a259;color:#0b0f14;
 font-size:20px;font-weight:900;letter-spacing:.04em}
 """
 
@@ -392,11 +392,11 @@ def napravi_demo(rad, d=None):
     dijelovi = {v: reprodukcija(rad, d, x, v, png[6 + i], kraj) for i, v in enumerate(VERZIJE)}
     DEMO = M2.DEMO
     DEMO.mkdir(exist_ok=True)
-    # slika: kadar „prije” i „sada” usred „kostimografiju …” (prije: „… [najbolju] [obradu.]”)
+    # slika: kadar „prije” i „sada” usred „… miksanje zvuka i …” (prije: „najbolju obradu.”, sada: „najbolji originalni scenarij.”)
     kadrovi = []
     for v in VERZIJE:
         iv = M20.izlazna_vremena(d[v]["odsjecci"])
-        t0, o = next((p for p in iv if p[1]["od"] >= AB_OD - 0.5 and "zvuka" in p[1]["tekst"]), iv[-1])
+        t0, o = next((p for p in iv if "miksanje" in p[1]["tekst"]), iv[-1])
         kadar, tmp = rad / f"kadar_{v}.png", rad / f"kadar_{v}.mp4"
         dijelovi[v](tmp)
         M2.ff("-ss", f"{t0 + (o['do'] - o['od']) / 2:.2f}", "-i", tmp.resolve(), "-frames:v", "1", kadar.resolve())
