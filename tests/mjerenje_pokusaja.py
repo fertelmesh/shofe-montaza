@@ -702,6 +702,20 @@ def izvoz(radovi, izlaz):
     return paket
 
 
+def petlje_kao_proizvod(tr):
+    """M21.3: paket iz pokretanja prije 0.99.70 (bez `obrada.drugi_petlje`) → whisperove petlje zamijenjene riječima
+    drugog slušatelja istom funkcijom kao transcribe.py (isti whisper i Parakeet, kao da je prepisano danas).
+    SHOFE_DRUGI_PETLJE=0 = riječi iz paketa (usporedba bez)."""
+    import slusatelj
+    ob = tr.setdefault("obrada", {})
+    if "drugi_petlje" in ob or os.environ.get("SHOFE_DRUGI_PETLJE", "").strip().lower() in ("0", "ne"):
+        return tr["words"]
+    nove, zapis = slusatelj.zamijeni_petlje(tr["words"], (tr.get("drugi") or {}).get("words") or [])
+    if zapis["petlji"]:
+        ob["drugi_petlje"] = zapis
+    return nove
+
+
 def uvoz(paket, rad):
     """Paket iz `izvoz` → rad/<ime>/{referenca.json, projekt/transcript.json}; zatim `plan rad/*`."""
     import gzip
@@ -716,6 +730,7 @@ def uvoz(paket, rad):
         tr = {"language": d.get("language"), "words": words, "obrada": d.get("obrada") or {}}
         if d.get("drugi"):
             tr["drugi"] = d["drugi"]
+            tr["words"] = petlje_kao_proizvod(tr)
         (r / "projekt" / "transcript.json").write_text(json.dumps(tr, ensure_ascii=False), encoding="utf-8")
         out.append(r)
     return out

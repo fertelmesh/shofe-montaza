@@ -167,11 +167,15 @@ def _ukupno(paket, rad):
     return z
 
 
-def test_buka_auta_48_od_50(tmp_path):
+def test_buka_auta_50_od_50(tmp_path, monkeypatch):
+    """M20.3b 43 → 48 / 50; M21.3 (petlja whispera → riječi Parakeeta, pokušaj prije kraćeg srednjeg) → 50 / 50."""
     z = _ukupno(BUKA, tmp_path / "buka")
-    assert (z["izbaceno"], z["pokusaja"]) == (48, 50)          # prije M20.3b 43 / 50 (86 %)
-    assert z["izbaceno"] / z["pokusaja"] >= mp.CILJ_UHVACENO
-    assert z["krivo"] == 0 and z["okrnjeno"] <= 6
+    assert (z["izbaceno"], z["pokusaja"]) == (50, 50)
+    assert z["krivo"] == 0 and z["okrnjeno"] <= 5
+    # bez petlje (riječi iz paketa; plan.py ide kao zaseban proces, pa _prije_srednjeg ostaje): 49 / 50
+    monkeypatch.setenv("SHOFE_DRUGI_PETLJE", "0")
+    z = _ukupno(BUKA, tmp_path / "bez")
+    assert (z["izbaceno"], z["pokusaja"], z["krivo"]) == (49, 50, 0)
 
 
 def test_tisina_50_od_50(tmp_path):
