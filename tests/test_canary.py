@@ -673,3 +673,26 @@ def test_staro_izdanje_v1_napomena(tmp_path, monkeypatch):
     ok, poruka = canary.stanje(tmp_path)
     assert not ok and "staro izdanje možeš obrisati" in poruka and str(stara) in poruka
     assert not canary.ima_model(tmp_path)          # v1 nije v2: model nije „preuzet”
+
+
+def test_sazetak_na_pr_razred_koji_nedostaje_samo_napomena(tmp_path):
+    """PR #288 (run 50305447035): svih 5 runnera s VNNI-jem → na PR-u napomena, objava s main i dalje pada."""
+    stari = json.loads(M21_2B.read_text(encoding="utf-8"))
+    t = {i: r["tekst"] for i, r in stari["reelovi"].items()}
+    L = [("posao-1", _rez(t, S_VNNI)), ("posao-2", _rez(t, S_VNNI))]
+    assert ci.sazetak(L)[1]                                               # objava: ne prolazi
+    md, greske, podaci = ci.sazetak(L, oba_razreda=False)
+    assert greske == [] and podaci["prolazi"] and "BEZ VNNI-ja" in podaci["napomene"][0]
+    assert "**prolazi**" in md and "Napomena (PR, ne objavljuje se)" in md
+    # pokvaren tekst i na PR-u pada
+    smece = {i: "tone, tone, tone" for i in t}
+    _, greske, _ = ci.sazetak([("posao-1", _rez(t, S_VNNI)), ("posao-2", _rez(smece, S_VNNI, False))],
+                              oba_razreda=False)
+    assert any("posao-2" in g for g in greske)
+    for ime, (_, r) in zip(("posao-1", "posao-2"), L):
+        (tmp_path / ime).mkdir()
+        (tmp_path / ime / "provjera.json").write_text(json.dumps(r), encoding="utf-8")
+    argv = ["sazetak", str(tmp_path / "posao-1" / "provjera.json"), str(tmp_path / "posao-2" / "provjera.json")]
+    assert ci.main(argv) == 1 and ci.main(argv + ["--pr"]) == 0
+    wf = WF.read_text(encoding="utf-8")
+    assert "${{ github.event_name == 'pull_request' && '--pr' || '' }}" in wf

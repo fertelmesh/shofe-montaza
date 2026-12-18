@@ -143,12 +143,14 @@ def tablica(rez):
     return "\n".join(red)
 
 
-def sazetak(provjere, slaganje_min=SLAGANJE):
+def sazetak(provjere, slaganje_min=SLAGANJE, oba_razreda=True):
     """M21.2c1c: [(ime posla, rezultat provjeri)] s različitih runnera → (markdown, [greške], podaci).
     Svaki posao prolazi (prag M21.2, WER); barem jedan s VNNI-jem i jedan bez (zbog toga postoji v2); tekst svakog
     posla po riječima isti kao prvi posao s VNNI-jem: ≥ `slaganje_min` u istom razredu procesora (VNNI, AVX-512),
-    ≥ `SLAGANJE_DRUGI_RAZRED` u drugom (druge jezgre, pokoja druga riječ — kvalitetu ionako mjeri svaki posao)."""
-    greske = []
+    ≥ `SLAGANJE_DRUGI_RAZRED` u drugom (druge jezgre, pokoja druga riječ — kvalitetu ionako mjeri svaki posao).
+    `oba_razreda=False` (PR, M21.2c1c2): razred procesora koji GitHub nije dao samo se napiše — objava s main ga i
+    dalje traži, a PR koji dira canary.py ne smije pasti zbog izbora runnera (PR #288, run 50305447035: 5 / 5 VNNI)."""
+    greske, napomene = [], []
     if not provjere:
         return "nema provjera", ["nema nijedne provjere"], {}
     s_vnni = [p for p in provjere if p[1].get("vnni") is True]
@@ -180,16 +182,20 @@ def sazetak(provjere, slaganje_min=SLAGANJE):
                                   "oba_krivo": o, "wer": r["wer"]["treći"], "s_po_minuti": r["s_po_minuti"],
                                   "slaganje": round(sl, 4), "granica": granica, "prolazi": ok})
     if not s_vnni:
-        greske.append("nijedan posao nije dobio procesor s VNNI-jem — ponovi pokretanje")
+        (greske if oba_razreda else napomene).append(
+            "nijedan posao nije dobio procesor s VNNI-jem — ponovi pokretanje")
     if not bez:
-        greske.append("nijedan posao nije dobio procesor BEZ VNNI-ja (npr. AMD EPYC 7763) — ponovi pokretanje; "
-                      "baš zbog njega postoji ovo izdanje")
+        (greske if oba_razreda else napomene).append(
+            "nijedan posao nije dobio procesor BEZ VNNI-ja (npr. AMD EPYC 7763) — ponovi pokretanje; "
+            "baš zbog njega postoji ovo izdanje")
     m = provjere[0][1].get("m21_2b") or {}
     red += ["", f"M21.2b (v1, int8, run 50224618271): oba krivo → točno {m.get('oba_krivo', {}).get('treci_tocno')}"
             f" / {m.get('oba_krivo', {}).get('rijeci')}, WER {100 * (m.get('wer') or 0):.1f} %, "
             f"{m.get('s_po_minuti')} s po minuti zvuka.", "",
             "**prolazi**" if not greske else "**ne prolazi**: " + "; ".join(greske)]
-    podaci.update(prolazi=not greske, greske=greske, s_vnni=len(s_vnni), bez_vnni=len(bez))
+    if napomene:
+        red += ["", "**Napomena (PR, ne objavljuje se):** " + "; ".join(napomene)]
+    podaci.update(prolazi=not greske, greske=greske, napomene=napomene, s_vnni=len(s_vnni), bez_vnni=len(bez))
     return "\n".join(red), greske, podaci
 
 
@@ -270,6 +276,8 @@ def main(argv=None):
     s.add_argument("provjere", nargs="+")
     s.add_argument("--md")
     s.add_argument("--json")
+    s.add_argument("--pr", action="store_true",
+                   help="PR (bez objave): razred procesora koji nije dobiven samo se napiše, nije greška")
     a = ap.parse_args(argv)
     if a.cmd == "kvantiziraj":
         print(json.dumps(kvantiziraj(a.izlaz, a.mapa, tezine=a.tezine), indent=1))
@@ -277,7 +285,7 @@ def main(argv=None):
     if a.cmd == "sazetak":
         provjere = [(Path(p).parent.name if Path(p).parent.name not in ("", ".") else Path(p).stem,
                      json.loads(Path(p).read_text(encoding="utf-8"))) for p in sorted(a.provjere)]
-        md, greske, podaci = sazetak(provjere)
+        md, greske, podaci = sazetak(provjere, oba_razreda=not a.pr)
         print(md, flush=True)
         for izl, sadrzaj in ((a.md, md + "\n"), (a.json, json.dumps(podaci, ensure_ascii=False, indent=1))):
             if izl:

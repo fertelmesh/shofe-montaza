@@ -172,7 +172,9 @@ jobs:
         run: |
           ls -R p
           rc=0
-          python tests/canary_izdanje.py sazetak p/posao-*/provjera.json --md p/sazetak.md --json p/sazetak.json || rc=$?
+          # na PR-u (bez objave) razred procesora koji GitHub nije dao je samo napomena (PR #288); objava ga traži
+          python tests/canary_izdanje.py sazetak p/posao-*/provjera.json --md p/sazetak.md --json p/sazetak.json \
+            ${{ github.event_name == 'pull_request' && '--pr' || '' }} || rc=$?
           cat p/sazetak.md >> "$GITHUB_STEP_SUMMARY"
           exit $rc
       - uses: actions/download-artifact@v4
