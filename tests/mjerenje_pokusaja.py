@@ -716,6 +716,21 @@ def petlje_kao_proizvod(tr):
     return nove
 
 
+def izmisljotine_kao_proizvod(tr):
+    """M22.1: paket iz pokretanja prije 0.99.71 (bez `obrada.drugi_izmisljotine`) → whisperove YouTube izmišljotine
+    zamijenjene riječima drugog slušatelja istom funkcijom kao transcribe.py. SHOFE_DRUGI_IZMISLJOTINE=0 = riječi
+    iz paketa (usporedba bez)."""
+    import slusatelj
+    ob = tr.setdefault("obrada", {})
+    if "drugi_izmisljotine" in ob or \
+            os.environ.get("SHOFE_DRUGI_IZMISLJOTINE", "").strip().lower() in ("0", "ne"):
+        return tr["words"]
+    nove, zapis = slusatelj.zamijeni_izmisljotine(tr["words"], (tr.get("drugi") or {}).get("words") or [])
+    if zapis["izmisljotina"]:
+        ob["drugi_izmisljotine"] = zapis
+    return nove
+
+
 def uvoz(paket, rad):
     """Paket iz `izvoz` → rad/<ime>/{referenca.json, projekt/transcript.json}; zatim `plan rad/*`."""
     import gzip
@@ -731,6 +746,7 @@ def uvoz(paket, rad):
         if d.get("drugi"):
             tr["drugi"] = d["drugi"]
             tr["words"] = petlje_kao_proizvod(tr)
+            tr["words"] = izmisljotine_kao_proizvod(tr)
         (r / "projekt" / "transcript.json").write_text(json.dumps(tr, ensure_ascii=False), encoding="utf-8")
         out.append(r)
     return out

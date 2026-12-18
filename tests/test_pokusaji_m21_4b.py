@@ -7,6 +7,9 @@ drugi slušatelj Parakeet fp32; PAKET i PAKET BUKA iz loga → tests/fixtures/po
   (isto_reel1) i „izmanjuju što pratite kanal.” (reel_reel2); Parakeet na istim mjestima čuje pravi tekst
   („rachul da vidrali”, „središnje i smanjuje emisiju ogljika”) → M22.1.
 
+M22.1 (0.99.71): izmišljotine zamijeni drugi slušatelj → buka 50 / 50 (`test_izmisljotine_m22_1.py`); ovdje je
+polazište sa SHOFE_DRUGI_IZMISLJOTINE=0 (riječi kao u paketu).
+
 Bez interneta i whispera (plan.py je pravi).
 """
 import gzip
@@ -60,15 +63,17 @@ def test_paketi_isti_reelovi():
                 == [u["s"] for u in t[ime]["referenca"]["uzimanja"]])   # isti zvuk, samo s bukom
 
 
-def test_ukupno(tmp_path):
+def test_ukupno(tmp_path, monkeypatch):
     """Buka 49 / 50 (pravi whisper na 0.99.70), tišina 50 / 50; nijedna misao krivo izbačena ni okrnjena."""
+    monkeypatch.setenv("SHOFE_DRUGI_IZMISLJOTINE", "0")
     assert _ukupno(BUKA, tmp_path / "b") == {"pokusaja": 50, "izbaceno": 49, "krivo": 0, "okrnjeno": 0}
     assert _ukupno(TISINA, tmp_path / "t") == {"pokusaja": 50, "izbaceno": 50, "krivo": 0, "okrnjeno": 0}
 
 
-def test_promaseni_pokusaj_je_izmisljotina(tmp_path):
+def test_promaseni_pokusaj_je_izmisljotina(tmp_path, monkeypatch):
     """isto_reel1 misao 8: ponovni početak whisper zapiše kao „kanal i Hvala što pratite igrali” → plan.py ne vidi
     ponavljanje (pokušaj ostao). Isto mjesto u M20.3 bila je petlja „Hvala i …”, u M21.1b3 prošlo."""
+    monkeypatch.setenv("SHOFE_DRUGI_IZMISLJOTINE", "0")
     r = mn._radovi(str(BUKA), tmp_path / "b")["isto_reel1"]
     u = [x for x in mp.ocijeni_rad(r)["uzimanja"] if x["misao"] == 8]
     assert u[0]["uloga"] == "pokusaj" and u[0]["ostalo"] > mp.IZBACEN_DO
@@ -96,10 +101,13 @@ def test_fraze_samo_whisper_u_buci():
 
 
 def test_polaziste_m22_1():
-    """Polazište za M22.1 (mijenja se tamo): popis izmišljotina traži „hvala što pratite”, pa „što pratite kanal”
-    bez „hvala” ne prepozna; fraza s „Hvala” je nađena, ali u buci ispod nje je pravi govor (zadržana)."""
+    """Polazište za M22.1: M10.8 (prije drugog slušatelja) traži „hvala što pratite”, pa „što pratite kanal” bez
+    „hvala” ne prepozna; fraza s „Hvala” je nađena, ali u buci ispod nje je pravi govor (zadržana). M22.1 to
+    ne mijenja (M10.8 ostaje za snimke bez drugog), nego iza njega: slusatelj.ima_frazu vidi i frazu bez „hvala”."""
+    import slusatelj
     assert transcribe.je_izmisljotina("Hvala što pratite")
     assert not transcribe.je_izmisljotina("sljedišnje izmanjuju što pratite kanal.")
+    assert slusatelj.ima_frazu(slusatelj.tokeni("sljedišnje izmanjuju što pratite kanal."))
     zap = _paket(BUKA)["isto_reel1"]["obrada"]["izmisljotine"]
     odluke = zap["popis"] if isinstance(zap, dict) and "popis" in zap else zap
     assert any(x.get("odluka") == "zadržano" for x in odluke)

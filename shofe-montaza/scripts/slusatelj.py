@@ -327,3 +327,99 @@ def zamijeni_petlje(words, drugi, **kw):
         zadnji = i1 + 1
     out += ws[zadnji:]
     return out, {"petlji": len(nadjene), "rijeci": broj, "popis": popis}
+
+
+# --- M22.1: whisperova YouTube izmišljotina preko govora koji je drugi slušatelj čuo -------------------------------
+# U buci auta (M21.4b, run 50357932608) whisper napiše frazu s YouTube titlova preko pravog govora: isto_reel1
+# „kanal i kanal i Hvala što pratite igrali” (ponovni početak „… srednjeg reda Sachin Tendulkar i Rahul Dravid”),
+# reel_reel2 „izmanjuju što pratite kanal.” („… smanjuje emisiju ugljika”). M10.8 (transcribe.popravi_izmisljotine)
+# radi PRIJE drugog slušatelja: ponovno prepisivanje u buci ne da sigurne riječi, pa izraz izbaci (s njim i riječi
+# ponovnog početka → promašen pokušaj) ili zadrži; fraze bez „hvala” ni ne vidi. Parakeet na istom zvuku čuje
+# pravi govor i nijednu takvu frazu (u svim paketima „pratite” nikad).
+# Zato: fraza (IZM_FRAZE, po tokenima, unutar IZM_PROZOR riječi) + susjedne riječi iz istog „rječnika izmišljotina”
+# (IZM_RJECNIK: „kanal i kanal i Hvala …”, razmak ≤ IZM_RAZMAK s) = dio; drugi slušatelj na dijelu s po jednom
+# susjednom whisperovom riječi čuje barem IZM_DRUGI riječi (bez poluglasa) i nijednu frazu → whisperov dio zamijene
+# njegove riječi između susjednih whisperovih riječi ("izvor": "parakeet"; može ih biti i 0 — tada fraza samo
+# nestane). Marko koji stvarno kaže „hvala što pratite” — čuju ga oba motora → ostaje.
+IZM_FRAZE = ("hvala što pratite", "hvala što ste pratili", "hvala na gledanju", "hvala na pažnji", "pretplatite se",
+             "titlov", "amara org", "što pratite", "pratite kanal", "što ste pratili")
+IZM_RJECNIK = frozenset("hvala što pratite kanal kanala kanalu i se na vam ste pratili pretplatite gledanju "
+                        "pažnji".split())
+IZM_PROZOR = 6
+IZM_RAZMAK = 1.0
+IZM_DRUGI = 2
+
+
+def ima_frazu(toks, fraze=IZM_FRAZE):
+    """Tokeni (tokeni()) sadrže frazu izmišljotine (početak riječi; „titlov” = „titlovi” …)."""
+    t = " " + " ".join(toks) + " "
+    return any(f" {f}" in t for f in fraze)
+
+
+def izmisljotine(words, drugi, prozor=IZM_PROZOR, razmak=IZM_RAZMAK, barem=IZM_DRUGI):
+    """Whisperove YouTube izmišljotine koje drugi slušatelj ne čuje → [(i0, i1, [indeksi u drugi])]: riječi
+    words[i0..i1] zamijene se riječima drugi[...] (sredina riječi između susjednih whisperovih riječi)."""
+    if not drugi or not words:
+        return []
+    tok = [tokeni(w.get("w", "")) for w in words]
+    n, out, i = len(words), [], 0
+    while i < n:
+        kraj = None
+        for j in range(i, min(n, i + prozor)):
+            if ima_frazu([x for t in tok[i:j + 1] for x in t]):
+                kraj = j
+                break
+        if kraj is None:
+            i += 1
+            continue
+        i0 = max(k for k in range(i, kraj + 1) if ima_frazu([x for t in tok[k:kraj + 1] for x in t]))
+        i1 = kraj
+        rj = lambda k: bool(tok[k]) and all(x in IZM_RJECNIK for x in tok[k])  # noqa: E731
+        while i0 > 0 and rj(i0 - 1) and words[i0]["s"] - words[i0 - 1]["e"] <= razmak:
+            i0 -= 1
+        while i1 + 1 < n and rj(i1 + 1) and words[i1 + 1]["s"] - words[i1]["e"] <= razmak:
+            i1 += 1
+        lo = words[i0 - 1]["e"] if i0 > 0 else 0.0
+        hi = words[i1 + 1]["s"] if i1 + 1 < n else 1e9
+        a = words[i0 - 1]["s"] if i0 > 0 else words[i0]["s"] - 1.0
+        b = words[i1 + 1]["e"] if i1 + 1 < n else words[i1]["e"] + 1.0
+        oko = [d for d in drugi if a <= (d["s"] + d["e"]) / 2 <= b]
+        dt = [x for d in oko for x in tokeni(d.get("w", ""))]
+        if len(_bez_poluglasa(dt)) >= barem and not ima_frazu(dt):
+            idx = [k for k, d in enumerate(drugi) if lo <= (d["s"] + d["e"]) / 2 <= hi]
+            out.append((i0, i1, idx))
+        i = i1 + 1
+    return out
+
+
+def zamijeni_izmisljotine(words, drugi, **kw):
+    """→ (nove riječi, zapis {"izmisljotina", "rijeci", "popis"}). Riječi drugog slušatelja dobiju "izvor":
+    "parakeet" i vremena skraćena na raspon između susjednih whisperovih riječi."""
+    ws = sorted(words or [], key=lambda w: (w["s"], w["e"]))
+    nadjene = izmisljotine(ws, drugi, **kw)
+    if not nadjene:
+        return ws, {"izmisljotina": 0, "rijeci": 0, "popis": []}
+    out, zadnji, popis, broj = [], 0, [], 0
+    for i0, i1, idx in nadjene:
+        out += ws[zadnji:i0]
+        lo = ws[i0 - 1]["e"] if i0 > 0 else 0.0
+        hi = ws[i1 + 1]["s"] if i1 + 1 < len(ws) else 1e9
+        nove = []
+        for j in idx:
+            d = drugi[j]
+            s, e = max(d["s"], lo), min(d["e"], hi)
+            if e - s >= 0.02:
+                nove.append({"w": d["w"], "s": round(s, 3), "e": round(e, 3), "p": d.get("p", 0.5),
+                             "izvor": "parakeet"})
+        # ista riječ kao susjedna whisperova (vremena motora se razlikuju) → bez dvaput
+        if nove and i0 > 0 and tokeni(nove[0]["w"]) == tokeni(ws[i0 - 1]["w"]):
+            nove.pop(0)
+        if nove and i1 + 1 < len(ws) and tokeni(nove[-1]["w"]) == tokeni(ws[i1 + 1]["w"]):
+            nove.pop()
+        out += nove
+        broj += len(nove)
+        popis.append({"od": round(ws[i0]["s"], 2), "do": round(ws[i1]["e"], 2), "whisper": _prikaz(ws[i0:i1 + 1]),
+                      "drugi": _prikaz(nove)})
+        zadnji = i1 + 1
+    out += ws[zadnji:]
+    return out, {"izmisljotina": len(nadjene), "rijeci": broj, "popis": popis}
