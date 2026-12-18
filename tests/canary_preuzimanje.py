@@ -1,4 +1,4 @@
-"""M21.2c1b: sažetak CI posla `canary_preuzimanje.yml` — pravo skidanje objavljenog izdanja `canary-int8pc-v1`
+"""M21.2c1b: sažetak CI posla `canary_preuzimanje.yml` — pravo skidanje objavljenog izdanja (`canary.IZDANJE`, od 0.99.69 `canary-int8pc-v2`)
 (`doctor.py --preuzmi canary`, kontrolna suma popisa upisana u canary.py) i `canary.py --mjeri` na reelu iz auta
 (FLEURS hr + DEMAND TCAR 10 dB, 3 min), na Linuxu i Windowsu — ono što Marko radi na laptopu, na čistom stroju.
 
@@ -10,16 +10,17 @@ procesoru + provjere:
     zato pokrivenost (difflib po riječima), ne WER,
   - svi poslovi se slažu po riječima ≥ `slaganje` (isti model; razlika je samo procesor),
   - skinuto ~1,37 GB i drugi poziv bez skidanja (to provjerava već `skini`).
-`--samo-vnni` (PRIVREMENO, samo za izdanje v1): provjere teksta samo na poslovima s VNNI-jem; ostali se ispišu kao
-poznata greška. PR #285 (run 50255358684): izdanje v1 na AMD EPYC 7763 (AVX2, bez VNNI-ja) piše „tone, tone, …”
-(0 % reference) na Linuxu i Windowsu, na Xeonu 8573C (VNNI) 80 % — zasićenje U8S8 (VPMADDUBSW) bez VNNI-ja,
-onnxruntime dokumentacija. Popravak: izdanje v2 (`reduce_range`, M21.2c1c); test traži da se zastavica makne čim
-`canary.IZDANJE` nije v1.
+Slaganje po razredu procesora (M21.2c1c2, kao `canary_izdanje.sazetak`): isti (VNNI, AVX-512) ≥ `slaganje` (97 %),
+drugi razred ≥ `SLAGANJE_DRUGI_RAZRED` (93 %) — AVX2 i AVX-512 / VNNI imaju druge int8 i fp32 jezgre pa pohlepno
+dekodiranje promijeni pokoju riječ (izdanje v2, run 50276718757: EPYC 7763 ↔ VNNI 96,2 %); pokvaren izlaz je ~0 %.
+Izdanje v1 (do 0.99.68) na procesoru bez VNNI-ja pisalo je „tone, tone, …” (PR #285) → v2 (težine u 7 bita) i
+pokrivenost se sad provjerava na SVAKOM poslu; ako nijedan posao nije dobio procesor bez VNNI-ja, sažetak to napiše
+(nije greška — GitHub bira runnere; ponovi pokretanje za dokaz).
 
   python tests/canary_preuzimanje.py skini MAPA        doctor.py --preuzmi canary (→ MAPA/skidanje.json),
                                                      pa još jednom: drugi put ne smije skidati
   python tests/canary_preuzimanje.py sazetak MAPA [MAPA …] --referenca referenca.json [--pokrivenost 0.75]
-                                                     [--slaganje 0.97] [--samo-vnni] [--md sazetak.md]
+                                                     [--slaganje 0.97] [--md sazetak.md]
 """
 from __future__ import annotations
 
@@ -38,10 +39,10 @@ SCRIPTS = KORIJEN / "shofe-montaza" / "scripts"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(SCRIPTS))
 
-from canary_izdanje import _rijeci, slaganje  # noqa: E402
+from canary_izdanje import SLAGANJE_DRUGI_RAZRED, _rijeci, slaganje  # noqa: E402
 
 POKRIVENOST = 0.75   # M21.2b na zadržanim odsječcima `mijes`: WER 12,6 % → ~0,9; prazno / smeće ≈ 0
-SLAGANJE = 0.97      # kao provjera izdanja (canary_izdanje.SLAGANJE)
+SLAGANJE = 0.97      # isti razred procesora, kao provjera izdanja (canary_izdanje.SLAGANJE)
 MB_MIN, MB_MAX = 1300, 1450   # izdanje 1373 MB
 
 
@@ -92,9 +93,18 @@ def po_procesoru(mjerenja):
     return sorted(out, key=lambda r: (r[4] is None, r[4] or 0))
 
 
-def sazetak(mjerenja, ref, pokr_min=POKRIVENOST, slaganje_min=SLAGANJE, samo_vnni=False):
-    """→ (markdown, [greške]). `samo_vnni`: provjere teksta samo na poslovima s VNNI-jem (poznata greška izdanja v1
-    bez VNNI-ja); tada mora biti barem jedan takav posao."""
+def razred(m):
+    """Razred procesora za slaganje teksta: (VNNI, AVX-512) — isti razred = iste int8 jezgre onnxruntimea."""
+    return (m.get("vnni"), m.get("avx512"))
+
+
+def _razred_txt(r):
+    return f"VNNI {_vnni(r[0])}, AVX-512 {_vnni(r[1])}"
+
+
+def sazetak(mjerenja, ref, pokr_min=POKRIVENOST, slaganje_min=SLAGANJE):
+    """→ (markdown, [greške]). Pokrivenost reference na svakom poslu; slaganje svaka dva posla ≥ `slaganje_min` u
+    istom razredu procesora, ≥ `SLAGANJE_DRUGI_RAZRED` u drugom."""
     red = ["| posao | procesor | VNNI | jezgri / niti | skidanje | drugi poziv | učitavanje | s po minuti zvuka | "
            "vrh RAM-a | pokrivenost reference |",
            "|---|---|---|---|---|---|---|---|---|---|"]
@@ -112,7 +122,7 @@ def sazetak(mjerenja, ref, pokr_min=POKRIVENOST, slaganje_min=SLAGANJE, samo_vnn
                    f"{m.get('jezgri')} / {m.get('niti')} | {skid} | {_br(sk.get('drugi_s'))} s | "
                    f"{_br(m.get('ucitavanje_s'))} s | {_br(m.get('s_po_minuti'))} s | {_br(ram)} GB | "
                    f"{_br(100 * m['_pokr'], '{:.0f}')} % ({_br(m.get('minuta_zvuka'), '{:.2f}')} min) |")
-        if m["_pokr"] < pokr_min and not (samo_vnni and m.get("vnni") is not True):
+        if m["_pokr"] < pokr_min:
             greske.append(f"{m['ime']}: pokrivenost reference {m['_pokr']:.2f} < {pokr_min}")
         if sk.get("mb") is not None and not MB_MIN <= sk["mb"] <= MB_MAX:
             greske.append(f"{m['ime']}: skinuto {sk['mb']} MB (očekivano {MB_MIN}–{MB_MAX})")
@@ -123,23 +133,22 @@ def sazetak(mjerenja, ref, pokr_min=POKRIVENOST, slaganje_min=SLAGANJE, samo_vnn
     for cpu, vnni, sustavi, n, s, ram in po_procesoru(mjerenja):
         red.append(f"| {cpu} | {_vnni(vnni)} | {', '.join(sustavi)} | {n} | {_br(s)} s | "
                    f"{_br(None if ram is None else ram / 1024)} GB |")
-    provjereni = [m for m in mjerenja if m.get("vnni") is True] if samo_vnni else mjerenja
-    if samo_vnni:
-        bez = [m for m in mjerenja if m.get("vnni") is not True]
-        if mjerenja and not provjereni:
-            greske.append("nijedan posao nije dobio procesor s VNNI-jem — tekst nije provjeren (ponovi pokretanje)")
-        if bez:
-            red += ["", "**Poznato (izdanje v1, M21.2c1c):** na procesoru bez VNNI-ja (ili nepoznato) int8 U8S8 "
-                    "zasiti (VPMADDUBSW) i tekst je neupotrebljiv — tekst se ovdje ne provjerava:"]
-            red += [f"- {m['ime']}: {m.get('procesor') or '?'}, VNNI {_vnni(m.get('vnni'))}, pokrivenost "
-                    f"{_br(100 * m['_pokr'], '{:.0f}')} %, početak „{' '.join(str(m.get('tekst', '')).split()[:6])}”"
-                    for m in bez]
+    bez = [m for m in mjerenja if m.get("vnni") is False]
+    if mjerenja:
+        red += ["", f"Poslova bez VNNI-ja: {len(bez)}" + (
+            f" ({', '.join(sorted({str(m.get('procesor') or '?') for m in bez}))}) — izdanje v1 tu je pisalo "
+            "„tone, tone, …”" if bez else " — GitHub nije dao procesor bez VNNI-ja (npr. AMD EPYC 7763); za dokaz "
+            "da izdanje radi i bez njega ponovi pokretanje")]
     parovi = []
-    for a, b in itertools.combinations(provjereni, 2):
+    for a, b in itertools.combinations(mjerenja, 2):
         sl = slaganje(a.get("tekst", ""), b.get("tekst", ""))
+        isti = razred(a) == razred(b)
+        granica = slaganje_min if isti else min(slaganje_min, SLAGANJE_DRUGI_RAZRED)
         parovi.append((sl, a["ime"], b["ime"]))
-        if sl < slaganje_min:
-            greske.append(f"{a['ime']} ↔ {b['ime']}: slaganje teksta {sl:.3f} < {slaganje_min}")
+        if sl < granica:
+            kako = ("isti razred procesora" if isti else
+                    f"drugi razred procesora: {_razred_txt(razred(a))} / {_razred_txt(razred(b))}")
+            greske.append(f"{a['ime']} ↔ {b['ime']}: slaganje teksta {sl:.3f} < {granica} ({kako})")
     if parovi:
         sl, a, b = min(parovi)
         red += ["", f"Slaganje teksta među poslovima ({len(parovi)} parova): najmanje {_br(100 * sl)} % ({a} ↔ {b})"]
@@ -200,13 +209,12 @@ def main(argv=None):
     s2.add_argument("--referenca", required=True)
     s2.add_argument("--pokrivenost", type=float, default=POKRIVENOST)
     s2.add_argument("--slaganje", type=float, default=SLAGANJE)
-    s2.add_argument("--samo-vnni", action="store_true", help="privremeno za izdanje v1 (M21.2c1c)")
     s2.add_argument("--md")
     a = ap.parse_args(argv)
     if a.naredba == "skini":
         return skini(a.mapa)
     mjerenja = [ucitaj(m) for m in a.mape if (Path(m) / "mjerenje.json").is_file()]
-    md, greske = sazetak(mjerenja, referenca_tekst(a.referenca), a.pokrivenost, a.slaganje, a.samo_vnni)
+    md, greske = sazetak(mjerenja, referenca_tekst(a.referenca), a.pokrivenost, a.slaganje)
     nema = [Path(m).name for m in a.mape if not (Path(m) / "mjerenje.json").is_file()]
     if nema:
         greske += [f"{ime}: nema mjerenje.json" for ime in nema]
