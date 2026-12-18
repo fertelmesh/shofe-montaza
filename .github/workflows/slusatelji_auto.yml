@@ -1,15 +1,31 @@
-name: treći slušatelj u buci auta (M21.1a)
+name: treći slušatelj u buci auta (M21.1a / M21.2a)
 
 # M21.1a: čuje li Canary-1B-v2 (NVIDIA, CC-BY-4.0, onnx-asr) ili puni whisper large-v3 (MIT, faster-whisper) TOČNO
 # riječi koje ni whisper turbo ni Parakeet ne čuju u buci auta (M20.3c: nakon Claudea ~6 / min, oba motora krivo
-# 3,4–4,3 / min)? Isti zvuk kao paket M20.3c: reelovi kao pokusaji.yml (FLEURS hr test, CC BY 4.0, sjeme 11 / 29) i
+# 3,4–4,3 / min)? Isti zvuk kao paket: reelovi kao pokusaji.yml (FLEURS hr test, CC BY 4.0, sjeme 11 / 29) i
 # buka auta kao pokusaji.yml ulaz `buka` = 10 (DEMAND TCAR, CC BY 4.0) — deterministički; `treci_auto.py mjeri`
 # provjeri referencu prema skupu. Kandidat sluša zadržane odsječke plan.py iz skupa (tests/fixtures/ispravak_buka/
-# m20_3c/skup_*.json). Tekst po reelu u log kao base64 → lokalno `treci_auto.py uvoz` i `ocijeni`. Točnost ne
+# <skup>/skup_*.json). Tekst po reelu u log kao base64 → lokalno `treci_auto.py uvoz` i `ocijeni`. Točnost ne
 # ovisi o sustavu → samo Linux. Ručno i PR koji mijenja ovo.
+# M21.2a: zadano skup m21_1b3 (paket 0.99.63: whisper i Parakeet slušaju DPDFNet2 + 50 % izvornog) i Canary fp32
+# na dva zvuka — `filtar` (kao M21.1a) i `mijes` (isti pomiješani zvuk kao whisper u proizvodu 0.99.63+).
+# M21.1a ponovo: skup m20_3c, modeli ["canary","canary-fp32","large-v3"], zvukovi ["filtar"], uvjeti ["buka","tisina"].
 
 on:
   workflow_dispatch:
+    inputs:
+      skup:
+        description: "skup u tests/fixtures/ispravak_buka/ (m21_1b3 = 0.99.63, m20_3c = M21.1a)"
+        default: m21_1b3
+      modeli:
+        description: 'JSON popis: canary, canary-fp32, large-v3'
+        default: '["canary-fp32"]'
+      zvukovi:
+        description: 'JSON popis: filtar (M21.1a), mijes (DPDFNet2 + 50 % kao whisper 0.99.63+)'
+        default: '["filtar","mijes"]'
+      uvjeti:
+        description: 'JSON popis: buka, tisina (tisina samo uz skup s skup_tisina.json)'
+        default: '["buka"]'
   pull_request:
     paths:
       - tests/treci_auto.py
@@ -30,12 +46,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [canary, canary-fp32, large-v3]
-        uvjet: [buka, tisina]
-        # fp32 samo u buci: int8 u buci ne napiše ništa (prvo pokretanje), u tišini radi (WER 7,2 %)
-        exclude:
-          - model: canary-fp32
-            uvjet: tisina
+        model: ${{ fromJSON(inputs.modeli || '["canary-fp32"]') }}
+        zvuk: ${{ fromJSON(inputs.zvukovi || '["filtar","mijes"]') }}
+        uvjet: ${{ fromJSON(inputs.uvjeti || '["buka"]') }}
+    env:
+      SKUP: tests/fixtures/ispravak_buka/${{ inputs.skup || 'm21_1b3' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -79,15 +94,15 @@ jobs:
           for d in reel/reel* isto/reel*; do
             python tests/make_buka_auta.py napravi "$d" "buka/$(basename $(dirname $d))/$(basename $d)" --snr 10 --izvor demand_izvor
           done
-      - name: Treći slušatelj (${{ matrix.model }}, ${{ matrix.uvjet }})
+      - name: Treći slušatelj (${{ matrix.model }}, ${{ matrix.zvuk }}, ${{ matrix.uvjet }})
         run: |
           korijen=.
           if [ "${{ matrix.uvjet }}" = "buka" ]; then korijen=buka; fi
-          python tests/treci_auto.py mjeri tests/fixtures/ispravak_buka/m20_3c/skup_${{ matrix.uvjet }}.json "$korijen" \
-            --model ${{ matrix.model }} --niti 4 --izlaz treci.json
+          python tests/treci_auto.py mjeri "$SKUP/skup_${{ matrix.uvjet }}.json" "$korijen" \
+            --model ${{ matrix.model }} --zvuk ${{ matrix.zvuk }} --niti 4 --izlaz treci.json
       - name: Ocjena i paket (base64 u logu)
         if: always()
         run: |
-          python tests/treci_auto.py ocijeni tests/fixtures/ispravak_buka/m20_3c/skup_${{ matrix.uvjet }}.json treci.json \
+          python tests/treci_auto.py ocijeni "$SKUP/skup_${{ matrix.uvjet }}.json" treci.json \
             | tee -a "$GITHUB_STEP_SUMMARY"
           python tests/treci_auto.py izvoz treci.json

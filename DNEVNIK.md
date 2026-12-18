@@ -2821,3 +2821,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `test_ciscenje.py` (granica 6 %, nove brojke ispisa, novi test s probama iz runa 3,2 / 3,5 → čisti, 3,9 / 4,3 → spektralno). Lokalno čišćenje / buka / lanac / Parakeet / transkripcija / verzija 172 zelena; CI testovi Linux + Windows: u PR-u.
 - Za Marka: ništa novo (#270: reel ili epizoda iz auta s motorom; #81 — brzina tvog laptopa sad odlučuje i o čišćenju buke epizode).
 - PR #281. Sljedeće: M21.2 (Canary-1B-v2 na zvuku nakon M21.1b3).
+
+## 2026-12-18 02:10 — M21.2a Gornja granica Canaryja fp32 na zvuku 0.99.63: na pomiješanom zvuku prolazi (33 %), prespor za reel (mjerenje, proizvod isti 0.99.66)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #281 prethodnog kruga već spojen; nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212, #230, #253, #270 bez Markova odgovora. ROADMAP: M21.1b5b2 dobio broj PR-a (#281).
+- M21.2 podijeljen: a mjerenje gornje granice na novom skupu (ovaj krug), b int8 po kanalu, c korak 7 / proizvod.
+- **Novo (mjerni alat):** `tests/treci_auto.py mjeri --zvuk filtar|mijes` — `mijes` je isti zvuk koji whisper u proizvodu dobije na putu „govor u buci” (`transcribe.nacin_u_buci` + `ocisti_u_buci` DPDFNet2 + 50 % izvornog); rezultat bilježi zvuk i način, `ocijeni` daje zasebni stupac. `slusatelji_auto.yml`: ulazi `skup` / `modeli` / `zvukovi` / `uvjeti`, zadano skup m21_1b3 i Canary fp32 × {filtar, mijes}.
+- **Rezultat (run 50207658108 iz PR-a):** WER Canaryja 13,5 % na oba zvuka (whisper 19,7, Parakeet 21,7); od riječi koje oba motora čuju krivo Canary točno **63 / 193 = 33 % na `mijes` → prolazi prag** (filtar 29,5 %, stari tekst M21.1a 28 %); šum 4,3 / min (Parakeet 8,5). Brzina 19 s po minuti zvuka (4 vCPU) → reel 3 min ~+57 s, preko granice +30 s. ODLUKE.md, `tests/fixtures/treci_auto/m21_2a/`.
+- Testovi: `test_treci_auto.py` +7 (mijes = način proizvoda s 50 %, bez tutnjave i bez modela isto kao filtar, zapis načina, stupac po zvuku, zadano u workflowu, stari tekst M21.1a na skupu m21_1b3 28 %, rezultat M21.2a). Lokalno treći slušatelj / čišćenje / ispravak / istodobnost 187 zelenih; CI testovi Linux + Windows: u PR-u.
+- Za Marka: ništa novo (#270: reel ili epizoda iz auta s motorom; #253, #81).
+- PR #282. Sljedeće: M21.2b (Canary int8 po kanalu iz fp32 na zvuku `mijes`: prag i brzina).

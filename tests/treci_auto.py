@@ -14,8 +14,12 @@ Kandidati (ODLUKE 2026-12-17, M20.4b / M21.1a):
   canary-fp32  isti model bez kvantizacije (int8 u buci auta ne napiše ništa — provjera je li to model ili int8)
   large-v3  OpenAI whisper large-v3 (MIT), faster-whisper int8, beam 5, bez upita i bez prethodnog teksta
 
-  python tests/treci_auto.py mjeri SKUP KORIJEN --model canary|canary-fp32|large-v3 [--niti 4] --izlaz treci.json
+  python tests/treci_auto.py mjeri SKUP KORIJEN --model canary|canary-fp32|large-v3 [--zvuk filtar|mijes]
+                                  [--niti 4] --izlaz treci.json
       KORIJEN = mapa s reel/reelN i isto/reelN (ključ skupa `reel_reel1` → KORIJEN/reel/reel1/govor.wav)
+      --zvuk filtar (zadano, M21.1a): zvuk nakon `pripremi_zvuk` (filtar niskih) — whisper i Parakeet do 0.99.62.
+      --zvuk mijes (M21.2a): ono što whisper u proizvodu 0.99.63+ prepoznaje na putu „govor u buci” —
+             `transcribe.nacin_u_buci` + `ocisti_u_buci` (DPDFNet2) + 50 % izvornog; bez tutnjave isto kao filtar.
   python tests/treci_auto.py izvoz treci.json            # base64 u log (oznake kao treci_slusatelj.py)
   python tests/treci_auto.py uvoz LOG treci.json
   python tests/treci_auto.py ocijeni SKUP treci.json [treci2.json …] [--md DAT] [--json DAT]
@@ -127,38 +131,62 @@ def provjeri_buku(d):
             raise SystemExit(f"{d}: buka nije DEMAND TCAR ({izvor!r}) — nije isti zvuk kao paket M20.3c")
 
 
-def zvuk_kao_proizvod(wav, ispis=print):
+ZVUKOVI = ("filtar", "mijes")
+
+
+def zvuk_kao_proizvod(wav, ispis=print, zvuk="filtar"):
     """Zvuk koji u proizvodu dobiju motori (transcribe.pripremi_zvuk: filtar niskih 200 Hz kod tutnjave auta,
-    pojačanje tihe snimke) — i treći slušatelj bi slušao njega. → (zvuk float32 16 kHz, podaci pripreme)."""
+    pojačanje tihe snimke) — i treći slušatelj bi slušao njega. → (zvuk float32 16 kHz, podaci pripreme).
+    `zvuk="mijes"` (M21.2a): na putu „govor u buci” još i čišćenje i miješanje kao za whisper u proizvodu
+    (0.99.63+: DPDFNet2 + 50 % izvornog; podaci dobiju `u_buci` = način i `ciscenje_s`)."""
     import transcribe as tr
+    if zvuk not in ZVUKOVI:
+        raise ValueError(f"zvuk {zvuk!r}: poznati su {', '.join(ZVUKOVI)}")
     x = tr.load_audio(wav)
-    return tr.pripremi_zvuk(wav, x, ispis=lambda *a, **k: ispis(*a, **k))
+    x, podaci = tr.pripremi_zvuk(wav, x, ispis=lambda *a, **k: ispis(*a, **k))
+    if zvuk == "filtar":
+        return x, podaci
+    nacin = tr.nacin_u_buci(podaci, motor="whisper", trajanje=len(x) / SR, ispis=ispis)
+    if not nacin or nacin.get("ulaz") != "ciscenje":
+        return x, podaci                 # bez tutnjave (ili prekidač) whisper sluša filtriran zvuk
+    import govornici
+    t = time.perf_counter()
+    cist = tr.ocisti_u_buci(x, nacin)
+    if nacin.get("mijes"):
+        x = govornici.pomijesaj_s_izvornim(x, cist, nacin["mijes"])
+    else:
+        x = cist
+    podaci["u_buci"] = nacin
+    podaci["ciscenje_s"] = round(time.perf_counter() - t, 2)
+    return x, podaci
 
 
-def mjeri(skup, korijen, model, mapa=None, niti=4, ispis=print, prepoznaj=None):
+def mjeri(skup, korijen, model, mapa=None, niti=4, ispis=print, prepoznaj=None, zvuk="filtar"):
     t0 = time.time()
     prepoznaj = prepoznaj or ucitaj(model, mapa, niti)
     ucit = time.time() - t0
-    reelovi, sek, zvuk = {}, 0.0, 0.0
+    reelovi, sek, ukupno = {}, 0.0, 0.0
     for ime, r in skup.items():
         d = mapa_reela(korijen, ime)
         provjeri_referencu(r, json.loads((d / "referenca.json").read_text(encoding="utf-8")))
         provjeri_buku(d)
-        x, priprema = zvuk_kao_proizvod(d / "govor.wav", ispis)
+        x, priprema = zvuk_kao_proizvod(d / "govor.wav", ispis, zvuk=zvuk)
         komadi = komadi_odsjecaka(r["odsjecci"], len(x) / SR)
         t = time.time()
         tekstovi = [prepoznaj(x[int(a * SR):int(b * SR)]) for a, b in komadi]
         dt = time.time() - t
         trajanje = sum(b - a for a, b in komadi)
-        sek, zvuk = sek + dt, zvuk + trajanje
+        sek, ukupno = sek + dt, ukupno + trajanje
         reelovi[ime] = {"tekst": " ".join(t for t in tekstovi if t), "komada": len(komadi), "s": round(dt, 2),
                         "zvuka_s": round(trajanje, 1),
-                        "priprema": {k: priprema.get(k) for k in ("filtar_hz", "pojacano_db", "tutnjava_db")}}
+                        "priprema": {k: priprema.get(k) for k in ("filtar_hz", "pojacano_db", "tutnjava_db",
+                                                                  "u_buci", "ciscenje_s") if k in priprema}}
         ispis(f"{ime}: {trajanje:.0f} s zvuka, {len(komadi)} komada, {dt:.1f} s — {reelovi[ime]['tekst'][:90]}",
               flush=True)
-    return {"model": model, "opis": MODELI[model]["opis"], "izvor": next(iter(skup.values())).get("izvor"),
-            "ucitavanje_s": round(ucit, 1), "sekundi": round(sek, 1), "minuta_zvuka": round(zvuk / 60, 2),
-            "s_po_minuti": round(sek / max(zvuk / 60, 1e-6), 2), "niti": niti, "reelovi": reelovi}
+    return {"model": model, "opis": MODELI[model]["opis"], "zvuk": zvuk,
+            "izvor": next(iter(skup.values())).get("izvor"),
+            "ucitavanje_s": round(ucit, 1), "sekundi": round(sek, 1), "minuta_zvuka": round(ukupno / 60, 2),
+            "s_po_minuti": round(sek / max(ukupno / 60, 1e-6), 2), "niti": niti, "reelovi": reelovi}
 
 
 def s_parakeetom(r):
@@ -170,6 +198,9 @@ def s_parakeetom(r):
 
 def ocijeni(skup, treci):
     rez = ts.ocijeni({ime: s_parakeetom(r) for ime, r in skup.items()}, treci)
+    if treci.get("zvuk") and treci["zvuk"] != "filtar":      # M21.2a: isti model na drugom zvuku = drugi stupac
+        rez["model"] = f"{rez['model']} ({treci['zvuk']})"
+    rez["zvuk"] = treci.get("zvuk") or "filtar"
     z = rez["zbroj"] or {}
     oba = sum(z.get(k, 0) for k in OBA_KRIVO)
     tocno = sum(z.get(k + "|treći točno", 0) for k in OBA_KRIVO)
@@ -213,6 +244,7 @@ def main(argv=None):
     m.add_argument("--model", choices=sorted(MODELI), required=True)
     m.add_argument("--mapa", default="slusatelji_modeli")
     m.add_argument("--niti", type=int, default=4)
+    m.add_argument("--zvuk", choices=ZVUKOVI, default="filtar")
     m.add_argument("--izlaz", required=True)
     e = sub.add_parser("izvoz")
     e.add_argument("treci")
@@ -227,9 +259,10 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd == "mjeri":
         skup = json.loads(Path(a.skup).read_text(encoding="utf-8"))
-        r = mjeri(skup, a.korijen, a.model, a.mapa, a.niti)
+        r = mjeri(skup, a.korijen, a.model, a.mapa, a.niti, zvuk=a.zvuk)
         Path(a.izlaz).write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
-        print(f"{a.model}: {r['minuta_zvuka']} min zvuka, {r['sekundi']} s ({r['s_po_minuti']} s po minuti), "
+        print(f"{a.model} ({a.zvuk}): {r['minuta_zvuka']} min zvuka, {r['sekundi']} s "
+              f"({r['s_po_minuti']} s po minuti), "
               f"učitavanje {r['ucitavanje_s']} s")
     elif a.cmd == "izvoz":
         ts.izvoz(a.treci)
