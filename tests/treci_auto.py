@@ -86,13 +86,31 @@ def _kopiraj(izvor, cilj):
     shutil.copyfile(izvor, cilj)
 
 
-def kvantiziraj_canary(fp32, cilj, dijelovi=CANARY_DIJELOVI, ispis=print):
+# M21.2c1c: težine MatMul-a. s8 = puni int8 (izdanje v1, M21.2b) — na x86 BEZ VNNI-ja onnxruntime U8S8 množi
+# parove s VPMADDUBSW u int16 sa zasićenjem: 255 · 127 · 2 = 64770 > 32767 → „tone, tone, …” (PR #285).
+# s7 = int8 u 7 bita (`reduce_range`, raspon −64…64): 255 · 64 · 2 = 32640 ≤ 32767 → bez zasićenja, isti
+# rezultat sa i bez VNNI-ja. u8 = težine uint8 (U8U8, druga jezgra bez VPMADDUBSW) — rezerva ako s7 izgubi prag.
+TEZINE = {"s8": ("QInt8", False, "int8 po kanalu"),
+          "s7": ("QInt8", True, "int8 po kanalu, 7 bita (reduce_range)"),
+          "u8": ("QUInt8", False, "uint8 po kanalu (U8U8)")}
+INT16_MAX = 32767
+
+
+def najveci_par(qmin, qmax, aktivacija=255):
+    """Najveći |zbroj para| u8 aktivacija × int8 težine prije zbrajanja u int32 (VPMADDUBSW bez VNNI-ja)."""
+    return 2 * aktivacija * max(abs(int(qmin)), abs(int(qmax)))
+
+
+def kvantiziraj_canary(fp32, cilj, dijelovi=CANARY_DIJELOVI, ispis=print, tezine="s8"):
     """fp32 mapa onnx-asr (config.json, vocab.txt, `<dio>-model.onnx` [+ `.onnx.data`]) → `cilj` s
     `<dio>-model.int8pc.onnx` za svaki dio Canaryja: dijelovi iz `dijelovi` MatMul int8 PO KANALU
     (`quantize_dynamic(per_channel=True)`, kao poluglas), ostali fp32 pod istim imenom (onnx-asr traži oba s istom
     kvantizacijom; vanjski podaci ostaju pod izvornim imenom na koje model pokazuje). Vanjski podaci i za izlaz
     (koder fp32 > 2 GB). → podaci {dio: {nacin, bajtova, s}}."""
     from onnxruntime.quantization import QuantType, quantize_dynamic
+    if tezine not in TEZINE:
+        raise ValueError(f"težine {tezine!r}: poznate su {', '.join(TEZINE)}")
+    vrsta, smanji, opis = TEZINE[tezine]
     fp32, cilj = Path(fp32), Path(cilj)
     nepoznati = set(dijelovi) - set(CANARY_DIJELOVI)
     if nepoznati:
@@ -114,8 +132,9 @@ def kvantiziraj_canary(fp32, cilj, dijelovi=CANARY_DIJELOVI, ispis=print):
         t = time.perf_counter()
         if d in dijelovi:
             quantize_dynamic(str(izvor), str(izlaz), op_types_to_quantize=["MatMul"], per_channel=True,
-                             weight_type=QuantType.QInt8, use_external_data_format=True)
-            nacin = "int8 po kanalu"
+                             reduce_range=smanji, weight_type=getattr(QuantType, vrsta),
+                             use_external_data_format=True)
+            nacin = opis
             datoteke = [izlaz, izlaz.with_name(izlaz.name + ".data")]
         else:
             _kopiraj(izvor, izlaz)
@@ -124,7 +143,7 @@ def kvantiziraj_canary(fp32, cilj, dijelovi=CANARY_DIJELOVI, ispis=print):
                 _kopiraj(podaci, cilj / podaci.name)
             nacin = "fp32"
             datoteke = [izlaz, cilj / podaci.name]
-        info[d] = {"nacin": nacin, "bajtova": sum(p.stat().st_size for p in datoteke if p.exists()),
+        info[d] = {"nacin": nacin, **({"tezine": tezine} if d in dijelovi else {}), "bajtova": sum(p.stat().st_size for p in datoteke if p.exists()),
                    "s": round(time.perf_counter() - t, 1)}
         ispis(f"Canary {d}: {nacin}, {info[d]['bajtova'] / 1e6:.0f} MB, {info[d]['s']} s", flush=True)
     (cilj / "kvantizacija.json").write_text(json.dumps(info, indent=1), encoding="utf-8")

@@ -5,7 +5,13 @@ name: Canary int8 po kanalu — izdanje modela
 # (tests/canary_izdanje.py REVIZIJA, ista kao mjerenje M21.2b) → int8 po kanalu (koder + dekoder,
 # `treci_auto.kvantiziraj_canary`) → provjera kroz PROIZVODNI kod (`canary.ucitaj`) na skupu m21_1b3 (buka auta
 # 10 dB, zvuk `mijes`): prag M21.2 i isti tekst kao run 50224618271 (≥ 97 % riječi) — inače se ništa ne objavi →
-# datoteke izdanja `canary-int8pc-v1` (+ SHA256SUMS, LICENSE CC BY 4.0, README s izvorom i revizijom).
+# datoteke izdanja (+ SHA256SUMS, LICENSE CC BY 4.0, README s izvorom i revizijom).
+#
+# M21.2c1c: v1 (int8 puni raspon) na procesoru BEZ VNNI-ja (AMD EPYC 7763) piše „tone, tone, …” — onnxruntime U8S8
+# tamo zbraja parove u int16 sa zasićenjem (PR #285). v2 = težine u 7 bita (`reduce_range`, −64…64 → par najviše
+# 32640, bez zasićenja). Zato: izvoz jednom → ista provjera na 5 runnera (različiti procesori) → sažetak traži
+# barem jedan posao s VNNI-jem i jedan bez njega, sve prolaze prag M21.2 i tekst svakog ≥ 97 % isti → tek onda
+# datoteke i objava. Ako nijedan runner nije bez VNNI-ja: ponovi pokretanje (ništa se ne objavi).
 #
 # Objavljuje se samo s main (ručno ili kad se ova datoteka promijeni na main) i samo ako izdanje još nema
 # SHA256SUMS (ili je `zamijeni` uključen). Na PR-u: sve osim objave (provjera).
@@ -17,6 +23,9 @@ on:
         description: "zamijeni postojeće datoteke izdanja (promijeni im kontrolne sume!)"
         type: boolean
         default: false
+      tezine:
+        description: "težine: s7 (7 bita, zadano), u8 (U8U8, rezerva) — s8 samo za usporedbu s v1"
+        default: "s7"
   push:
     branches: [main]
     paths:
@@ -37,14 +46,17 @@ permissions:
 env:
   PYTHONUTF8: "1"
   HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
-  TAG: canary-int8pc-v1
+  TAG: canary-int8pc-v2
   GH_TOKEN: ${{ github.token }}
   SKUP: tests/fixtures/ispravak_buka/m21_1b3
+  TEZINE: ${{ inputs.tezine || 's7' }}
 
 jobs:
-  izdanje:
+  izvoz:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
+    outputs:
+      radi: ${{ steps.radi.outputs.da }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -70,22 +82,47 @@ jobs:
             echo "Izdanje već ima datoteke; ništa ne mijenjam (ručno pokreni sa zamijeni=true)." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       - if: steps.radi.outputs.da == '1'
-        run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
-      - if: steps.radi.outputs.da == '1'
         run: python -m pip install -r requirements-dev.txt -r requirements.txt
+      - name: Izvoz (fp32 zakucane revizije → int8 po kanalu)
+        if: steps.radi.outputs.da == '1'
+        run: |
+          python tests/canary_izdanje.py kvantiziraj izdanje --mapa slusatelji_modeli --tezine "$TEZINE"
+          ls -la izdanje
+          rm -rf slusatelji_modeli      # fp32 (~4 GB) više ne treba
+      - uses: actions/upload-artifact@v4
+        if: steps.radi.outputs.da == '1'
+        with:
+          name: canary-izdanje-model
+          path: izdanje
+          compression-level: 0
+          retention-days: 3
+
+  provjera:
+    needs: izvoz
+    if: needs.izvoz.outputs.radi == '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        posao: [1, 2, 3, 4, 5]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt -r requirements.txt
       # isti ključevi kao slusatelji_auto.yml / pokusaji.yml (FLEURS hr test) i buka.yml (DEMAND TCAR)
-      - if: steps.radi.outputs.da == '1'
-        uses: actions/cache@v5
+      - uses: actions/cache@v5
         with:
           path: fleurs_izvor
           key: fleurs-hr_hr-test-v1
-      - if: steps.radi.outputs.da == '1'
-        uses: actions/cache@v5
+      - uses: actions/cache@v5
         with:
           path: demand_izvor
           key: demand-tcar-16k-v1
       - name: Reelovi s pokušajima i bukom auta 10 dB (kao slusatelji_auto.yml)
-        if: steps.radi.outputs.da == '1'
         run: |
           python tests/make_pokusaji.py reel --reelova 4 --minuta 3 --izvor fleurs_izvor --sjeme 11
           python tests/make_pokusaji.py isto --reelova 1 --minuta 3 --izvor fleurs_izvor --isto-citanje --sjeme 29
@@ -93,38 +130,72 @@ jobs:
           for d in reel/reel* isto/reel*; do
             python tests/make_buka_auta.py napravi "$d" "buka/$(basename $(dirname $d))/$(basename $d)" --snr 10 --izvor demand_izvor
           done
-      - name: Izvoz (fp32 zakucane revizije → int8 po kanalu)
-        if: steps.radi.outputs.da == '1'
+      - uses: actions/download-artifact@v4
+        with:
+          name: canary-izdanje-model
+          path: izdanje
+      - name: Provjera kroz canary.py (prag M21.2; procesor posla)
         run: |
-          python tests/canary_izdanje.py kvantiziraj izdanje --mapa slusatelji_modeli
-          ls -la izdanje
-          rm -rf slusatelji_modeli      # fp32 (~4 GB) više ne treba
-      - name: Provjera kroz canary.py (prag M21.2, isti tekst kao M21.2b)
-        if: steps.radi.outputs.da == '1'
-        run: |
+          grep -m1 "model name" /proc/cpuinfo || true
           rc=0
-          mkdir -p p
+          mkdir -p "p/posao-${{ matrix.posao }}"
           python tests/canary_izdanje.py provjeri izdanje "$SKUP/skup_buka.json" buka \
             --usporedi tests/fixtures/treci_auto/m21_2b/canary_int8pc_mijes_buka.json \
-            --json p/provjera.json --md p/provjera.md || rc=$?
-          cat p/provjera.md >> "$GITHUB_STEP_SUMMARY"
+            --izdanje "$TAG" --slaganje-m21-2b 0 \
+            --json "p/posao-${{ matrix.posao }}/provjera.json" --md "p/posao-${{ matrix.posao }}/provjera.md" || rc=$?
+          cat "p/posao-${{ matrix.posao }}/provjera.md" >> "$GITHUB_STEP_SUMMARY"
           exit $rc
-      - name: Datoteke izdanja
-        if: steps.radi.outputs.da == '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provjera-${{ matrix.posao }}
+          path: p
+          retention-days: 30
+
+  objava:
+    needs: [izvoz, provjera]
+    if: always() && needs.izvoz.outputs.radi == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements-dev.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: provjera-*
+          path: p
+          merge-multiple: true
+      - name: Sažetak (svi prolaze, s VNNI-jem i bez njega, isti tekst)
         run: |
-          python tests/canary_izdanje.py datoteke izdanje --provjera p/provjera.json
+          ls -R p
+          rc=0
+          python tests/canary_izdanje.py sazetak p/posao-*/provjera.json --md p/sazetak.md --json p/sazetak.json || rc=$?
+          cat p/sazetak.md >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - uses: actions/download-artifact@v4
+        with:
+          name: canary-izdanje-model
+          path: izdanje
+      - name: Datoteke izdanja
+        run: |
+          ref=$(python -c "import json; print(json.load(open('p/sazetak.json'))['ref'])")
+          python tests/canary_izdanje.py datoteke izdanje --provjera "p/$ref/provjera.json" --izdanje "$TAG" \
+            --sazetak p/sazetak.json
           curl -fsSL --retry 3 https://creativecommons.org/licenses/by/4.0/legalcode.txt -o izdanje/LICENSE \
             || printf 'Creative Commons Attribution 4.0 International (CC BY 4.0)\nhttps://creativecommons.org/licenses/by/4.0/legalcode\n' > izdanje/LICENSE
           head -3 izdanje/LICENSE
           cat izdanje/README.md izdanje/SHA256SUMS
           ls -la izdanje
       - name: Objava
-        if: steps.radi.outputs.da == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --title "Canary-1B-v2 int8 po kanalu v1" \
-              --notes "Treći slušatelj za titl iz auta (po želji: \`python doctor.py --preuzmi canary\`, ~1,4 GB). Izvor, licenca (CC BY 4.0) i provjera u README.md, kontrolne sume u SHA256SUMS."
+              --title "Canary-1B-v2 int8 po kanalu (${TAG##*-})" \
+              --notes "Treći slušatelj za titl iz auta (po želji: \`python doctor.py --preuzmi canary\`, ~1,4 GB). Izvor, licenca (CC BY 4.0) i provjera (i na procesoru bez VNNI-ja) u README.md, kontrolne sume u SHA256SUMS."
           fi
           cd izdanje
           # SHA256SUMS zadnji: proizvod ga čita prvi, pa bez njega ne počne skidati napola objavljeno izdanje
@@ -138,8 +209,8 @@ jobs:
         with:
           name: canary-izdanje
           path: |
-            p/provjera.json
-            p/provjera.md
+            p/sazetak.json
+            p/sazetak.md
             izdanje/kvantizacija.json
             izdanje/README.md
             izdanje/SHA256SUMS
