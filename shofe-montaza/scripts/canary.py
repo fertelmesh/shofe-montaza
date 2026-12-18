@@ -1,4 +1,4 @@
-"""Treći slušatelj za titl iz auta: NVIDIA Canary-1B-v2, int8 po kanalu (M21.2c1, 0.99.67).
+"""Treći slušatelj za titl iz auta: NVIDIA Canary-1B-v2, int8 po kanalu (M21.2c1, 0.99.67; suma popisa 0.99.68).
 
 Mjerenje M21.2b (run 50224618271): u buci auta 10 dB, na zvuku koji whisper u proizvodu sluša (DPDFNet2 + 50 %
 izvornog), Canary od riječi koje ni whisper ni Parakeet ne čuju točno pogodi 33 %, WER 12,6 % (whisper 19,7,
@@ -33,9 +33,10 @@ IZDANJE = "canary-int8pc-v1"
 REPO = "fertelmesh/shofe-montaza"
 URL = f"https://github.com/{REPO}/releases/download/{IZDANJE}"
 POPIS = "SHA256SUMS"
-# kontrolna suma datoteke SHA256SUMS objavljenog izdanja (upisuje se kad izdanje izađe, kao poluglas_bert.SHA256);
-# bez nje (None) vjeruje se popisu iz izdanja, a svaka datoteka se i dalje provjerava prema popisu
-POPIS_SHA256 = None
+# kontrolna suma datoteke SHA256SUMS objavljenog izdanja (kao poluglas_bert.SHA256): izdanje objavio run
+# 50247545985 (`canary_izdanje.yml` s main, b58b7d7, provjera kroz ovaj kod: oba krivo → točno 63 / 193, tekst
+# 100 % isti kao M21.2b); kopija popisa u tests/fixtures/canary/SHA256SUMS. Drugi popis na istom tagu = odbijeno.
+POPIS_SHA256 = "63e08ab0d9932a1509f99bdef83e01ae865634d2c4c1a4051c9938be08410d4c"
 ONNX_ASR_IME = "nemo-canary-1b-v2"
 KVANT = "int8pc"        # onnx-asr traži `<dio>-model.<kvantizacija>.onnx`
 NUZNE = ("config.json", "vocab.txt", f"encoder-model.{KVANT}.onnx", f"decoder-model.{KVANT}.onnx")
@@ -237,6 +238,16 @@ def ucitaj(mapa=None, niti=None):
     return prepoznaj
 
 
+def mjerenje(ucit, dt, minuta, niti, tekst):
+    """Zapis za `--mjeri` (M21.2c1b, kao poluglas_bert.izmjeri): vremena, vrh RAM-a, procesor, tekst."""
+    import poluglas_bert            # vrh_ram_mb / opis_procesora (isto mjerenje za oba velika modela)
+    ram = poluglas_bert.vrh_ram_mb()
+    return {"ucitavanje_s": round(ucit, 1), "s": round(dt, 2), "minuta_zvuka": round(minuta, 3),
+            "s_po_minuti": round(dt / max(minuta, 1e-6), 2), "niti": int(niti or zadane_niti()),
+            "jezgri": os.cpu_count(), "sustav": sys.platform, "vrh_ram_mb": None if ram is None else round(ram),
+            **poluglas_bert.opis_procesora(), "tekst": tekst}
+
+
 def _citaj_zvuk(put):
     import transcribe
     return transcribe.load_audio(str(put))
@@ -273,11 +284,11 @@ def main(argv=None):
     print(f"(učitavanje {ucit:.1f} s; {dt:.1f} s za {minuta:.2f} min zvuka = "
           f"{dt / max(minuta, 1e-6):.1f} s po minuti)", file=sys.stderr)
     if a.mjeri:
-        Path(a.mjeri).write_text(json.dumps({"ucitavanje_s": round(ucit, 1), "s": round(dt, 2),
-                                             "minuta_zvuka": round(minuta, 3),
-                                             "s_po_minuti": round(dt / max(minuta, 1e-6), 2),
-                                             "niti": int(a.niti or zadane_niti()), "tekst": tekst},
-                                            ensure_ascii=False, indent=1), encoding="utf-8")
+        mj = mjerenje(ucit, dt, minuta, a.niti, tekst)
+        Path(a.mjeri).parent.mkdir(parents=True, exist_ok=True)
+        Path(a.mjeri).write_text(json.dumps(mj, ensure_ascii=False, indent=1), encoding="utf-8")
+        ram = "?" if mj["vrh_ram_mb"] is None else f"{mj['vrh_ram_mb'] / 1024:.1f} GB"
+        print(f"(vrh RAM-a {ram}; {mj.get('procesor') or '?'}, {mj['niti']} niti)", file=sys.stderr)
     return 0
 
 

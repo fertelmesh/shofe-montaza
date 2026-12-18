@@ -1,0 +1,149 @@
+name: Canary int8 — skidanje i rad na Linuxu i Windowsu
+
+# M21.2c1b: ono što Marko radi na laptopu, na čistom stroju (kao poluglas_preuzimanje.yml): `doctor.py --preuzmi
+# canary` stvarno skine objavljeno izdanje `canary-int8pc-v1` (~1,37 GB; kontrolna suma popisa upisana u
+# canary.py — run 50247545985), drugi poziv ne skida ponovo, pa `canary.py --mjeri` na reelu iz auta (FLEURS hr +
+# DEMAND TCAR 10 dB, ~3 min): učitavanje, s po minuti zvuka, vrh RAM-a, tekst. Na kraju tablica i provjere: tekst
+# pokrije reference (≥ 75 % riječi zadržanih rečenica), svi poslovi se slažu po riječima (≥ 97 %), skinuto
+# 1,30–1,45 GB. Svaki sustav 2 puta (drugi runner = možda drugi procesor).
+
+on:
+  workflow_dispatch:
+    inputs:
+      minuta:
+        description: "minuta reela iz auta"
+        default: "3"
+  pull_request:
+    paths:
+      - .github/workflows/canary_preuzimanje.yml
+      - shofe-montaza/scripts/canary.py
+      - shofe-montaza/scripts/doctor.py
+      - tests/canary_preuzimanje.py
+
+concurrency:
+  group: canary-preuzimanje-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt
+      # isti ključevi kao canary_izdanje.yml / slusatelji_auto.yml (FLEURS hr test) i buka.yml (DEMAND TCAR)
+      - uses: actions/cache@v5
+        with:
+          path: fleurs_izvor
+          key: fleurs-hr_hr-test-v1
+      - uses: actions/cache@v5
+        with:
+          path: demand_izvor
+          key: demand-tcar-16k-v1
+      - name: Reel iz auta (buka 10 dB)
+        run: |
+          python tests/make_pokusaji.py reel --reelova 1 --minuta "${{ inputs.minuta || '3' }}" --izvor fleurs_izvor --sjeme 11
+          python tests/make_buka_auta.py preuzmi demand_izvor
+          python tests/make_buka_auta.py napravi reel/reel1 auto --snr 10 --izvor demand_izvor
+          ls -la auto
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reel-auto
+          path: |
+            auto/govor.wav
+            auto/referenca.json
+            auto/buka.json
+          retention-days: 3
+
+  preuzmi:
+    needs: reel
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        ponavljanje: [1, 2]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      # čista mapa modela (bez predmemorije): skidanje mora stvarno proći
+      - name: Mapa modela
+        shell: bash
+        run: echo "SHOFE_MODELI=$RUNNER_TEMP/canary-modeli" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: ffmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
+      # Gyan build, isti kao kod Marka (winget Gyan.FFmpeg); choco samo kao rezerva
+      - name: ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "ffmpeg"
+          gh release download --repo GyanD/codexffmpeg --pattern "*-essentials_build.zip" --dir $dir
+          $zip = Get-ChildItem $dir -Filter "*-essentials_build.zip" | Select-Object -First 1
+          if ($zip) {
+            Expand-Archive $zip.FullName -DestinationPath $dir
+            $bin = Get-ChildItem $dir -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1
+            Add-Content $env:GITHUB_PATH $bin.DirectoryName
+          } else {
+            choco install ffmpeg -y --no-progress
+          }
+      # paketi proizvoda kao kod Marka (onnx-asr + onnxruntime iz faster-whispera)
+      - name: Python paketi
+        run: python -m pip install -r shofe-montaza/requirements.txt
+      - name: Stanje prije (nije preuzet)
+        run: python shofe-montaza/scripts/canary.py
+      - name: Skidanje (doctor.py --preuzmi canary, dvaput)
+        run: python tests/canary_preuzimanje.py skini "mjerenje/${{ runner.os }}-${{ matrix.ponavljanje }}"
+      - uses: actions/download-artifact@v4
+        with:
+          name: reel-auto
+          path: auto
+      - name: Canary na reelu iz auta (--mjeri)
+        run: python shofe-montaza/scripts/canary.py auto/govor.wav --mjeri "mjerenje/${{ runner.os }}-${{ matrix.ponavljanje }}/mjerenje.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mjerenje-${{ runner.os }}-${{ matrix.ponavljanje }}
+          path: mjerenje/${{ runner.os }}-${{ matrix.ponavljanje }}
+          retention-days: 30
+
+  sazetak:
+    needs: preuzmi
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mjerenje-*
+          path: mjerenje
+      - uses: actions/download-artifact@v4
+        with:
+          name: reel-auto
+          path: auto
+      - name: Tablica i provjere
+        run: |
+          ls -R mjerenje
+          rc=0
+          python tests/canary_preuzimanje.py sazetak mjerenje/mjerenje-* --referenca auto/referenca.json --md sazetak.md || rc=$?
+          cat sazetak.md >> "$GITHUB_STEP_SUMMARY"
+          exit $rc

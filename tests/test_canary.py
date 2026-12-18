@@ -51,6 +51,16 @@ def _lazno(datoteke=DATOTEKE, popis=None, krivo=()):
     return otvori, skini, trazeno
 
 
+# M21.2c1b: suma popisa objavljenog izdanja je upisana; lažna izdanja ovih testova imaju svoj popis
+PRAVA_SUMA_POPISA = canary.POPIS_SHA256
+PRAVI_POPIS = KORIJEN / "tests" / "fixtures" / "canary" / "SHA256SUMS"
+
+
+@pytest.fixture(autouse=True)
+def lazni_popis_bez_upisane_sume(monkeypatch):
+    monkeypatch.setattr(canary, "POPIS_SHA256", None)
+
+
 @pytest.fixture
 def mnogo_mjesta():
     return lambda m: 1e9
@@ -417,3 +427,62 @@ def test_provjeri_naredba_pise_u_novu_mapu(tmp_path, monkeypatch):
                   "--md", str(md)])
     assert rc == 1 and json.loads(j.read_text(encoding="utf-8"))["slaganje"] == 0.5
     assert "ne prolazi" in md.read_text(encoding="utf-8")
+
+
+# --- M21.2c1b: objavljeno izdanje -------------------------------------------------------------------------------
+
+def test_upisana_suma_popisa_objavljenog_izdanja():
+    """Suma u canary.py = popis izdanja canary-int8pc-v1 (run 50247545985, kopija u fixtures) i popis je potpun."""
+    sirovo = PRAVI_POPIS.read_bytes()
+    assert re.fullmatch(r"[0-9a-f]{64}", PRAVA_SUMA_POPISA)
+    assert hashlib.sha256(sirovo).hexdigest() == PRAVA_SUMA_POPISA
+    popis = canary.citaj_popis(sirovo.decode("utf-8"))
+    assert set(canary.NUZNE) <= set(popis)
+    assert set(popis) == set(DATOTEKE)          # iste datoteke kao lažno izdanje testova
+
+
+def test_po_zadanom_samo_objavljeni_popis(tmp_path, monkeypatch, mnogo_mjesta):
+    """S upisanom sumom: tuđi / promijenjen popis se odbije prije skidanja; pravi prođe do skidanja datoteka."""
+    monkeypatch.setattr(canary, "POPIS_SHA256", PRAVA_SUMA_POPISA)
+    otvori, skini, trazeno = _lazno()
+    with pytest.raises(canary.Greska, match="nije onaj"):
+        canary.ensure_model(tmp_path, skini=skini, otvori=otvori, slobodno=mnogo_mjesta, **TIHO)
+    assert len(trazeno) == 1
+
+    def otvori_pravi(url, timeout=60):
+        assert url.endswith("/" + canary.POPIS)
+        return io.BytesIO(PRAVI_POPIS.read_bytes())
+    skinuto = []
+
+    def skini_stani(url, dest, ispis=print):
+        skinuto.append(url.rsplit("/", 1)[1])
+        raise OSError("test: stani")
+    with pytest.raises(canary.Greska, match="ne mogu skinuti"):
+        canary.ensure_model(tmp_path, skini=skini_stani, otvori=otvori_pravi, slobodno=mnogo_mjesta, **TIHO)
+    assert skinuto and skinuto[0] in DATOTEKE
+    assert not (canary.mapa_modela(tmp_path) / canary.POPIS).exists()
+
+
+def test_mjerenje_ima_ram_i_procesor():
+    mj = canary.mjerenje(1.23, 30.0, 3.0, 4, "dobar dan")
+    assert mj["s_po_minuti"] == 10.0 and mj["ucitavanje_s"] == 1.2 and mj["niti"] == 4
+    assert mj["sustav"] == sys.platform and mj["tekst"] == "dobar dan"
+    assert {"vrh_ram_mb", "procesor", "vnni", "jezgri"} <= set(mj)
+    assert mj["vrh_ram_mb"] is None or mj["vrh_ram_mb"] > 10
+
+
+def test_cli_mjeri_zapisuje_ram(tmp_path, monkeypatch, capsys):
+    import wave
+    put = tmp_path / "x.wav"
+    with wave.open(str(put), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(canary.SR)
+        w.writeframes(np.zeros(canary.SR * 2, np.int16).tobytes())
+    monkeypatch.setattr(canary, "ucitaj", lambda mapa=None, niti=None: (lambda x: "proba"))
+    monkeypatch.setattr(canary, "_citaj_zvuk", lambda p: np.zeros(canary.SR * 2, np.float32))
+    izlaz = tmp_path / "nova" / "m.json"
+    assert canary.main([str(put), "--mjeri", str(izlaz), "--niti", "2"]) == 0
+    mj = json.loads(izlaz.read_text(encoding="utf-8"))
+    assert mj["tekst"] == "proba" and mj["niti"] == 2 and "vrh_ram_mb" in mj and "procesor" in mj
+    assert "vrh RAM-a" in capsys.readouterr().err
