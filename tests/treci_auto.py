@@ -316,7 +316,6 @@ def ocijeni(skup, treci):
     rez["wer"] = {k: round(z.get(f"pogrešaka {k}", 0) / max(z.get("riječi", 0), 1), 3)
                   for k in ("whisper", "Parakeet", "treći")}
     rez["prolazi"] = bool(oba) and tocno / oba >= PRAG_TOCNO and sum_t <= sum_p
-    rez["s_po_minuti"] = treci.get("s_po_minuti")
     return rez
 
 
@@ -337,8 +336,6 @@ def tablica(rezultati, primjera=12):
                   f"{r['u_minuti']['Parakeet krivo gdje whisper točno']}")
     red(f"prag M21.2 (≥ {100 * PRAG_TOCNO:.0f} %, šum ≤ Parakeetovog)",
         lambda r: "**prolazi**" if r["prolazi"] else "ne prolazi")
-    red("s po minuti zvuka (4 niti; cilj M21.2b ≤ ~9)",
-        lambda r: "—" if r.get("s_po_minuti") is None else f"{r['s_po_minuti']}")
     return "\n".join(out)
 
 

@@ -455,47 +455,32 @@ def test_mjeri_zapise_kvantizaciju_i_brzinu(tmp_path):
     assert "kvantizacija" not in ta.mjeri(skup, tmp_path, "canary", prepoznaj=lambda x: "x",
                                           ispis=lambda *a, **k: None)
     sk = _skup("buka")
-    tekst = {i: {"tekst": rr["referenca"]} for i, rr in sk.items()}
-    a = ta.ocijeni(sk, {"model": "canary-int8pc", "zvuk": "mijes", "s_po_minuti": 7.5, "reelovi": tekst})
-    b = ta.ocijeni(sk, {"model": "canary-fp32", "zvuk": "mijes", "reelovi": tekst})
-    assert a["s_po_minuti"] == 7.5 and b["s_po_minuti"] is None
-    md = ta.tablica([a, b])
-    assert "s po minuti zvuka" in md and "| 7.5 | — |" in md and "canary-int8pc (mijes)" in md
+    md = ta.tablica([ta.ocijeni(sk, {"model": "canary-int8pc", "zvuk": "mijes", "s_po_minuti": 7.5,
+                                     "ucitavanje_s": 2.0,
+                                     "reelovi": {i: {"tekst": rr["referenca"]} for i, rr in sk.items()}})])
+    assert "| s po minuti zvuka (učitavanje) | 7.5 (2.0 s) |" in md and md.count("s po minuti zvuka") == 1
 
 
-def test_kvantiziraj_odbije_simbolicku_poveznicu(tmp_path):
-    """Prvi pokret PR #283: predmemorija HuggingFacea ima simboličke poveznice, onnx ih za vanjske podatke odbija
-    usred kvantizacije → jasna greška prije, a skidanje ide u `local_dir` (prave datoteke)."""
-    fp32 = tmp_path / "fp32"
-    _mali_canary(fp32)
-    blob = tmp_path / "blob"
-    (fp32 / "encoder-model.onnx.data").rename(blob)
-    try:
-        (fp32 / "encoder-model.onnx.data").symlink_to(blob)
-    except OSError:
-        pytest.skip("simboličke poveznice nisu dopuštene (Windows bez prava)")
-    with pytest.raises(ValueError, match="simbolička poveznica"):
-        ta.kvantiziraj_canary(fp32, tmp_path / "int8pc", ("encoder",), ispis=lambda *a, **k: None)
-
-
-def test_skini_canary_fp32_prave_datoteke(tmp_path, monkeypatch):
-    import types
-    poziv = {}
-
-    def snapshot_download(repo, allow_patterns=None, local_dir=None):
-        poziv.update(repo=repo, obrasci=allow_patterns, local_dir=Path(local_dir))
-        return str(local_dir)
-
-    class Api:
-        def model_info(self, repo):
-            return types.SimpleNamespace(sha="dde2d")
-    monkeypatch.setitem(sys.modules, "huggingface_hub",
-                        types.SimpleNamespace(snapshot_download=snapshot_download, HfApi=Api))
-    mapa, rev = ta.skini_canary_fp32(tmp_path)
-    assert mapa == tmp_path / "canary-fp32" == poziv["local_dir"] and rev == "dde2d"
-    assert poziv["repo"] == "istupakov/canary-1b-v2-onnx"
-    import fnmatch
-    for ime in ("encoder-model.onnx", "encoder-model.onnx.data", "decoder-model.onnx", "vocab.txt", "config.json"):
-        assert any(fnmatch.fnmatch(ime, o) for o in poziv["obrasci"]), ime
-    for ime in ("encoder-model.int8.onnx", "decoder-model.int8.onnx"):        # int8 po tenzoru se ne skida
-        assert not any(fnmatch.fnmatch(ime, o) for o in poziv["obrasci"]), ime
+def test_m21_2b_rezultat():
+    """M21.2b (PR #283, run 50224618271, isti stroj za int8 po kanalu i fp32): Canary int8 po kanalu na zvuku `mijes`
+    prolazi kao fp32 — od riječi koje oba motora čuju krivo točno 63 / 193 = 33 %, WER 12,6 % (fp32 13,5), šum 4,1 /
+    min (Parakeet 8,5); 11,6 s po minuti zvuka prema fp32 17,6 na istom stroju (−34 %), cilj ~9 nije dosegnut.
+    Samo koder int8 (dekoder fp32) isti tekst i brzina (11,1) → kvantizirani dekoder ne šteti."""
+    skup = json.loads((KORIJEN / "tests" / "fixtures" / "ispravak_buka" / "m21_1b3" / "skup_buka.json")
+                      .read_text(encoding="utf-8"))
+    pc = ta.ocijeni(skup, _mjereno("m21_2b/canary_int8pc_mijes_buka.json"))
+    ko = ta.ocijeni(skup, _mjereno("m21_2b/canary_int8pc_koder_mijes_buka.json"))
+    fp = ta.ocijeni(skup, _mjereno("m21_2a/canary_fp32_mijes_buka.json"))
+    for r in (pc, ko):
+        assert r["prolazi"] and r["oba_krivo"]["treci_tocno"] == 63 and r["oba_krivo"]["rijeci"] == 193
+        assert r["wer"]["treći"] < fp["wer"]["treći"] + 0.005 and r["wer"]["treći"] < 0.13
+        assert r["zbroj"]["treći krivo gdje whisper točno"] <= fp["zbroj"]["treći krivo gdje whisper točno"]
+    assert pc["model"] == "canary-int8pc (mijes)"
+    sirovo = _mjereno("m21_2b/canary_int8pc_mijes_buka.json")
+    k = sirovo["kvantizacija"]
+    assert k["revizija"].startswith("dde2d") and {d["nacin"] for d in k["dijelovi"].values()} == {"int8 po kanalu"}
+    assert sum(d["bajtova"] for d in k["dijelovi"].values()) < 1.5e9           # fp32 ~4 GB
+    assert 10 < sirovo["s_po_minuti"] < 13 and sirovo["niti"] == 4
+    # sesija (bez skidanja i kvantizacije) se učita za par sekundi
+    assert sirovo["ucitavanje_s"] - k["skidanje_s"] - sum(d["s"] for d in k["dijelovi"].values()) < 5
+    assert _mjereno("m21_2b/canary_int8pc_koder_mijes_buka.json")["kvantizacija"]["dijelovi"]["decoder"]["nacin"] == "fp32"

@@ -2,6 +2,23 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-18 — M21.2b: Canary-1B-v2 int8 PO KANALU iz fp32 prolazi kao fp32 i 34 % je brži → kandidat za M21.2c
+- **Pitanje:** Canary fp32 na zvuku `mijes` prolazi prag trećeg slušatelja (M21.2a, 33 %), ali košta ~17–19 s po minuti zvuka i ~4 GB. Izvoz onnx-asr int8 (po tenzoru) u buci ne napiše ništa (M21.1a). Radi li int8 **po kanalu** (kao poluglas M17.2d2b) i koliko je brži?
+- **Metoda:** `treci_auto.kvantiziraj_canary` — fp32 izvoz istupakov (revizija `dde2d9c`), `onnxruntime.quantization.quantize_dynamic(op_types_to_quantize=["MatMul"], per_channel=True, weight_type=QInt8)`, vanjski podaci za izlaz (fp32 koder > 2 GB); onnx-asr učita mapu kao kvantizaciju `int8pc`. Dvije varijante: koder + dekoder, i samo koder (dekoder fp32 — je li dekoder kriv za „O, o, o” iz M21.1a). U **istom poslu** i fp32 iz istih datoteka (runneri se razlikuju do 40 %). fp32 se skida u običnu mapu (`local_dir`): prvi pokret je pao jer predmemorija HuggingFacea drži simboličke poveznice, a onnx vanjske podatke kroz poveznicu odbija.
+- **Mjerenje (`slusatelji_auto.yml` run 50224618271, PR #283; skup `m21_1b3`, zvuk `mijes`, buka DEMAND TCAR 10 dB, 9,4 min zadržanog zvuka, 4 niti):**
+
+  | | oba krivo → Canary točno | WER Canary | šum / min (Parakeet 8,45) | s / min zvuka | veličina | kvantizacija |
+  |---|---|---|---|---|---|---|
+  | fp32 (isti stroj) | 63 / 193 (33 %) | 13,5 % | 4,27 | 17,5–17,6 | ~4 GB | — |
+  | **int8 po kanalu, koder + dekoder** | **63 / 193 (33 %)** | **12,6 %** | **4,08** | **11,6** | **1,37 GB** | 51 s |
+  | int8 po kanalu, samo koder | 63 / 193 (33 %) | 12,6 % | 4,27 | 11,1 | 1,72 GB | 49 s |
+
+  (whisper 19,7 %, Parakeet 21,7 %; glasanje bez Claudea popravi / pokvari 4,47 / 0,2 u minuti prema fp32 3,88 / 0,3.) Sesija int8 se učita za ~2 s.
+- **Odluka:** kandidat za M21.2c je **int8 po kanalu, koder + dekoder** (isti prag, manji WER i šum od fp32, 1,37 GB, −34 % vremena). Kvantizirani dekoder ne šteti (isti tekst kao samo koder) — problem M21.1a bio je kvantizacija po tenzoru, ne dekoder. Cilj ~9 s / min nije dosegnut (11,6), ali ga je M21.2a računao na cijelom reelu od 3 min; treći slušatelj sluša samo **zadržane odsječke** (u skupu ~1,9 min po reelu od 3 min) → ~22 s + 2 s učitavanja ≈ **+24 s po reelu** na ovom runneru (sporiji ~+26 s), u granici +30 s. Dostava kao poluglas (CI izvoz → datoteka izdanja sa sha256, skidanje samo na zahtjev) → M21.2c1.
+- **Alternative:** (1) fp32 — isti prag, +34 % vremena i 3× veći; (2) samo koder int8 — isto točan i neznatno brži (11,1), ali 1,72 GB; (3) onnx-asr int8 (po tenzoru) — u buci prazno (M21.1a); (4) statička kvantizacija (QDQ s kalibracijom) — treba kalibracijski skup i više rada, a dinamička po kanalu već drži točnost fp32; (5) slušati samo odsječke s oznakom whisper ≠ Parakeet — dodatna ušteda, ostaje za M21.2c ako vrijeme na Markovu laptopu probije.
+- Licence: bez novih ovisnosti (onnxruntime MIT; Canary-1B-v2 CC BY 4.0 — kao Parakeet u proizvodu uz navod izvora; onnx-asr MIT).
+- Izvori: https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html (dinamička kvantizacija, po kanalu), https://huggingface.co/istupakov/canary-1b-v2-onnx , https://huggingface.co/nvidia/canary-1b-v2 , https://huggingface.co/Xenova/whisper-tiny.en/raw/main/quantize_config.json (isti izbor: MatMul, po kanalu); logovi poslova 154900022127 i 154900022491; `tests/fixtures/treci_auto/m21_2b/`.
+
 ## 2026-12-18 — M21.2a: Canary-1B-v2 fp32 na zvuku 0.99.63 prolazi prag trećeg slušatelja (33 %), ali je prespor za reel → sljedeće int8 po kanalu
 - **Pitanje:** M21.1a je Canary fp32 mjerio na skupu M20.3c (whisper slušao samo filtriran zvuk, WER 25,2 %). Od 0.99.63 whisper i Parakeet u buci slušaju DPDFNet2 + 50 % izvornog i griješe manje (19,7 / 21,7 %), pa se razred „oba motora krivo” promijenio. Prolazi li Canary i dalje prag M21.1a (od riječi koje oba motora čuju krivo točno ≥ 30 %, šum ≤ Parakeetovog), i na kojem zvuku?
 - **Mjerenje (`slusatelji_auto.yml` run 50207658108, PR #282; skup `ispravak_buka/m21_1b3`, isti 5 reelova FLEURS hr + DEMAND TCAR 10 dB, zadržani odsječci plan.py 0.99.63, 4 vCPU):**
