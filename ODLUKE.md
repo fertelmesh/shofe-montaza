@@ -2,6 +2,22 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-18 — M21.2a: Canary-1B-v2 fp32 na zvuku 0.99.63 prolazi prag trećeg slušatelja (33 %), ali je prespor za reel → sljedeće int8 po kanalu
+- **Pitanje:** M21.1a je Canary fp32 mjerio na skupu M20.3c (whisper slušao samo filtriran zvuk, WER 25,2 %). Od 0.99.63 whisper i Parakeet u buci slušaju DPDFNet2 + 50 % izvornog i griješe manje (19,7 / 21,7 %), pa se razred „oba motora krivo” promijenio. Prolazi li Canary i dalje prag M21.1a (od riječi koje oba motora čuju krivo točno ≥ 30 %, šum ≤ Parakeetovog), i na kojem zvuku?
+- **Mjerenje (`slusatelji_auto.yml` run 50207658108, PR #282; skup `ispravak_buka/m21_1b3`, isti 5 reelova FLEURS hr + DEMAND TCAR 10 dB, zadržani odsječci plan.py 0.99.63, 4 vCPU):**
+
+  | Canary fp32 sluša | WER Canary | oba krivo → Canary točno | šum / min | s / min zvuka |
+  |---|---|---|---|---|
+  | stari tekst M21.1a (filtar, odsječci M20.3c) | 15,7 % | 54 / 193 (28 %) | 5,96 | 17,5 |
+  | filtriran zvuk (kao M21.1a) | 13,5 % | 57 / 193 (29,5 %) | 4,57 | 16,7 |
+  | **`mijes` = isti zvuk kao whisper 0.99.63+** | 13,5 % | **63 / 193 (32,6 %)** | 4,27 | 19,0 |
+
+  (whisper 19,7 %, Parakeet 21,7 %, Parakeetov šum 8,45 / min.)
+- **Odluka:** treći slušatelj sluša **pomiješan zvuk** (isti koji whisper ionako dobije — čišćenje se ne plaća dvaput); prag M21.2 prolazi → nastavak M21.2. Fp32 košta ~19 s po minuti zvuka na 4 vCPU (reel 3 min ~+57 s, granica +30 s) i ~4 GB → prvo **M21.2b int8 po kanalu** iz fp32 (kao poluglas; onnx-asr int8 je po tenzoru i u buci ne napiše ništa), tek onda korak 7 / proizvod (M21.2c). Usput: Canary je u buci kao *glavni* motor bolji i od whispera i od Parakeeta (13,5 %) — zabilježeno za M21.2c („ulaz motora”).
+- **Alternative:** (1) filtriran zvuk — 29,5 %, tik ispod praga i više šuma; (2) odustati od Canaryja jer fp32 ne stane u vrijeme reela — preuranjeno dok int8 po kanalu nije izmjeren; (3) whisper large-v3 — M21.1a 25 % i 84 s / min, odbačen.
+- Licence: bez novih ovisnosti (Canary-1B-v2 CC-BY-4.0 i onnx-asr MIT već u M21.1a / ODLUKE 2026-12-17; DPDFNet2 Apache-2.0).
+- Izvori: logovi poslova 154844051269 (filtar) i 154844051489 (mijes); `tests/fixtures/treci_auto/m21_2a/`; ODLUKE M21.1a, M21.1b3.
+
 ## 2026-12-18 — M21.1b5b2: lanac 60 min s bučnim diktafonom na 0.99.65 → granica čišćenja duge snimke 8 → 6 % trajanja (0.99.66)
 - **Mjerenje (run 50170020742, `lanac.yml` na `main` 0.99.65: 62,2 min FLEURS, diktafon 10 dB DEMAND, Parakeet, poluglas veliki; oba runnera AMD EPYC 9V74, 4 jezgre):**
 

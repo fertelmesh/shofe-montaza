@@ -12,3 +12,17 @@ test CC BY 4.0 + DEMAND TCAR 10 dB, isti zvuk kao run 49920462302), zvuk priprem
 
     python tests/treci_auto.py ocijeni tests/fixtures/ispravak_buka/m20_3c/skup_buka.json \
         tests/fixtures/treci_auto/canary_fp32_buka.json tests/fixtures/treci_auto/large-v3_buka.json
+
+## M21.2a — Canary fp32 na skupu `m21_1b3` (0.99.63)
+
+`m21_2a/canary_fp32_{filtar,mijes}_buka.json`: isti 5 reelova, zadržani odsječci plan.py iz
+`../ispravak_buka/m21_1b3/skup_buka.json`, `slusatelji_auto.yml` run 50207658108 (PR #282), 4 vCPU.
+`filtar` = zvuk kao M21.1a; `mijes` = isti zvuk koji whisper u 0.99.63+ prepoznaje (DPDFNet2 + 50 % izvornog).
+
+| zvuk | WER Canary (whisper / Parakeet 19,7 / 21,7 %) | oba motora krivo → Canary točno | šum / min (Parakeet 8,45) | s po minuti zvuka |
+|---|---|---|---|---|
+| filtar | 13,5 % | 57 / 193 (29,5 %) | 4,57 | 16,7 |
+| **mijes** | 13,5 % | **63 / 193 (32,6 %) — prolazi** | 4,27 | 19,0 (+ čišćenje koje proizvod ionako radi) |
+
+    python tests/treci_auto.py ocijeni tests/fixtures/ispravak_buka/m21_1b3/skup_buka.json \
+        tests/fixtures/treci_auto/m21_2a/canary_fp32_filtar_buka.json tests/fixtures/treci_auto/m21_2a/canary_fp32_mijes_buka.json

@@ -291,3 +291,25 @@ def test_m21_1a_canary_na_skupu_m21_1b3():
     r = ta.ocijeni(skup, _mjereno("canary_fp32_buka.json"))
     assert r["wer"]["whisper"] < 0.21 and r["wer"]["treći"] < 0.17
     assert 0.25 <= r["oba_krivo"]["udio"] < 0.30 and not r["prolazi"]
+
+
+def test_m21_2a_rezultat():
+    """M21.2a (PR #282, run 50207658108): Canary fp32 na skupu m21_1b3 — na zvuku `mijes` (DPDFNet2 + 50 %, isto što
+    whisper sluša u 0.99.63+) od riječi koje oba motora čuju krivo točno 63 / 193 = 33 % → prolazi; na filtriranom
+    57 / 193 = 29,5 % → tik ispod. WER Canaryja 13,5 % (whisper 19,7, Parakeet 21,7), ~17–19 s po minuti zvuka."""
+    skup = json.loads((KORIJEN / "tests" / "fixtures" / "ispravak_buka" / "m21_1b3" / "skup_buka.json")
+                      .read_text(encoding="utf-8"))
+    f = ta.ocijeni(skup, _mjereno("m21_2a/canary_fp32_filtar_buka.json"))
+    m = ta.ocijeni(skup, _mjereno("m21_2a/canary_fp32_mijes_buka.json"))
+    assert m["prolazi"] and m["oba_krivo"]["treci_tocno"] == 63 and m["oba_krivo"]["rijeci"] == 193
+    assert not f["prolazi"] and 0.29 < f["oba_krivo"]["udio"] < 0.30
+    for r in (f, m):
+        assert r["wer"]["treći"] < 0.14 < 0.19 < r["wer"]["whisper"]
+        assert r["zbroj"]["treći krivo gdje whisper točno"] < r["zbroj"]["Parakeet krivo gdje whisper točno"]
+    assert m["model"] == "canary-fp32 (mijes)"
+    sirovo = _mjereno("m21_2a/canary_fp32_mijes_buka.json")
+    assert sirovo["zvuk"] == "mijes" and 15 < sirovo["s_po_minuti"] < 25
+    assert all(r["priprema"]["u_buci"]["model"] == "dpdfnet2" and r["priprema"]["u_buci"]["mijes"] == 0.5
+               for r in sirovo["reelovi"].values())
+    filtar = _mjereno("m21_2a/canary_fp32_filtar_buka.json")
+    assert all("u_buci" not in r["priprema"] for r in filtar["reelovi"].values())
