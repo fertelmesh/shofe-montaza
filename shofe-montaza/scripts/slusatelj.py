@@ -232,3 +232,98 @@ def popuni_rupe(words, drugi, **kw):
              "popis": [{"od": round(a, 2), "do": round(b, 2), "tekst": _prikaz([drugi[j] for j in idx])}
                        for a, b, idx in rupe]}
     return sorted(list(words) + nove, key=lambda w: (w["s"], w["e"])), zapis
+
+
+# --- M21.3: whisperova petlja preko govora koji je drugi slušatelj čuo --------------------------------------------
+# U buci auta (M20.3b, run 49920462302, isto_reel1) whisper je ponovni početak „Udarači srednjeg reda Sachin
+# Tendulkar i Rahul Dravid” zapisao kao „Hvala i Hvala i Hvala i Saču te dukar i i Hvala i Hvala” — poznata
+# izmišljotina („hvala” s YouTube titlova) u petlji. plan.py tu ne vidi ponovni početak pa pokušaj ostane u videu,
+# a petlja ide u titl. Parakeet je na istom zvuku čuo „Toracje srednjeg reda, sacrum Kendulkar, i Rahulder Dravid.”
+# Zato: riječ (≥ PETLJA_SLOVA slova, bez znamenke) koju whisper zapiše barem PETLJA_PUTA puta zaredom s razmakom
+# od najviše PETLJA_RAZMAK riječi („Hvala i Hvala i Hvala”) — jezgra petlje, proširena na ista ponavljanja do
+# PETLJA_PRODUZI riječi dalje — a drugi slušatelj na tom zvuku čuje tu riječ najviše jednom, čuje barem PETLJA_DRUGI
+# drugih riječi i njegov tekst je posve drukčiji (sličnost < PETLJA_SLICNO) → whisperove riječi od prvog do zadnjeg
+# ponavljanja zamijene se riječima drugog slušatelja ("izvor": "parakeet"). Pravo ponavljanje („Hvala, hvala,
+# hvala”) čuju oba motora — ostaje; ponovljeni pokušaji („Naravno, ako znate … naravno ako znate”) imaju razmak
+# dulji od 2 riječi i drugi ih čuje slično — ostaju.
+PETLJA_SLOVA = 3
+PETLJA_PUTA = 3
+PETLJA_RAZMAK = 2
+PETLJA_PRODUZI = 8
+PETLJA_DRUGI = 3
+PETLJA_SLICNO = 0.5
+PETLJA_RUB = 0.15
+
+
+def _jedan_token(w):
+    t = tokeni(w.get("w", ""))
+    return t[0] if len(t) == 1 else ""
+
+
+def petlje(words, drugi, puta=PETLJA_PUTA, razmak=PETLJA_RAZMAK, produzi=PETLJA_PRODUZI, barem=PETLJA_DRUGI,
+           slicno=PETLJA_SLICNO, rub=PETLJA_RUB):
+    """Whisperove petlje koje drugi slušatelj ne čuje → [(i0, i1, token, [indeksi u drugi])]: riječi words[i0..i1]
+    (od prvog do zadnjeg ponavljanja tokena) zamijene se riječima drugi[...] (sredina riječi unutar raspona)."""
+    if not drugi or not words:
+        return []
+    tok = [_jedan_token(w) for w in words]
+    out, i = [], 0
+    while i < len(words):
+        t = tok[i]
+        if len(t) < PETLJA_SLOVA or any(c.isdigit() for c in t) or _POLUGLAS.match(t):
+            i += 1
+            continue
+        poj = [i]
+        while True:                    # jezgra: ponavljanja s razmakom ≤ `razmak` riječi
+            z = poj[-1]
+            nxt = [k for k in range(z + 1, min(len(words), z + razmak + 1)) if tok[k] == t]
+            if not nxt:
+                break
+            poj.append(nxt[0])
+        if len(poj) < puta:
+            i += 1
+            continue
+        while True:                    # proširenje: ista riječ još do `produzi` riječi dalje
+            z = poj[-1]
+            nxt = [k for k in range(z + 1, min(len(words), z + produzi + 1)) if tok[k] == t]
+            if not nxt:
+                break
+            poj.append(nxt[0])
+        i0, i1 = poj[0], poj[-1]
+        a, b = words[i0]["s"], words[i1]["e"]
+        idx = [j for j, d in enumerate(drugi) if a - rub <= (d["s"] + d["e"]) / 2 <= b + rub]
+        dt = [x for j in idx for x in _bez_poluglasa(tokeni(drugi[j].get("w", "")))]
+        wt = [x for w in words[i0:i1 + 1] for x in _bez_poluglasa(tokeni(w.get("w", "")))]
+        if dt.count(t) <= 1 and len([x for x in dt if x != t]) >= barem and \
+                difflib.SequenceMatcher(None, wt, dt, autojunk=False).ratio() < slicno:
+            out.append((i0, i1, t, idx))
+            i = i1 + 1
+        else:
+            i += 1
+    return out
+
+
+def zamijeni_petlje(words, drugi, **kw):
+    """→ (nove riječi, zapis {"petlji", "rijeci", "popis"}). Riječi drugog slušatelja dobiju "izvor": "parakeet" i
+    vremena skraćena na raspon između susjednih whisperovih riječi."""
+    ws = sorted(words or [], key=lambda w: (w["s"], w["e"]))
+    nadjene = petlje(ws, drugi, **kw)
+    if not nadjene:
+        return ws, {"petlji": 0, "rijeci": 0, "popis": []}
+    out, zadnji, popis, broj = [], 0, [], 0
+    for i0, i1, t, idx in nadjene:
+        out += ws[zadnji:i0]
+        lo = ws[i0 - 1]["e"] if i0 > 0 else 0.0
+        hi = ws[i1 + 1]["s"] if i1 + 1 < len(ws) else 1e9
+        for j in idx:
+            d = drugi[j]
+            s, e = max(d["s"], lo), min(d["e"], hi)
+            if e - s < 0.02:
+                continue
+            out.append({"w": d["w"], "s": round(s, 3), "e": round(e, 3), "p": d.get("p", 0.5), "izvor": "parakeet"})
+            broj += 1
+        popis.append({"od": round(ws[i0]["s"], 2), "do": round(ws[i1]["e"], 2), "petlja": t,
+                      "whisper": _prikaz(ws[i0:i1 + 1]), "drugi": _prikaz([drugi[j] for j in idx])})
+        zadnji = i1 + 1
+    out += ws[zadnji:]
+    return out, {"petlji": len(nadjene), "rijeci": broj, "popis": popis}

@@ -2234,6 +2234,25 @@ def rupe_drugog_slusatelja(words, drugi, obrada, ispis=print, okolina=None):
     return nove
 
 
+def petlje_drugog_slusatelja(words, drugi, obrada, ispis=print, okolina=None):
+    """M21.3: whisperova petlja („Hvala i Hvala i Hvala i …”) preko govora koji je drugi slušatelj čuo drukčije →
+    whisperove riječi petlje zamijene se njegovima ("izvor": "parakeet"); zapis u `obrada.drugi_petlje`. U buci
+    auta whisper tako zna „prepisati” ponovni početak, pa plan.py ne vidi ponavljanje, a petlja ide u titl.
+    SHOFE_DRUGI_PETLJE=0 isključi."""
+    import slusatelj
+    v = (os.environ.get("SHOFE_DRUGI_PETLJE", "") if okolina is None else okolina).strip().lower()
+    if v in ("0", "ne"):
+        return words
+    nove, zapis = slusatelj.zamijeni_petlje(words, drugi.get("words") or [])
+    if zapis["petlji"]:
+        obrada["drugi_petlje"] = zapis
+        primjeri = "; ".join(f"{fmt_time(x['od'])} „{x['whisper'][:30]}” → „{x['drugi'][:30]}”"
+                             for x in zapis["popis"][:3])
+        ispis(f"Drugi slušatelj: {zapis['petlji']} whisperova petlja zamijenjena njegovim riječima ({primjeri}) "
+              f"(SHOFE_DRUGI_PETLJE=0 isključi).", flush=True)
+    return nove
+
+
 def main_parakeet(a, proj, src):
     """Transkripcija Parakeetom (parakeet.py): VAD → dijelovi ≤ 30 s → riječi; isti transcript.json kao whisper.
     Duga snimka (> 7,5 min) ide u ~5-min dijelovima koji se spremaju usput, pa prekinuta transkripcija
@@ -2831,6 +2850,7 @@ def main():
     if drugi:
         obrada["drugi_slusatelj"] = {"motor": drugi["motor"], "kvant": drugi["kvant"], "sekundi": drugi["sekundi"]}
         words = rupe_drugog_slusatelja(words, drugi, obrada)
+        words = petlje_drugog_slusatelja(words, drugi, obrada)
     obrada["ukupno_s"] = round(od_pocetka(), 1)   # M18.1c
     save_json(proj / "transcript.json", {"language": redom[0]["jezik"], "model": a.model, "words": words,
                                          "obrada": obrada, **({"drugi": drugi} if drugi else {})})

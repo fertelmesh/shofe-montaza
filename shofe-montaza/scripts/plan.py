@@ -134,7 +134,30 @@ def find_retakes(words):
         # pomaknuta kopija već nađenog (riječ iza ponovnog početka ponavlja riječ iza početka pokušaja)
         if i is not None and not any(i0 <= i < j0 for i0, j0 in out):
             out.append((i, _tocan_pocetak(words, n, i, j)))
+            continue
+        # M21.3: raniji pokušaj iza kojeg je već nađen kraći srednji pokušaj
+        if i is None and out:
+            ij = _prije_srednjeg(words, n, j, out)
+            if ij:
+                out.append(ij)
     return out
+
+
+def _prije_srednjeg(words, n, j, out):
+    """M21.3: „Ako znate neki romanski jezik, | naravno ako znate neki, | naravno ako znate neki romanski jezik,
+    lakše …” — prvi pokušaj ponovi se tek u zadnjem uzimanju, a između je kraći srednji pokušaj (već nađen i
+    izbačen). Usporedba po riječima do j ga uključi pa cijeli prvi pokušaj ne sliči ponovnom početku. Zato: za
+    pokušaj (i2, j2) čiji je ponovni početak j2 na j ili 1–2 riječi prije, traži se raniji pokušaj koji završava
+    na i2 i ponovi se od j2 (ili riječ-dvije dalje, do j: „Ako znate …” se ponovi od „ako” iza „naravno”) —
+    usporedba kao po riječima, ali bez riječi srednjeg pokušaja. → (i, i2) ili None."""
+    for i2, j2 in out:
+        if not (0 <= j - j2 <= 2) or i2 < 1:
+            continue
+        for jj in range(j2, j + 1):
+            i = _najblizi_pokusaj(words, n, jj, kraj_pokusaja=i2)
+            if i is not None and i < i2 and not any(i0 <= i < j0 for i0, j0 in out):
+                return i, i2
+    return None
 
 
 def _tocan_pocetak(words, n, i, j):
@@ -216,16 +239,18 @@ def _slicno_slova(a, b, prag):
     return m.quick_ratio() >= prag and m.ratio() >= prag
 
 
-def _najblizi_pokusaj(words, n, j, spojene=False):
-    """Najbliža ranija riječ i od koje počinje pokušaj koji se ponovno počinje na j (uvjeti iz find_retakes)."""
-    for i in range(j - 1, max(-1, j - RETAKE_MAX_WORDS - 1), -1):
+def _najblizi_pokusaj(words, n, j, spojene=False, kraj_pokusaja=None):
+    """Najbliža ranija riječ i od koje počinje pokušaj koji se ponovno počinje na j (uvjeti iz find_retakes).
+    M21.3: kraj_pokusaja = pokušaj završava tu (ne na j: između je srednji pokušaj, _prije_srednjeg)."""
+    kraj = j if kraj_pokusaja is None else kraj_pokusaja
+    for i in range(kraj - 1, max(-1, j - RETAKE_MAX_WORDS - 1), -1):
         if words[j]["s"] - words[i]["s"] > RETAKE_MAX_S or words[i].get("g") != words[j].get("g"):
             return None
         poc = _isti_pocetak(n, i, j, len(n), spojene)
         if not poc:
             continue
         a1, r1 = poc   # spojena riječ (M10.5): obje strane počnu istom „jednom" riječi
-        att = [n[j] if a1 == 2 else n[i]] + [x for x in n[i + a1:j] if x]
+        att = [n[j] if a1 == 2 else n[i]] + [x for x in n[i + a1:kraj] if x]
         rep = [n[i] if r1 == 2 else n[j]] + [x for x in n[j + r1:j + r1 + len(att) + 1] if x]
         if len(att) < 2 or len(rep) < 2:
             continue
