@@ -184,3 +184,110 @@ def test_m21_1a_rezultat_tisina():
     lv3 = ta.ocijeni(skup, _mjereno("large-v3_tisina.json"))
     assert int8["wer"]["treći"] < int8["wer"]["whisper"] and not int8["prolazi"]
     assert lv3["oba_krivo"]["udio"] < 0.10
+
+
+# --- M21.2a: treći slušatelj na zvuku 0.99.63+ (DPDFNet2 + 50 % izvornog) ------------------------------------------
+
+@pytest.fixture
+def bez_prekidaca(monkeypatch):
+    import transcribe as tr
+    for k in list(tr.MJERNI_PREKIDACI) + ["SHOFE_CISCENJE_MODEL", "SHOFE_CISCENJE_MIJES", "SHOFE_BUKA_WHISPER_ULAZ",
+                                          "SHOFE_PREPOZNAVANJE_BUKA", "SHOFE_CISCENJE_PRIGUSENJE"]:
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(tr, "_MODEL_DOSTUPAN", {})
+    return tr
+
+
+def _auto_wav(tmp_path):
+    t = np.arange(ta.SR * 6) / ta.SR
+    govor = 0.05 * np.sin(2 * np.pi * 1000 * t) * (np.sin(2 * np.pi * 3 * t) > 0)
+    tut = 0.5 * np.sin(2 * np.pi * 40 * t)
+    mp.pisi_wav(tmp_path / "cist.wav", govor.astype(np.float32))
+    mp.pisi_wav(tmp_path / "auto.wav", (govor + tut).astype(np.float32))
+    return tmp_path / "cist.wav", tmp_path / "auto.wav"
+
+
+def test_zvuk_mijes_kao_whisper_u_proizvodu(tmp_path, monkeypatch, bez_prekidaca):
+    """U buci: zadani model (DPDFNet2) + 50 % izvornog — isti način koji proizvod daje whisperu."""
+    tr = bez_prekidaca
+    cist, auto = _auto_wav(tmp_path)
+    monkeypatch.setattr(tr, "model_dostupan", lambda ime, ispis=print: True)
+    pozvano = []
+
+    def ocisti(x, nacin):
+        pozvano.append(dict(nacin))
+        return np.zeros_like(x)
+    monkeypatch.setattr(tr, "ocisti_u_buci", ocisti)
+    tiho = lambda *a, **k: None  # noqa: E731
+    xf, pf = ta.zvuk_kao_proizvod(auto, ispis=tiho)
+    xm, pm = ta.zvuk_kao_proizvod(auto, ispis=tiho, zvuk="mijes")
+    assert pf["filtar_hz"] == pm["filtar_hz"] == 200 and "u_buci" not in pf
+    assert len(pozvano) == 1 and pozvano[0]["model"] == tr.BUKA_MODEL == "dpdfnet2"
+    assert pm["u_buci"]["mijes"] == tr.BUKA_MODEL_MIJES == 0.5 and pm["u_buci"]["ulaz"] == "ciscenje"
+    assert np.allclose(xm, 0.5 * xf, atol=1e-6)                         # očišćeno (ovdje 0) + 50 % izvornog
+    # bez tutnjave nema puta „govor u buci” → isto kao filtar, bez čišćenja
+    xc, pc = ta.zvuk_kao_proizvod(cist, ispis=tiho, zvuk="mijes")
+    assert len(pozvano) == 1 and "u_buci" not in pc
+    assert np.array_equal(xc, ta.zvuk_kao_proizvod(cist, ispis=tiho)[0])
+    with pytest.raises(ValueError):
+        ta.zvuk_kao_proizvod(cist, ispis=tiho, zvuk="nesto")
+
+
+def test_zvuk_mijes_bez_modela_spektralno(tmp_path, monkeypatch, bez_prekidaca):
+    """Bez DPDFNet2 (nema mreže) proizvod čisti spektralno i whisper sluša neočišćen zvuk — i treći isto."""
+    tr = bez_prekidaca
+    _, auto = _auto_wav(tmp_path)
+    monkeypatch.setattr(tr, "model_dostupan", lambda ime, ispis=print: False)
+    tiho = lambda *a, **k: None  # noqa: E731
+    xm, pm = ta.zvuk_kao_proizvod(auto, ispis=tiho, zvuk="mijes")
+    assert "u_buci" not in pm
+    assert np.array_equal(xm, ta.zvuk_kao_proizvod(auto, ispis=tiho)[0])
+
+
+def test_mjeri_zapise_zvuk_i_nacin(tmp_path, monkeypatch, bez_prekidaca):
+    tr = bez_prekidaca
+    monkeypatch.setattr(tr, "model_dostupan", lambda ime, ispis=print: True)
+    monkeypatch.setattr(tr, "ocisti_u_buci", lambda x, nacin: x.copy())
+    skup = {"reel_reel1": {"referenca": "Jedan.", "izvor": "test", "odsjecci": [{"id": 1, "od": 1.0, "do": 2.0}]}}
+    d = tmp_path / "reel" / "reel1"
+    d.mkdir(parents=True)
+    (d / "referenca.json").write_text(json.dumps({"recenice": [{"t": "Jedan."}]}), encoding="utf-8")
+    t = np.arange(ta.SR * 4) / ta.SR
+    mp.pisi_wav(d / "govor.wav", (0.05 * np.sin(2 * np.pi * 900 * t) + 0.5 * np.sin(2 * np.pi * 40 * t))
+                .astype(np.float32))
+    r = ta.mjeri(skup, tmp_path, "canary-fp32", prepoznaj=lambda x: "jedan", ispis=lambda *a, **k: None,
+                 zvuk="mijes")
+    assert r["zvuk"] == "mijes"
+    p = r["reelovi"]["reel_reel1"]["priprema"]
+    assert p["filtar_hz"] == 200 and p["u_buci"]["model"] == "dpdfnet2" and "ciscenje_s" in p
+    json.dumps(r)                                                        # zapisivo
+
+
+def test_ocjena_razlikuje_zvuk():
+    skup = _skup("buka")
+    tekst = {i: {"tekst": r["referenca"]} for i, r in skup.items()}
+    f = ta.ocijeni(skup, {"model": "canary-fp32", "reelovi": tekst})                   # stari zapis bez `zvuk`
+    m = ta.ocijeni(skup, {"model": "canary-fp32", "zvuk": "mijes", "reelovi": tekst})
+    assert f["model"] == "canary-fp32" and f["zvuk"] == "filtar"
+    assert m["model"] == "canary-fp32 (mijes)" and m["zvuk"] == "mijes"
+    assert "canary-fp32 (mijes)" in ta.tablica([f, m])
+
+
+def test_workflow_m21_2a_zadano():
+    wf = (KORIJEN / ".github" / "workflows" / "slusatelji_auto.yml").read_text(encoding="utf-8")
+    assert "inputs.skup || 'm21_1b3'" in wf
+    assert """fromJSON(inputs.zvukovi || '["filtar","mijes"]')""" in wf
+    assert """fromJSON(inputs.modeli || '["canary-fp32"]')""" in wf
+    assert "--zvuk ${{ matrix.zvuk }}" in wf and '"$SKUP/skup_${{ matrix.uvjet }}.json"' in wf
+    assert (KORIJEN / "tests" / "fixtures" / "ispravak_buka" / "m21_1b3" / "skup_buka.json").exists()
+    assert set(ta.ZVUKOVI) == {"filtar", "mijes"}
+
+
+def test_m21_1a_canary_na_skupu_m21_1b3():
+    """Canary fp32 iz M21.1a (filtriran zvuk) prema titlu 0.99.63: whisper bolji (25,2 → 19,7 %), od riječi koje
+    oba motora čuju krivo Canary točno 28 % — tik ispod praga 30 % (zato M21.2a mjeri ponovo, i na zvuku `mijes`)."""
+    skup = json.loads((KORIJEN / "tests" / "fixtures" / "ispravak_buka" / "m21_1b3" / "skup_buka.json")
+                      .read_text(encoding="utf-8"))
+    r = ta.ocijeni(skup, _mjereno("canary_fp32_buka.json"))
+    assert r["wer"]["whisper"] < 0.21 and r["wer"]["treći"] < 0.17
+    assert 0.25 <= r["oba_krivo"]["udio"] < 0.30 and not r["prolazi"]
