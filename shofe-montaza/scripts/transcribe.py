@@ -335,10 +335,14 @@ _MODEL_DOSTUPAN = {}
 # M21.1b5 (0.99.65): i dulja snimka (epizoda iz auta) uz Parakeet (zadani motor duge snimke) / hibrid dobije
 # DPDFNet2 + 50 % izvornog, ako ga ovo računalo očisti u BUKA_MODEL_UDIO trajanja snimke. Brzina se izmjeri
 # probom (ciscenje.brzina, ~1–2 s, istim modelima koji poslije čiste) — od 0.99.64 blokovi se čiste usporedno
-# (lokalno 2 jezgre 4,5 s po minuti zvuka = 0,075). Granica 8 %: karta 60 min na najsporijem runneru (Xeon 8573C,
-# M20.1b5b) 14,4 min + 4,8 min čišćenja ≤ 20 min (SPEC modul 2). Whisper na dugoj snimci ostaje na spektralnom
-# oduzimanju (na pomiješanom zvuku ~30–40 % sporiji). SHOFE_CISCENJE_DUGO=da (bez probe) / ne (kao 0.99.64).
-BUKA_MODEL_UDIO = 0.08
+# (lokalno 2 jezgre 4,5 s po minuti zvuka = 0,075). Whisper na dugoj snimci ostaje na spektralnom oduzimanju (na
+# pomiješanom zvuku ~30–40 % sporiji). SHOFE_CISCENJE_DUGO=da (bez probe) / ne (kao 0.99.64).
+# Granica 6 % (0.99.66, M21.1b5b2; 0.99.65 8 %): lanac 60 min s bučnim diktafonom (run 50170020742, oba runnera
+# AMD EPYC 9V74) — proba 3,2 s / min (5,3 %) → karta 16,2 min, do prvog prijedloga 19,9 min ✅; proba 3,9 s / min
+# (6,5 %) → karta 17,8, ali kaskada poluglasa na donjoj granici (3 s / min) → do prvog prijedloga 21,0 min ✗ (isti
+# procesor bez čišćenja 19,9, M20.1b5b). Proba je točna (±0,1 s / min), a sporije čišćenje znači i sporije sve
+# ostalo, pa granica ide između: ≤ 3,6 s po minuti zvuka.
+BUKA_MODEL_UDIO = 0.06
 BUKA_MODEL_DUGO_MOTORI = ("parakeet", "hibrid")
 _BRZINA = {}
 
