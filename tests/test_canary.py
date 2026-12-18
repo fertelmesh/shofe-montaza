@@ -402,3 +402,18 @@ def test_kvantiziraj_zakucana_revizija(tmp_path, monkeypatch):
     info = ci.kvantiziraj(tmp_path / "izdanje", skini=lambda mapa: (tmp_path / "fp32", ci.REVIZIJA), **TIHO)
     assert dijelovi == [("encoder", "decoder")] and info["revizija"] == ci.REVIZIJA
     assert json.loads((tmp_path / "izdanje" / "kvantizacija.json").read_text(encoding="utf-8")) == info
+
+
+def test_provjeri_naredba_pise_u_novu_mapu(tmp_path, monkeypatch):
+    """PR #284, prvi pokret: `--json p/provjera.json` u mapi koje još nema pukao je nakon cijele provjere."""
+    stari = json.loads(M21_2B.read_text(encoding="utf-8"))
+    monkeypatch.setattr(ci, "provjeri", lambda izlaz, skup, korijen, usporedi, niti=4: (False, {
+        "prolazi": False, "razlozi": ["x"], "slaganje": 0.5, "po_reelu": {"a": 0.5}, "s_po_minuti": 1,
+        "ucitavanje_s": 1, "wer": {"treći": 0.1, "whisper": 0.2, "Parakeet": 0.2},
+        "oba_krivo": {"treci_tocno": 1, "rijeci": 2, "udio": 0.5},
+        "m21_2b": {"oba_krivo": {"treci_tocno": 1, "rijeci": 2, "udio": 0.5}, "s_po_minuti": stari["s_po_minuti"]}}))
+    j, md = tmp_path / "p" / "provjera.json", tmp_path / "q" / "provjera.md"
+    rc = ci.main(["provjeri", "izdanje", str(SKUP), "buka", "--usporedi", str(M21_2B), "--json", str(j),
+                  "--md", str(md)])
+    assert rc == 1 and json.loads(j.read_text(encoding="utf-8"))["slaganje"] == 0.5
+    assert "ne prolazi" in md.read_text(encoding="utf-8")

@@ -103,6 +103,7 @@ jobs:
         if: steps.radi.outputs.da == '1'
         run: |
           rc=0
+          mkdir -p p
           python tests/canary_izdanje.py provjeri izdanje "$SKUP/skup_buka.json" buka \
             --usporedi tests/fixtures/treci_auto/m21_2b/canary_int8pc_mijes_buka.json \
             --json p/provjera.json --md p/provjera.md || rc=$?

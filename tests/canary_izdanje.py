@@ -175,7 +175,10 @@ def main(argv=None):
         stari = json.loads(Path(a.usporedi).read_text(encoding="utf-8"))
         ok, rez = provjeri(a.izlaz, skup, a.korijen, stari, a.niti)
         md = tablica(rez)
-        print(md)
+        print(md, flush=True)
+        for izl in (a.json, a.md):
+            if izl:
+                Path(izl).parent.mkdir(parents=True, exist_ok=True)
         if a.json:
             Path(a.json).write_text(json.dumps(rez, ensure_ascii=False, indent=1), encoding="utf-8")
         if a.md:
