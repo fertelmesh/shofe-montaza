@@ -1,4 +1,4 @@
-name: treći slušatelj u buci auta (M21.1a / M21.2a)
+name: treći slušatelj u buci auta (M21.1a / M21.2a / M21.2b)
 
 # M21.1a: čuje li Canary-1B-v2 (NVIDIA, CC-BY-4.0, onnx-asr) ili puni whisper large-v3 (MIT, faster-whisper) TOČNO
 # riječi koje ni whisper turbo ni Parakeet ne čuju u buci auta (M20.3c: nakon Claudea ~6 / min, oba motora krivo
@@ -9,6 +9,9 @@ name: treći slušatelj u buci auta (M21.1a / M21.2a)
 # ovisi o sustavu → samo Linux. Ručno i PR koji mijenja ovo.
 # M21.2a: zadano skup m21_1b3 (paket 0.99.63: whisper i Parakeet slušaju DPDFNet2 + 50 % izvornog) i Canary fp32
 # na dva zvuka — `filtar` (kao M21.1a) i `mijes` (isti pomiješani zvuk kao whisper u proizvodu 0.99.63+).
+# M21.2b: zadano Canary int8 PO KANALU iz fp32 (koder + dekoder / samo koder; `treci_auto.kvantiziraj_canary`) na
+# zvuku `mijes`, a na istom stroju i fp32 (brzina se među runnerima razlikuje do 40 %, omjer ne).
+# M21.2a ponovo: modeli ["canary-fp32"], zvukovi ["filtar","mijes"].
 # M21.1a ponovo: skup m20_3c, modeli ["canary","canary-fp32","large-v3"], zvukovi ["filtar"], uvjeti ["buka","tisina"].
 
 on:
@@ -18,11 +21,11 @@ on:
         description: "skup u tests/fixtures/ispravak_buka/ (m21_1b3 = 0.99.63, m20_3c = M21.1a)"
         default: m21_1b3
       modeli:
-        description: 'JSON popis: canary, canary-fp32, large-v3'
-        default: '["canary-fp32"]'
+        description: 'JSON popis: canary, canary-fp32, canary-int8pc, canary-int8pc-koder, large-v3'
+        default: '["canary-int8pc","canary-int8pc-koder"]'
       zvukovi:
         description: 'JSON popis: filtar (M21.1a), mijes (DPDFNet2 + 50 % kao whisper 0.99.63+)'
-        default: '["filtar","mijes"]'
+        default: '["mijes"]'
       uvjeti:
         description: 'JSON popis: buka, tisina (tisina samo uz skup s skup_tisina.json)'
         default: '["buka"]'
@@ -46,8 +49,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: ${{ fromJSON(inputs.modeli || '["canary-fp32"]') }}
-        zvuk: ${{ fromJSON(inputs.zvukovi || '["filtar","mijes"]') }}
+        model: ${{ fromJSON(inputs.modeli || '["canary-int8pc","canary-int8pc-koder"]') }}
+        zvuk: ${{ fromJSON(inputs.zvukovi || '["mijes"]') }}
         uvjet: ${{ fromJSON(inputs.uvjeti || '["buka"]') }}
     env:
       SKUP: tests/fixtures/ispravak_buka/${{ inputs.skup || 'm21_1b3' }}
@@ -73,7 +76,7 @@ jobs:
         with:
           path: ~/.cache/huggingface/hub/models--istupakov--canary-1b-v2-onnx
           key: hf-canary-1b-v2-onnx-v1
-      # canary-fp32 (~4 GB) bez predmemorije — jednokratno mjerenje, ne istiskuje FLEURS / Parakeet iz 10 GB
+      # canary-fp32 (~4 GB) i int8 po kanalu (kvantizira se iz fp32 u poslu) bez predmemorije — jednokratno mjerenje, ne istiskuje FLEURS / Parakeet iz 10 GB
       - uses: actions/cache@v5
         if: matrix.model == 'large-v3'
         with:
@@ -100,9 +103,19 @@ jobs:
           if [ "${{ matrix.uvjet }}" = "buka" ]; then korijen=buka; fi
           python tests/treci_auto.py mjeri "$SKUP/skup_${{ matrix.uvjet }}.json" "$korijen" \
             --model ${{ matrix.model }} --zvuk ${{ matrix.zvuk }} --niti 4 --izlaz treci.json
+      # M21.2b: fp32 iz iste predmemorije (već skinut za kvantizaciju) — brzina i točnost na ISTOM stroju
+      - name: Canary fp32 na istom stroju (usporedba, M21.2b)
+        if: startsWith(matrix.model, 'canary-int8pc')
+        run: |
+          korijen=.
+          if [ "${{ matrix.uvjet }}" = "buka" ]; then korijen=buka; fi
+          python tests/treci_auto.py mjeri "$SKUP/skup_${{ matrix.uvjet }}.json" "$korijen" \
+            --model canary-fp32 --zvuk ${{ matrix.zvuk }} --niti 4 --izlaz treci_fp32.json
       - name: Ocjena i paket (base64 u logu)
         if: always()
         run: |
-          python tests/treci_auto.py ocijeni "$SKUP/skup_${{ matrix.uvjet }}.json" treci.json \
+          usporedba=""
+          if [ -f treci_fp32.json ]; then usporedba=treci_fp32.json; fi
+          python tests/treci_auto.py ocijeni "$SKUP/skup_${{ matrix.uvjet }}.json" treci.json $usporedba \
             | tee -a "$GITHUB_STEP_SUMMARY"
           python tests/treci_auto.py izvoz treci.json
