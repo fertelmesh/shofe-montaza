@@ -612,9 +612,10 @@ def heuristika_s_trenucima(rad, ocjene, broj=10, ispis=print):
     return predlozi_na_kopiji(rad, ocjene.get("teme") or [], ocjene.get("trenuci") or [], broj)
 
 
-def predlozi_na_kopiji(rad, teme=None, trenuci=None, broj=10):
+def predlozi_na_kopiji(rad, teme=None, trenuci=None, broj=10, govornici=None):
     """isjecci.py predlozi + ocjena na kopiji rada (izvorni rad se ne mijenja) s ovim `teme` / `trenuci` u
-    analiza.json (None = bez njih) → zapis kao `ocijeni_rad`."""
+    analiza.json (None = bez njih) → zapis kao `ocijeni_rad`. `govornici` (M23.4b1) = sadržaj govornici.json
+    (None = bez govornika, kao dosad)."""
     import tempfile
     rad = Path(rad)
     with tempfile.TemporaryDirectory() as tmp:
@@ -631,6 +632,9 @@ def predlozi_na_kopiji(rad, teme=None, trenuci=None, broj=10):
         if trenuci:
             an["trenuci"] = trenuci
         (kopija / "projekt" / "analiza.json").write_text(json.dumps(an, ensure_ascii=False), encoding="utf-8")
+        if govornici:
+            (kopija / "projekt" / "govornici.json").write_text(json.dumps(govornici, ensure_ascii=False),
+                                                               encoding="utf-8")
         predlozi(kopija, broj, ispis=lambda *a, **k: None)
         return ocijeni_rad(kopija, ispis=lambda *a, **k: None)
 
