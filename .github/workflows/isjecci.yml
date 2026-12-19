@@ -15,6 +15,11 @@ name: isječci na pravom govoru
 # (tests/make_buka_auta.py napravi, kao buka.yml / pokusaji.yml) i ide istim proizvodnim putem (motor auto → put
 # „govor u buci”). Rad se zove <rad>_buka<dB> (npr. sabor_buka10); tablica ga još usporedi s paketom tišine iz
 # tests/fixtures/ (pravila bez tema i s temama iz reference, koji prijedlozi su se pomaknuli i zašto).
+# M23.4b2: ulaz `govornici` (samo Sabor): `da` = uz mjerenje još pravi govornici.py na zvuku snimke; `samo` = bez
+# transkripcije, samo govornici.py (ne treba transkript — odsječci su u sekundama). Mjeri se na transkriptu paketa
+# iste snimke iz tests/fixtures/ (tišina ili buka 10 dB; isto sjeme → isti zvuk, tests/govori_isjecaka.py zvuk to
+# provjeri po referenci): koliko promjena govornika pogodi, zašto promaši, prijedlozi i Claudeovi isječci preko
+# dva govora s pravim govornicima. govornici.json u logu (gzip + base64).
 
 on:
   schedule:
@@ -39,6 +44,9 @@ on:
       buka:
         description: "M23.1: SNR buke auta u govornom pojasu (dB, npr. 10) — ista snimka s bukom DEMAND TCAR; prazno = tišina"
         default: ""
+      govornici:
+        description: "M23.4b2 (samo sabor): da = i govornici.py na zvuku; samo = samo govornici.py, bez transkripcije"
+        default: ""
   pull_request:
     paths:
       - shofe-montaza/scripts/isjecci.py
@@ -47,10 +55,11 @@ on:
       - tests/make_govori.py
       - tests/make_sabor.py
       - tests/mjerenje_isjecaka.py
+      - tests/govori_isjecaka.py
       - .github/workflows/isjecci.yml
 
 concurrency:
-  group: isjecci-${{ github.ref }}-${{ inputs.izvor || 'oba' }}-${{ inputs.buka || 'tisina' }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  group: isjecci-${{ github.ref }}-${{ inputs.izvor || 'oba' }}-${{ inputs.buka || 'tisina' }}-${{ inputs.govornici || 'x' }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -72,6 +81,7 @@ jobs:
       MINUTA: ${{ inputs.minuta || '25' }}
       SJEME: ${{ inputs.sjeme || '5' }}
       MOTOR: ${{ inputs.motor || 'auto' }}
+      GOVORNICI: ${{ inputs.govornici || '' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -128,18 +138,38 @@ jobs:
           python tests/make_buka_auta.py napravi "govor/$RAD" "govor/${RAD}_buka${BUKA}" --snr "$BUKA" --izvor demand_izvor
           echo "RAD=${RAD}_buka${BUKA}" >> "$GITHUB_ENV"
       - name: transcribe.py + analyze.py + isjecci.py predlozi
+        if: env.GOVORNICI != 'samo'
         run: python tests/mjerenje_isjecaka.py mjeri "govor/$RAD" "rad/$RAD" --motor "$MOTOR"
       - name: Tablica
-        if: always()
+        if: always() && env.GOVORNICI != 'samo'
         run: |
           echo "### Izvor: $IZVOR" >> "$GITHUB_STEP_SUMMARY"
           python tests/mjerenje_isjecaka.py tablica rad/* --json rad/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Usporedba s tišinom (M23.1)
-        if: always() && env.BUKA != '' && env.IZVOR == 'sabor'
+        if: always() && env.BUKA != '' && env.IZVOR == 'sabor' && env.GOVORNICI != 'samo'
         run: python tests/mjerenje_isjecaka.py usporedi "rad/$RAD" tests/fixtures/isjecci_sabor/paket_sabor.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
       # artefakti se iz agentova okruženja ne mogu skinuti, log može
+      # M23.4b2: pravi govornici.py na zvuku iste snimke, mjereno na transkriptu paketa iz tests/fixtures/
+      - name: govornici.py na zvuku Sabora (M23.4b2)
+        if: always() && env.GOVORNICI != '' && env.IZVOR == 'sabor'
+        run: |
+          case "$RAD" in
+            sabor) F=tests/fixtures/isjecci_sabor; PAKET=$F/paket_sabor.json.gz
+                   OCJENE="$F/ocjene_sabor_opus1.json $F/ocjene_sabor_opus2.json" ;;
+            sabor_buka10) F=tests/fixtures/isjecci_sabor_buka; PAKET=$F/paket_sabor_buka10.json.gz
+                   OCJENE="$F/ocjene_sabor_buka_opus1.json $F/ocjene_sabor_buka_opus2.json" ;;
+            *) echo "nema paketa za $RAD (samo sabor i sabor_buka10)"; exit 1 ;;
+          esac
+          python tests/govori_isjecaka.py zvuk "govor/$RAD" "gov/$RAD" --paket "$PAKET"
+          echo "### govornici.py na zvuku: $RAD" >> "$GITHUB_STEP_SUMMARY"
+          python tests/govori_isjecaka.py mjeri "$PAKET" --govornici "gov/$RAD/govornici.json" --ocjene $OCJENE \
+            --json gov/govori_isjecaka.json | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "=== GOVORNICI POCETAK ==="
+          gzip -9 -c "gov/$RAD/govornici.json" | base64 -w 0
+          echo
+          echo "=== GOVORNICI KRAJ ==="
       - name: Paket transkripta (base64)
-        if: always()
+        if: always() && env.GOVORNICI != 'samo'
         run: |
           python tests/mjerenje_isjecaka.py izvoz rad/* --izlaz rad/paket.json.gz
           echo "=== PAKET POCETAK ==="
@@ -149,8 +179,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: isjecci-pravi-govor-${{ matrix.izvor }}${{ inputs.buka && format('-buka{0}', inputs.buka) || '' }}
+          name: isjecci-pravi-govor-${{ matrix.izvor }}${{ inputs.buka && format('-buka{0}', inputs.buka) || '' }}${{ inputs.govornici && '-govornici' || '' }}
           path: |
+            gov/govori_isjecaka.json
+            gov/*/govornici.json
             rad/tablica.json
             rad/paket.json.gz
             rad/*/isjecci_mjerenje.json

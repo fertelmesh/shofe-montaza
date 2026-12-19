@@ -23,3 +23,9 @@ transkripta oko isječka, odsječci iz plan.py, retci transcript.txt, titl kako 
 rasponu isječka (`tests/titl_isjecaka.py pripremi`). `titl_m23_3/ispravci_{buka,tisina}_opus{1,2}.json` —
 ispravci teksta četiriju zasebnih agenata (Claude Opus 5.5) po koraku 7 SKILL.md (Shofe 0.99.74). Sve se dijeli
 pod istom licencom (CC BY-SA 4.0) i nije dio Shofea. ODLUKE.md 2026-12-19 M23.3.
+
+**M23.4b2 (pravi govornici):** `govornici_sabor_buka10.json` — odsječci govornika koje je govornici.py (Shofe 0.99.76,
+zadano: sherpa-onnx, pyannote segmentation-3.0 MIT, CAM++ VoxCeleb Apache-2.0; filtar tutnjave i čišćenje za
+segmentaciju sami se upalili) našao na zvuku ove snimke s bukom (`isjecci.yml` ulaz `govornici` samo, run
+50546483197; `tests/govori_isjecaka.py zvuk`). Samo vremena i oznake G1…; dijeli se pod istom licencom (CC BY-SA 4.0)
+i nije dio Shofea. ODLUKE.md 2026-12-19 M23.4b2.
