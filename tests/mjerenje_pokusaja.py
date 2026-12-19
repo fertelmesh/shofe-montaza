@@ -206,6 +206,10 @@ def ocijeni(ref, words, edit):
     rez["prolazi"] = bool(pok) and rez["uhvaceno"] >= CILJ_UHVACENO and (rez["krivo_udio"] or 0) <= CILJ_KRIVO
     if ref.get("duge_stanke"):
         rez["stanke"] = ocijeni_stanke(ref["duge_stanke"], words, rasponi)
+        # M22.3b: što je u stankama osim buke auta (glazba s radija / motor u leru; make_buka_auta --u-stankama)
+        u = ((ref.get("buka") or {}).get("u_stankama") or {}).get("vrsta")
+        if u:
+            rez["stanke"]["u_stankama"] = u
     return rez
 
 
@@ -246,7 +250,9 @@ def tablica_stanki(zapisi, primjera=10):
     u = stanke_ukupno(zapisi)
     if not u:
         return []
-    redci = ["", "### Duge stanke bez govora (M22.3a)", "",
+    u_st = sorted({z["stanke"]["u_stankama"] for z in zapisi if (z.get("stanke") or {}).get("u_stankama")})
+    redci = ["", "### Duge stanke bez govora (M22.3a)" + (f" — u stankama još: {', '.join(u_st)} (M22.3b)"
+                                                          if u_st else ""), "",
              "| reel | stanki | sekundi | izmišljenih riječi | u titlu | ostalo u reelu (s) | najviše po stanci (s) | "
              "cilj |", "|---|---|---|---|---|---|---|---|"]
     for z in zapisi:
