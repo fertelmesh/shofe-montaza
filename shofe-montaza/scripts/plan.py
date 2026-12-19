@@ -51,6 +51,17 @@ SLOVA_MIN_RIJECI = 3     # predsjedniče Hrvatskog sabora, poštovani predsjedni
 # pravi drugi pokušaj ima 4–17 riječi i stanku 0,84–1,40 s; pomak granice za jednu riječ nema stanke, ≤ 0,10 s)
 DRUGI_NAPRIJED_RIJECI = 2
 DRUGI_NAPRIJED_STANKA = 0.30
+# M23.4a: stilsko ponavljanje (anadiploza) nije pokušaj — govornik DOVRŠI rečenicu i iduću počne njenim zadnjim
+# riječima u drugom obliku („… nego o najmu stana. Najam stana je …”, „… na vaš stav najma stanova. Najam stanova
+# je OK …”, Sabor; zapisnik ima oba). find_retakes je „najmu stana.” izbacio kao pokušaj → u titlu i videu
+# „nego Najam stana je …”. Potpis: pokušaj od ≤ 3 riječi završi krajem rečenice, počne USRED rečenice (riječ prije
+# nije kraj rečenice, isti govornik, stanka ≤ 0,5 s), a prva riječ ponovnog početka nije posve ista (drugi
+# padež). Na 1636 pokušaja svih paketa u tests/fixtures potpis imaju samo ta tri mjesta (dvije snimke Sabora);
+# pravi pokušaji s istim potpisom bez uvjeta duljine su cijele rečenice (7–14 riječi).
+ANADIPLOZA_RIJECI = 3
+ANADIPLOZA_STANKA = 0.5
+KRAJ_RECENICE = ".!?…"
+ZATVARANJE = "\"'”“»«)]"
 SLOVA_MAX = 250        # najviše ~35 riječi: dulje ponovljene rečenice nađe usporedba po riječima, a difflib po
                          # slovima je kvadratan (~10 000 riječi: +0,6 s umjesto +1,6 s)
 
@@ -138,7 +149,9 @@ def find_retakes(words):
             i = _najblizi_po_slovima(words, n, j, slova)
         # pomaknuta kopija već nađenog (riječ iza ponovnog početka ponavlja riječ iza početka pokušaja)
         if i is not None and not any(i0 <= i < j0 for i0, j0 in out):
-            out.append((i, _tocan_pocetak(words, n, i, j)))
+            jj = _tocan_pocetak(words, n, i, j)
+            if not anadiploza(words, n, i, jj):      # M23.4a: kraj rečenice ponovljen u idućoj nije pokušaj
+                out.append((i, jj))
             continue
         # M21.3: raniji pokušaj iza kojeg je već nađen kraći srednji pokušaj
         if i is None and out:
@@ -146,6 +159,28 @@ def find_retakes(words):
             if ij:
                 out.append(ij)
     return out
+
+
+def _kraj_recenice(w):
+    return str(w).rstrip(ZATVARANJE)[-1:] in KRAJ_RECENICE
+
+
+def anadiploza(words, n=None, i=0, j=0):
+    """M23.4a: je li „pokušaj” i..j-1 zapravo kraj dovršene rečenice koju iduća (na j) namjerno ponovi u drugom
+    obliku (anadiploza: „… nego o najmu stana. Najam stana je …”)? Tada to nije ponovljeni pokušaj."""
+    if n is None:
+        n = [norm_word(w["w"]) for w in words]
+    if i <= 0 or j <= i or j >= len(words):
+        return False
+    rijeci = [k for k in range(i, j) if n[k]]
+    if not 1 <= len(rijeci) <= ANADIPLOZA_RIJECI or not _kraj_recenice(words[j - 1]["w"]):
+        return False
+    prije = words[i - 1]
+    if (prije.get("g") != words[i].get("g") or not n[i - 1] or _kraj_recenice(prije["w"])
+            or str(prije["w"]).rstrip(ZATVARANJE)[-1:] in ":;"
+            or words[i]["s"] - prije["e"] > ANADIPLOZA_STANKA):
+        return False
+    return n[i] != n[j]
 
 
 def _indeks_u_vremenu(words, t):
