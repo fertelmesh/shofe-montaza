@@ -485,9 +485,11 @@ def test_m21_1b4_opus_nakon_ciscenja_u_buci():
         assert rz["stanja"][s]["u_minuti"] < 5.0                          # jednakovrijedno; M20.3c 6,6 / 6,8
 
 
-def test_m21_1b4_paket_je_skup(tmp_path):
-    """Paket iz loga runa 50074174734 → uvoz → plan → pripremi daje točno skup u repozitoriju."""
+def test_m21_1b4_paket_je_skup(tmp_path, monkeypatch):
+    """Paket iz loga runa 50074174734 → uvoz → plan → pripremi daje točno skup u repozitoriju (plan.py kao kad je
+    skup napravljen: bez pokušaja iz riječi drugog slušatelja, M22.2b — s njima reel_reel4 izgubi „glavlji”)."""
     import mjerenje_pokusaja as mp
+    monkeypatch.setenv("SHOFE_DRUGI_POKUSAJI", "0")
     fix = Path(__file__).parent / "fixtures" / "ispravak_buka" / "m21_1b3"
     mp.uvoz(str(fix / "paket_buka.json.gz"), str(tmp_path))
     radovi = sorted(str(d) for d in tmp_path.iterdir() if d.is_dir())

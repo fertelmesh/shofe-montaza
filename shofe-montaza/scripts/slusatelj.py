@@ -158,6 +158,12 @@ def postavka(okolina=None):
     return {"0": "ne", "ne": "ne", "1": "da", "da": "da"}.get(v, "auto")
 
 
+def drugi_pokusaji(okolina=None):
+    """M22.2b: plan.py traži ponovljene pokušaje i po riječima drugog slušatelja (SHOFE_DRUGI_POKUSAJI=0 isključi)."""
+    v = (os.environ.get("SHOFE_DRUGI_POKUSAJI", "") if okolina is None else okolina).strip().lower()
+    return v not in ("0", "ne")
+
+
 def treba(motor, trajanje, jezik, model_na_disku, onnx_asr=True, okolina=None, kratko_do=300.0):
     """(da/ne, razlog). Samo uz whisper na kratkoj hrvatskoj snimci (reel); duga snimka ionako ide Parakeetom."""
     p = postavka(okolina)
