@@ -24,6 +24,11 @@ SNR = razina govora (samo dok se govori, unutar rečenica reference) prema buci,
   python tests/make_buka_auta.py tablica MAPA [MAPA ...]   # mjerenje.json + buka.json iz svake razine
   python tests/make_buka_auta.py procjena GOVOR_DIR [--razine 20,15,10,7.5,5,0] [--buka ...] [--izvor MAPA]
 
+M22.3b: `napravi … --u-stankama glazba|motor|oboje [--glazba-db -3]` — u duge stanke reference (make_pokusaji.py
+--duge-stanke; samo njih, 0,1 s od govora, pretapanje 0,25 s) još i pjesma s radija (sintetska: bubanj, bas, akordi
+i pjevač sa samoglasnicima — govoru najsličniji ne-govor; svaka stanka druga pjesma) i / ili motor u leru (26–32 Hz +
+harmonici, u govornom pojasu na istom SNR-u kao buka). Buka auta ide preko svega; buka.json → `u_stankama`.
+
 M7.5d3: Shofe procijeni SNR iz same snimke (transcribe.snr_procjena) i ispod 6 dB upozori na puno grešaka.
 `napravi` zapisuje tu procjenu u buka.json (tablica je prikazuje uz točnost), a `procjena` samo umjerava
 procjenu na više razina bez modela (brzo, u poslu `govor`).
@@ -146,6 +151,214 @@ def buka_unutrasnjost(trajanje_s, sjeme=11):
     f = np.fft.rfftfreq(n, 1 / SR)
     X *= np.where(f >= 15, 1 / np.maximum(f, 30) ** 2, 0)
     return _norm(np.fft.irfft(X, n).astype(np.float32))
+
+
+# --- M22.3b: što svira i bruji u dugim stankama (radio, motor u leru) -------------------------------------
+U_STANKAMA = ("glazba", "motor", "oboje")
+STANKE_GLAZBA_DB = -3.0     # glazba prema govoru (RMS, širokopojasno): radio u autu ~ −6 do 0 dB
+GLAS_PREMA_GLAZBI = 2.0     # RMS pjevača prema pratnji (+6 dB; pop miks: glas naprijed). Silero VAD: ~18 % glazbe = govor
+STANKE_RUB_S = 0.1          # od ruba stanke do početka / kraja zvuka u njoj
+STANKE_PRETAPANJE_S = 0.25  # uključi / isključi radio bez klika
+# samoglasnici (F1, F2, F3 u Hz; hrvatski, približno muški / ženski prosjek)
+SAMOGLASNICI = {"a": (750, 1250, 2600), "e": (500, 1850, 2550), "i": (320, 2250, 3000),
+                "o": (520, 950, 2500), "u": (360, 750, 2400)}
+_DUR_ZVUCI = (0, 4, 7)      # dur: temeljni, velika terca, kvinta (polutonovi)
+_MOL_ZVUCI = (0, 3, 7)
+
+
+def _hz(midi):
+    return 440.0 * 2 ** ((np.asarray(midi, np.float64) - 69) / 12)
+
+
+def _anvelopa(n, napad, pad):
+    """Brzi napad (uzorci) pa eksponencijalni pad (vremenska konstanta u uzorcima)."""
+    t = np.arange(n, dtype=np.float64)
+    a = np.minimum(1.0, t / max(napad, 1))
+    return (a * np.exp(-np.maximum(t - napad, 0) / max(pad, 1))).astype(np.float32)
+
+
+def _ton(f, n, harmonika=6, nagib=1.0, faza=0.0):
+    t = np.arange(n) / SR
+    return sum(np.sin(2 * np.pi * k * f * t + faza * k) / k ** nagib for k in range(1, harmonika + 1)
+               if k * f < SR / 2 - 200).astype(np.float32)
+
+
+def _formanti(f, samoglasnik):
+    """Pojačanje harmonika na frekvenciji f kroz formante samoglasnika (rezonancije F1–F3)."""
+    out = np.zeros_like(f, dtype=np.float64)
+    for F, B, A in zip(SAMOGLASNICI[samoglasnik], (90, 110, 160), (1.0, 0.7, 0.35)):
+        out += A / (1 + ((f - F) / B) ** 2)
+    return out
+
+
+# suglasnik prije samoglasnika: (vrsta, lokus F2 u Hz — odakle formanti klize u samoglasnik)
+SUGLASNICI = {"": ("", None), "p": ("zatvor", 900), "t": ("zatvor", 1700), "k": ("zatvor", 2200),
+              "s": ("sum", 1700), "š": ("sum", 1900), "m": ("nosni", 900), "n": ("nosni", 1700),
+              "l": ("tekuci", 1200), "r": ("tekuci", 1400), "v": ("tekuci", 1000), "j": ("tekuci", 2200)}
+
+
+def pjevanje(f0, samoglasnik, n, rng, suglasnik="", prije_f0=None):
+    """Jedan pjevani slog (suglasnik + samoglasnik): harmonici osnovnog tona s vibratom (~5,5 Hz), sitnim
+    podrhtavanjem i klizanjem s prethodnog tona, kroz formante koji 60 ms klize od lokusa suglasnika do
+    samoglasnika; izvor −6 dB / oktavi (glotis + zračenje) + malo daha. Suglasnik: zatvor (tišina pa prasak),
+    šum (s, š), nosni (prigušen, nizak F1) ili tekući (klizanje). RMS ~ 1."""
+    t = np.arange(n) / SR
+    # ton: klizanje s prethodnog (40 ms), vibrato koji se razvija, podrhtavanje (nasumični hod ~0,4 %)
+    pocetak = f0 if prije_f0 is None else prije_f0
+    f = f0 + (pocetak - f0) * np.exp(-t / 0.04)
+    hod = np.cumsum(rng.normal(0, 1, n // 160 + 2))
+    hod = np.interp(np.arange(n), np.arange(len(hod)) * 160, hod - np.linspace(0, hod[-1], len(hod)))
+    f = f * (1 + 0.012 * np.sin(2 * np.pi * rng.uniform(5.0, 6.2) * t) * np.minimum(1, t / 0.2)
+             + 0.004 * hod / max(np.abs(hod).max(), 1e-9))
+    faza = 2 * np.pi * np.cumsum(f) / SR
+    vrsta, lokus = SUGLASNICI[suglasnik]
+    ks = int({"zatvor": 0.05, "sum": 0.08, "nosni": 0.07, "tekuci": 0.05, "": 0.0}[vrsta] * SR)
+    ks = min(ks, n // 3)
+    F1, F2, F3 = (np.full(n, float(v)) for v in SAMOGLASNICI[samoglasnik])
+    if lokus:                                 # formanti klize od lokusa do samoglasnika (60 ms nakon suglasnika)
+        klizi = np.clip((t - ks / SR) / 0.06, 0, 1)
+        F2 = lokus + (F2 - lokus) * klizi
+        F1 = 300 + (F1 - 300) * klizi
+    y = np.zeros(n, np.float64)
+    for k in range(1, int(5000 / f0) + 1):
+        hk = k * f
+        w = sum(A / (1 + ((hk - F) / B) ** 2) for F, B, A in zip((F1, F2, F3), (90, 110, 160), (1.0, 0.7, 0.35)))
+        y += w / k * np.sin(k * faza)
+    y += 0.05 * np.sqrt(np.mean(y ** 2)) * _norm(_pojas(rng.normal(0, 1, n).astype(np.float32), 1500, 6000))  # dah
+    env = np.clip(np.minimum((t - ks / SR) / 0.02, 1) * np.minimum(1, (n / SR - t) / 0.05), 0, 1)
+    if vrsta == "nosni":                      # zvučno, ali prigušeno i tamno
+        nos = _ton(f0, ks, 4, 2.0) * 0.3 if ks else np.zeros(0, np.float32)
+        env[:ks] = 0
+        y[:ks] += nos * np.sqrt(np.mean(y[ks:] ** 2)) / max(_rms(nos), 1e-9) * 0.3 if ks else 0
+    elif vrsta == "tekuci":
+        env[:ks] = 0.5
+    out = y * env
+    if vrsta == "zatvor" and ks:              # tišina pa kratki prasak na kraju zatvora
+        pr = int(0.012 * SR)
+        out[ks - pr:ks] = _pojas(rng.normal(0, 1, pr).astype(np.float32), 1500, 7000) * np.sqrt(np.mean(y ** 2))
+    elif vrsta == "sum" and ks:
+        od = 3500 if suglasnik == "s" else 2200
+        out[:ks] = 0.5 * _norm(_pojas(rng.normal(0, 1, ks).astype(np.float32), od, 7800)) * np.sqrt(np.mean(y ** 2))
+    return _norm(out.astype(np.float32))
+
+
+def glazba_radio(trajanje_s, sjeme=11, glas=True):
+    """Pjesma s radija bez snimke (M22.3b): bubanj (bas bubanj 1 i 3, doboš 2 i 4, činela u osminkama), bas u
+    osminkama, akordi I–V–vi–IV (ili slično) i — kad `glas` — pjevač: slogovi na tonovima akorda s vibratom i
+    formantima hrvatskih samoglasnika, uz suglasnike (šum) na početku nekih slogova i stanku za dah svake
+    dvije mjere. Glazba je govoru najsličniji ne-govor: harmonici s formantima i ritam slogova kao u govoru.
+    Tempo, tonalitet, akordi i melodija iz `sjeme`. RMS = 1."""
+    n = int(trajanje_s * SR)
+    rng = np.random.default_rng(sjeme)
+    dob = 60.0 / rng.uniform(92, 128)
+    mjera = 4 * dob
+    korijen = int(rng.integers(43, 52))           # G2–D#3
+    slijed = [(0, 7, 9, 5), (9, 5, 0, 7), (0, 5, 9, 7), (0, 9, 5, 7)][int(rng.integers(0, 4))]
+    mjera_n = int(mjera * SR)
+    bed = np.zeros(n + 3 * mjera_n, np.float32)       # zadnja mjera (i fraza od dvije) smije prijeći kraj
+    vokal = np.zeros(n + 3 * mjera_n, np.float32)
+    for m in range(int(np.ceil(trajanje_s / mjera))):
+        s = int(m * mjera * SR)
+        stupanj = slijed[m % 4]
+        zvuci = _MOL_ZVUCI if stupanj == 9 else _DUR_ZVUCI
+        akord = [korijen + 12 + stupanj + z for z in zvuci]
+        # akordi: harmonici, mekan napad, cijela mjera
+        for nota in akord:
+            bed[s:s + mjera_n] += 0.22 * _ton(_hz(nota), mjera_n, 8, 1.3) * _anvelopa(mjera_n, 0.04 * SR, 1.5 * SR)
+        # bas u osminkama
+        osm = int(dob / 2 * SR)
+        for j in range(8):
+            a = s + j * osm
+            bed[a:a + osm] += 0.5 * _ton(_hz(korijen - 12 + stupanj), osm, 4, 1.5) * _anvelopa(osm, 80, 0.12 * SR)
+        # bubanj
+        for j in range(4):
+            a = s + int(j * dob * SR)
+            if j in (0, 2):
+                k = int(0.25 * SR)
+                tt = np.arange(k) / SR
+                f = 45 + 110 * np.exp(-tt / 0.03)
+                bed[a:a + k] += 0.9 * np.sin(2 * np.pi * np.cumsum(f) / SR).astype(np.float32) * _anvelopa(k, 20, 0.07 * SR)
+            else:
+                k = int(0.18 * SR)
+                sum_ = _pojas(rng.normal(0, 1, k).astype(np.float32), 1000, 6000)
+                bed[a:a + k] += 0.5 * (_norm(sum_) + 0.5 * _ton(180, k, 2)) * _anvelopa(k, 10, 0.05 * SR)
+        for j in range(8):
+            a = s + j * osm
+            k = int(0.05 * SR)
+            bed[a:a + k] += 0.12 * _norm(_pojas(rng.normal(0, 1, k).astype(np.float32), 6000, 7900)) * _anvelopa(k, 5, 0.012 * SR)
+        # pjevač: dvije mjere pjeva, pola mjere diše
+        if glas and m % 2 == 0:
+            t = 0.0
+            prije_f0 = None
+            dulj = 2 * mjera - dob / 2
+            while t < dulj:
+                trajanje = float(rng.choice([dob / 4, dob / 2, dob / 2, dob / 2, dob, 1.5 * dob]))
+                trajanje = min(trajanje, dulj - t)
+                if trajanje < 0.12:
+                    break
+                ak = akord if (t < mjera) else [korijen + 12 + slijed[(m + 1) % 4] + z for z in
+                                                (_MOL_ZVUCI if slijed[(m + 1) % 4] == 9 else _DUR_ZVUCI)]
+                nota = ak[int(rng.integers(0, 3))] + 12 * int(rng.integers(0, 2))
+                a = s + int(t * SR)
+                k = int(trajanje * SR)
+                fn = float(_hz(nota))
+                slog = pjevanje(fn, str(rng.choice(list(SAMOGLASNICI))), k, rng,
+                                str(rng.choice(list(SUGLASNICI))), prije_f0)
+                vokal[a:a + k] += slog
+                prije_f0 = fn
+                t += trajanje
+    y = _norm(bed[:n]) + GLAS_PREMA_GLAZBI * _norm(vokal[:n]) if glas else _norm(bed[:n])
+    return _norm(y.astype(np.float32))
+
+
+def motor_u_leru(trajanje_s, sjeme=11):
+    """Motor u leru (M22.3b): 4 cilindra, 4 takta, 800–950 o/min → paljenje 26–32 Hz (pluta ± 20 o/min) s
+    harmonicima do ~1 kHz, pola reda (neujednačeni cilindri, „grub” ler) i tutnjava ispod 200 Hz. RMS = 1."""
+    n = int(trajanje_s * SR)
+    rng = np.random.default_rng(sjeme)
+    okr = rng.uniform(800, 950)
+    korak = SR // 10
+    tocke = okr + np.clip(np.cumsum(rng.normal(0, 4, n // korak + 2)), -20, 20)
+    f0 = 2 * np.interp(np.arange(n), np.arange(len(tocke)) * korak, tocke) / 60
+    faza = 2 * np.pi * np.cumsum(f0) / SR
+    y = sum(np.sin(k * faza + rng.uniform(0, 2 * np.pi)) / k ** 0.8 for k in range(1, 33))
+    y = y + 0.3 * np.sin(0.5 * faza) + 0.15 * np.sin(1.5 * faza)
+    X = np.fft.rfft(rng.normal(0, 1, n))
+    f = np.fft.rfftfreq(n, 1 / SR)
+    X *= np.where((f >= 15) & (f <= 200), 1 / np.maximum(f, 15), 0)
+    return _norm((_norm(y.astype(np.float32)) + 0.3 * _norm(np.fft.irfft(X, n).astype(np.float32))))
+
+
+def zvuk_u_stankama(n, stanke, vrsta, akt, snr_db=10.0, glazba_db=STANKE_GLAZBA_DB, sjeme=11):
+    """Zvuk samo u dugim stankama (`stanke` [{s, e}] iz reference) → (niz duljine n, popis stanki).
+    glazba: svaka stanka druga pjesma (radio), RMS `glazba_db` prema govoru; motor: motor u leru, u govornom
+    pojasu na `snr_db` prema govoru (kao buka auta; None → 10 dB); oboje: zbroj. Rubovi STANKE_RUB_S od govora,
+    pretapanje STANKE_PRETAPANJE_S. `akt` = aktivni govor (govor_aktivan) za razinu."""
+    if vrsta not in U_STANKAMA:
+        raise ValueError(f"u stankama: {vrsta} (može: {', '.join(U_STANKAMA)})")
+    g = _rms(akt)
+    out = np.zeros(n, np.float32)
+    popis = []
+    for i, st in enumerate(stanke):
+        a, b = int((st["s"] + STANKE_RUB_S) * SR), min(n, int((st["e"] - STANKE_RUB_S) * SR))
+        if b - a < SR:
+            continue
+        d = (b - a) / SR
+        y = np.zeros(b - a, np.float32)
+        if vrsta in ("glazba", "oboje"):
+            y += glazba_radio(d, sjeme * 1000 + i)[:b - a] * np.float32(g * 10 ** (glazba_db / 20))
+        if vrsta in ("motor", "oboje"):
+            m = motor_u_leru(d, sjeme * 1000 + 500 + i)[:b - a]
+            sp = snr_pojas(akt, m)
+            if sp is not None:
+                y += m * np.float32(10 ** ((sp - (10.0 if snr_db is None else snr_db)) / 20))
+        p = int(STANKE_PRETAPANJE_S * SR)
+        if len(y) > 2 * p:
+            y[:p] *= np.linspace(0, 1, p, dtype=np.float32)
+            y[-p:] *= np.linspace(1, 0, p, dtype=np.float32)
+        out[a:b] += y
+        popis.append({"s": round(a / SR, 3), "e": round(b / SR, 3), "misao": st.get("misao")})
+    return out, popis
 
 
 def _ispravan_zip(put):
@@ -309,12 +522,38 @@ def pomijesaj(govor, recenice, buka, snr_db, mjera="pojas"):
     return (zvuk * poj).astype(np.float32), podaci
 
 
-def napravi(govor_dir, izlaz, snr_db, buka="demand", izvor=None, sjeme=11, mjera="pojas"):
+def citaj_u_stankama(tekst, glazba_db=STANKE_GLAZBA_DB):
+    """„glazba”, „oboje:-6” (glazba −6 dB prema govoru), „” → (vrsta ili None, glazba_db)."""
+    tekst = (tekst or "").strip().lower()
+    if not tekst:
+        return None, glazba_db
+    vrsta, _, db = tekst.partition(":")
+    if vrsta not in U_STANKAMA:
+        raise SystemExit(f"GREŠKA: --u-stankama {tekst} (može: {', '.join(U_STANKAMA)}, uz :dB za glazbu)")
+    return vrsta, float(db.replace(",", ".")) if db.strip() else glazba_db
+
+
+def napravi(govor_dir, izlaz, snr_db, buka="demand", izvor=None, sjeme=11, mjera="pojas", u_stankama=None,
+            glazba_db=STANKE_GLAZBA_DB):
     """Kopija mape govora (referenca.json, tekstovi.json) s bukom u govor.wav i buka.json. `snr_db` None = bez
-    buke (ista mapa, za usporedbu u istom poslu)."""
+    buke (ista mapa, za usporedbu u istom poslu). M22.3b: `u_stankama` (glazba / motor / oboje) — u duge stanke
+    reference (make_pokusaji.py --duge-stanke) još i radio i / ili motor u leru; buka auta ide preko svega."""
     govor_dir, izlaz = Path(govor_dir), Path(izlaz)
     ref = json.loads((govor_dir / "referenca.json").read_text(encoding="utf-8"))
     x = citaj_wav(govor_dir / "govor.wav")
+    stanke_podaci = None
+    if u_stankama:
+        stanke = ref.get("duge_stanke") or []
+        if not stanke:
+            raise SystemExit(f"GREŠKA: {govor_dir} nema dugih stanki (make_pokusaji.py --duge-stanke) — "
+                             f"zvuk „{u_stankama}” u stankama nema kamo")
+        dodatak, popis = zvuk_u_stankama(len(x), stanke, u_stankama, govor_aktivan(x, odsjecci_govora(ref)),
+                                         snr_db, glazba_db, sjeme)
+        x = (x + dodatak).astype(np.float32)
+        stanke_podaci = {"vrsta": u_stankama, "glazba_db": glazba_db if u_stankama != "motor" else None,
+                         "motor_snr_db": (10.0 if snr_db is None else snr_db) if u_stankama != "glazba" else None,
+                         "stanki": len(popis), "sekundi": round(sum(s["e"] - s["s"] for s in popis), 1),
+                         "izvor": "sintetski (make_buka_auta.glazba_radio / motor_u_leru)"}
     izlaz.mkdir(parents=True, exist_ok=True)
     for ime in ("tekstovi.json",):
         if (govor_dir / ime).exists():
@@ -339,6 +578,8 @@ def napravi(govor_dir, izlaz, snr_db, buka="demand", izvor=None, sjeme=11, mjera
             opis = "sintetska unutrašnjost auta (spektar kao DEMAND TCAR)"
         zvuk, podaci = pomijesaj(x, odsjecci_govora(ref), razvuci(b, len(x), sjeme), snr_db, mjera)
         podaci.update({"buka": buka, "izvor_buke": opis, "datoteka": datoteka, "trazeni_snr_db": snr_db})
+    if stanke_podaci:
+        podaci["u_stankama"] = stanke_podaci
     podaci["snr_procjena_db"], podaci["upozorenje"] = procjena(zvuk)
     pisi_wav(izlaz / "govor.wav", zvuk)
     ref = dict(ref, izvor=(ref.get("izvor") or "govor") + (f" + buka auta {podaci['snr_db']} dB" if snr_db is not None
@@ -348,7 +589,9 @@ def napravi(govor_dir, izlaz, snr_db, buka="demand", izvor=None, sjeme=11, mjera
     print(f"{izlaz}: {podaci.get('izvor_buke') or 'bez buke'}, SNR u govornom pojasu "
           f"{podaci.get('snr_govorni_pojas_db')} dB, širokopojasno {podaci.get('snr_siroko_db')} dB, "
           f"stišano {podaci.get('smanjeno_db')} dB; procjena iz snimke {podaci['snr_procjena_db']} dB"
-          + (" (upozorenje)" if podaci["upozorenje"] else ""))
+          + (" (upozorenje)" if podaci["upozorenje"] else "")
+          + (f"; u {stanke_podaci['stanki']} dugih stanki ({stanke_podaci['sekundi']} s): {u_stankama}"
+             if stanke_podaci else ""))
     return podaci
 
 
@@ -732,6 +975,8 @@ def main(argv=None):
     n.add_argument("--sjeme", type=int, default=11)
     n.add_argument("--mjera", choices=MJERE, default="pojas",
                    help="SNR u govornom pojasu 300–3400 Hz (zadano) ili širokopojasno")
+    n.add_argument("--u-stankama", default="", help="M22.3b: glazba / motor / oboje u dugim stankama, glazbi može :dB (npr. oboje:-6); prazno = ništa")
+    n.add_argument("--glazba-db", type=float, default=STANKE_GLAZBA_DB, help="glazba prema govoru (RMS, dB)")
     u = sub.add_parser("procjena")
     u.add_argument("govor")
     u.add_argument("--razine", default="bez,20,15,12.5,10,7.5,5,2.5,0,-5")
@@ -766,7 +1011,8 @@ def main(argv=None):
         return 0
     if a.cmd == "napravi":
         snr = None if a.snr.strip().lower() in ("bez", "none", "inf") else float(a.snr)
-        napravi(a.govor, a.izlaz, snr, a.buka, a.izvor, a.sjeme, a.mjera)
+        vrsta, glazba_db = citaj_u_stankama(a.u_stankama, a.glazba_db)
+        napravi(a.govor, a.izlaz, snr, a.buka, a.izvor, a.sjeme, a.mjera, vrsta, glazba_db)
         return 0
     if a.cmd == "procjena":
         razine = [None if r.strip().lower() == "bez" else float(r) for r in a.razine.split(",") if r.strip()]

@@ -2225,11 +2225,18 @@ def rupe_drugog_slusatelja(words, drugi, obrada, ispis=print, okolina=None):
     if v in ("0", "ne"):
         return words
     nove, zapis = slusatelj.popuni_rupe(words, drugi.get("words") or [])
-    if zapis["rupa"]:
+    if zapis["rupa"] or zapis.get("nesigurno"):
         obrada["drugi_rupe"] = zapis
+    if zapis["rupa"]:
         primjeri = "; ".join(f"{fmt_time(x['od'])} „{x['tekst'][:40]}”" for x in zapis["popis"][:3])
         ispis(f"Drugi slušatelj: +{zapis['rijeci']} riječi iz stanki whispera (stanki: {zapis['rupa']}; {primjeri}) — "
               f"whisper ih nije zapisao, a bez riječi bi se izrezale kao stanka (SHOFE_DRUGI_RUPE=0 isključi).",
+              flush=True)
+    if zapis.get("nesigurno"):
+        # M22.3b: glazba s radija u stanci — Parakeet „čuje” riječi, ali nesigurno → stanka ostaje stanka
+        primjeri = "; ".join(f"{fmt_time(x['od'])} „{x['tekst'][:30]}” ({x['p']:.2f})" for x in zapis["nesigurno"][:3])
+        ispis(f"Drugi slušatelj: {len(zapis['nesigurno'])} stanki whispera s nesigurnim riječima ostaje bez riječi "
+              f"({primjeri}) — najsigurnija riječ ispod {slusatelj.RUPA_P:g}, najčešće glazba ili buka, ne govor.",
               flush=True)
     return nove
 

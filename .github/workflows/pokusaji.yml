@@ -30,6 +30,9 @@ name: ponovljeni pokušaji na pravom govoru
 # M22.3a: ulaz `duge_stanke` (vjerojatnost, npr. 0.4) — reelovi s dugim stankama (3–15 s) između misli, kao u autu
 # kad Marko razmišlja ili vozi; s bukom je u stanci samo buka auta. Tablica „Duge stanke bez govora”: izmišljene
 # riječi u stankama (u prijepisu i u titlu) i koliko stanke ostaje u reelu. Prazno = reelovi kao dosad.
+# M22.3b: ulaz `u_stankama` (glazba / motor / oboje, glazbi može :dB prema govoru, npr. glazba:-6) — u duge stanke
+# reelova s bukom još i pjesma s radija (sintetska, s pjevačem) i / ili motor u leru (make_buka_auta.py
+# --u-stankama). Treba `buka` i `duge_stanke`. Prazno = samo buka auta (kao M22.3a).
 
 on:
   schedule:
@@ -72,6 +75,9 @@ on:
       duge_stanke:
         description: "M22.3a: vjerojatnost duge stanke (3–15 s, samo buka) između misli, npr. 0.4; prazno = kao dosad"
         default: ""
+      u_stankama:
+        description: "M22.3b: u dugim stankama još glazba / motor / oboje (glazba:-6 = razina prema govoru); prazno = samo buka auta"
+        default: ""
   pull_request:
     paths:
       - shofe-montaza/scripts/plan.py
@@ -87,7 +93,7 @@ on:
       - .github/workflows/pokusaji.yml
 
 concurrency:
-  group: pokusaji-${{ github.ref }}-${{ inputs.upit || '' }}-${{ inputs.buka || '' }}-${{ inputs.duge_stanke || '' }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  group: pokusaji-${{ github.ref }}-${{ inputs.upit || '' }}-${{ inputs.buka || '' }}-${{ inputs.duge_stanke || '' }}-${{ inputs.u_stankama || '' }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -114,6 +120,7 @@ jobs:
       BUKA: ${{ inputs.buka || '' }}
       SHOFE_DRUGI_SLUSATELJ: ${{ inputs.slusatelj || '' }}
       DUGE_STANKE: ${{ inputs.duge_stanke || '0' }}
+      U_STANKAMA: ${{ inputs.u_stankama || '' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -158,7 +165,7 @@ jobs:
         if: env.BUKA != ''
         run: |
           for d in reel/reel* isto/reel*; do
-            python tests/make_buka_auta.py napravi "$d" "buka/$(basename $(dirname $d))/$(basename $d)" --snr "$BUKA" --izvor demand_izvor
+            python tests/make_buka_auta.py napravi "$d" "buka/$(basename $(dirname $d))/$(basename $d)" --snr "$BUKA" --izvor demand_izvor --u-stankama "$U_STANKAMA"
           done
       - name: transcribe.py + plan.py
         run: |
@@ -195,7 +202,7 @@ jobs:
       - name: Buka auta (tablice i paket)
         if: always() && env.BUKA != ''
         run: |
-          echo "## Buka auta $BUKA dB (DEMAND TCAR, isti reelovi)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "## Buka auta $BUKA dB (DEMAND TCAR, isti reelovi)${U_STANKAMA:+, u dugim stankama još: $U_STANKAMA}" | tee -a "$GITHUB_STEP_SUMMARY"
           python tests/mjerenje_pokusaja.py tablica rad_buka/* --json rad_buka/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
           python tests/mjerenje_ispravka.py pripremi rad_buka/*/ --izlaz titl_buka.json
           python tests/mjerenje_ispravka.py ocijeni titl_buka.json | tee -a "$GITHUB_STEP_SUMMARY"
