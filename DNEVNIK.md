@@ -2991,3 +2991,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `tests/test_demo_m22.py` (10: prije pokušaj i fraza, sada jednom bez fraze i reel 10 / 10, popis za Claudea, boje i okolina vraćena, uloge po izgovorenom ×3, rubovi isječka, zvuk i uvoz, workflow, zvuk u fixtures, README); `test_demo_m21.py::test_readme_demoa` (demo M21 u povijesti). Lokalno: u PR-u; CI: u PR-u.
 - **Za Marka: issue #300 „Pregled M22”** — reel iz auta s upaljenim motorom (zapni 2–3 puta, dulja stanka, jednom tihi radio): je li misao jednom i ima li u titlu riječi koje nisi rekao. Ostala pitanja (#292, #270, #253, #81) i dalje vrijede.
 - PR #299. Sljedeće: M22.4b (plan M23).
+
+## 2026-12-19 10:10 — M22.4b Plan M23: isječci iz epizode iz auta (modul 7 i titl isječka nikad mjereni u buci)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #299 prethodnog kruga već spojen; nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212, #230, #253, #270, #292, #300 bez Markova odgovora.
+- **Tablica „Gotovo kad” / „Radi” nakon M22** (ODLUKE.md 2026-12-19): pokušaji 10 dB 50 / 50 na 3 runnera, 5 dB 49 / 50, tišina 50 / 50, krivo 0; YouTube fraze u titlu 0 (bile na 2 od 5 reelova iz auta); duge stanke s radijem i motorom 0 izmišljenih riječi, ≤ 0,27 s stanke u reelu; titl reela iz auta prije Claudea 27,1 / min (nakon Claudea zadnje M21: ~7 po reelu, ostatak ne čuje nijedan motor, poluge teksta iscrpljene).
+- **Odluka: M23 = isječci iz epizode iz auta.** Modul 7 („≥ 5 / 10 bi objavio”) je mjeren samo u tišini (Sabor 5 / 10 kod dva Opus agenta, M18.2), a Sunčani4M — glavni izvor isječaka — snima se u autu: granice, jak početak, teme iz Claudeova koraka 1 i titl isječka u buci ovise o transkriptu s ~20 % WER-a. Mjeri se istim alatima kao M18.2 na istoj snimci Sabora + DEMAND TCAR 10 dB; uz agente slijepi sudac na referentnom tekstu istih raspona (isječci „dobri samo u transkriptu”). Alternative (govornik riječi iz zvuka, dalje titl reela iz auta, govornik u buci) i izvori u ODLUKE.md.
+- ROADMAP: M23.1 pravila u buci (`isjecci.yml` ulaz `buka`), M23.2 ukus (dva agenta + sudac), M23.3 titl isječaka nakon Claudea, M23.4 popravci, M23.5 zatvaranje.
+- Proizvod isti (0.99.74); samo dokumenti. Testovi: `test_isjecci_sabor.py`, `test_isjecci_ukus.py` lokalno zeleni (42); CI Linux + Windows: u PR-u.
+- Za Marka: ništa novo (#300, #292, #270, #253, #157, #81).
+- PR #301. Sljedeće: M23.1 (pravila isječaka u buci auta).
