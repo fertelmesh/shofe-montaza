@@ -153,3 +153,52 @@ def test_buka5_parakeet_vidi_druge_pokusaje(tmp_path, mjereno):
         prom += [(ime, u["misao"]) for u in rez["uzimanja"] if u["uloga"] == "pokusaj" and not u["izbacen"]]
     assert len(prom) == 4
     assert set(prom) & set(mjereno["b5"]["promaseni"]) == {("reel_reel1", 3)}
+
+
+# --- treći 10 dB run (50416277419): isti procesor, drukčiji whisper, fraza s odsječenim „H” → 0.99.72 ---------------
+
+BUKA10_C = M22_2 / "paket_buka10_epyc_c.json.gz"
+TISINA_C = M22_2 / "paket_tisina_epyc_c.json.gz"
+
+
+@pytest.mark.parametrize("tok, da", [("h", True), ("hv", True), ("ka", True), ("hvala", False), ("i", False),
+                                     ("emisiju", False), ("hva", False), ("x", False)])
+def test_krnji_iz_rjecnika(tok, da):
+    import slusatelj
+    assert slusatelj._krnji_iz_rjecnika(tok) is da
+
+
+def test_odsjecen_pocetak_pripada_izmisljotini():
+    """„smanjuje Hvala što pratite kanal, H Hvala što ugljika.” — bez „H” u izmišljotini prozor drugog slušatelja
+    završi na 201,35 s, prije Parakeetova „emisiju” (sredina 201,44 s) → 1 riječ < 2 → fraza ostala u titlu."""
+    import slusatelj
+    w = lambda t, s, e: {"w": t, "s": s, "e": e, "p": 0.9}  # noqa: E731
+    words = [w("smanjuje", 199.60, 200.10), w("Hvala", 200.13, 200.37), w("što", 200.37, 200.63),
+             w("pratite", 200.63, 200.69), w("kanal,", 200.69, 201.17), w("H", 201.17, 201.35),
+             w("Hvala", 201.35, 201.65), w("što", 201.65, 201.76), w("ugljika.", 201.76, 202.28)]
+    drugi = [w("smanjuje", 199.56, 200.12), w("emisiju", 201.08, 201.80), w("ogljika.", 201.80, 202.84)]
+    nove, zapis = slusatelj.zamijeni_izmisljotine(words, drugi)
+    assert " ".join(x["w"] for x in nove) == "smanjuje emisiju ugljika."
+    assert zapis["izmisljotina"] == 1 and nove[1]["izvor"] == "parakeet"
+
+
+def test_treci_run_isti_procesor_drukciji_whisper(tmp_path):
+    """Isti AMD EPYC 9V74, a whisper drukčiji nego u 50416259469 (sporiji runner) → stalnost nije zajamčena ni na
+    istom modelu procesora. Na 0.99.72: 50 / 50, 0 fraza (prije: „hvala što pratite” na reel_reel2); tišina 50 / 50."""
+    assert mnest.stroj(_paket(BUKA10_C))["procesor"].startswith("AMD EPYC 9V74")
+    assert any(_paket(BUKA10_C)[k]["words"] != _paket(BUKA10)[k]["words"] for k in _paket(BUKA10))
+    z = mnest.mjeri_paket(BUKA10_C, tmp_path / "c")
+    assert (z["izbaceno"], z["pokusaja"], z["krivo"], z["okrnjeno"]) == (50, 50, 0, 0)
+    assert z["fraze_u_titlu"] == [] and z["drugi_izmisljotine"] == 2 and z["prolazi"]
+    assert z["u_minuti"] == pytest.approx(27.1, abs=0.05)
+    t = mnest.mjeri_paket(TISINA_C, tmp_path / "t")
+    assert (t["izbaceno"], t["pokusaja"], t["fraze_u_titlu"]) == (50, 50, [])
+
+
+def test_treci_run_prije_0_99_72(tmp_path, monkeypatch):
+    """Bez zamjene drugog slušatelja na reel_reel2 ostaje „Hvala što pratite kanal, H Hvala što” (titl 27,7 / min)."""
+    import slusatelj
+    monkeypatch.setattr(slusatelj, "_krnji_iz_rjecnika", lambda tok, najvise=0: False)
+    z = mnest.mjeri_paket(BUKA10_C, tmp_path / "c")
+    assert z["fraze_u_titlu"] == [("reel_reel2", "hvala što pratite")] and not z["prolazi"]
+    assert z["u_minuti"] == pytest.approx(27.7, abs=0.05)

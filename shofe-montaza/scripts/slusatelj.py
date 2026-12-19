@@ -348,12 +348,20 @@ IZM_RJECNIK = frozenset("hvala što pratite kanal kanala kanalu i se na vam ste 
 IZM_PROZOR = 6
 IZM_RAZMAK = 1.0
 IZM_DRUGI = 2
+IZM_KRNJI = 2           # M22.2a: najviše toliko slova odsječenog početka riječi iz rječnika („H” Hvala)
 
 
 def ima_frazu(toks, fraze=IZM_FRAZE):
     """Tokeni (tokeni()) sadrže frazu izmišljotine (početak riječi; „titlov” = „titlovi” …)."""
     t = " " + " ".join(toks) + " "
     return any(f" {f}" in t for f in fraze)
+
+
+def _krnji_iz_rjecnika(tok, najvise=IZM_KRNJI):
+    """M22.2a: odsječen početak riječi iz rječnika izmišljotina („H Hvala što” — run 50416277419, reel_reel2) pripada
+    izmišljotini; bez njega je prozor drugog slušatelja završio prije njegove riječi („emisiju”) pa fraza ostala."""
+    return 0 < len(tok) <= najvise and tok not in IZM_RJECNIK and any(r.startswith(tok) and r != tok
+                                                                      for r in IZM_RJECNIK)
 
 
 def izmisljotine(words, drugi, prozor=IZM_PROZOR, razmak=IZM_RAZMAK, barem=IZM_DRUGI):
@@ -374,7 +382,7 @@ def izmisljotine(words, drugi, prozor=IZM_PROZOR, razmak=IZM_RAZMAK, barem=IZM_D
             continue
         i0 = max(k for k in range(i, kraj + 1) if ima_frazu([x for t in tok[k:kraj + 1] for x in t]))
         i1 = kraj
-        rj = lambda k: bool(tok[k]) and all(x in IZM_RJECNIK for x in tok[k])  # noqa: E731
+        rj = lambda k: bool(tok[k]) and all(x in IZM_RJECNIK or _krnji_iz_rjecnika(x) for x in tok[k])  # noqa: E731
         while i0 > 0 and rj(i0 - 1) and words[i0]["s"] - words[i0 - 1]["e"] <= razmak:
             i0 -= 1
         while i1 + 1 < n and rj(i1 + 1) and words[i1 + 1]["s"] - words[i1]["e"] <= razmak:
