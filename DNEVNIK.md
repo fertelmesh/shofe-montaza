@@ -2969,4 +2969,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Granica: DEMAND TCAR je vožnja, ne radio ni motor u leru → M22.3b (glazba je govoru najsličniji ne-govor).
 - Testovi: `tests/test_duge_stanke_m22_3a.py` (15: bez opcije isti reel, iste misli samo dulje stanke, stanka tiha a govor isti, buka puni stanku a SNR isti, točan prijepis → 0 riječi i izrezano, izmišljene riječi u titlu / u prijepisu / predugo ostalo, tablica i JSON i ponovi plan, paket nosi stanke, CLI i workflow, pravi paketi ×2: 0 riječi, 50 / 50, iste misli kao M22.2a i Parakeet u stankama tih). Lokalno: u PR-u; CI: u PR-u.
 - Za Marka: ništa novo (#292, #270, #253, #81).
-- PR #PR. Sljedeće: M22.3b (glazba s radija i motor u leru u dugim stankama).
+- PR #297. Sljedeće: M22.3b (glazba s radija i motor u leru u dugim stankama).
