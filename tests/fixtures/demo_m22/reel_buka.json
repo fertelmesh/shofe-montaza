@@ -1,0 +1,57 @@
+{
+ "od": 114.0,
+ "do": 161.0,
+ "izvor": "FLEURS hr_hr test (Google, CC BY 4.0, https://huggingface.co/datasets/google/fleurs); buka auta DEMAND TCAR (Thiemann, Ito, Vincent 2013; https://zenodo.org/records/1227121), CC BY 4.0, 10 dB u govornom pojasu",
+ "trajanje_reela": 174.518,
+ "sjeme": 30,
+ "uzimanja": [
+  [
+   107.248,
+   116.308,
+   "zadrzi",
+   6
+  ],
+  [
+   117.505,
+   122.015,
+   "pokusaj",
+   7
+  ],
+  [
+   122.212,
+   130.892,
+   "zadrzi",
+   7
+  ],
+  [
+   131.908,
+   137.758,
+   "pokusaj",
+   8
+  ],
+  [
+   138.088,
+   148.888,
+   "zadrzi",
+   8
+  ],
+  [
+   149.452,
+   152.322,
+   "pokusaj",
+   9
+  ],
+  [
+   152.67,
+   157.87,
+   "zadrzi",
+   9
+  ],
+  [
+   159.034,
+   164.364,
+   "pokusaj",
+   10
+  ]
+ ]
+}

@@ -203,7 +203,7 @@ def podaci(rad=None):
     ref = M20.referenca_teksta(OD, DO, uz)
     d = {"od": OD, "do": DO, "referenca": ref, "uzimanja": M20.u_prozoru(uz, OD, DO)}
     misao = [u for u in uz if u["misao"] == MISAO]
-    m_od, m_do = min(u["s"] for u in misao) - 0.5, max(u["e"] for u in misao) + 0.3
+    m_od, m_do = min(u["s"] for u in misao) - 0.5, max(u["e"] for u in misao) - 1.0
     with tempfile.TemporaryDirectory(prefix="shofe_m22_") as tmp:
         for v in VERZIJE:
             projekt, oc = obrada(v, rad or tmp)
@@ -231,7 +231,8 @@ def _isp_html(redci):
     import make_demo_m2 as M2
     out = []
     for r in redci:
-        r = re.sub(r"\s{3,}", "  ", r.strip())
+        r = re.sub(r"\s*\[(Parakeet|nesigurno): [^\]]*\]", "", r.strip())     # samo bitno za demo
+        r = re.sub(r"\s{3,}", "  ", r)
         h = M2.e(r)
         h = re.sub(r"(Hvala što pratite|kanal i)", r"<span class='los'>\1</span>", h)
         h = re.sub(r"(\[čuo samo Parakeet: [^\]]*\])", r"<span class='ok'>\1</span>", h)
@@ -255,11 +256,10 @@ def kartice(rad, d):
         "3. <b>Duge stanke i radio</b> između rečenica: ni jedna izmišljena riječ.",
         "Na kraju: isti reel iz auta, Shofe prije M22 i sada."], top=TOP))
     # 1 kako: Shofeov popis za Claudea prije / sada
-    k.append(M4.kartica("1 · ŠTO SHOFE ZAPIŠE", "Drugi slušatelj čuje što je rečeno — uzmu se njegove riječi",
-                        extra=(
-        "<p style='font-size:18px;margin:4px 0'>Misao „Udarači srednjeg reda Sachin Tendulkar i Rahul Dravid…” "
-        "rečena dvaput (prvi put prekinuta). Whisper je ponovni početak u buci zapisao kao YouTube frazu; "
-        "Parakeet (drugi slušatelj) je na istom mjestu čuo govor. Shofeov popis za Claudea (X = izbačeno):</p>"
+    k.append(M4.kartica("1 · ŠTO SHOFE ZAPIŠE", "Uzmu se riječi drugog slušatelja", extra=(
+        "<p style='font-size:18px;margin:4px 0'>„Udarači srednjeg reda Sachin Tendulkar i Rahul Dravid…” rečeno "
+        "dvaput (prvi put prekinuto). Whisper je ponovni početak u buci zapisao kao YouTube frazu, Parakeet (drugi "
+        "slušatelj) je ondje čuo govor. Shofeov popis za Claudea (X = izbačeno iz videa):</p>"
         f"<div class='isp'><small>PRIJE M22</small>{_isp_html(d['prije']['ispis'])}</div>"
         f"<div class='isp' style='margin-top:6px'><small>SADA</small>{_isp_html(d['sada']['ispis'])}</div>"),
         top=TOP))
@@ -296,15 +296,12 @@ def kartice(rad, d):
         korak = (f"ISTI REEL IZ AUTA · {i + 1} / 2 · "
                  + ("PRIJE M22 (0.99.70)" if v == "prije" else "SADA (M22)"))
         iz = d[v]["izmisljenih"]
-        nasl = ((f"{oc['pokusaja']} {mnozina(oc['pokusaja'], 'pokušaj', 'pokušaja', 'pokušaja')} u videu"
-                 if oc["pokusaja"] else "Bez pokušaja u videu")
-                + (" · „Hvala što pratite” u titlu" if iz else " · bez izmišljene fraze"))
-        txt = (f"{broj(d['do'] - d['od'])} s snimke → {broj(oc['trajanje'])} s videa. Titl = tekst koji Shofe "
-               f"zadrži, prije Claudeova ispravka. Bijelo = kao izgovoreno, crveno = drukčije "
-               f"({oc['krivih']}), narančasto = pokušaj ostao u videu"
-               + (f" ({oc['rijeci_pokusaja']} riječi)." if oc["rijeci_pokusaja"] else ".")
-               + ("" if iz else " Imena u buci ne čuje točno ni drugi slušatelj — to je posao koraka 7 "
-                  "(Claude i rječnik imena)."))
+        nasl = (("Misao dvaput" if oc["pokusaja"] else "Misao jednom")
+                + (" + „Hvala što pratite”" if iz else ", bez izmišljotine"))
+        txt = (f"{broj(d['do'] - d['od'])} s snimke → {broj(oc['trajanje'])} s videa. Titl = što Shofe zadrži "
+               f"(prije Claudea). Bijelo = izgovoreno, crveno = drukčije ({oc['krivih']}), narančasto = pokušaj "
+               f"u videu" + (f" ({oc['rijeci_pokusaja']} riječi)." if oc["rijeci_pokusaja"] else ".")
+               + ("" if iz else " Imena u buci krivo čuju oba slušatelja — ispravlja ih korak 7."))
         k.append(M4.kartica(korak, nasl, [f"<span style='font-size:20px;line-height:1.3'>{e(txt)}</span>"],
                             extra=M20.trake(d, v)[0], top=TOP))
     # 6 probaj
