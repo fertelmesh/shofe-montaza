@@ -192,15 +192,22 @@ def treba(motor, trajanje, jezik, model_na_disku, onnx_asr=True, okolina=None, k
 RUPA_OD = 1.0          # stanka whispera (s) u kojoj se gledaju Parakeetove riječi
 RUPA_RUB = 0.15        # Parakeetova riječ smije toliko prijeći u whisperovu susjednu riječ (vremena se razlikuju)
 RUPA_RIJECI = 2        # barem toliko Parakeetovih riječi (bez poluglasa) u stanci — jedna riječ je često rub
+# M22.3b (0.99.74): u dugoj stanci s glazbom s radija (pjevač) Parakeet zna „čuti” riječi („Señor Besha.”, run
+# 50453474701) — whisperu ih VAD ni ne da, pa M20.3a stavi Parakeetove riječi u titl i stanka ostane u reelu.
+# Parakeet je tu nesiguran (sigurnost riječi 0,54 / 0,20), a u svim stankama na snimkama iz auta gdje je čuo pravi
+# govor najsigurnija riječ ima ≥ 0,89 (prosjek ≥ 0,72). Zato: barem jedna riječ u stanci sa sigurnošću ≥ RUPA_P.
+# Riječi bez sigurnosti (stariji transkripti) prolaze kao prije.
+RUPA_P = 0.75
 
 
 def _u_rupi(d, a, b, rub=RUPA_RUB):
     return d["s"] >= a - rub and d["e"] <= b + rub and d["e"] > d["s"]
 
 
-def rupe_drugog(words, drugi, od=RUPA_OD, rub=RUPA_RUB, barem=RUPA_RIJECI):
+def rupe_drugog(words, drugi, od=RUPA_OD, rub=RUPA_RUB, barem=RUPA_RIJECI, p_barem="zadano", odbacene=None):
     """Stanke whispera (≥ `od` s, i prije prve i iza zadnje riječi) u kojima je drugi motor čuo barem `barem`
-    riječi (bez poluglasa) → [(a, b, [indeksi riječi u drugi])]."""
+    riječi (bez poluglasa), od kojih je barem jedna sigurna ≥ `p_barem` (M22.3b; None = bez uvjeta)
+    → [(a, b, [indeksi riječi u drugi])]. Stanke odbačene samo zbog sigurnosti idu u `odbacene` (lista)."""
     if not drugi:
         return []
     ws = sorted(words or [], key=lambda w: w["s"])
@@ -217,15 +224,24 @@ def rupe_drugog(words, drugi, od=RUPA_OD, rub=RUPA_RUB, barem=RUPA_RIJECI):
         if idx and k < len(ws) and tokeni(drugi[idx[-1]].get("w", "")) == tokeni(ws[k].get("w", "")):
             idx = idx[:-1]
         prave = [j for j in idx if _bez_poluglasa(tokeni(drugi[j].get("w", "")))]
-        if len(prave) >= barem:
-            out.append((max(a, 0.0), b, idx))
+        if len(prave) < barem:
+            continue
+        if p_barem == "zadano":
+            p_barem = RUPA_P
+        ps = [drugi[j]["p"] for j in prave if drugi[j].get("p") is not None]
+        if p_barem is not None and ps and max(ps) < p_barem:
+            if odbacene is not None:
+                odbacene.append((max(a, 0.0), b, idx))
+            continue
+        out.append((max(a, 0.0), b, idx))
     return out
 
 
 def popuni_rupe(words, drugi, **kw):
     """Whisperove riječi + Parakeetove riječi iz rupa_drugog (s "izvor": "parakeet", vremena skraćena da ne
     prelaze susjedne whisperove riječi) → (nove riječi po vremenu, zapis {"rupa", "rijeci", "popis"})."""
-    rupe = rupe_drugog(words, drugi, **kw)
+    odbacene = []
+    rupe = rupe_drugog(words, drugi, odbacene=odbacene, **kw)
     nove = []
     for a, b, idx in rupe:
         for j in idx:
@@ -234,9 +250,13 @@ def popuni_rupe(words, drugi, **kw):
             if e - s < 0.02:
                 continue
             nove.append({"w": d["w"], "s": round(s, 3), "e": round(e, 3), "p": d.get("p", 0.5), "izvor": "parakeet"})
-    zapis = {"rupa": len(rupe), "rijeci": len(nove),
+    p_barem = kw.get("p_barem", "zadano")
+    zapis = {"rupa": len(rupe), "rijeci": len(nove), "p_barem": RUPA_P if p_barem == "zadano" else p_barem,
              "popis": [{"od": round(a, 2), "do": round(b, 2), "tekst": _prikaz([drugi[j] for j in idx])}
                        for a, b, idx in rupe]}
+    if odbacene:   # M22.3b: Parakeet nesiguran u stanci (glazba s radija) → ne ide u titl
+        zapis["nesigurno"] = [{"od": round(a, 2), "do": round(b, 2), "tekst": _prikaz([drugi[j] for j in idx]),
+                               "p": round(max(drugi[j].get("p") or 0 for j in idx), 2)} for a, b, idx in odbacene]
     return sorted(list(words) + nove, key=lambda w: (w["s"], w["e"])), zapis
 
 

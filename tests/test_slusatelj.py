@@ -197,7 +197,7 @@ def test_popuni_rupe_izvor_vremena_i_zapis():
     assert [x["w"] for x in dodane] == ["Broj", "prisutnih"]
     assert dodane[1]["e"] == 5.0                    # ne prelazi u whisperovu sljedeću riječ
     assert all(x["s"] <= y["s"] for x, y in zip(nove, nove[1:]))
-    assert z == {"rupa": 1, "rijeci": 2, "popis": [{"od": 1.5, "do": 5.0, "tekst": "Broj prisutnih"}]}
+    assert z == {"rupa": 1, "rijeci": 2, "p_barem": slusatelj.RUPA_P, "popis": [{"od": 1.5, "do": 5.0, "tekst": "Broj prisutnih"}]}
     assert slusatelj.popuni_rupe(w, [])[0] == w
 
 

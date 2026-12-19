@@ -795,6 +795,23 @@ def izvoz(radovi, izlaz):
     return paket
 
 
+def rupe_kao_proizvod(tr):
+    """M22.3b: paket iz pokretanja prije 0.99.74 (`obrada.drugi_rupe` bez `p_barem`) → riječi drugog slušatelja
+    iz stanki whispera ponovno odabrane istom funkcijom kao transcribe.py (uvjet sigurnosti). SHOFE_DRUGI_RUPE=0 =
+    riječi iz paketa."""
+    import slusatelj
+    ob = tr.setdefault("obrada", {})
+    st = ob.get("drugi_rupe")
+    if not st or "p_barem" in st or os.environ.get("SHOFE_DRUGI_RUPE", "").strip().lower() in ("0", "ne"):
+        return tr["words"]
+    rasponi = [(x["od"] - 0.01, x["do"] + 0.01) for x in st.get("popis") or []]
+    whisper = [w for w in tr["words"] if not (w.get("izvor") == "parakeet"
+                                              and any(a <= w["s"] and w["e"] <= b for a, b in rasponi))]
+    nove, zapis = slusatelj.popuni_rupe(whisper, (tr.get("drugi") or {}).get("words") or [])
+    ob["drugi_rupe"] = zapis
+    return nove
+
+
 def petlje_kao_proizvod(tr):
     """M21.3: paket iz pokretanja prije 0.99.70 (bez `obrada.drugi_petlje`) → whisperove petlje zamijenjene riječima
     drugog slušatelja istom funkcijom kao transcribe.py (isti whisper i Parakeet, kao da je prepisano danas).
@@ -840,6 +857,7 @@ def uvoz(paket, rad):
             tr["stroj"] = d["stroj"]
         if d.get("drugi"):
             tr["drugi"] = d["drugi"]
+            tr["words"] = rupe_kao_proizvod(tr)
             tr["words"] = petlje_kao_proizvod(tr)
             tr["words"] = izmisljotine_kao_proizvod(tr)
         (r / "projekt" / "transcript.json").write_text(json.dumps(tr, ensure_ascii=False), encoding="utf-8")

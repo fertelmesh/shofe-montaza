@@ -205,3 +205,103 @@ def test_workflow():
     assert "u_stankama:" in wf and "U_STANKAMA: ${{ inputs.u_stankama || '' }}" in wf
     assert '--u-stankama "$U_STANKAMA"' in wf
     assert "${{ inputs.u_stankama || '' }}" in wf.split("concurrency:")[1].split("jobs:")[0]
+
+
+# --- proizvod 0.99.74: drugi slušatelj u stanci whispera samo kad je siguran (slusatelj.RUPA_P) ---------------
+import slusatelj as sl  # noqa: E402
+
+
+def _w(w, s, e, p=None):
+    return {"w": w, "s": s, "e": e, **({"p": p} if p is not None else {})}
+
+
+def test_rupa_nesigurne_rijeci_ne_idu_u_titl():
+    words = [_w("Dobar", 0.0, 0.4, 0.9), _w("dan.", 0.4, 0.8, 0.9), _w("Idemo", 9.0, 9.4, 0.9)]
+    glazba = [_w("Señor", 2.0, 2.3, 0.54), _w("Besha.", 2.5, 3.2, 0.2)]
+    nove, z = sl.popuni_rupe(words, glazba)
+    assert nove == words and z["rupa"] == 0 and z["p_barem"] == sl.RUPA_P
+    assert z["nesigurno"] == [{"od": 0.8, "do": 9.0, "tekst": "Señor Besha", "p": 0.54}]
+    # pravi govor u stanci: najsigurnija riječ ≥ RUPA_P (prosjek smije biti niži)
+    govor = [_w("Broj", 2.0, 2.3, 0.95), _w("prisutnih", 2.4, 3.0, 0.5)]
+    nove, z = sl.popuni_rupe(words, govor)
+    assert [w["w"] for w in nove if w.get("izvor")] == ["Broj", "prisutnih"] and "nesigurno" not in z
+    # bez sigurnosti (stari transkript) i bez uvjeta: kao prije 0.99.74
+    nove, _ = sl.popuni_rupe(words, [_w("Señor", 2.0, 2.3), _w("Besha.", 2.5, 3.2)])
+    assert len(nove) == 5
+    nove, _ = sl.popuni_rupe(words, glazba, p_barem=None)
+    assert len(nove) == 5
+
+
+def test_transcribe_ispis_nesigurne_stanke():
+    import transcribe as T
+    obrada, ispis = {}, []
+    words = [_w("Dobar", 0.0, 0.4, 0.9), _w("Idemo", 9.0, 9.4, 0.9)]
+    out = T.rupe_drugog_slusatelja(words, {"words": [_w("Señor", 2.0, 2.3, 0.54), _w("Besha.", 2.5, 3.2, 0.2)]},
+                                   obrada, ispis=lambda *a, **k: ispis.append(a[0]))
+    assert out == words and obrada["drugi_rupe"]["nesigurno"][0]["tekst"] == "Señor Besha"
+    assert len(ispis) == 1 and "nesigurnim" in ispis[0] and "Señor Besha" in ispis[0]
+
+
+# --- pravi whisper + Parakeet: runovi 50453474701 (glazba −3 dB) i 50453476530 (glazba 0 dB + motor u leru) ----
+PAKETI = ROOT / "tests" / "fixtures" / "pokusaji_buka" / "m22_3b"
+
+
+@pytest.fixture(scope="module", params=["glazba_buka10", "oboje0_buka10", "glazba_tisina", "oboje0_tisina"])
+def pravi(request, tmp_path_factory):
+    rad = tmp_path_factory.mktemp(request.param)
+    radovi = mj.uvoz(PAKETI / f"paket_{request.param}.json.gz", rad)
+    return request.param, [mj.ponovi_plan(r, ispis=TIHO) for r in sorted(radovi)]
+
+
+def test_pravi_glazba_u_stankama_bez_rijeci_i_izrezana(pravi):
+    ime, rez = pravi
+    u = mj.stanke_ukupno(rez)
+    assert u["stanki"] == 19 and 150 <= u["sekundi"] <= 152
+    assert u["rijeci"] == 0 and u["u_titlu"] == 0
+    assert u["najvise_ostalo_s"] <= 0.3 and u["prolazi"]
+    if "buka" in ime:
+        assert {r["stanke"].get("u_stankama") for r in rez} == {"glazba" if "glazba" in ime else "oboje"}
+
+
+def test_pravi_pokusaji_uz_glazbu(pravi):
+    ime, rez = pravi
+    u = mj.ukupno(rez)
+    izbaceno = 49 if ime == "oboje0_buka10" else 50     # isto_reel1 misao 4: glasan radio prije misli (ODLUKE)
+    assert (u["izbaceno"], u["pokusaja"], u["krivo"], u["zadrzanih"], u["okrnjeno"]) == (izbaceno, 50, 0, 62, 0)
+
+
+@pytest.mark.parametrize("paket", ["glazba_buka10", "oboje0_buka10"])
+def test_pravi_prije_0_99_74_parakeet_u_glazbi(paket, tmp_path, monkeypatch):
+    """Polazište: bez uvjeta sigurnosti Parakeetove riječi iz glazbe („Señor Besha.” / „Señor de”) idu u titl
+    reel_reel3 i dio stanke ostaje u reelu."""
+    monkeypatch.setattr(sl, "RUPA_P", None)
+    rez = [mj.ponovi_plan(r, ispis=TIHO) for r in sorted(mj.uvoz(PAKETI / f"paket_{paket}.json.gz", tmp_path))]
+    u = mj.stanke_ukupno(rez)
+    assert u["u_titlu"] == 2 and not u["prolazi"]
+    r3 = next(r for r in rez if r["ime"] == "reel_reel3")
+    assert [x["misao"] for x in r3["stanke"]["popis"] if x["tekst"].startswith("Señor*")] == [7]
+
+
+def test_pravi_uvjet_mijenja_samo_glazbu():
+    """Na svim paketima s drugim slušateljem (M20–M22) uvjet sigurnosti ne mijenja nijednu riječ — samo
+    stanke s glazbom (reel_reel3, oba runa M22.3b)."""
+    import copy
+    import gzip
+    promjene = []
+    for f in sorted((ROOT / "tests" / "fixtures").rglob("*.json.gz")):
+        try:
+            p = json.loads(gzip.decompress(f.read_bytes()))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(p, dict):
+            continue
+        for ime, d in p.items():
+            if not isinstance(d, dict) or not d.get("drugi") or "words" not in d:
+                continue
+            words = [{"w": x[0], "s": x[1], "e": x[2], "p": x[3], **({"izvor": x[4]} if len(x) > 4 else {})}
+                     for x in d["words"]]
+            tr = {"words": copy.deepcopy(words), "obrada": copy.deepcopy(d.get("obrada") or {}), "drugi": d["drugi"]}
+            if mj.rupe_kao_proizvod(tr) != words:
+                promjene.append((f.parent.name, f.name, ime))
+    assert sorted(promjene) == [("m22_3b", "paket_glazba_buka10.json.gz", "reel_reel3"),
+                                ("m22_3b", "paket_oboje0_buka10.json.gz", "reel_reel3")]
