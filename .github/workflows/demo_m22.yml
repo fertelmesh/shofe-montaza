@@ -1,0 +1,57 @@
+name: demo M22 (izmišljotine u buci auta, prije i sada)
+
+# M22.4a: demo pregleda M22 pokazuje reel iz auta prije M22 (obrada 0.99.70) i sada — riječi whispera i
+# Parakeeta su već u repozitoriju (tests/fixtures/pokusaji_buka/m21_4b, run 50357932608), nedostaje ZVUK: reel
+# „isto” iz pokusaji.yml (FLEURS hr test, CC BY 4.0, sjeme 29, isto čitanje) s bukom auta DEMAND TCAR (CC BY 4.0)
+# na 10 dB — isti zvuk kao run 50357932608 (deterministički). FLEURS i DEMAND iz agentova okruženja nisu dostupni,
+# log jest: `make_demo_m22.py zvuk` izreže isječak u Opus i ispiše ga kao base64.
+# Lokalno: `python tests/make_demo_m22.py uvoz LOG` → tests/fixtures/demo_m22/, pa `python tests/make_demo_m22.py`.
+# Samo Linux, bez modela. Ručno i PR koji mijenja ovo.
+
+on:
+  workflow_dispatch:
+    inputs:
+      od:
+        description: "početak isječka u reelu isto_reel1 (s)"
+        default: "114"
+      do:
+        description: "kraj isječka (s)"
+        default: "161"
+  pull_request:
+    paths:
+      - .github/workflows/demo_m22.yml
+
+concurrency:
+  group: demo-m22-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  zvuk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt -r requirements.txt
+      # isti ključevi kao pokusaji.yml (FLEURS hr test) i buka.yml (DEMAND TCAR)
+      - uses: actions/cache@v5
+        with:
+          path: fleurs_izvor
+          key: fleurs-hr_hr-test-v1
+      - uses: actions/cache@v5
+        with:
+          path: demand_izvor
+          key: demand-tcar-16k-v1
+      - name: Reel „isto” s pokušajima (kao pokusaji.yml) i buka auta 10 dB
+        run: |
+          python tests/make_buka_auta.py preuzmi demand_izvor
+          python tests/make_pokusaji.py isto --reelova 1 --minuta 3 --izvor fleurs_izvor --isto-citanje --sjeme 29
+          python tests/make_buka_auta.py napravi isto/reel1 buka/isto/reel1 --snr 10 --izvor demand_izvor
+      - name: Isječak demoa → Opus + vremena uzimanja → base64 u log
+        run: python tests/make_demo_m22.py zvuk buka/isto/reel1 --izlaz demo_zvuk --od "${{ inputs.od || '114' }}" --do "${{ inputs.do || '161' }}"

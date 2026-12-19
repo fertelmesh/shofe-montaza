@@ -110,13 +110,11 @@ def test_bez_tutnjave_nije_put_u_buci(tmp_path):
 
 
 def test_readme_demoa():
+    # M22.4a: demo M21 zamijenjen demom M22; ostaje u povijesti (link u demo/README.md)
     import make_demo_m2 as M2
     t = (M2.DEMO / "README.md").read_text(encoding="utf-8")
-    assert "M21_auto.mp4" in t and "CC BY 4.0" in t and "make_demo_m21.py" in t and "FLEURS" in t and "DEMAND" in t
-    assert "demo M20" in t and "#270" in t
-    for ime in ("M21_auto.mp4", "M21_auto.png"):
-        f = M2.DEMO / ime
-        assert f.exists() and f.stat().st_size / 1e6 <= M2.MAX_MB, ime
+    assert "make_demo_m21.py" in t and "#292" in t and "9efc353" in t
+    assert not list(M2.DEMO.glob("M21_*"))
 
 
 def test_zvuk_u_fixtures():
