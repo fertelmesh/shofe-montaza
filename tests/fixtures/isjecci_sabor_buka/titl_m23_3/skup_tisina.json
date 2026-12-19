@@ -1,0 +1,5362 @@
+{
+ "snimka": "sabor",
+ "postavke": {
+  "stil": "suncani",
+  "hook": "",
+  "hook_trajanje": 3.0,
+  "naglasi": [],
+  "boja": null,
+  "velicina_titlova": 1.0,
+  "pozicija_titlova": null,
+  "velika_slova": null,
+  "zoom": null,
+  "boja_slike": null,
+  "glazba": null,
+  "glazba_glasnoca": -20,
+  "brzina": 1.0,
+  "traka_napretka": null,
+  "titlovi": true
+ },
+ "buka": null,
+ "isjecci": {
+  "A1": {
+   "od": 202.266,
+   "do": 235.728,
+   "izrezi": [],
+   "izvor": "sabor_buka_opus1:K2",
+   "ocjena": 8,
+   "naslov": "Paralelni sustav: 200 kuna i milijuni",
+   "id": "A1",
+   "rijeci": [
+    6,
+    82
+   ],
+   "trajanje": 33.46,
+   "minuta": 0.558,
+   "referenca": "Kako je moguće da u ovoj državi imamo paralelni sustav. Jedan sustav pravni za neke i fiskalni neki za druge. To je sve umreženo, uvezano ta pitanja npr. čovjek nije platio 200 kuna poreza zatvara se, a imate gore u Rijeci gospodina koji 500 ljudi, 50 svojih ustvari pajdi oprašta milijunske dugove itd., itd. Po tome šta je problem, studira li iko ovdje komparativne zakone iz drugih zemalja, jednostavne zakone. Po",
+   "govori": [
+    2
+   ],
+   "odsjecci": [
+    {
+     "id": 58,
+     "od": 200.346,
+     "do": 205.306,
+     "tekst": "I to je ključna stvar. Kako je moguće da u ovoj državi imamo paralelni",
+     "zadrzi": true
+    },
+    {
+     "id": 59,
+     "od": 205.306,
+     "do": 209.626,
+     "tekst": "sustav? Jedan sustav pravni za neke i fiskalni i neki za druge. To je",
+     "zadrzi": true
+    },
+    {
+     "id": 60,
+     "od": 209.626,
+     "do": 213.866,
+     "tekst": "sve umreženo, uvezano, ta pitanja. Naprimjer, čovjek",
+     "zadrzi": true
+    },
+    {
+     "id": 61,
+     "od": 213.866,
+     "do": 214.826,
+     "tekst": "nije platio,",
+     "zadrzi": false,
+     "napomena": "ponovljeno u #62? (auto)"
+    },
+    {
+     "id": 62,
+     "od": 214.826,
+     "do": 216.346,
+     "tekst": "nije platio ovaj",
+     "zadrzi": true
+    },
+    {
+     "id": 63,
+     "od": 216.768,
+     "do": 221.248,
+     "tekst": "dvjesto kuna porezima zatvara se, a imate gore u rijeci gospodina koji",
+     "zadrzi": true
+    },
+    {
+     "id": 64,
+     "od": 221.408,
+     "do": 222.288,
+     "tekst": "petsto ljudi,",
+     "zadrzi": false,
+     "napomena": "ponovljeno u #65? (auto)"
+    },
+    {
+     "id": 65,
+     "od": 222.288,
+     "do": 222.608,
+     "tekst": "petsto",
+     "zadrzi": true
+    },
+    {
+     "id": 66,
+     "od": 223.088,
+     "do": 227.568,
+     "tekst": "ljudi, pedeset svojih stvari paydi, oprašta milijunske dugove itede itede",
+     "zadrzi": true
+    },
+    {
+     "id": 67,
+     "od": 228.128,
+     "do": 230.128,
+     "tekst": "Po tome šta je problem sa",
+     "zadrzi": true
+    },
+    {
+     "id": 68,
+     "od": 230.528,
+     "do": 237.008,
+     "tekst": "studereali iko ovdje komperativne zakone iz drugih zemalja, jednostavne zakone. Po pitanju kredita, ja",
+     "zadrzi": true
+    }
+   ],
+   "words": [
+    {
+     "w": "nepismenosti",
+     "s": 198.714,
+     "e": 199.514,
+     "p": 0.94
+    },
+    {
+     "w": "I",
+     "s": 200.346,
+     "e": 200.586,
+     "p": 0.58
+    },
+    {
+     "w": "to",
+     "s": 200.586,
+     "e": 200.746,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 200.746,
+     "e": 200.906,
+     "p": 1.0
+    },
+    {
+     "w": "ključna",
+     "s": 200.906,
+     "e": 201.466,
+     "p": 1.0
+    },
+    {
+     "w": "stvar.",
+     "s": 201.466,
+     "e": 202.266,
+     "p": 0.93
+    },
+    {
+     "w": "Kako",
+     "s": 202.266,
+     "e": 202.666,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 202.666,
+     "e": 202.906,
+     "p": 1.0
+    },
+    {
+     "w": "moguće",
+     "s": 202.906,
+     "e": 203.466,
+     "p": 1.0
+    },
+    {
+     "w": "da",
+     "s": 203.466,
+     "e": 203.626,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 203.626,
+     "e": 203.706,
+     "p": 1.0
+    },
+    {
+     "w": "ovoj",
+     "s": 203.706,
+     "e": 203.946,
+     "p": 1.0
+    },
+    {
+     "w": "državi",
+     "s": 204.026,
+     "e": 204.266,
+     "p": 1.0
+    },
+    {
+     "w": "imamo",
+     "s": 204.426,
+     "e": 204.746,
+     "p": 1.0
+    },
+    {
+     "w": "paralelni",
+     "s": 204.746,
+     "e": 205.306,
+     "p": 1.0
+    },
+    {
+     "w": "sustav?",
+     "s": 205.306,
+     "e": 206.026,
+     "p": 0.75
+    },
+    {
+     "w": "Jedan",
+     "s": 206.026,
+     "e": 206.426,
+     "p": 1.0
+    },
+    {
+     "w": "sustav",
+     "s": 206.426,
+     "e": 206.746,
+     "p": 1.0
+    },
+    {
+     "w": "pravni",
+     "s": 206.746,
+     "e": 207.066,
+     "p": 1.0
+    },
+    {
+     "w": "za",
+     "s": 207.146,
+     "e": 207.226,
+     "p": 1.0
+    },
+    {
+     "w": "neke",
+     "s": 207.226,
+     "e": 207.546,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 207.546,
+     "e": 207.626,
+     "p": 1.0
+    },
+    {
+     "w": "fiskalni",
+     "s": 207.626,
+     "e": 207.946,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 208.026,
+     "e": 208.106,
+     "p": 0.41
+    },
+    {
+     "w": "neki",
+     "s": 208.106,
+     "e": 208.426,
+     "p": 1.0
+    },
+    {
+     "w": "za",
+     "s": 208.426,
+     "e": 208.586,
+     "p": 1.0
+    },
+    {
+     "w": "druge.",
+     "s": 208.586,
+     "e": 209.306,
+     "p": 0.9
+    },
+    {
+     "w": "To",
+     "s": 209.306,
+     "e": 209.466,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 209.466,
+     "e": 209.626,
+     "p": 1.0
+    },
+    {
+     "w": "sve",
+     "s": 209.626,
+     "e": 209.866,
+     "p": 1.0
+    },
+    {
+     "w": "umreženo,",
+     "s": 209.866,
+     "e": 210.746,
+     "p": 0.99
+    },
+    {
+     "w": "uvezano,",
+     "s": 210.746,
+     "e": 211.546,
+     "p": 0.91
+    },
+    {
+     "w": "ta",
+     "s": 211.546,
+     "e": 211.786,
+     "p": 1.0
+    },
+    {
+     "w": "pitanja.",
+     "s": 211.786,
+     "e": 212.426,
+     "p": 0.8
+    },
+    {
+     "w": "Naprimjer,",
+     "s": 212.426,
+     "e": 213.386,
+     "p": 0.71
+    },
+    {
+     "w": "čovjek",
+     "s": 213.386,
+     "e": 213.866,
+     "p": 1.0
+    },
+    {
+     "w": "nije",
+     "s": 213.866,
+     "e": 214.106,
+     "p": 0.91
+    },
+    {
+     "w": "platio,",
+     "s": 214.106,
+     "e": 214.826,
+     "p": 0.78
+    },
+    {
+     "w": "nije",
+     "s": 214.826,
+     "e": 215.146,
+     "p": 1.0
+    },
+    {
+     "w": "platio",
+     "s": 215.146,
+     "e": 215.706,
+     "p": 1.0
+    },
+    {
+     "w": "ovaj",
+     "s": 215.706,
+     "e": 216.346,
+     "p": 0.95
+    },
+    {
+     "w": "dvjesto",
+     "s": 216.768,
+     "e": 217.088,
+     "p": 1.0
+    },
+    {
+     "w": "kuna",
+     "s": 217.328,
+     "e": 217.648,
+     "p": 1.0
+    },
+    {
+     "w": "porezima",
+     "s": 217.648,
+     "e": 218.128,
+     "p": 1.0
+    },
+    {
+     "w": "zatvara",
+     "s": 218.208,
+     "e": 218.768,
+     "p": 1.0
+    },
+    {
+     "w": "se,",
+     "s": 218.768,
+     "e": 218.928,
+     "p": 0.88
+    },
+    {
+     "w": "a",
+     "s": 218.928,
+     "e": 219.088,
+     "p": 1.0
+    },
+    {
+     "w": "imate",
+     "s": 219.088,
+     "e": 219.408,
+     "p": 1.0
+    },
+    {
+     "w": "gore",
+     "s": 219.408,
+     "e": 219.808,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 219.808,
+     "e": 219.888,
+     "p": 1.0
+    },
+    {
+     "w": "rijeci",
+     "s": 219.888,
+     "e": 220.368,
+     "p": 0.99
+    },
+    {
+     "w": "gospodina",
+     "s": 220.368,
+     "e": 220.928,
+     "p": 0.95
+    },
+    {
+     "w": "koji",
+     "s": 221.088,
+     "e": 221.248,
+     "p": 0.69
+    },
+    {
+     "w": "petsto",
+     "s": 221.408,
+     "e": 221.728,
+     "p": 1.0
+    },
+    {
+     "w": "ljudi,",
+     "s": 221.888,
+     "e": 222.288,
+     "p": 0.99
+    },
+    {
+     "w": "petsto",
+     "s": 222.288,
+     "e": 222.608,
+     "p": 1.0
+    },
+    {
+     "w": "ljudi,",
+     "s": 223.088,
+     "e": 223.488,
+     "p": 0.95
+    },
+    {
+     "w": "pedeset",
+     "s": 223.488,
+     "e": 223.968,
+     "p": 1.0
+    },
+    {
+     "w": "svojih",
+     "s": 223.968,
+     "e": 224.288,
+     "p": 1.0
+    },
+    {
+     "w": "stvari",
+     "s": 224.368,
+     "e": 224.528,
+     "p": 1.0
+    },
+    {
+     "w": "paydi,",
+     "s": 224.688,
+     "e": 225.248,
+     "p": 0.62
+    },
+    {
+     "w": "oprašta",
+     "s": 225.248,
+     "e": 225.728,
+     "p": 0.85
+    },
+    {
+     "w": "milijunske",
+     "s": 225.808,
+     "e": 226.288,
+     "p": 0.99
+    },
+    {
+     "w": "dugove",
+     "s": 226.288,
+     "e": 226.688,
+     "p": 1.0
+    },
+    {
+     "w": "itede",
+     "s": 226.688,
+     "e": 227.008,
+     "p": 1.0
+    },
+    {
+     "w": "itede",
+     "s": 227.248,
+     "e": 227.568,
+     "p": 0.99
+    },
+    {
+     "w": "Po",
+     "s": 228.128,
+     "e": 228.368,
+     "p": 0.84
+    },
+    {
+     "w": "tome",
+     "s": 228.368,
+     "e": 228.768,
+     "p": 1.0
+    },
+    {
+     "w": "šta",
+     "s": 228.928,
+     "e": 229.248,
+     "p": 0.99
+    },
+    {
+     "w": "je",
+     "s": 229.248,
+     "e": 229.488,
+     "p": 1.0
+    },
+    {
+     "w": "problem",
+     "s": 229.488,
+     "e": 229.808,
+     "p": 1.0
+    },
+    {
+     "w": "sa",
+     "s": 229.968,
+     "e": 230.128,
+     "p": 0.97
+    },
+    {
+     "w": "studereali",
+     "s": 230.528,
+     "e": 231.248,
+     "p": 0.49
+    },
+    {
+     "w": "iko",
+     "s": 231.328,
+     "e": 231.488,
+     "p": 0.51
+    },
+    {
+     "w": "ovdje",
+     "s": 231.648,
+     "e": 231.888,
+     "p": 1.0
+    },
+    {
+     "w": "komperativne",
+     "s": 231.968,
+     "e": 232.528,
+     "p": 0.99
+    },
+    {
+     "w": "zakone",
+     "s": 232.528,
+     "e": 232.928,
+     "p": 1.0
+    },
+    {
+     "w": "iz",
+     "s": 232.928,
+     "e": 233.088,
+     "p": 1.0
+    },
+    {
+     "w": "drugih",
+     "s": 233.088,
+     "e": 233.408,
+     "p": 1.0
+    },
+    {
+     "w": "zemalja,",
+     "s": 233.408,
+     "e": 233.968,
+     "p": 0.99
+    },
+    {
+     "w": "jednostavne",
+     "s": 233.968,
+     "e": 234.608,
+     "p": 1.0
+    },
+    {
+     "w": "zakone.",
+     "s": 234.608,
+     "e": 235.568,
+     "p": 0.91
+    },
+    {
+     "w": "Po",
+     "s": 235.568,
+     "e": 235.728,
+     "p": 0.99
+    },
+    {
+     "w": "pitanju",
+     "s": 235.728,
+     "e": 236.208,
+     "p": 1.0
+    },
+    {
+     "w": "kredita,",
+     "s": 236.208,
+     "e": 236.848,
+     "p": 0.92
+    },
+    {
+     "w": "ja",
+     "s": 236.848,
+     "e": 237.008,
+     "p": 1.0
+    },
+    {
+     "w": "sam",
+     "s": 237.008,
+     "e": 237.168,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 237.168,
+     "e": 237.248,
+     "p": 1.0
+    },
+    {
+     "w": "čudio",
+     "s": 237.248,
+     "e": 237.568,
+     "p": 1.0
+    },
+    {
+     "w": "kad",
+     "s": 237.648,
+     "e": 237.728,
+     "p": 0.66
+    },
+    {
+     "w": "sam",
+     "s": 237.728,
+     "e": 237.888,
+     "p": 1.0
+    },
+    {
+     "w": "došao",
+     "s": 237.888,
+     "e": 238.128,
+     "p": 1.0
+    }
+   ],
+   "transcript_txt": "   #58  03:20.35-03:25.31  I to je ključna stvar. Kako je moguće da u ovoj državi imamo paralelni\n   #59  03:25.31-03:29.63  sustav? Jedan sustav pravni za neke i fiskalni i neki za druge. To je   [nesigurno: i]\n   #60  03:29.63-03:33.87  sve umreženo, uvezano, ta pitanja. Naprimjer, čovjek\n X #61  03:33.87-03:34.83  nije platio,   <- ponovljeno u #62? (auto)\n   #62  03:34.83-03:36.35  nije platio ovaj\n   #63  03:36.77-03:41.25  dvjesto kuna porezima zatvara se, a imate gore u rijeci gospodina koji\n X #64  03:41.41-03:42.29  petsto ljudi,   <- ponovljeno u #65? (auto)\n   #65  03:42.29-03:42.61  petsto\n   #66  03:43.09-03:47.57  ljudi, pedeset svojih stvari paydi, oprašta milijunske dugove itede itede\n   #67  03:48.13-03:50.13  Po tome šta je problem sa\n   #68  03:50.53-03:57.01  studereali iko ovdje komperativne zakone iz drugih zemalja, jednostavne zakone. Po pitanju kredita, ja   [nesigurno: studereali]",
+   "titl": "Kako je moguće da u ovoj državi imamo paralelni sustav? Jedan sustav pravni za neke i fiskalni i neki za druge. To je sve umreženo, uvezano, ta pitanja. Naprimjer, čovjek nije platio ovaj dvjesto kuna porezima zatvara se, a imate gore u rijeci gospodina koji petsto ljudi, pedeset svojih stvari paydi, oprašta milijunske dugove itede itede Po tome šta je problem sa studereali iko ovdje komperativne zakone iz drugih zemalja, jednostavne zakone. Po"
+  },
+  "A2": {
+   "od": 301.402,
+   "do": 328.288,
+   "izrezi": [],
+   "izvor": "sabor_buka_opus1:K1",
+   "ocjena": 8,
+   "naslov": "1900 eura po kvadratu na selu",
+   "id": "A2",
+   "rijeci": [
+    9,
+    83
+   ],
+   "trajanje": 26.89,
+   "minuta": 0.448,
+   "referenca": "Istina, nije krivo ministarstvo, zakon se donosi za područje cijele RH. Mi u Slavoniji kada bi bio nekakav regionalni parlament slavonski nikada ne bi donosili ovakav zakon. Pazite 1900 eura po kvadratu u nekakvom ruralnom prostoru, znate šta je to, to je znanstvena fantastika, nema 1900 eura. Mi danas imamo ljude koji su bez posla, koji teško žive teško da bi i pseću kućicu napravili sa poticajima a kamoli stambeni objekt. Negdje",
+   "govori": [
+    3
+   ],
+   "odsjecci": [
+    {
+     "id": 85,
+     "od": 299.802,
+     "do": 301.882,
+     "tekst": "o pitanju i mnoge druge regije, istina",
+     "zadrzi": true
+    },
+    {
+     "id": 86,
+     "od": 302.362,
+     "do": 305.722,
+     "tekst": "nije krivo ministarstvo, zakon se donosi za područje cijele erha",
+     "zadrzi": true
+    },
+    {
+     "id": 87,
+     "od": 306.202,
+     "do": 310.602,
+     "tekst": "Mi u Slavoniju, kad bi bio nekakav regionalni parlament Slavonski nikad ne bi donosio",
+     "zadrzi": true
+    },
+    {
+     "id": 88,
+     "od": 310.682,
+     "do": 313.882,
+     "tekst": "ovakav zakon, pazite jedna tisuća devetsto eura po kvadratu u",
+     "zadrzi": true
+    },
+    {
+     "id": 89,
+     "od": 314.522,
+     "do": 316.682,
+     "tekst": "nekakvom ruralnom prostoru znate što je to je",
+     "zadrzi": true
+    },
+    {
+     "id": 90,
+     "od": 317.088,
+     "do": 319.888,
+     "tekst": "To je znanstvena fantastika, nema jedna tisuća devetsto eura",
+     "zadrzi": true
+    },
+    {
+     "id": 91,
+     "od": 320.368,
+     "do": 323.888,
+     "tekst": "mi danas imamo ljude koji su bez posla koji teško žive teško da bi",
+     "zadrzi": true
+    },
+    {
+     "id": 92,
+     "od": 324.208,
+     "do": 327.728,
+     "tekst": "sjeću kućicu napravili s poticajima kamoli stambeni objekt",
+     "zadrzi": true
+    },
+    {
+     "id": 93,
+     "od": 328.048,
+     "do": 330.448,
+     "tekst": "negdje podaci iznose da su najveći broj stambenih",
+     "zadrzi": true
+    }
+   ],
+   "words": [
+    {
+     "w": "nanovno",
+     "s": 298.762,
+     "e": 299.162,
+     "p": 0.48
+    },
+    {
+     "w": "Slavon",
+     "s": 299.162,
+     "e": 299.402,
+     "p": 0.8
+    },
+    {
+     "w": "Slavonije",
+     "s": 299.402,
+     "e": 299.722,
+     "p": 0.82
+    },
+    {
+     "w": "o",
+     "s": 299.802,
+     "e": 299.882,
+     "p": 0.82
+    },
+    {
+     "w": "pitanju",
+     "s": 299.882,
+     "e": 300.042,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 300.122,
+     "e": 300.202,
+     "p": 0.5
+    },
+    {
+     "w": "mnoge",
+     "s": 300.282,
+     "e": 300.522,
+     "p": 1.0
+    },
+    {
+     "w": "druge",
+     "s": 300.522,
+     "e": 300.762,
+     "p": 1.0
+    },
+    {
+     "w": "regije,",
+     "s": 300.762,
+     "e": 301.402,
+     "p": 0.79
+    },
+    {
+     "w": "istina",
+     "s": 301.402,
+     "e": 301.882,
+     "p": 1.0
+    },
+    {
+     "w": "nije",
+     "s": 302.362,
+     "e": 302.602,
+     "p": 1.0
+    },
+    {
+     "w": "krivo",
+     "s": 302.602,
+     "e": 303.002,
+     "p": 1.0
+    },
+    {
+     "w": "ministarstvo,",
+     "s": 303.002,
+     "e": 303.482,
+     "p": 0.95
+    },
+    {
+     "w": "zakon",
+     "s": 303.562,
+     "e": 303.882,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 303.882,
+     "e": 303.962,
+     "p": 1.0
+    },
+    {
+     "w": "donosi",
+     "s": 303.962,
+     "e": 304.362,
+     "p": 1.0
+    },
+    {
+     "w": "za",
+     "s": 304.362,
+     "e": 304.442,
+     "p": 0.96
+    },
+    {
+     "w": "područje",
+     "s": 304.442,
+     "e": 304.842,
+     "p": 0.94
+    },
+    {
+     "w": "cijele",
+     "s": 304.842,
+     "e": 305.002,
+     "p": 1.0
+    },
+    {
+     "w": "erha",
+     "s": 305.082,
+     "e": 305.722,
+     "p": 0.97
+    },
+    {
+     "w": "Mi",
+     "s": 306.202,
+     "e": 306.522,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 306.522,
+     "e": 306.842,
+     "p": 1.0
+    },
+    {
+     "w": "Slavoniju,",
+     "s": 306.922,
+     "e": 307.802,
+     "p": 0.8
+    },
+    {
+     "w": "kad",
+     "s": 307.802,
+     "e": 307.882,
+     "p": 0.69
+    },
+    {
+     "w": "bi",
+     "s": 307.962,
+     "e": 308.042,
+     "p": 1.0
+    },
+    {
+     "w": "bio",
+     "s": 308.042,
+     "e": 308.282,
+     "p": 1.0
+    },
+    {
+     "w": "nekakav",
+     "s": 308.282,
+     "e": 308.602,
+     "p": 1.0
+    },
+    {
+     "w": "regionalni",
+     "s": 308.602,
+     "e": 309.002,
+     "p": 0.99
+    },
+    {
+     "w": "parlament",
+     "s": 309.002,
+     "e": 309.242,
+     "p": 0.94
+    },
+    {
+     "w": "Slavonski",
+     "s": 309.322,
+     "e": 309.642,
+     "p": 0.98
+    },
+    {
+     "w": "nikad",
+     "s": 309.722,
+     "e": 309.882,
+     "p": 0.78
+    },
+    {
+     "w": "ne",
+     "s": 309.962,
+     "e": 310.042,
+     "p": 1.0
+    },
+    {
+     "w": "bi",
+     "s": 310.042,
+     "e": 310.282,
+     "p": 1.0
+    },
+    {
+     "w": "donosio",
+     "s": 310.282,
+     "e": 310.602,
+     "p": 0.97
+    },
+    {
+     "w": "ovakav",
+     "s": 310.682,
+     "e": 311.002,
+     "p": 1.0
+    },
+    {
+     "w": "zakon,",
+     "s": 311.002,
+     "e": 311.402,
+     "p": 0.9
+    },
+    {
+     "w": "pazite",
+     "s": 311.562,
+     "e": 311.802,
+     "p": 0.99
+    },
+    {
+     "w": "jedna",
+     "s": 311.962,
+     "e": 312.122,
+     "p": 1.0
+    },
+    {
+     "w": "tisuća",
+     "s": 312.122,
+     "e": 312.282,
+     "p": 1.0
+    },
+    {
+     "w": "devetsto",
+     "s": 312.282,
+     "e": 312.522,
+     "p": 1.0
+    },
+    {
+     "w": "eura",
+     "s": 312.682,
+     "e": 312.922,
+     "p": 0.99
+    },
+    {
+     "w": "po",
+     "s": 313.082,
+     "e": 313.242,
+     "p": 1.0
+    },
+    {
+     "w": "kvadratu",
+     "s": 313.242,
+     "e": 313.802,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 313.802,
+     "e": 313.882,
+     "p": 0.86
+    },
+    {
+     "w": "nekakvom",
+     "s": 314.522,
+     "e": 314.922,
+     "p": 1.0
+    },
+    {
+     "w": "ruralnom",
+     "s": 314.922,
+     "e": 315.402,
+     "p": 1.0
+    },
+    {
+     "w": "prostoru",
+     "s": 315.402,
+     "e": 315.642,
+     "p": 1.0
+    },
+    {
+     "w": "znate",
+     "s": 315.802,
+     "e": 315.882,
+     "p": 1.0
+    },
+    {
+     "w": "što",
+     "s": 316.042,
+     "e": 316.122,
+     "p": 0.74
+    },
+    {
+     "w": "je",
+     "s": 316.202,
+     "e": 316.282,
+     "p": 0.57
+    },
+    {
+     "w": "to",
+     "s": 316.362,
+     "e": 316.442,
+     "p": 0.7
+    },
+    {
+     "w": "je",
+     "s": 316.602,
+     "e": 316.682,
+     "p": 0.55
+    },
+    {
+     "w": "To",
+     "s": 317.088,
+     "e": 317.328,
+     "p": 0.53
+    },
+    {
+     "w": "je",
+     "s": 317.328,
+     "e": 317.408,
+     "p": 1.0
+    },
+    {
+     "w": "znanstvena",
+     "s": 317.408,
+     "e": 317.968,
+     "p": 1.0
+    },
+    {
+     "w": "fantastika,",
+     "s": 317.968,
+     "e": 318.528,
+     "p": 0.84
+    },
+    {
+     "w": "nema",
+     "s": 318.528,
+     "e": 318.768,
+     "p": 1.0
+    },
+    {
+     "w": "jedna",
+     "s": 318.768,
+     "e": 319.008,
+     "p": 0.93
+    },
+    {
+     "w": "tisuća",
+     "s": 318.928,
+     "e": 319.088,
+     "p": 1.0
+    },
+    {
+     "w": "devetsto",
+     "s": 319.168,
+     "e": 319.408,
+     "p": 1.0
+    },
+    {
+     "w": "eura",
+     "s": 319.568,
+     "e": 319.888,
+     "p": 1.0
+    },
+    {
+     "w": "mi",
+     "s": 320.368,
+     "e": 320.608,
+     "p": 0.98
+    },
+    {
+     "w": "danas",
+     "s": 320.608,
+     "e": 321.008,
+     "p": 1.0
+    },
+    {
+     "w": "imamo",
+     "s": 321.008,
+     "e": 321.328,
+     "p": 1.0
+    },
+    {
+     "w": "ljude",
+     "s": 321.328,
+     "e": 321.648,
+     "p": 1.0
+    },
+    {
+     "w": "koji",
+     "s": 321.648,
+     "e": 321.888,
+     "p": 1.0
+    },
+    {
+     "w": "su",
+     "s": 321.888,
+     "e": 322.048,
+     "p": 1.0
+    },
+    {
+     "w": "bez",
+     "s": 322.048,
+     "e": 322.288,
+     "p": 1.0
+    },
+    {
+     "w": "posla",
+     "s": 322.288,
+     "e": 322.608,
+     "p": 1.0
+    },
+    {
+     "w": "koji",
+     "s": 322.688,
+     "e": 322.768,
+     "p": 1.0
+    },
+    {
+     "w": "teško",
+     "s": 322.848,
+     "e": 323.008,
+     "p": 1.0
+    },
+    {
+     "w": "žive",
+     "s": 323.168,
+     "e": 323.328,
+     "p": 1.0
+    },
+    {
+     "w": "teško",
+     "s": 323.408,
+     "e": 323.568,
+     "p": 1.0
+    },
+    {
+     "w": "da",
+     "s": 323.728,
+     "e": 323.808,
+     "p": 1.0
+    },
+    {
+     "w": "bi",
+     "s": 323.808,
+     "e": 323.888,
+     "p": 1.0
+    },
+    {
+     "w": "sjeću",
+     "s": 324.208,
+     "e": 324.528,
+     "p": 0.67
+    },
+    {
+     "w": "kućicu",
+     "s": 324.608,
+     "e": 325.008,
+     "p": 1.0
+    },
+    {
+     "w": "napravili",
+     "s": 325.088,
+     "e": 325.568,
+     "p": 1.0
+    },
+    {
+     "w": "s",
+     "s": 325.568,
+     "e": 325.648,
+     "p": 0.97
+    },
+    {
+     "w": "poticajima",
+     "s": 325.728,
+     "e": 326.288,
+     "p": 0.88
+    },
+    {
+     "w": "kamoli",
+     "s": 326.368,
+     "e": 326.688,
+     "p": 0.96
+    },
+    {
+     "w": "stambeni",
+     "s": 326.928,
+     "e": 327.488,
+     "p": 1.0
+    },
+    {
+     "w": "objekt",
+     "s": 327.488,
+     "e": 327.728,
+     "p": 0.99
+    },
+    {
+     "w": "negdje",
+     "s": 328.048,
+     "e": 328.288,
+     "p": 0.97
+    },
+    {
+     "w": "podaci",
+     "s": 328.448,
+     "e": 328.848,
+     "p": 1.0
+    },
+    {
+     "w": "iznose",
+     "s": 328.848,
+     "e": 329.248,
+     "p": 1.0
+    },
+    {
+     "w": "da",
+     "s": 329.248,
+     "e": 329.328,
+     "p": 1.0
+    },
+    {
+     "w": "su",
+     "s": 329.328,
+     "e": 329.408,
+     "p": 0.99
+    },
+    {
+     "w": "najveći",
+     "s": 329.408,
+     "e": 329.808,
+     "p": 1.0
+    },
+    {
+     "w": "broj",
+     "s": 329.808,
+     "e": 330.048,
+     "p": 1.0
+    },
+    {
+     "w": "stambenih",
+     "s": 330.048,
+     "e": 330.448,
+     "p": 0.98
+    },
+    {
+     "w": "objekata",
+     "s": 330.928,
+     "e": 331.328,
+     "p": 1.0
+    },
+    {
+     "w": "zapravo",
+     "s": 331.408,
+     "e": 331.728,
+     "p": 0.96
+    }
+   ],
+   "transcript_txt": "   #85  04:59.80-05:01.88  o pitanju i mnoge druge regije, istina\n   #86  05:02.36-05:05.72  nije krivo ministarstvo, zakon se donosi za područje cijele erha\n   #87  05:06.20-05:10.60  Mi u Slavoniju, kad bi bio nekakav regionalni parlament Slavonski nikad ne bi donosio\n   #88  05:10.68-05:13.88  ovakav zakon, pazite jedna tisuća devetsto eura po kvadratu u\n   #89  05:14.52-05:16.68  nekakvom ruralnom prostoru znate što je to je\n   #90  05:17.09-05:19.89  To je znanstvena fantastika, nema jedna tisuća devetsto eura\n   #91  05:20.37-05:23.89  mi danas imamo ljude koji su bez posla koji teško žive teško da bi\n   #92  05:24.21-05:27.73  sjeću kućicu napravili s poticajima kamoli stambeni objekt\n   #93  05:28.05-05:30.45  negdje podaci iznose da su najveći broj stambenih",
+   "titl": "istina nije krivo ministarstvo, zakon se donosi za područje cijele erha Mi u Slavoniju, kad bi bio nekakav regionalni parlament Slavonski nikad ne bi donosio ovakav zakon, pazite jedna tisuća devetsto eura po kvadratu u nekakvom ruralnom prostoru znate što je to je To je znanstvena fantastika, nema jedna tisuća devetsto eura mi danas imamo ljude koji su bez posla koji teško žive teško da bi sjeću kućicu napravili s poticajima kamoli stambeni objekt negdje"
+  },
+  "A3": {
+   "od": 506.448,
+   "do": 532.016,
+   "izrezi": [],
+   "izvor": "sabor_buka_opus1:K5",
+   "ocjena": 8,
+   "naslov": "Kupiti ili unajmiti stan",
+   "id": "A3",
+   "rijeci": [
+    2,
+    78
+   ],
+   "trajanje": 25.57,
+   "minuta": 0.426,
+   "referenca": "Najam stanova je o.k. i ovo što ste vi govorili stoji to, međutim ipak i u tradiciji hrvatskog čovjeka, a i normalnije bi bilo da se misli o kupovini stana nego o najmu stana. Najam stana je nešto što cijeli život plaćate i na kraju nemate ništa. A kada vi kupite svoju nekretninu kada ulažete u svoju nekretninu vi i u stare dane imate svoju neku nekretninu, imate neki kapital to je jedna štednja za cijeli život. Kolega",
+   "govori": [
+    7,
+    8
+   ],
+   "odsjecci": [
+    {
+     "id": 136,
+     "od": 506.448,
+     "do": 510.528,
+     "tekst": "Najam stanova je OK i ovo što ste vi govorili stoji to, međutim ipak",
+     "zadrzi": true
+    },
+    {
+     "id": 137,
+     "od": 510.688,
+     "do": 513.008,
+     "tekst": "i u tradiciji hrvatskog čovjeka a",
+     "zadrzi": true
+    },
+    {
+     "id": 138,
+     "od": 513.648,
+     "do": 516.448,
+     "tekst": "normalnije bi bilo da se misli o kupovini stana nego o",
+     "zadrzi": true
+    },
+    {
+     "id": 139,
+     "od": 516.448,
+     "do": 517.248,
+     "tekst": "najmu stana.",
+     "zadrzi": false,
+     "napomena": "ponovljeno u #140? (auto)"
+    },
+    {
+     "id": 140,
+     "od": 517.408,
+     "do": 522.128,
+     "tekst": "Najam stana je nešto što cijeli život plaćate i na kraju nemate ništa.",
+     "zadrzi": true
+    },
+    {
+     "id": 141,
+     "od": 522.432,
+     "do": 526.512,
+     "tekst": "A kad vi kupite svoju nekretninu, kad ulažete u svoju nekretninu, vi i u",
+     "zadrzi": true
+    },
+    {
+     "id": 142,
+     "od": 526.512,
+     "do": 530.272,
+     "tekst": "stare dane imate svoju neku nekretninu, imate neki kapital to je jedna štednja za",
+     "zadrzi": true
+    },
+    {
+     "id": 143,
+     "od": 530.272,
+     "do": 531.072,
+     "tekst": "cijeli život.",
+     "zadrzi": true
+    },
+    {
+     "id": 144,
+     "od": 531.616,
+     "do": 536.736,
+     "tekst": "Kolega Horvat, javio sam se za repliku iz jednog razloga što se cijelo jutro",
+     "zadrzi": true
+    }
+   ],
+   "words": [
+    {
+     "w": "najma",
+     "s": 505.248,
+     "e": 505.808,
+     "p": 1.0
+    },
+    {
+     "w": "stanova.",
+     "s": 505.808,
+     "e": 506.448,
+     "p": 0.97
+    },
+    {
+     "w": "Najam",
+     "s": 506.448,
+     "e": 506.768,
+     "p": 0.93
+    },
+    {
+     "w": "stanova",
+     "s": 506.928,
+     "e": 507.328,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 507.328,
+     "e": 507.488,
+     "p": 1.0
+    },
+    {
+     "w": "OK",
+     "s": 507.488,
+     "e": 507.728,
+     "p": 0.59
+    },
+    {
+     "w": "i",
+     "s": 507.888,
+     "e": 508.048,
+     "p": 0.97
+    },
+    {
+     "w": "ovo",
+     "s": 508.048,
+     "e": 508.288,
+     "p": 1.0
+    },
+    {
+     "w": "što",
+     "s": 508.288,
+     "e": 508.448,
+     "p": 1.0
+    },
+    {
+     "w": "ste",
+     "s": 508.448,
+     "e": 508.608,
+     "p": 1.0
+    },
+    {
+     "w": "vi",
+     "s": 508.608,
+     "e": 508.768,
+     "p": 1.0
+    },
+    {
+     "w": "govorili",
+     "s": 508.768,
+     "e": 509.088,
+     "p": 1.0
+    },
+    {
+     "w": "stoji",
+     "s": 509.168,
+     "e": 509.328,
+     "p": 0.99
+    },
+    {
+     "w": "to,",
+     "s": 509.488,
+     "e": 509.648,
+     "p": 0.86
+    },
+    {
+     "w": "međutim",
+     "s": 509.648,
+     "e": 509.968,
+     "p": 1.0
+    },
+    {
+     "w": "ipak",
+     "s": 510.128,
+     "e": 510.528,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 510.688,
+     "e": 510.928,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 510.928,
+     "e": 511.008,
+     "p": 1.0
+    },
+    {
+     "w": "tradiciji",
+     "s": 511.008,
+     "e": 511.488,
+     "p": 1.0
+    },
+    {
+     "w": "hrvatskog",
+     "s": 511.568,
+     "e": 512.208,
+     "p": 1.0
+    },
+    {
+     "w": "čovjeka",
+     "s": 512.208,
+     "e": 512.768,
+     "p": 1.0
+    },
+    {
+     "w": "a",
+     "s": 512.848,
+     "e": 513.008,
+     "p": 0.49
+    },
+    {
+     "w": "normalnije",
+     "s": 513.648,
+     "e": 514.128,
+     "p": 0.96
+    },
+    {
+     "w": "bi",
+     "s": 514.208,
+     "e": 514.288,
+     "p": 0.91
+    },
+    {
+     "w": "bilo",
+     "s": 514.288,
+     "e": 514.528,
+     "p": 1.0
+    },
+    {
+     "w": "da",
+     "s": 514.528,
+     "e": 514.768,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 514.768,
+     "e": 514.928,
+     "p": 1.0
+    },
+    {
+     "w": "misli",
+     "s": 514.928,
+     "e": 515.328,
+     "p": 1.0
+    },
+    {
+     "w": "o",
+     "s": 515.328,
+     "e": 515.408,
+     "p": 1.0
+    },
+    {
+     "w": "kupovini",
+     "s": 515.408,
+     "e": 515.888,
+     "p": 1.0
+    },
+    {
+     "w": "stana",
+     "s": 515.888,
+     "e": 516.128,
+     "p": 1.0
+    },
+    {
+     "w": "nego",
+     "s": 516.208,
+     "e": 516.368,
+     "p": 1.0
+    },
+    {
+     "w": "o",
+     "s": 516.368,
+     "e": 516.448,
+     "p": 0.85
+    },
+    {
+     "w": "najmu",
+     "s": 516.448,
+     "e": 516.688,
+     "p": 0.96
+    },
+    {
+     "w": "stana.",
+     "s": 516.848,
+     "e": 517.248,
+     "p": 0.93
+    },
+    {
+     "w": "Najam",
+     "s": 517.408,
+     "e": 517.888,
+     "p": 0.88
+    },
+    {
+     "w": "stana",
+     "s": 517.888,
+     "e": 518.288,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 518.288,
+     "e": 518.608,
+     "p": 1.0
+    },
+    {
+     "w": "nešto",
+     "s": 518.608,
+     "e": 519.088,
+     "p": 1.0
+    },
+    {
+     "w": "što",
+     "s": 519.088,
+     "e": 519.328,
+     "p": 1.0
+    },
+    {
+     "w": "cijeli",
+     "s": 519.328,
+     "e": 519.648,
+     "p": 1.0
+    },
+    {
+     "w": "život",
+     "s": 519.648,
+     "e": 519.968,
+     "p": 1.0
+    },
+    {
+     "w": "plaćate",
+     "s": 519.968,
+     "e": 520.608,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 520.608,
+     "e": 520.768,
+     "p": 1.0
+    },
+    {
+     "w": "na",
+     "s": 520.768,
+     "e": 520.848,
+     "p": 0.99
+    },
+    {
+     "w": "kraju",
+     "s": 520.848,
+     "e": 521.168,
+     "p": 1.0
+    },
+    {
+     "w": "nemate",
+     "s": 521.168,
+     "e": 521.568,
+     "p": 1.0
+    },
+    {
+     "w": "ništa.",
+     "s": 521.568,
+     "e": 522.128,
+     "p": 0.93
+    },
+    {
+     "w": "A",
+     "s": 522.432,
+     "e": 522.672,
+     "p": 0.75
+    },
+    {
+     "w": "kad",
+     "s": 522.672,
+     "e": 522.752,
+     "p": 0.74
+    },
+    {
+     "w": "vi",
+     "s": 522.832,
+     "e": 522.992,
+     "p": 1.0
+    },
+    {
+     "w": "kupite",
+     "s": 522.992,
+     "e": 523.472,
+     "p": 1.0
+    },
+    {
+     "w": "svoju",
+     "s": 523.472,
+     "e": 523.712,
+     "p": 1.0
+    },
+    {
+     "w": "nekretninu,",
+     "s": 523.712,
+     "e": 524.192,
+     "p": 0.99
+    },
+    {
+     "w": "kad",
+     "s": 524.192,
+     "e": 524.272,
+     "p": 0.68
+    },
+    {
+     "w": "ulažete",
+     "s": 524.352,
+     "e": 524.672,
+     "p": 0.99
+    },
+    {
+     "w": "u",
+     "s": 524.752,
+     "e": 524.832,
+     "p": 1.0
+    },
+    {
+     "w": "svoju",
+     "s": 524.832,
+     "e": 524.992,
+     "p": 1.0
+    },
+    {
+     "w": "nekretninu,",
+     "s": 525.072,
+     "e": 525.712,
+     "p": 0.87
+    },
+    {
+     "w": "vi",
+     "s": 525.712,
+     "e": 526.032,
+     "p": 0.97
+    },
+    {
+     "w": "i",
+     "s": 526.192,
+     "e": 526.352,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 526.352,
+     "e": 526.512,
+     "p": 0.98
+    },
+    {
+     "w": "stare",
+     "s": 526.512,
+     "e": 526.912,
+     "p": 0.99
+    },
+    {
+     "w": "dane",
+     "s": 526.912,
+     "e": 527.152,
+     "p": 0.97
+    },
+    {
+     "w": "imate",
+     "s": 527.152,
+     "e": 527.472,
+     "p": 1.0
+    },
+    {
+     "w": "svoju",
+     "s": 527.472,
+     "e": 527.552,
+     "p": 0.99
+    },
+    {
+     "w": "neku",
+     "s": 527.712,
+     "e": 527.872,
+     "p": 1.0
+    },
+    {
+     "w": "nekretninu,",
+     "s": 527.872,
+     "e": 528.432,
+     "p": 0.97
+    },
+    {
+     "w": "imate",
+     "s": 528.432,
+     "e": 528.672,
+     "p": 1.0
+    },
+    {
+     "w": "neki",
+     "s": 528.672,
+     "e": 528.832,
+     "p": 1.0
+    },
+    {
+     "w": "kapital",
+     "s": 528.832,
+     "e": 529.072,
+     "p": 1.0
+    },
+    {
+     "w": "to",
+     "s": 529.232,
+     "e": 529.392,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 529.392,
+     "e": 529.472,
+     "p": 1.0
+    },
+    {
+     "w": "jedna",
+     "s": 529.472,
+     "e": 529.712,
+     "p": 1.0
+    },
+    {
+     "w": "štednja",
+     "s": 529.712,
+     "e": 530.112,
+     "p": 1.0
+    },
+    {
+     "w": "za",
+     "s": 530.112,
+     "e": 530.272,
+     "p": 1.0
+    },
+    {
+     "w": "cijeli",
+     "s": 530.272,
+     "e": 530.592,
+     "p": 1.0
+    },
+    {
+     "w": "život.",
+     "s": 530.592,
+     "e": 531.072,
+     "p": 0.74
+    },
+    {
+     "w": "Kolega",
+     "s": 531.616,
+     "e": 532.016,
+     "p": 0.89
+    },
+    {
+     "w": "Horvat,",
+     "s": 532.016,
+     "e": 532.496,
+     "p": 0.87
+    },
+    {
+     "w": "javio",
+     "s": 532.496,
+     "e": 532.896,
+     "p": 1.0
+    },
+    {
+     "w": "sam",
+     "s": 532.896,
+     "e": 533.056,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 533.056,
+     "e": 533.216,
+     "p": 1.0
+    },
+    {
+     "w": "za",
+     "s": 533.216,
+     "e": 533.376,
+     "p": 1.0
+    },
+    {
+     "w": "repliku",
+     "s": 533.376,
+     "e": 533.936,
+     "p": 1.0
+    },
+    {
+     "w": "iz",
+     "s": 533.936,
+     "e": 534.096,
+     "p": 0.99
+    },
+    {
+     "w": "jednog",
+     "s": 534.256,
+     "e": 534.496,
+     "p": 1.0
+    },
+    {
+     "w": "razloga",
+     "s": 534.656,
+     "e": 535.136,
+     "p": 1.0
+    },
+    {
+     "w": "što",
+     "s": 535.296,
+     "e": 535.536,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 535.536,
+     "e": 535.856,
+     "p": 1.0
+    },
+    {
+     "w": "cijelo",
+     "s": 535.856,
+     "e": 536.176,
+     "p": 1.0
+    },
+    {
+     "w": "jutro",
+     "s": 536.336,
+     "e": 536.736,
+     "p": 1.0
+    },
+    {
+     "w": "kroz",
+     "s": 536.736,
+     "e": 536.976,
+     "p": 1.0
+    },
+    {
+     "w": "ovu",
+     "s": 536.976,
+     "e": 537.216,
+     "p": 1.0
+    },
+    {
+     "w": "sabornicu",
+     "s": 537.216,
+     "e": 537.696,
+     "p": 1.0
+    }
+   ],
+   "transcript_txt": "   #136 08:26.45-08:30.53  Najam stanova je OK i ovo što ste vi govorili stoji to, međutim ipak\n   #137 08:30.69-08:33.01  i u tradiciji hrvatskog čovjeka a   [nesigurno: a]\n   #138 08:33.65-08:36.45  normalnije bi bilo da se misli o kupovini stana nego o\n X #139 08:36.45-08:37.25  najmu stana.   <- ponovljeno u #140? (auto)\n   #140 08:37.41-08:42.13  Najam stana je nešto što cijeli život plaćate i na kraju nemate ništa.\n   #141 08:42.43-08:46.51  A kad vi kupite svoju nekretninu, kad ulažete u svoju nekretninu, vi i u\n   #142 08:46.51-08:50.27  stare dane imate svoju neku nekretninu, imate neki kapital to je jedna štednja za\n   #143 08:50.27-08:51.07  cijeli život.\n   #144 08:51.62-08:56.74  Kolega Horvat, javio sam se za repliku iz jednog razloga što se cijelo jutro",
+   "titl": "Najam stanova je OK i ovo što ste vi govorili stoji to, međutim ipak i u tradiciji hrvatskog čovjeka a normalnije bi bilo da se misli o kupovini stana nego o Najam stana je nešto što cijeli život plaćate i na kraju nemate ništa. A kad vi kupite svoju nekretninu, kad ulažete u svoju nekretninu, vi i u stare dane imate svoju neku nekretninu, imate neki kapital to je jedna štednja za cijeli život. Kolega"
+  },
+  "A4": {
+   "od": 790.266,
+   "do": 838.496,
+   "izrezi": [],
+   "izvor": "sabor_buka_opus2:K3",
+   "ocjena": 7,
+   "naslov": "Zašto traže ostavku Martine Dalić?",
+   "id": "A4",
+   "rijeci": [
+    0,
+    88
+   ],
+   "trajanje": 48.23,
+   "minuta": 0.804,
+   "referenca": "Ja sam pretpostavljao da to šta govori gospođa Dalić i svi oni koji prate situaciju nije istina, da nam se govore neistine, ali jednostavno kada se stvari ovako plastično dese, kada ljudi ostanu bez posla ne možeš, a ne reagirati u ovome Saboru. I to je po meni jedan od ključnih razloga zbog kojeg će klub SDP-a i tražiti odlazak i ostavku Martine Dalić sa mjesta potpredsjednice Vlade jer je lagala građane RH govorivši da neće biti otpuštanja prije svega četrdesetak dana. Tri tisuće ljudi u Konzumu ostaje bez posla.",
+   "govori": [
+    11
+   ],
+   "odsjecci": [
+    {
+     "id": 201,
+     "od": 790.266,
+     "do": 790.746,
+     "tekst": "Ja sam",
+     "zadrzi": true
+    },
+    {
+     "id": 202,
+     "od": 791.066,
+     "do": 793.386,
+     "tekst": "pretpostavljao da to",
+     "zadrzi": true
+    },
+    {
+     "id": 203,
+     "od": 793.706,
+     "do": 794.506,
+     "tekst": "šta govori",
+     "zadrzi": true
+    },
+    {
+     "id": 204,
+     "od": 794.986,
+     "do": 799.466,
+     "tekst": "gospođa Dalić i svi oni koji prate situaciju nije istina, da nam se govore",
+     "zadrzi": true
+    },
+    {
+     "id": 205,
+     "od": 799.466,
+     "do": 806.346,
+     "tekst": "neistine, ali jednostavno kada se stvari ovako plastično dese kada ljudi ostanu bez posla",
+     "zadrzi": true
+    },
+    {
+     "id": 206,
+     "od": 806.746,
+     "do": 811.066,
+     "tekst": "ne možeš a ne reagirati u ovom Saboru. I to je",
+     "zadrzi": true
+    },
+    {
+     "id": 207,
+     "od": 811.386,
+     "do": 812.266,
+     "tekst": "po meni",
+     "zadrzi": true
+    },
+    {
+     "id": 208,
+     "od": 812.896,
+     "do": 816.336,
+     "tekst": "Jedan od ključnih razloga zbog kojeg će",
+     "zadrzi": true
+    },
+    {
+     "id": 209,
+     "od": 817.456,
+     "do": 822.256,
+     "tekst": "klub esdepea i tražiti odlazak i ostavku",
+     "zadrzi": true
+    },
+    {
+     "id": 210,
+     "od": 822.576,
+     "do": 827.056,
+     "tekst": "Martine Dalić sa mjesta potpredsjednade jer je lagala",
+     "zadrzi": true
+    },
+    {
+     "id": 211,
+     "od": 827.376,
+     "do": 828.896,
+     "tekst": "građana erha",
+     "zadrzi": true
+    },
+    {
+     "id": 212,
+     "od": 829.536,
+     "do": 836.816,
+     "tekst": "govorivši da neće biti otpuštanja prije svega četrdesetak dana. Tri tisuće ljudi u Konzumu",
+     "zadrzi": true
+    },
+    {
+     "id": 213,
+     "od": 837.136,
+     "do": 838.496,
+     "tekst": "ostaje bez posla",
+     "zadrzi": true
+    }
+   ],
+   "words": [
+    {
+     "w": "Ja",
+     "s": 790.266,
+     "e": 790.586,
+     "p": 0.92
+    },
+    {
+     "w": "sam",
+     "s": 790.586,
+     "e": 790.746,
+     "p": 0.96
+    },
+    {
+     "w": "pretpostavljao",
+     "s": 791.066,
+     "e": 792.506,
+     "p": 1.0
+    },
+    {
+     "w": "da",
+     "s": 792.746,
+     "e": 793.066,
+     "p": 1.0
+    },
+    {
+     "w": "to",
+     "s": 793.066,
+     "e": 793.386,
+     "p": 1.0
+    },
+    {
+     "w": "šta",
+     "s": 793.706,
+     "e": 794.106,
+     "p": 0.97
+    },
+    {
+     "w": "govori",
+     "s": 794.106,
+     "e": 794.506,
+     "p": 1.0
+    },
+    {
+     "w": "gospođa",
+     "s": 794.986,
+     "e": 795.386,
+     "p": 0.97
+    },
+    {
+     "w": "Dalić",
+     "s": 795.466,
+     "e": 795.866,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 795.866,
+     "e": 795.946,
+     "p": 0.99
+    },
+    {
+     "w": "svi",
+     "s": 795.946,
+     "e": 796.106,
+     "p": 1.0
+    },
+    {
+     "w": "oni",
+     "s": 796.106,
+     "e": 796.346,
+     "p": 1.0
+    },
+    {
+     "w": "koji",
+     "s": 796.346,
+     "e": 796.506,
+     "p": 1.0
+    },
+    {
+     "w": "prate",
+     "s": 796.506,
+     "e": 796.746,
+     "p": 1.0
+    },
+    {
+     "w": "situaciju",
+     "s": 796.906,
+     "e": 797.226,
+     "p": 1.0
+    },
+    {
+     "w": "nije",
+     "s": 797.386,
+     "e": 797.626,
+     "p": 1.0
+    },
+    {
+     "w": "istina,",
+     "s": 797.626,
+     "e": 798.346,
+     "p": 0.97
+    },
+    {
+     "w": "da",
+     "s": 798.346,
+     "e": 798.666,
+     "p": 1.0
+    },
+    {
+     "w": "nam",
+     "s": 798.666,
+     "e": 798.826,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 798.826,
+     "e": 798.986,
+     "p": 1.0
+    },
+    {
+     "w": "govore",
+     "s": 798.986,
+     "e": 799.466,
+     "p": 1.0
+    },
+    {
+     "w": "neistine,",
+     "s": 799.466,
+     "e": 800.826,
+     "p": 0.93
+    },
+    {
+     "w": "ali",
+     "s": 800.826,
+     "e": 801.146,
+     "p": 1.0
+    },
+    {
+     "w": "jednostavno",
+     "s": 801.146,
+     "e": 801.946,
+     "p": 1.0
+    },
+    {
+     "w": "kada",
+     "s": 802.186,
+     "e": 802.586,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 802.586,
+     "e": 802.826,
+     "p": 1.0
+    },
+    {
+     "w": "stvari",
+     "s": 802.826,
+     "e": 803.066,
+     "p": 1.0
+    },
+    {
+     "w": "ovako",
+     "s": 803.226,
+     "e": 803.626,
+     "p": 1.0
+    },
+    {
+     "w": "plastično",
+     "s": 803.626,
+     "e": 804.026,
+     "p": 0.84
+    },
+    {
+     "w": "dese",
+     "s": 804.186,
+     "e": 804.506,
+     "p": 0.96
+    },
+    {
+     "w": "kada",
+     "s": 804.586,
+     "e": 804.746,
+     "p": 1.0
+    },
+    {
+     "w": "ljudi",
+     "s": 804.746,
+     "e": 804.986,
+     "p": 1.0
+    },
+    {
+     "w": "ostanu",
+     "s": 804.986,
+     "e": 805.306,
+     "p": 1.0
+    },
+    {
+     "w": "bez",
+     "s": 805.466,
+     "e": 805.706,
+     "p": 1.0
+    },
+    {
+     "w": "posla",
+     "s": 805.706,
+     "e": 806.346,
+     "p": 1.0
+    },
+    {
+     "w": "ne",
+     "s": 806.746,
+     "e": 806.986,
+     "p": 1.0
+    },
+    {
+     "w": "možeš",
+     "s": 806.986,
+     "e": 807.546,
+     "p": 1.0
+    },
+    {
+     "w": "a",
+     "s": 807.706,
+     "e": 807.946,
+     "p": 1.0
+    },
+    {
+     "w": "ne",
+     "s": 807.946,
+     "e": 808.106,
+     "p": 1.0
+    },
+    {
+     "w": "reagirati",
+     "s": 808.106,
+     "e": 808.826,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 808.826,
+     "e": 808.986,
+     "p": 1.0
+    },
+    {
+     "w": "ovom",
+     "s": 808.986,
+     "e": 809.306,
+     "p": 1.0
+    },
+    {
+     "w": "Saboru.",
+     "s": 809.306,
+     "e": 810.106,
+     "p": 0.95
+    },
+    {
+     "w": "I",
+     "s": 810.106,
+     "e": 810.426,
+     "p": 1.0
+    },
+    {
+     "w": "to",
+     "s": 810.426,
+     "e": 810.746,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 810.746,
+     "e": 811.066,
+     "p": 1.0
+    },
+    {
+     "w": "po",
+     "s": 811.386,
+     "e": 811.706,
+     "p": 1.0
+    },
+    {
+     "w": "meni",
+     "s": 811.706,
+     "e": 812.266,
+     "p": 1.0
+    },
+    {
+     "w": "Jedan",
+     "s": 812.896,
+     "e": 813.376,
+     "p": 0.9
+    },
+    {
+     "w": "od",
+     "s": 813.376,
+     "e": 813.536,
+     "p": 1.0
+    },
+    {
+     "w": "ključnih",
+     "s": 813.536,
+     "e": 814.016,
+     "p": 1.0
+    },
+    {
+     "w": "razloga",
+     "s": 814.016,
+     "e": 814.816,
+     "p": 1.0
+    },
+    {
+     "w": "zbog",
+     "s": 815.056,
+     "e": 815.456,
+     "p": 1.0
+    },
+    {
+     "w": "kojeg",
+     "s": 815.456,
+     "e": 815.776,
+     "p": 1.0
+    },
+    {
+     "w": "će",
+     "s": 816.016,
+     "e": 816.336,
+     "p": 1.0
+    },
+    {
+     "w": "klub",
+     "s": 817.456,
+     "e": 817.936,
+     "p": 0.93
+    },
+    {
+     "w": "esdepea",
+     "s": 817.936,
+     "e": 818.816,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 819.056,
+     "e": 819.296,
+     "p": 1.0
+    },
+    {
+     "w": "tražiti",
+     "s": 819.296,
+     "e": 820.176,
+     "p": 1.0
+    },
+    {
+     "w": "odlazak",
+     "s": 820.176,
+     "e": 821.216,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 821.216,
+     "e": 821.376,
+     "p": 1.0
+    },
+    {
+     "w": "ostavku",
+     "s": 821.376,
+     "e": 822.256,
+     "p": 1.0
+    },
+    {
+     "w": "Martine",
+     "s": 822.576,
+     "e": 823.136,
+     "p": 1.0
+    },
+    {
+     "w": "Dalić",
+     "s": 823.136,
+     "e": 823.776,
+     "p": 1.0
+    },
+    {
+     "w": "sa",
+     "s": 823.776,
+     "e": 823.936,
+     "p": 0.99
+    },
+    {
+     "w": "mjesta",
+     "s": 823.936,
+     "e": 824.416,
+     "p": 1.0
+    },
+    {
+     "w": "potpredsjednade",
+     "s": 824.416,
+     "e": 825.616,
+     "p": 1.0
+    },
+    {
+     "w": "jer",
+     "s": 825.856,
+     "e": 826.096,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 826.096,
+     "e": 826.336,
+     "p": 1.0
+    },
+    {
+     "w": "lagala",
+     "s": 826.336,
+     "e": 827.056,
+     "p": 1.0
+    },
+    {
+     "w": "građana",
+     "s": 827.376,
+     "e": 828.096,
+     "p": 0.99
+    },
+    {
+     "w": "erha",
+     "s": 828.096,
+     "e": 828.896,
+     "p": 0.96
+    },
+    {
+     "w": "govorivši",
+     "s": 829.536,
+     "e": 830.256,
+     "p": 0.99
+    },
+    {
+     "w": "da",
+     "s": 830.256,
+     "e": 830.416,
+     "p": 1.0
+    },
+    {
+     "w": "neće",
+     "s": 830.416,
+     "e": 830.736,
+     "p": 1.0
+    },
+    {
+     "w": "biti",
+     "s": 830.736,
+     "e": 830.976,
+     "p": 0.99
+    },
+    {
+     "w": "otpuštanja",
+     "s": 830.976,
+     "e": 831.856,
+     "p": 1.0
+    },
+    {
+     "w": "prije",
+     "s": 832.016,
+     "e": 832.336,
+     "p": 1.0
+    },
+    {
+     "w": "svega",
+     "s": 832.336,
+     "e": 832.736,
+     "p": 1.0
+    },
+    {
+     "w": "četrdesetak",
+     "s": 832.816,
+     "e": 833.856,
+     "p": 0.9
+    },
+    {
+     "w": "dana.",
+     "s": 833.856,
+     "e": 834.656,
+     "p": 0.95
+    },
+    {
+     "w": "Tri",
+     "s": 834.656,
+     "e": 834.976,
+     "p": 0.78
+    },
+    {
+     "w": "tisuće",
+     "s": 834.976,
+     "e": 835.456,
+     "p": 0.98
+    },
+    {
+     "w": "ljudi",
+     "s": 835.696,
+     "e": 836.016,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 836.016,
+     "e": 836.256,
+     "p": 1.0
+    },
+    {
+     "w": "Konzumu",
+     "s": 836.256,
+     "e": 836.816,
+     "p": 0.99
+    },
+    {
+     "w": "ostaje",
+     "s": 837.136,
+     "e": 837.776,
+     "p": 1.0
+    },
+    {
+     "w": "bez",
+     "s": 837.776,
+     "e": 838.096,
+     "p": 1.0
+    },
+    {
+     "w": "posla",
+     "s": 838.096,
+     "e": 838.496,
+     "p": 0.83
+    }
+   ],
+   "transcript_txt": "   #201 13:10.27-13:10.75  Ja sam\n   #202 13:11.07-13:13.39  pretpostavljao da to\n   #203 13:13.71-13:14.51  šta govori\n   #204 13:14.99-13:19.47  gospođa Dalić i svi oni koji prate situaciju nije istina, da nam se govore\n   #205 13:19.47-13:26.35  neistine, ali jednostavno kada se stvari ovako plastično dese kada ljudi ostanu bez posla\n   #206 13:26.75-13:31.07  ne možeš a ne reagirati u ovom Saboru. I to je\n   #207 13:31.39-13:32.27  po meni\n   #208 13:32.90-13:36.34  Jedan od ključnih razloga zbog kojeg će\n   #209 13:37.46-13:42.26  klub esdepea i tražiti odlazak i ostavku\n   #210 13:42.58-13:47.06  Martine Dalić sa mjesta potpredsjednade jer je lagala\n   #211 13:47.38-13:48.90  građana erha\n   #212 13:49.54-13:56.82  govorivši da neće biti otpuštanja prije svega četrdesetak dana. Tri tisuće ljudi u Konzumu\n   #213 13:57.14-13:58.50  ostaje bez posla",
+   "titl": "Ja sam pretpostavljao da to šta govori gospođa Dalić i svi oni koji prate situaciju nije istina, da nam se govore neistine, ali jednostavno kada se stvari ovako plastično dese kada ljudi ostanu bez posla ne možeš a ne reagirati u ovom Saboru. I to je po meni Jedan od ključnih razloga zbog kojeg će klub esdepea i tražiti odlazak i ostavku Martine Dalić sa mjesta potpredsjednade jer je lagala građana erha govorivši da neće biti otpuštanja prije svega četrdesetak dana. Tri tisuće ljudi u Konzumu ostaje bez posla"
+  },
+  "A5": {
+   "od": 843.786,
+   "do": 887.312,
+   "izrezi": [],
+   "izvor": "sabor_buka_opus1:K4",
+   "ocjena": 7,
+   "naslov": "Oboljela djeca i nedostupan lijek",
+   "id": "A5",
+   "rijeci": [
+    7,
+    100
+   ],
+   "trajanje": 43.53,
+   "minuta": 0.725,
+   "referenca": "Evo iako je kolegica govorila neki dan na ovu temu, ja ću danas opet ponoviti zato jer od tada pa do danas za obitelji oboljele djece odnosno za samu djecu nije se ništa promijenilo osim u segmentu da zasjeda još jedan od famoznih povjerenstva Vlade RH koje treba ili donijeti rješenje ili ne donijeti rješenje, ali u svakom slučaju ta povjerenstva ne donose apsolutno ništa brzo. A ono što se sad trenutno sad očekuje je jedno određena brzina. Naime, govorim vezano za aktualni problem za lijek Dinutuximab koji nije dostupno našim hrvatskim pacijentima.",
+   "govori": [
+    12
+   ],
+   "odsjecci": [
+    {
+     "id": 214,
+     "od": 839.626,
+     "do": 844.266,
+     "tekst": "Zahvaljujem gospodine potpredsjedniče, kolegice i kolege zastupnici. Evo",
+     "zadrzi": true
+    },
+    {
+     "id": 215,
+     "od": 845.466,
+     "do": 847.306,
+     "tekst": "iako je kolegica govorila",
+     "zadrzi": true
+    },
+    {
+     "id": 216,
+     "od": 847.786,
+     "do": 851.706,
+     "tekst": "neki dan na ovu temu, ja ću danas opet ponoviti zato jer od tada",
+     "zadrzi": true
+    },
+    {
+     "id": 217,
+     "od": 851.706,
+     "do": 857.386,
+     "tekst": "pa do danas za obitelji oboljele djece odnosno za samu djecu nije se ništa",
+     "zadrzi": true
+    },
+    {
+     "id": 218,
+     "od": 857.386,
+     "do": 864.906,
+     "tekst": "promijenilo osim u segmentu da zasjeda još jedan od famoznih povjerenstva Vlade erha",
+     "zadrzi": true
+    },
+    {
+     "id": 219,
+     "od": 865.706,
+     "do": 866.746,
+     "tekst": "koje treba",
+     "zadrzi": true
+    },
+    {
+     "id": 220,
+     "od": 867.392,
+     "do": 872.192,
+     "tekst": "ili donijeti rješenje ili ne donijeti rješenje, ali u svakom slučaju ta povjerenstva ne",
+     "zadrzi": true
+    },
+    {
+     "id": 221,
+     "od": 872.192,
+     "do": 877.312,
+     "tekst": "donose apsolutno ništa brzo, a ono što se sad trenutno sad očekuje je jedno",
+     "zadrzi": true
+    },
+    {
+     "id": 222,
+     "od": 877.472,
+     "do": 878.512,
+     "tekst": "određena brzina.",
+     "zadrzi": true
+    },
+    {
+     "id": 223,
+     "od": 878.752,
+     "do": 886.112,
+     "tekst": "Naime, govorim vezano za aktualni problem za lijek dinotoksimab koji nije dostupan našim hrvatskim",
+     "zadrzi": true
+    },
+    {
+     "id": 224,
+     "od": 886.112,
+     "do": 886.752,
+     "tekst": "pacijentima",
+     "zadrzi": true
+    },
+    {
+     "id": 225,
+     "od": 887.152,
+     "do": 887.312,
+     "tekst": "i",
+     "zadrzi": true
+    }
+   ],
+   "words": [
+    {
+     "w": "Zahvaljujem",
+     "s": 839.626,
+     "e": 840.026,
+     "p": 1.0
+    },
+    {
+     "w": "gospodine",
+     "s": 840.106,
+     "e": 840.506,
+     "p": 0.93
+    },
+    {
+     "w": "potpredsjedniče,",
+     "s": 840.506,
+     "e": 841.626,
+     "p": 0.93
+    },
+    {
+     "w": "kolegice",
+     "s": 841.626,
+     "e": 842.186,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 842.186,
+     "e": 842.266,
+     "p": 1.0
+    },
+    {
+     "w": "kolege",
+     "s": 842.266,
+     "e": 842.666,
+     "p": 1.0
+    },
+    {
+     "w": "zastupnici.",
+     "s": 842.666,
+     "e": 843.786,
+     "p": 0.98
+    },
+    {
+     "w": "Evo",
+     "s": 843.786,
+     "e": 844.266,
+     "p": 0.85
+    },
+    {
+     "w": "iako",
+     "s": 845.466,
+     "e": 845.946,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 845.946,
+     "e": 846.106,
+     "p": 1.0
+    },
+    {
+     "w": "kolegica",
+     "s": 846.106,
+     "e": 846.666,
+     "p": 1.0
+    },
+    {
+     "w": "govorila",
+     "s": 846.666,
+     "e": 847.306,
+     "p": 1.0
+    },
+    {
+     "w": "neki",
+     "s": 847.786,
+     "e": 848.186,
+     "p": 1.0
+    },
+    {
+     "w": "dan",
+     "s": 848.186,
+     "e": 848.426,
+     "p": 1.0
+    },
+    {
+     "w": "na",
+     "s": 848.426,
+     "e": 848.586,
+     "p": 1.0
+    },
+    {
+     "w": "ovu",
+     "s": 848.586,
+     "e": 848.826,
+     "p": 1.0
+    },
+    {
+     "w": "temu,",
+     "s": 848.826,
+     "e": 849.146,
+     "p": 0.81
+    },
+    {
+     "w": "ja",
+     "s": 849.146,
+     "e": 849.306,
+     "p": 1.0
+    },
+    {
+     "w": "ću",
+     "s": 849.306,
+     "e": 849.466,
+     "p": 1.0
+    },
+    {
+     "w": "danas",
+     "s": 849.466,
+     "e": 849.866,
+     "p": 1.0
+    },
+    {
+     "w": "opet",
+     "s": 849.866,
+     "e": 850.186,
+     "p": 1.0
+    },
+    {
+     "w": "ponoviti",
+     "s": 850.186,
+     "e": 850.586,
+     "p": 1.0
+    },
+    {
+     "w": "zato",
+     "s": 850.666,
+     "e": 850.986,
+     "p": 1.0
+    },
+    {
+     "w": "jer",
+     "s": 850.986,
+     "e": 851.146,
+     "p": 1.0
+    },
+    {
+     "w": "od",
+     "s": 851.146,
+     "e": 851.386,
+     "p": 1.0
+    },
+    {
+     "w": "tada",
+     "s": 851.386,
+     "e": 851.706,
+     "p": 1.0
+    },
+    {
+     "w": "pa",
+     "s": 851.706,
+     "e": 851.866,
+     "p": 1.0
+    },
+    {
+     "w": "do",
+     "s": 851.866,
+     "e": 852.026,
+     "p": 1.0
+    },
+    {
+     "w": "danas",
+     "s": 852.026,
+     "e": 852.586,
+     "p": 1.0
+    },
+    {
+     "w": "za",
+     "s": 852.826,
+     "e": 853.066,
+     "p": 1.0
+    },
+    {
+     "w": "obitelji",
+     "s": 853.066,
+     "e": 853.786,
+     "p": 1.0
+    },
+    {
+     "w": "oboljele",
+     "s": 854.026,
+     "e": 854.746,
+     "p": 0.97
+    },
+    {
+     "w": "djece",
+     "s": 854.746,
+     "e": 855.226,
+     "p": 1.0
+    },
+    {
+     "w": "odnosno",
+     "s": 855.306,
+     "e": 855.786,
+     "p": 1.0
+    },
+    {
+     "w": "za",
+     "s": 855.786,
+     "e": 855.946,
+     "p": 1.0
+    },
+    {
+     "w": "samu",
+     "s": 855.946,
+     "e": 856.266,
+     "p": 0.99
+    },
+    {
+     "w": "djecu",
+     "s": 856.266,
+     "e": 856.586,
+     "p": 1.0
+    },
+    {
+     "w": "nije",
+     "s": 856.746,
+     "e": 856.906,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 856.906,
+     "e": 857.066,
+     "p": 1.0
+    },
+    {
+     "w": "ništa",
+     "s": 857.066,
+     "e": 857.386,
+     "p": 1.0
+    },
+    {
+     "w": "promijenilo",
+     "s": 857.386,
+     "e": 858.186,
+     "p": 1.0
+    },
+    {
+     "w": "osim",
+     "s": 858.346,
+     "e": 858.826,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 858.826,
+     "e": 858.986,
+     "p": 1.0
+    },
+    {
+     "w": "segmentu",
+     "s": 858.986,
+     "e": 859.626,
+     "p": 1.0
+    },
+    {
+     "w": "da",
+     "s": 859.626,
+     "e": 859.946,
+     "p": 1.0
+    },
+    {
+     "w": "zasjeda",
+     "s": 860.106,
+     "e": 860.666,
+     "p": 0.95
+    },
+    {
+     "w": "još",
+     "s": 860.906,
+     "e": 861.226,
+     "p": 1.0
+    },
+    {
+     "w": "jedan",
+     "s": 861.226,
+     "e": 861.546,
+     "p": 0.99
+    },
+    {
+     "w": "od",
+     "s": 861.546,
+     "e": 861.706,
+     "p": 1.0
+    },
+    {
+     "w": "famoznih",
+     "s": 861.706,
+     "e": 862.346,
+     "p": 1.0
+    },
+    {
+     "w": "povjerenstva",
+     "s": 862.346,
+     "e": 863.306,
+     "p": 0.99
+    },
+    {
+     "w": "Vlade",
+     "s": 863.546,
+     "e": 864.106,
+     "p": 1.0
+    },
+    {
+     "w": "erha",
+     "s": 864.106,
+     "e": 864.906,
+     "p": 0.88
+    },
+    {
+     "w": "koje",
+     "s": 865.706,
+     "e": 865.946,
+     "p": 0.96
+    },
+    {
+     "w": "treba",
+     "s": 866.106,
+     "e": 866.746,
+     "p": 1.0
+    },
+    {
+     "w": "ili",
+     "s": 867.392,
+     "e": 867.712,
+     "p": 0.99
+    },
+    {
+     "w": "donijeti",
+     "s": 867.712,
+     "e": 868.272,
+     "p": 1.0
+    },
+    {
+     "w": "rješenje",
+     "s": 868.272,
+     "e": 868.752,
+     "p": 1.0
+    },
+    {
+     "w": "ili",
+     "s": 868.752,
+     "e": 868.912,
+     "p": 1.0
+    },
+    {
+     "w": "ne",
+     "s": 868.912,
+     "e": 869.072,
+     "p": 1.0
+    },
+    {
+     "w": "donijeti",
+     "s": 869.072,
+     "e": 869.552,
+     "p": 1.0
+    },
+    {
+     "w": "rješenje,",
+     "s": 869.552,
+     "e": 870.032,
+     "p": 0.87
+    },
+    {
+     "w": "ali",
+     "s": 870.032,
+     "e": 870.192,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 870.192,
+     "e": 870.352,
+     "p": 1.0
+    },
+    {
+     "w": "svakom",
+     "s": 870.352,
+     "e": 870.672,
+     "p": 1.0
+    },
+    {
+     "w": "slučaju",
+     "s": 870.672,
+     "e": 871.152,
+     "p": 1.0
+    },
+    {
+     "w": "ta",
+     "s": 871.152,
+     "e": 871.312,
+     "p": 1.0
+    },
+    {
+     "w": "povjerenstva",
+     "s": 871.312,
+     "e": 871.952,
+     "p": 0.99
+    },
+    {
+     "w": "ne",
+     "s": 872.032,
+     "e": 872.192,
+     "p": 1.0
+    },
+    {
+     "w": "donose",
+     "s": 872.192,
+     "e": 872.592,
+     "p": 0.88
+    },
+    {
+     "w": "apsolutno",
+     "s": 872.752,
+     "e": 873.072,
+     "p": 1.0
+    },
+    {
+     "w": "ništa",
+     "s": 873.152,
+     "e": 873.472,
+     "p": 1.0
+    },
+    {
+     "w": "brzo,",
+     "s": 873.472,
+     "e": 873.872,
+     "p": 0.86
+    },
+    {
+     "w": "a",
+     "s": 873.872,
+     "e": 874.112,
+     "p": 0.99
+    },
+    {
+     "w": "ono",
+     "s": 874.112,
+     "e": 874.352,
+     "p": 1.0
+    },
+    {
+     "w": "što",
+     "s": 874.352,
+     "e": 874.512,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 874.512,
+     "e": 874.672,
+     "p": 0.99
+    },
+    {
+     "w": "sad",
+     "s": 874.672,
+     "e": 874.832,
+     "p": 0.7
+    },
+    {
+     "w": "trenutno",
+     "s": 874.912,
+     "e": 875.472,
+     "p": 1.0
+    },
+    {
+     "w": "sad",
+     "s": 875.552,
+     "e": 875.792,
+     "p": 0.5
+    },
+    {
+     "w": "očekuje",
+     "s": 876.032,
+     "e": 876.752,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 876.912,
+     "e": 877.152,
+     "p": 0.99
+    },
+    {
+     "w": "jedno",
+     "s": 877.152,
+     "e": 877.312,
+     "p": 0.97
+    },
+    {
+     "w": "određena",
+     "s": 877.472,
+     "e": 877.952,
+     "p": 0.89
+    },
+    {
+     "w": "brzina.",
+     "s": 877.952,
+     "e": 878.512,
+     "p": 0.97
+    },
+    {
+     "w": "Naime,",
+     "s": 878.752,
+     "e": 879.152,
+     "p": 0.86
+    },
+    {
+     "w": "govorim",
+     "s": 879.152,
+     "e": 879.712,
+     "p": 1.0
+    },
+    {
+     "w": "vezano",
+     "s": 879.952,
+     "e": 880.592,
+     "p": 1.0
+    },
+    {
+     "w": "za",
+     "s": 880.592,
+     "e": 880.832,
+     "p": 1.0
+    },
+    {
+     "w": "aktualni",
+     "s": 880.832,
+     "e": 881.392,
+     "p": 1.0
+    },
+    {
+     "w": "problem",
+     "s": 881.392,
+     "e": 881.712,
+     "p": 1.0
+    },
+    {
+     "w": "za",
+     "s": 881.792,
+     "e": 881.952,
+     "p": 1.0
+    },
+    {
+     "w": "lijek",
+     "s": 881.952,
+     "e": 882.352,
+     "p": 1.0
+    },
+    {
+     "w": "dinotoksimab",
+     "s": 882.352,
+     "e": 883.552,
+     "p": 0.8
+    },
+    {
+     "w": "koji",
+     "s": 883.792,
+     "e": 884.112,
+     "p": 1.0
+    },
+    {
+     "w": "nije",
+     "s": 884.272,
+     "e": 884.512,
+     "p": 1.0
+    },
+    {
+     "w": "dostupan",
+     "s": 884.512,
+     "e": 885.232,
+     "p": 0.97
+    },
+    {
+     "w": "našim",
+     "s": 885.232,
+     "e": 885.552,
+     "p": 1.0
+    },
+    {
+     "w": "hrvatskim",
+     "s": 885.552,
+     "e": 886.112,
+     "p": 1.0
+    },
+    {
+     "w": "pacijentima",
+     "s": 886.112,
+     "e": 886.752,
+     "p": 0.98
+    },
+    {
+     "w": "i",
+     "s": 887.152,
+     "e": 887.312,
+     "p": 0.37
+    },
+    {
+     "w": "Kolega",
+     "s": 887.632,
+     "e": 888.192,
+     "p": 1.0
+    },
+    {
+     "w": "Aleksić,",
+     "s": 888.272,
+     "e": 888.832,
+     "p": 0.92
+    }
+   ],
+   "transcript_txt": "   #214 13:59.63-14:04.27  Zahvaljujem gospodine potpredsjedniče, kolegice i kolege zastupnici. Evo\n   #215 14:05.47-14:07.31  iako je kolegica govorila\n   #216 14:07.79-14:11.71  neki dan na ovu temu, ja ću danas opet ponoviti zato jer od tada\n   #217 14:11.71-14:17.39  pa do danas za obitelji oboljele djece odnosno za samu djecu nije se ništa\n   #218 14:17.39-14:24.91  promijenilo osim u segmentu da zasjeda još jedan od famoznih povjerenstva Vlade erha\n   #219 14:25.71-14:26.75  koje treba\n   #220 14:27.39-14:32.19  ili donijeti rješenje ili ne donijeti rješenje, ali u svakom slučaju ta povjerenstva ne\n   #221 14:32.19-14:37.31  donose apsolutno ništa brzo, a ono što se sad trenutno sad očekuje je jedno\n   #222 14:37.47-14:38.51  određena brzina.\n   #223 14:38.75-14:46.11  Naime, govorim vezano za aktualni problem za lijek dinotoksimab koji nije dostupan našim hrvatskim\n   #224 14:46.11-14:46.75  pacijentima\n   #225 14:47.15-14:47.31  i   [nesigurno: i]",
+   "titl": "Evo iako je kolegica govorila neki dan na ovu temu, ja ću danas opet ponoviti zato jer od tada pa do danas za obitelji oboljele djece odnosno za samu djecu nije se ništa promijenilo osim u segmentu da zasjeda još jedan od famoznih povjerenstva Vlade erha koje treba ili donijeti rješenje ili ne donijeti rješenje, ali u svakom slučaju ta povjerenstva ne donose apsolutno ništa brzo, a ono što se sad trenutno sad očekuje je jedno određena brzina. Naime, govorim vezano za aktualni problem za lijek dinotoksimab koji nije dostupan našim hrvatskim pacijentima i"
+  },
+  "A6": {
+   "od": 898.032,
+   "do": 927.082,
+   "izrezi": [],
+   "izvor": "sabor_buka_opus1:K3",
+   "ocjena": 7,
+   "naslov": "Mladi, posao i kuće u Slavoniji",
+   "id": "A6",
+   "rijeci": [
+    12,
+    81
+   ],
+   "trajanje": 29.05,
+   "minuta": 0.484,
+   "referenca": "Da bi mladi ostali u Hrvatskoj treba im posao i treba im stambeno zbrinjavanje. Na kraju mladi ako želite jeftine kuće, stanove dođite u Slavoniju, uzet ćete za 10, 20, 30 tisuća kuna i od tih 100 tisuća kuna odmah se kuća kupi i možete živjeti. Međutim, a šta ćemo raditi? Hajmo sad srušiti ovu Vladu ove godine pa ćemo opet na izbore, pa ćemo sljedeće godine ponovno tražiti izbore.",
+   "govori": [
+    13,
+    14
+   ],
+   "odsjecci": [
+    {
+     "id": 228,
+     "od": 895.392,
+     "do": 899.232,
+     "tekst": "Jasno mi je to i to je stvarno alarmantno. Da bi mladi ostali u",
+     "zadrzi": true
+    },
+    {
+     "id": 229,
+     "od": 899.232,
+     "do": 903.552,
+     "tekst": "Hrvatskoj treba im posao i treba im stambeno zbrinjavanje.",
+     "zadrzi": true
+    },
+    {
+     "id": 230,
+     "od": 904.858,
+     "do": 907.578,
+     "tekst": "Na kraju mladi ako želite jeftine",
+     "zadrzi": true
+    },
+    {
+     "id": 231,
+     "od": 907.978,
+     "do": 911.018,
+     "tekst": "kuće, stanove, dođite u Slavoniju, uzet ćete za deset",
+     "zadrzi": true
+    },
+    {
+     "id": 232,
+     "od": 911.498,
+     "do": 912.938,
+     "tekst": "dvadeset i trideset tisuća kuna",
+     "zadrzi": true
+    },
+    {
+     "id": 233,
+     "od": 913.258,
+     "do": 917.418,
+     "tekst": "i od tih sto tisuća kuna evo odmah kuća kupi i možete živjeti međutim",
+     "zadrzi": true
+    },
+    {
+     "id": 234,
+     "od": 917.498,
+     "do": 921.018,
+     "tekst": "a šta ćemo raditi ajmo sad struštovu vladu",
+     "zadrzi": true
+    },
+    {
+     "id": 235,
+     "od": 921.882,
+     "do": 927.082,
+     "tekst": "Ove godine pa ćemo opet na izbore, pa ćemo slijedeće godine ponovo tražiti izbore.",
+     "zadrzi": true
+    }
+   ],
+   "words": [
+    {
+     "w": "mladih",
+     "s": 893.952,
+     "e": 894.432,
+     "p": 1.0
+    },
+    {
+     "w": "iz",
+     "s": 894.432,
+     "e": 894.592,
+     "p": 1.0
+    },
+    {
+     "w": "Hrvatske.",
+     "s": 894.592,
+     "e": 895.152,
+     "p": 0.95
+    },
+    {
+     "w": "Jasno",
+     "s": 895.392,
+     "e": 895.792,
+     "p": 1.0
+    },
+    {
+     "w": "mi",
+     "s": 895.792,
+     "e": 895.952,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 895.952,
+     "e": 896.032,
+     "p": 1.0
+    },
+    {
+     "w": "to",
+     "s": 896.032,
+     "e": 896.112,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 896.272,
+     "e": 896.352,
+     "p": 1.0
+    },
+    {
+     "w": "to",
+     "s": 896.352,
+     "e": 896.432,
+     "p": 0.99
+    },
+    {
+     "w": "je",
+     "s": 896.432,
+     "e": 896.592,
+     "p": 0.99
+    },
+    {
+     "w": "stvarno",
+     "s": 896.592,
+     "e": 896.992,
+     "p": 1.0
+    },
+    {
+     "w": "alarmantno.",
+     "s": 896.992,
+     "e": 898.032,
+     "p": 1.0
+    },
+    {
+     "w": "Da",
+     "s": 898.032,
+     "e": 898.192,
+     "p": 1.0
+    },
+    {
+     "w": "bi",
+     "s": 898.192,
+     "e": 898.432,
+     "p": 1.0
+    },
+    {
+     "w": "mladi",
+     "s": 898.432,
+     "e": 898.752,
+     "p": 1.0
+    },
+    {
+     "w": "ostali",
+     "s": 898.752,
+     "e": 899.152,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 899.152,
+     "e": 899.232,
+     "p": 1.0
+    },
+    {
+     "w": "Hrvatskoj",
+     "s": 899.232,
+     "e": 899.792,
+     "p": 0.99
+    },
+    {
+     "w": "treba",
+     "s": 899.952,
+     "e": 900.272,
+     "p": 1.0
+    },
+    {
+     "w": "im",
+     "s": 900.272,
+     "e": 900.512,
+     "p": 1.0
+    },
+    {
+     "w": "posao",
+     "s": 900.512,
+     "e": 900.912,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 901.072,
+     "e": 901.312,
+     "p": 1.0
+    },
+    {
+     "w": "treba",
+     "s": 901.312,
+     "e": 901.712,
+     "p": 1.0
+    },
+    {
+     "w": "im",
+     "s": 901.712,
+     "e": 902.032,
+     "p": 1.0
+    },
+    {
+     "w": "stambeno",
+     "s": 902.032,
+     "e": 902.752,
+     "p": 1.0
+    },
+    {
+     "w": "zbrinjavanje.",
+     "s": 902.752,
+     "e": 903.552,
+     "p": 0.98
+    },
+    {
+     "w": "Na",
+     "s": 904.858,
+     "e": 905.098,
+     "p": 0.59
+    },
+    {
+     "w": "kraju",
+     "s": 905.098,
+     "e": 905.418,
+     "p": 1.0
+    },
+    {
+     "w": "mladi",
+     "s": 905.498,
+     "e": 905.818,
+     "p": 1.0
+    },
+    {
+     "w": "ako",
+     "s": 905.898,
+     "e": 906.138,
+     "p": 1.0
+    },
+    {
+     "w": "želite",
+     "s": 906.138,
+     "e": 906.618,
+     "p": 1.0
+    },
+    {
+     "w": "jeftine",
+     "s": 906.858,
+     "e": 907.578,
+     "p": 1.0
+    },
+    {
+     "w": "kuće,",
+     "s": 907.978,
+     "e": 908.698,
+     "p": 1.0
+    },
+    {
+     "w": "stanove,",
+     "s": 908.698,
+     "e": 909.178,
+     "p": 0.93
+    },
+    {
+     "w": "dođite",
+     "s": 909.178,
+     "e": 909.578,
+     "p": 0.92
+    },
+    {
+     "w": "u",
+     "s": 909.578,
+     "e": 909.658,
+     "p": 1.0
+    },
+    {
+     "w": "Slavoniju,",
+     "s": 909.658,
+     "e": 910.138,
+     "p": 0.87
+    },
+    {
+     "w": "uzet",
+     "s": 910.138,
+     "e": 910.378,
+     "p": 0.92
+    },
+    {
+     "w": "ćete",
+     "s": 910.378,
+     "e": 910.538,
+     "p": 0.96
+    },
+    {
+     "w": "za",
+     "s": 910.618,
+     "e": 910.778,
+     "p": 1.0
+    },
+    {
+     "w": "deset",
+     "s": 910.778,
+     "e": 911.018,
+     "p": 0.94
+    },
+    {
+     "w": "dvadeset",
+     "s": 911.498,
+     "e": 911.818,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 911.818,
+     "e": 911.898,
+     "p": 0.66
+    },
+    {
+     "w": "trideset",
+     "s": 911.978,
+     "e": 912.378,
+     "p": 1.0
+    },
+    {
+     "w": "tisuća",
+     "s": 912.378,
+     "e": 912.618,
+     "p": 0.87
+    },
+    {
+     "w": "kuna",
+     "s": 912.698,
+     "e": 912.938,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 913.258,
+     "e": 913.338,
+     "p": 0.76
+    },
+    {
+     "w": "od",
+     "s": 913.338,
+     "e": 913.498,
+     "p": 0.93
+    },
+    {
+     "w": "tih",
+     "s": 913.498,
+     "e": 913.738,
+     "p": 1.0
+    },
+    {
+     "w": "sto",
+     "s": 913.738,
+     "e": 913.818,
+     "p": 0.94
+    },
+    {
+     "w": "tisuća",
+     "s": 913.898,
+     "e": 914.138,
+     "p": 0.87
+    },
+    {
+     "w": "kuna",
+     "s": 914.298,
+     "e": 914.538,
+     "p": 0.99
+    },
+    {
+     "w": "evo",
+     "s": 914.538,
+     "e": 914.858,
+     "p": 0.97
+    },
+    {
+     "w": "odmah",
+     "s": 914.858,
+     "e": 915.258,
+     "p": 0.85
+    },
+    {
+     "w": "kuća",
+     "s": 915.258,
+     "e": 915.578,
+     "p": 0.87
+    },
+    {
+     "w": "kupi",
+     "s": 915.578,
+     "e": 915.898,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 915.898,
+     "e": 915.978,
+     "p": 0.9
+    },
+    {
+     "w": "možete",
+     "s": 916.058,
+     "e": 916.378,
+     "p": 1.0
+    },
+    {
+     "w": "živjeti",
+     "s": 916.378,
+     "e": 916.778,
+     "p": 1.0
+    },
+    {
+     "w": "međutim",
+     "s": 916.938,
+     "e": 917.418,
+     "p": 1.0
+    },
+    {
+     "w": "a",
+     "s": 917.498,
+     "e": 917.578,
+     "p": 1.0
+    },
+    {
+     "w": "šta",
+     "s": 917.578,
+     "e": 917.818,
+     "p": 0.99
+    },
+    {
+     "w": "ćemo",
+     "s": 917.818,
+     "e": 918.138,
+     "p": 1.0
+    },
+    {
+     "w": "raditi",
+     "s": 918.138,
+     "e": 918.778,
+     "p": 0.94
+    },
+    {
+     "w": "ajmo",
+     "s": 919.018,
+     "e": 919.498,
+     "p": 0.97
+    },
+    {
+     "w": "sad",
+     "s": 919.498,
+     "e": 919.658,
+     "p": 0.88
+    },
+    {
+     "w": "struštovu",
+     "s": 919.658,
+     "e": 920.298,
+     "p": 0.9
+    },
+    {
+     "w": "vladu",
+     "s": 920.298,
+     "e": 921.018,
+     "p": 0.99
+    },
+    {
+     "w": "Ove",
+     "s": 921.882,
+     "e": 922.282,
+     "p": 0.71
+    },
+    {
+     "w": "godine",
+     "s": 922.282,
+     "e": 922.602,
+     "p": 0.98
+    },
+    {
+     "w": "pa",
+     "s": 922.682,
+     "e": 922.842,
+     "p": 0.99
+    },
+    {
+     "w": "ćemo",
+     "s": 922.842,
+     "e": 923.002,
+     "p": 1.0
+    },
+    {
+     "w": "opet",
+     "s": 923.162,
+     "e": 923.402,
+     "p": 1.0
+    },
+    {
+     "w": "na",
+     "s": 923.402,
+     "e": 923.562,
+     "p": 0.99
+    },
+    {
+     "w": "izbore,",
+     "s": 923.562,
+     "e": 923.962,
+     "p": 0.88
+    },
+    {
+     "w": "pa",
+     "s": 923.962,
+     "e": 924.122,
+     "p": 0.67
+    },
+    {
+     "w": "ćemo",
+     "s": 924.122,
+     "e": 924.282,
+     "p": 1.0
+    },
+    {
+     "w": "slijedeće",
+     "s": 924.522,
+     "e": 924.842,
+     "p": 0.88
+    },
+    {
+     "w": "godine",
+     "s": 924.922,
+     "e": 925.322,
+     "p": 0.98
+    },
+    {
+     "w": "ponovo",
+     "s": 925.322,
+     "e": 925.562,
+     "p": 0.74
+    },
+    {
+     "w": "tražiti",
+     "s": 925.642,
+     "e": 926.122,
+     "p": 0.92
+    },
+    {
+     "w": "izbore.",
+     "s": 926.122,
+     "e": 927.082,
+     "p": 0.89
+    },
+    {
+     "w": "Što",
+     "s": 927.482,
+     "e": 927.802,
+     "p": 0.91
+    },
+    {
+     "w": "po",
+     "s": 927.802,
+     "e": 927.962,
+     "p": 0.99
+    },
+    {
+     "w": "mom",
+     "s": 927.962,
+     "e": 928.122,
+     "p": 1.0
+    }
+   ],
+   "transcript_txt": "   #228 14:55.39-14:59.23  Jasno mi je to i to je stvarno alarmantno. Da bi mladi ostali u\n   #229 14:59.23-15:03.55  Hrvatskoj treba im posao i treba im stambeno zbrinjavanje.\n   #230 15:04.86-15:07.58  Na kraju mladi ako želite jeftine\n   #231 15:07.98-15:11.02  kuće, stanove, dođite u Slavoniju, uzet ćete za deset\n   #232 15:11.50-15:12.94  dvadeset i trideset tisuća kuna\n   #233 15:13.26-15:17.42  i od tih sto tisuća kuna evo odmah kuća kupi i možete živjeti međutim\n   #234 15:17.50-15:21.02  a šta ćemo raditi ajmo sad struštovu vladu\n   #235 15:21.88-15:27.08  Ove godine pa ćemo opet na izbore, pa ćemo slijedeće godine ponovo tražiti izbore.",
+   "titl": "Da bi mladi ostali u Hrvatskoj treba im posao i treba im stambeno zbrinjavanje. Na kraju mladi ako želite jeftine kuće, stanove, dođite u Slavoniju, uzet ćete za deset dvadeset i trideset tisuća kuna i od tih sto tisuća kuna evo odmah kuća kupi i možete živjeti međutim a šta ćemo raditi ajmo sad struštovu vladu Ove godine pa ćemo opet na izbore, pa ćemo slijedeće godine ponovo tražiti izbore."
+  },
+  "A7": {
+   "od": 1202.522,
+   "do": 1236.362,
+   "izrezi": [
+    {
+     "od": 1202.5,
+     "do": 1203.75
+    }
+   ],
+   "izvor": "sabor_buka_opus1:K11",
+   "ocjena": 7,
+   "naslov": "Demografija i 330 tisuća blokiranih",
+   "id": "A7",
+   "rijeci": [
+    3,
+    87
+   ],
+   "trajanje": 32.61,
+   "minuta": 0.544,
+   "referenca": "ste ovdje spomenuli demografsku komponentu ovog zakona. I ona možda čak i je ugrađena no međutim, ja smatram da ona dolazi puno prekasno jer mi danas živimo u državi koja ima 330 tisuća blokiranih, koja ima Ovršni zakon takav kakav ima koji je nemilosrdan i koji jako puno košta onoga tko dođe pod ovrhu. I koliko god mi govorili o ukupnim tim lošim plasmanima ovdje smo danas čuli, moramo reći da hrvatski građani plaćaju svoje kredite i plaćaju svoje nekretnine.",
+   "govori": [
+    19,
+    20
+   ],
+   "odsjecci": [
+    {
+     "id": 298,
+     "od": 1200.842,
+     "do": 1207.962,
+     "tekst": "Poštovani potpredsjedniče. Poštovani kolega Hrg, vi ste ovdje spomenuli demografsku komponentu ovog zakona i",
+     "zadrzi": true
+    },
+    {
+     "id": 299,
+     "od": 1207.962,
+     "do": 1209.402,
+     "tekst": "ona možda čak i je",
+     "zadrzi": true
+    },
+    {
+     "id": 300,
+     "od": 1209.882,
+     "do": 1214.442,
+     "tekst": "ugrađena no međutim ja smatram da ona dolazi puno prekasno",
+     "zadrzi": true
+    },
+    {
+     "id": 301,
+     "od": 1214.8,
+     "do": 1219.44,
+     "tekst": "jer mi danas živimo u državi koja ima tristo trideset tisuća blokiranih koja ima",
+     "zadrzi": true
+    },
+    {
+     "id": 302,
+     "od": 1219.44,
+     "do": 1221.84,
+     "tekst": "ovršni zakon takav kakav ima",
+     "zadrzi": true
+    },
+    {
+     "id": 303,
+     "od": 1222.72,
+     "do": 1227.44,
+     "tekst": "koji je nemilosran i koji jako puno košta onoga tko dođe pod ovrhu",
+     "zadrzi": true
+    },
+    {
+     "id": 304,
+     "od": 1228.282,
+     "do": 1229.802,
+     "tekst": "I koliko god mi govorili",
+     "zadrzi": true
+    },
+    {
+     "id": 305,
+     "od": 1230.282,
+     "do": 1234.442,
+     "tekst": "o ukupnim tim lošim pasmanjima ovdje smo danas čuli moramo reći da hrvatski građani",
+     "zadrzi": true
+    },
+    {
+     "id": 306,
+     "od": 1234.442,
+     "do": 1236.362,
+     "tekst": "plaćaju svoje kredite i plaćaju svoje nekretnine",
+     "zadrzi": true
+    }
+   ],
+   "words": [
+    {
+     "w": "Hrg.",
+     "s": 1199.242,
+     "e": 1200.122,
+     "p": 0.96
+    },
+    {
+     "w": "Poštovani",
+     "s": 1200.842,
+     "e": 1201.402,
+     "p": 0.98
+    },
+    {
+     "w": "potpredsjedniče.",
+     "s": 1201.402,
+     "e": 1202.522,
+     "p": 0.98
+    },
+    {
+     "w": "Poštovani",
+     "s": 1202.522,
+     "e": 1203.082,
+     "p": 1.0
+    },
+    {
+     "w": "kolega",
+     "s": 1203.082,
+     "e": 1203.402,
+     "p": 1.0
+    },
+    {
+     "w": "Hrg,",
+     "s": 1203.402,
+     "e": 1203.722,
+     "p": 0.97
+    },
+    {
+     "w": "vi",
+     "s": 1203.722,
+     "e": 1203.882,
+     "p": 1.0
+    },
+    {
+     "w": "ste",
+     "s": 1203.882,
+     "e": 1204.042,
+     "p": 1.0
+    },
+    {
+     "w": "ovdje",
+     "s": 1204.042,
+     "e": 1204.442,
+     "p": 1.0
+    },
+    {
+     "w": "spomenuli",
+     "s": 1204.442,
+     "e": 1205.002,
+     "p": 1.0
+    },
+    {
+     "w": "demografsku",
+     "s": 1205.002,
+     "e": 1205.562,
+     "p": 0.99
+    },
+    {
+     "w": "komponentu",
+     "s": 1205.642,
+     "e": 1206.522,
+     "p": 1.0
+    },
+    {
+     "w": "ovog",
+     "s": 1206.522,
+     "e": 1207.002,
+     "p": 0.99
+    },
+    {
+     "w": "zakona",
+     "s": 1207.002,
+     "e": 1207.562,
+     "p": 0.95
+    },
+    {
+     "w": "i",
+     "s": 1207.722,
+     "e": 1207.962,
+     "p": 1.0
+    },
+    {
+     "w": "ona",
+     "s": 1207.962,
+     "e": 1208.202,
+     "p": 1.0
+    },
+    {
+     "w": "možda",
+     "s": 1208.202,
+     "e": 1208.522,
+     "p": 1.0
+    },
+    {
+     "w": "čak",
+     "s": 1208.522,
+     "e": 1208.762,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 1208.762,
+     "e": 1209.082,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 1209.082,
+     "e": 1209.402,
+     "p": 1.0
+    },
+    {
+     "w": "ugrađena",
+     "s": 1209.882,
+     "e": 1210.602,
+     "p": 1.0
+    },
+    {
+     "w": "no",
+     "s": 1210.682,
+     "e": 1210.762,
+     "p": 1.0
+    },
+    {
+     "w": "međutim",
+     "s": 1210.842,
+     "e": 1211.162,
+     "p": 1.0
+    },
+    {
+     "w": "ja",
+     "s": 1211.322,
+     "e": 1211.482,
+     "p": 1.0
+    },
+    {
+     "w": "smatram",
+     "s": 1211.482,
+     "e": 1211.722,
+     "p": 1.0
+    },
+    {
+     "w": "da",
+     "s": 1211.802,
+     "e": 1211.962,
+     "p": 1.0
+    },
+    {
+     "w": "ona",
+     "s": 1211.962,
+     "e": 1212.122,
+     "p": 1.0
+    },
+    {
+     "w": "dolazi",
+     "s": 1212.122,
+     "e": 1213.002,
+     "p": 1.0
+    },
+    {
+     "w": "puno",
+     "s": 1213.162,
+     "e": 1213.642,
+     "p": 1.0
+    },
+    {
+     "w": "prekasno",
+     "s": 1213.642,
+     "e": 1214.442,
+     "p": 0.99
+    },
+    {
+     "w": "jer",
+     "s": 1214.8,
+     "e": 1215.04,
+     "p": 0.95
+    },
+    {
+     "w": "mi",
+     "s": 1215.04,
+     "e": 1215.2,
+     "p": 1.0
+    },
+    {
+     "w": "danas",
+     "s": 1215.28,
+     "e": 1215.6,
+     "p": 1.0
+    },
+    {
+     "w": "živimo",
+     "s": 1215.6,
+     "e": 1216.0,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 1216.0,
+     "e": 1216.08,
+     "p": 1.0
+    },
+    {
+     "w": "državi",
+     "s": 1216.08,
+     "e": 1216.4,
+     "p": 1.0
+    },
+    {
+     "w": "koja",
+     "s": 1216.4,
+     "e": 1216.56,
+     "p": 1.0
+    },
+    {
+     "w": "ima",
+     "s": 1216.56,
+     "e": 1216.8,
+     "p": 1.0
+    },
+    {
+     "w": "tristo",
+     "s": 1216.8,
+     "e": 1217.04,
+     "p": 1.0
+    },
+    {
+     "w": "trideset",
+     "s": 1217.12,
+     "e": 1217.52,
+     "p": 1.0
+    },
+    {
+     "w": "tisuća",
+     "s": 1217.52,
+     "e": 1218.0,
+     "p": 0.94
+    },
+    {
+     "w": "blokiranih",
+     "s": 1218.0,
+     "e": 1218.8,
+     "p": 1.0
+    },
+    {
+     "w": "koja",
+     "s": 1218.96,
+     "e": 1219.2,
+     "p": 0.81
+    },
+    {
+     "w": "ima",
+     "s": 1219.2,
+     "e": 1219.44,
+     "p": 1.0
+    },
+    {
+     "w": "ovršni",
+     "s": 1219.44,
+     "e": 1219.92,
+     "p": 0.94
+    },
+    {
+     "w": "zakon",
+     "s": 1219.92,
+     "e": 1220.32,
+     "p": 1.0
+    },
+    {
+     "w": "takav",
+     "s": 1220.32,
+     "e": 1220.72,
+     "p": 1.0
+    },
+    {
+     "w": "kakav",
+     "s": 1220.72,
+     "e": 1221.28,
+     "p": 1.0
+    },
+    {
+     "w": "ima",
+     "s": 1221.52,
+     "e": 1221.84,
+     "p": 1.0
+    },
+    {
+     "w": "koji",
+     "s": 1222.72,
+     "e": 1223.04,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 1223.04,
+     "e": 1223.28,
+     "p": 1.0
+    },
+    {
+     "w": "nemilosran",
+     "s": 1223.28,
+     "e": 1224.4,
+     "p": 0.93
+    },
+    {
+     "w": "i",
+     "s": 1224.4,
+     "e": 1224.64,
+     "p": 1.0
+    },
+    {
+     "w": "koji",
+     "s": 1224.64,
+     "e": 1224.96,
+     "p": 1.0
+    },
+    {
+     "w": "jako",
+     "s": 1224.96,
+     "e": 1225.2,
+     "p": 1.0
+    },
+    {
+     "w": "puno",
+     "s": 1225.2,
+     "e": 1225.44,
+     "p": 1.0
+    },
+    {
+     "w": "košta",
+     "s": 1225.44,
+     "e": 1225.68,
+     "p": 1.0
+    },
+    {
+     "w": "onoga",
+     "s": 1225.76,
+     "e": 1226.08,
+     "p": 1.0
+    },
+    {
+     "w": "tko",
+     "s": 1226.08,
+     "e": 1226.24,
+     "p": 0.94
+    },
+    {
+     "w": "dođe",
+     "s": 1226.24,
+     "e": 1226.56,
+     "p": 1.0
+    },
+    {
+     "w": "pod",
+     "s": 1226.56,
+     "e": 1226.72,
+     "p": 1.0
+    },
+    {
+     "w": "ovrhu",
+     "s": 1226.72,
+     "e": 1227.44,
+     "p": 1.0
+    },
+    {
+     "w": "I",
+     "s": 1228.282,
+     "e": 1228.442,
+     "p": 0.78
+    },
+    {
+     "w": "koliko",
+     "s": 1228.442,
+     "e": 1228.762,
+     "p": 1.0
+    },
+    {
+     "w": "god",
+     "s": 1228.762,
+     "e": 1229.002,
+     "p": 1.0
+    },
+    {
+     "w": "mi",
+     "s": 1229.002,
+     "e": 1229.162,
+     "p": 1.0
+    },
+    {
+     "w": "govorili",
+     "s": 1229.162,
+     "e": 1229.802,
+     "p": 1.0
+    },
+    {
+     "w": "o",
+     "s": 1230.282,
+     "e": 1230.442,
+     "p": 1.0
+    },
+    {
+     "w": "ukupnim",
+     "s": 1230.442,
+     "e": 1231.002,
+     "p": 1.0
+    },
+    {
+     "w": "tim",
+     "s": 1231.082,
+     "e": 1231.242,
+     "p": 1.0
+    },
+    {
+     "w": "lošim",
+     "s": 1231.242,
+     "e": 1231.482,
+     "p": 0.83
+    },
+    {
+     "w": "pasmanjima",
+     "s": 1231.562,
+     "e": 1232.042,
+     "p": 0.93
+    },
+    {
+     "w": "ovdje",
+     "s": 1232.122,
+     "e": 1232.362,
+     "p": 1.0
+    },
+    {
+     "w": "smo",
+     "s": 1232.362,
+     "e": 1232.522,
+     "p": 1.0
+    },
+    {
+     "w": "danas",
+     "s": 1232.522,
+     "e": 1232.762,
+     "p": 1.0
+    },
+    {
+     "w": "čuli",
+     "s": 1232.762,
+     "e": 1233.002,
+     "p": 1.0
+    },
+    {
+     "w": "moramo",
+     "s": 1233.082,
+     "e": 1233.322,
+     "p": 1.0
+    },
+    {
+     "w": "reći",
+     "s": 1233.322,
+     "e": 1233.562,
+     "p": 1.0
+    },
+    {
+     "w": "da",
+     "s": 1233.562,
+     "e": 1233.642,
+     "p": 1.0
+    },
+    {
+     "w": "hrvatski",
+     "s": 1233.642,
+     "e": 1234.042,
+     "p": 1.0
+    },
+    {
+     "w": "građani",
+     "s": 1234.042,
+     "e": 1234.442,
+     "p": 1.0
+    },
+    {
+     "w": "plaćaju",
+     "s": 1234.442,
+     "e": 1234.842,
+     "p": 1.0
+    },
+    {
+     "w": "svoje",
+     "s": 1234.842,
+     "e": 1235.002,
+     "p": 1.0
+    },
+    {
+     "w": "kredite",
+     "s": 1235.002,
+     "e": 1235.402,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 1235.402,
+     "e": 1235.482,
+     "p": 1.0
+    },
+    {
+     "w": "plaćaju",
+     "s": 1235.482,
+     "e": 1235.802,
+     "p": 1.0
+    },
+    {
+     "w": "svoje",
+     "s": 1235.802,
+     "e": 1235.962,
+     "p": 0.99
+    },
+    {
+     "w": "nekretnine",
+     "s": 1235.962,
+     "e": 1236.362,
+     "p": 1.0
+    },
+    {
+     "w": "to",
+     "s": 1236.842,
+     "e": 1236.922,
+     "p": 0.97
+    },
+    {
+     "w": "se",
+     "s": 1236.922,
+     "e": 1237.082,
+     "p": 1.0
+    },
+    {
+     "w": "vidi",
+     "s": 1237.082,
+     "e": 1237.482,
+     "p": 1.0
+    }
+   ],
+   "transcript_txt": "   #298 20:00.84-20:07.96  Poštovani potpredsjedniče. Poštovani kolega Hrg, vi ste ovdje spomenuli demografsku komponentu ovog zakona i\n   #299 20:07.96-20:09.40  ona možda čak i je\n   #300 20:09.88-20:14.44  ugrađena no međutim ja smatram da ona dolazi puno prekasno\n   #301 20:14.80-20:19.44  jer mi danas živimo u državi koja ima tristo trideset tisuća blokiranih koja ima\n   #302 20:19.44-20:21.84  ovršni zakon takav kakav ima\n   #303 20:22.72-20:27.44  koji je nemilosran i koji jako puno košta onoga tko dođe pod ovrhu\n   #304 20:28.28-20:29.80  I koliko god mi govorili\n   #305 20:30.28-20:34.44  o ukupnim tim lošim pasmanjima ovdje smo danas čuli moramo reći da hrvatski građani\n   #306 20:34.44-20:36.36  plaćaju svoje kredite i plaćaju svoje nekretnine",
+   "titl": "vi ste ovdje spomenuli demografsku komponentu ovog zakona i ona možda čak i je ugrađena no međutim ja smatram da ona dolazi puno prekasno jer mi danas živimo u državi koja ima tristo trideset tisuća blokiranih koja ima ovršni zakon takav kakav ima koji je nemilosran i koji jako puno košta onoga tko dođe pod ovrhu I koliko god mi govorili o ukupnim tim lošim pasmanjima ovdje smo danas čuli moramo reći da hrvatski građani plaćaju svoje kredite i plaćaju svoje nekretnine"
+  },
+  "A8": {
+   "od": 1508.896,
+   "do": 1557.546,
+   "izrezi": [],
+   "izvor": "sabor_buka_opus1:K13",
+   "ocjena": 7,
+   "naslov": "Prijedlog: nula kuna kamate na selu",
+   "id": "A8",
+   "rijeci": [
+    16,
+    102
+   ],
+   "trajanje": 48.65,
+   "minuta": 0.811,
+   "referenca": "Ja govorim ovdje o čisto u sklopu onog dijela da je ovo zakon koji se donosi radi poboljšanja demografske obnove u RH. Nadalje ovim zakonom se omogućuje kupnja kuće, omogućuje se kupnja nekretnina, stana. Mislim da bi nakon praćenja od jednog šest mjeseci ministarstvo trebalo napraviti jednu analizu koja će vjerojatno pokazati da bi se kupnja kuća u seoskim sredinama, u ruralnim prostorima mogla subvencionirati sa sto postotnim iznosom kamate, da kamata bude tamo nula kuna, da država subvencionira potpunu kamatu za kupnju kuće u ruralnom prostoru.",
+   "govori": [
+    24
+   ],
+   "odsjecci": [
+    {
+     "id": 379,
+     "od": 1503.616,
+     "do": 1508.976,
+     "tekst": "su mahom bili na tragu ovih poprilično možemo reći detaljnih i konkretnih i",
+     "zadrzi": true
+    },
+    {
+     "id": 380,
+     "od": 1509.536,
+     "do": 1514.016,
+     "tekst": "ja govorim ovdje čisto u sklopu onog dijela da je ovo zakon koji se",
+     "zadrzi": true
+    },
+    {
+     "id": 381,
+     "od": 1514.016,
+     "do": 1514.976,
+     "tekst": "donosi radi",
+     "zadrzi": true
+    },
+    {
+     "id": 382,
+     "od": 1515.616,
+     "do": 1518.736,
+     "tekst": "poboljšanja demografske obnove u erha",
+     "zadrzi": true
+    },
+    {
+     "id": 383,
+     "od": 1519.296,
+     "do": 1520.656,
+     "tekst": "Nadalje, ovim zakonom",
+     "zadrzi": true
+    },
+    {
+     "id": 384,
+     "od": 1521.584,
+     "do": 1522.704,
+     "tekst": "se omogućuje",
+     "zadrzi": true
+    },
+    {
+     "id": 385,
+     "od": 1523.024,
+     "do": 1529.664,
+     "tekst": "kupnja kuća, omogućuje se kupnja nekretnina, stana. Mislim da bi nakon praćenja od jedno",
+     "zadrzi": true
+    },
+    {
+     "id": 386,
+     "od": 1529.824,
+     "do": 1530.864,
+     "tekst": "šest mjeseci",
+     "zadrzi": true
+    },
+    {
+     "id": 387,
+     "od": 1531.184,
+     "do": 1532.224,
+     "tekst": "ministarstvo",
+     "zadrzi": true
+    },
+    {
+     "id": 388,
+     "od": 1532.864,
+     "do": 1535.184,
+     "tekst": "trebalo napraviti jednu analizu",
+     "zadrzi": true
+    },
+    {
+     "id": 389,
+     "od": 1535.744,
+     "do": 1537.904,
+     "tekst": "koja će vjerojatno pokazati",
+     "zadrzi": true
+    },
+    {
+     "id": 390,
+     "od": 1538.464,
+     "do": 1539.424,
+     "tekst": "da bi se",
+     "zadrzi": true
+    },
+    {
+     "id": 391,
+     "od": 1539.744,
+     "do": 1541.184,
+     "tekst": "kupnja kuća",
+     "zadrzi": true
+    },
+    {
+     "id": 392,
+     "od": 1542.026,
+     "do": 1545.146,
+     "tekst": "u seoskim sredinama u ruralnim prostorima",
+     "zadrzi": true
+    },
+    {
+     "id": 393,
+     "od": 1545.466,
+     "do": 1546.106,
+     "tekst": "mogla",
+     "zadrzi": true
+    },
+    {
+     "id": 394,
+     "od": 1546.906,
+     "do": 1553.466,
+     "tekst": "subvencionirati sa sto postotnim iznosom kamate da kamata bude tamo nula kuna da država",
+     "zadrzi": true
+    },
+    {
+     "id": 395,
+     "od": 1553.466,
+     "do": 1557.546,
+     "tekst": "subvencionira potpunu kamatu za kupnju kuće u ruralnom prostoru",
+     "zadrzi": true
+    }
+   ],
+   "words": [
+    {
+     "w": "komentari",
+     "s": 1502.416,
+     "e": 1502.896,
+     "p": 0.85
+    },
+    {
+     "w": "koji",
+     "s": 1502.896,
+     "e": 1503.136,
+     "p": 0.54
+    },
+    {
+     "w": "smo",
+     "s": 1503.136,
+     "e": 1503.296,
+     "p": 1.0
+    },
+    {
+     "w": "čuli",
+     "s": 1503.296,
+     "e": 1503.616,
+     "p": 1.0
+    },
+    {
+     "w": "su",
+     "s": 1503.616,
+     "e": 1503.776,
+     "p": 1.0
+    },
+    {
+     "w": "mahom",
+     "s": 1503.776,
+     "e": 1504.096,
+     "p": 1.0
+    },
+    {
+     "w": "bili",
+     "s": 1504.256,
+     "e": 1504.576,
+     "p": 1.0
+    },
+    {
+     "w": "na",
+     "s": 1504.656,
+     "e": 1504.896,
+     "p": 1.0
+    },
+    {
+     "w": "tragu",
+     "s": 1504.896,
+     "e": 1505.296,
+     "p": 1.0
+    },
+    {
+     "w": "ovih",
+     "s": 1505.296,
+     "e": 1505.696,
+     "p": 1.0
+    },
+    {
+     "w": "poprilično",
+     "s": 1505.696,
+     "e": 1506.416,
+     "p": 1.0
+    },
+    {
+     "w": "možemo",
+     "s": 1506.576,
+     "e": 1506.896,
+     "p": 1.0
+    },
+    {
+     "w": "reći",
+     "s": 1506.896,
+     "e": 1507.216,
+     "p": 1.0
+    },
+    {
+     "w": "detaljnih",
+     "s": 1507.296,
+     "e": 1507.776,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 1507.776,
+     "e": 1507.936,
+     "p": 1.0
+    },
+    {
+     "w": "konkretnih",
+     "s": 1507.936,
+     "e": 1508.656,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 1508.896,
+     "e": 1508.976,
+     "p": 0.64
+    },
+    {
+     "w": "ja",
+     "s": 1509.536,
+     "e": 1509.696,
+     "p": 0.99
+    },
+    {
+     "w": "govorim",
+     "s": 1509.696,
+     "e": 1510.096,
+     "p": 1.0
+    },
+    {
+     "w": "ovdje",
+     "s": 1510.096,
+     "e": 1510.256,
+     "p": 1.0
+    },
+    {
+     "w": "čisto",
+     "s": 1510.496,
+     "e": 1510.976,
+     "p": 0.98
+    },
+    {
+     "w": "u",
+     "s": 1510.976,
+     "e": 1511.136,
+     "p": 1.0
+    },
+    {
+     "w": "sklopu",
+     "s": 1511.136,
+     "e": 1511.696,
+     "p": 1.0
+    },
+    {
+     "w": "onog",
+     "s": 1511.696,
+     "e": 1512.256,
+     "p": 1.0
+    },
+    {
+     "w": "dijela",
+     "s": 1512.256,
+     "e": 1512.576,
+     "p": 0.99
+    },
+    {
+     "w": "da",
+     "s": 1512.736,
+     "e": 1512.816,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 1512.816,
+     "e": 1512.976,
+     "p": 1.0
+    },
+    {
+     "w": "ovo",
+     "s": 1512.976,
+     "e": 1513.216,
+     "p": 1.0
+    },
+    {
+     "w": "zakon",
+     "s": 1513.216,
+     "e": 1513.616,
+     "p": 0.98
+    },
+    {
+     "w": "koji",
+     "s": 1513.616,
+     "e": 1513.856,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 1513.856,
+     "e": 1514.016,
+     "p": 1.0
+    },
+    {
+     "w": "donosi",
+     "s": 1514.016,
+     "e": 1514.496,
+     "p": 1.0
+    },
+    {
+     "w": "radi",
+     "s": 1514.656,
+     "e": 1514.976,
+     "p": 1.0
+    },
+    {
+     "w": "poboljšanja",
+     "s": 1515.616,
+     "e": 1516.576,
+     "p": 1.0
+    },
+    {
+     "w": "demografske",
+     "s": 1516.576,
+     "e": 1517.376,
+     "p": 1.0
+    },
+    {
+     "w": "obnove",
+     "s": 1517.376,
+     "e": 1517.856,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 1517.856,
+     "e": 1518.016,
+     "p": 1.0
+    },
+    {
+     "w": "erha",
+     "s": 1518.016,
+     "e": 1518.736,
+     "p": 0.97
+    },
+    {
+     "w": "Nadalje,",
+     "s": 1519.296,
+     "e": 1519.776,
+     "p": 0.94
+    },
+    {
+     "w": "ovim",
+     "s": 1519.776,
+     "e": 1520.096,
+     "p": 1.0
+    },
+    {
+     "w": "zakonom",
+     "s": 1520.096,
+     "e": 1520.656,
+     "p": 0.95
+    },
+    {
+     "w": "se",
+     "s": 1521.584,
+     "e": 1521.824,
+     "p": 0.78
+    },
+    {
+     "w": "omogućuje",
+     "s": 1521.824,
+     "e": 1522.704,
+     "p": 1.0
+    },
+    {
+     "w": "kupnja",
+     "s": 1523.024,
+     "e": 1523.584,
+     "p": 1.0
+    },
+    {
+     "w": "kuća,",
+     "s": 1523.584,
+     "e": 1524.144,
+     "p": 0.98
+    },
+    {
+     "w": "omogućuje",
+     "s": 1524.144,
+     "e": 1524.784,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 1525.024,
+     "e": 1525.344,
+     "p": 1.0
+    },
+    {
+     "w": "kupnja",
+     "s": 1525.504,
+     "e": 1525.904,
+     "p": 1.0
+    },
+    {
+     "w": "nekretnina,",
+     "s": 1526.064,
+     "e": 1526.944,
+     "p": 0.93
+    },
+    {
+     "w": "stana.",
+     "s": 1526.944,
+     "e": 1527.824,
+     "p": 0.97
+    },
+    {
+     "w": "Mislim",
+     "s": 1527.824,
+     "e": 1528.064,
+     "p": 1.0
+    },
+    {
+     "w": "da",
+     "s": 1528.304,
+     "e": 1528.464,
+     "p": 1.0
+    },
+    {
+     "w": "bi",
+     "s": 1528.464,
+     "e": 1528.624,
+     "p": 1.0
+    },
+    {
+     "w": "nakon",
+     "s": 1528.624,
+     "e": 1528.944,
+     "p": 1.0
+    },
+    {
+     "w": "praćenja",
+     "s": 1528.944,
+     "e": 1529.424,
+     "p": 1.0
+    },
+    {
+     "w": "od",
+     "s": 1529.424,
+     "e": 1529.584,
+     "p": 1.0
+    },
+    {
+     "w": "jedno",
+     "s": 1529.584,
+     "e": 1529.664,
+     "p": 0.67
+    },
+    {
+     "w": "šest",
+     "s": 1529.824,
+     "e": 1530.144,
+     "p": 0.94
+    },
+    {
+     "w": "mjeseci",
+     "s": 1530.144,
+     "e": 1530.864,
+     "p": 0.99
+    },
+    {
+     "w": "ministarstvo",
+     "s": 1531.184,
+     "e": 1532.224,
+     "p": 1.0
+    },
+    {
+     "w": "trebalo",
+     "s": 1532.864,
+     "e": 1533.424,
+     "p": 1.0
+    },
+    {
+     "w": "napraviti",
+     "s": 1533.504,
+     "e": 1534.064,
+     "p": 1.0
+    },
+    {
+     "w": "jednu",
+     "s": 1534.064,
+     "e": 1534.384,
+     "p": 1.0
+    },
+    {
+     "w": "analizu",
+     "s": 1534.384,
+     "e": 1535.184,
+     "p": 1.0
+    },
+    {
+     "w": "koja",
+     "s": 1535.744,
+     "e": 1536.064,
+     "p": 1.0
+    },
+    {
+     "w": "će",
+     "s": 1536.064,
+     "e": 1536.304,
+     "p": 1.0
+    },
+    {
+     "w": "vjerojatno",
+     "s": 1536.304,
+     "e": 1537.024,
+     "p": 1.0
+    },
+    {
+     "w": "pokazati",
+     "s": 1537.024,
+     "e": 1537.904,
+     "p": 1.0
+    },
+    {
+     "w": "da",
+     "s": 1538.464,
+     "e": 1538.784,
+     "p": 1.0
+    },
+    {
+     "w": "bi",
+     "s": 1538.784,
+     "e": 1539.104,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 1539.104,
+     "e": 1539.424,
+     "p": 1.0
+    },
+    {
+     "w": "kupnja",
+     "s": 1539.744,
+     "e": 1540.544,
+     "p": 1.0
+    },
+    {
+     "w": "kuća",
+     "s": 1540.544,
+     "e": 1541.184,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 1542.026,
+     "e": 1542.266,
+     "p": 0.91
+    },
+    {
+     "w": "seoskim",
+     "s": 1542.266,
+     "e": 1542.906,
+     "p": 0.86
+    },
+    {
+     "w": "sredinama",
+     "s": 1542.986,
+     "e": 1543.546,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 1543.626,
+     "e": 1543.706,
+     "p": 1.0
+    },
+    {
+     "w": "ruralnim",
+     "s": 1543.706,
+     "e": 1544.266,
+     "p": 1.0
+    },
+    {
+     "w": "prostorima",
+     "s": 1544.266,
+     "e": 1545.146,
+     "p": 1.0
+    },
+    {
+     "w": "mogla",
+     "s": 1545.466,
+     "e": 1546.106,
+     "p": 1.0
+    },
+    {
+     "w": "subvencionirati",
+     "s": 1546.906,
+     "e": 1548.346,
+     "p": 1.0
+    },
+    {
+     "w": "sa",
+     "s": 1548.586,
+     "e": 1548.906,
+     "p": 1.0
+    },
+    {
+     "w": "sto",
+     "s": 1549.146,
+     "e": 1549.386,
+     "p": 1.0
+    },
+    {
+     "w": "postotnim",
+     "s": 1549.546,
+     "e": 1550.106,
+     "p": 0.99
+    },
+    {
+     "w": "iznosom",
+     "s": 1550.106,
+     "e": 1550.586,
+     "p": 1.0
+    },
+    {
+     "w": "kamate",
+     "s": 1550.586,
+     "e": 1550.986,
+     "p": 0.98
+    },
+    {
+     "w": "da",
+     "s": 1551.066,
+     "e": 1551.226,
+     "p": 1.0
+    },
+    {
+     "w": "kamata",
+     "s": 1551.226,
+     "e": 1551.706,
+     "p": 1.0
+    },
+    {
+     "w": "bude",
+     "s": 1551.706,
+     "e": 1551.946,
+     "p": 1.0
+    },
+    {
+     "w": "tamo",
+     "s": 1551.946,
+     "e": 1552.266,
+     "p": 1.0
+    },
+    {
+     "w": "nula",
+     "s": 1552.266,
+     "e": 1552.426,
+     "p": 1.0
+    },
+    {
+     "w": "kuna",
+     "s": 1552.586,
+     "e": 1552.906,
+     "p": 1.0
+    },
+    {
+     "w": "da",
+     "s": 1552.906,
+     "e": 1553.066,
+     "p": 1.0
+    },
+    {
+     "w": "država",
+     "s": 1553.066,
+     "e": 1553.466,
+     "p": 1.0
+    },
+    {
+     "w": "subvencionira",
+     "s": 1553.466,
+     "e": 1554.106,
+     "p": 1.0
+    },
+    {
+     "w": "potpunu",
+     "s": 1554.266,
+     "e": 1554.826,
+     "p": 1.0
+    },
+    {
+     "w": "kamatu",
+     "s": 1554.826,
+     "e": 1555.226,
+     "p": 1.0
+    },
+    {
+     "w": "za",
+     "s": 1555.466,
+     "e": 1555.626,
+     "p": 1.0
+    },
+    {
+     "w": "kupnju",
+     "s": 1555.626,
+     "e": 1556.106,
+     "p": 1.0
+    },
+    {
+     "w": "kuće",
+     "s": 1556.106,
+     "e": 1556.506,
+     "p": 0.86
+    },
+    {
+     "w": "u",
+     "s": 1556.506,
+     "e": 1556.586,
+     "p": 1.0
+    },
+    {
+     "w": "ruralnom",
+     "s": 1556.586,
+     "e": 1557.066,
+     "p": 1.0
+    },
+    {
+     "w": "prostoru",
+     "s": 1557.066,
+     "e": 1557.546,
+     "p": 1.0
+    },
+    {
+     "w": "ima",
+     "s": 1558.506,
+     "e": 1558.666,
+     "p": 0.66
+    }
+   ],
+   "transcript_txt": "   #379 25:03.62-25:08.98  su mahom bili na tragu ovih poprilično možemo reći detaljnih i konkretnih i\n   #380 25:09.54-25:14.02  ja govorim ovdje čisto u sklopu onog dijela da je ovo zakon koji se\n   #381 25:14.02-25:14.98  donosi radi\n   #382 25:15.62-25:18.74  poboljšanja demografske obnove u erha\n   #383 25:19.30-25:20.66  Nadalje, ovim zakonom\n   #384 25:21.58-25:22.70  se omogućuje\n   #385 25:23.02-25:29.66  kupnja kuća, omogućuje se kupnja nekretnina, stana. Mislim da bi nakon praćenja od jedno\n   #386 25:29.82-25:30.86  šest mjeseci\n   #387 25:31.18-25:32.22  ministarstvo\n   #388 25:32.86-25:35.18  trebalo napraviti jednu analizu\n   #389 25:35.74-25:37.90  koja će vjerojatno pokazati\n   #390 25:38.46-25:39.42  da bi se\n   #391 25:39.74-25:41.18  kupnja kuća\n   #392 25:42.03-25:45.15  u seoskim sredinama u ruralnim prostorima\n   #393 25:45.47-25:46.11  mogla\n   #394 25:46.91-25:53.47  subvencionirati sa sto postotnim iznosom kamate da kamata bude tamo nula kuna da država\n   #395 25:53.47-25:57.55  subvencionira potpunu kamatu za kupnju kuće u ruralnom prostoru",
+   "titl": "i ja govorim ovdje čisto u sklopu onog dijela da je ovo zakon koji se donosi radi poboljšanja demografske obnove u erha Nadalje, ovim zakonom se omogućuje kupnja kuća, omogućuje se kupnja nekretnina, stana. Mislim da bi nakon praćenja od jedno šest mjeseci ministarstvo trebalo napraviti jednu analizu koja će vjerojatno pokazati da bi se kupnja kuća u seoskim sredinama u ruralnim prostorima mogla subvencionirati sa sto postotnim iznosom kamate da kamata bude tamo nula kuna da država subvencionira potpunu kamatu za kupnju kuće u ruralnom prostoru"
+  }
+ }
+}

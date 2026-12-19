@@ -363,8 +363,8 @@ def _broj_rijecima(tokeni, i):
         elif t in _JEDINICE and zadnje in (None, "sto", "des") and not (zadnje == "des" and _JEDINICE[t] >= 10):
             cur += _JEDINICE[t]
             zadnje = "jed"
-        elif t in _JEDAN and zadnje == "des":
-            cur += 1
+        elif t in _JEDAN and (zadnje == "des" or (zadnje is None and not cur and nxt in _PUTA)):
+            cur += 1        # M23.3: i „jedna tisuća devetsto” = 1900 (Parakeet tako piše broj)
             zadnje = "jed"
         elif t == "i" and zadnje == "des" and (nxt in _JEDAN or _JEDINICE.get(nxt, 99) < 10 or
                                                  (_redni(nxt) or 99) < 10):
