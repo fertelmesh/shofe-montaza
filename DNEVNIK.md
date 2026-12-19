@@ -3053,4 +3053,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Podaci: `tests/fixtures/isjecci_sabor/govornici_sabor.json`, `tests/fixtures/isjecci_sabor_buka/govornici_sabor_buka10.json` (samo vremena i G-ovi; CC BY-SA 4.0, IZVOR.md).
 - Testovi: `tests/test_govornici_sabor_m23_4b2.py` (14: granice reference, odsječaka i sparivanje, uzroci ×3, točnost rečenica, savršeni govornici 25 / 25, ista snimka, CLI ×2, workflow, pravi govornici ×5: izvor i priprema u buci, granice i uzroci, prijedlozi, preostali preko dva govora na promašenoj promjeni, Claudeovi). Lokalno: u PR-u; CI: u PR-u.
 - Za Marka: ništa novo (#300, #292, #270, #253, #157, #81).
-- PR #PR. Sljedeće: M23.4b3 (lažna točka u buci, tema kao tvrda granica).
+- PR #307. Sljedeće: M23.4b3 (lažna točka u buci, tema kao tvrda granica).
