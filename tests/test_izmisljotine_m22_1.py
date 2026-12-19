@@ -39,6 +39,12 @@ GOVOR = [FIX / "isjecci" / "paket_g1.json.gz", FIX / "isjecci_sabor" / "paket_sa
          FIX / "demo_m17" / "govor.json.gz"]
 
 
+@pytest.fixture(autouse=True)
+def _bez_pokusaja_drugog(monkeypatch):
+    """Polazište prije M22.2b (0.99.73): plan.py traži pokušaje samo po whisperovim riječima."""
+    monkeypatch.setenv("SHOFE_DRUGI_POKUSAJI", "0")
+
+
 def _w(tekst, od=0.0, korak=0.4):
     return [{"w": t, "s": round(od + k * korak, 3), "e": round(od + k * korak + 0.3, 3), "p": 0.9}
             for k, t in enumerate(tekst.split())]

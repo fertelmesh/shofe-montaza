@@ -23,6 +23,12 @@ M21_4B = FIX / "m21_4b" / "paket_buka.json.gz"
 M22_2 = FIX / "m22_2"
 
 
+@pytest.fixture(autouse=True)
+def _bez_pokusaja_drugog(monkeypatch):
+    """Polazište prije M22.2b (0.99.73): plan.py traži pokušaje samo po whisperovim riječima."""
+    monkeypatch.setenv("SHOFE_DRUGI_POKUSAJI", "0")
+
+
 def _paket(p):
     return json.loads(gzip.decompress(Path(p).read_bytes()).decode("utf-8"))
 
@@ -97,7 +103,9 @@ BUKA5 = M22_2 / "paket_buka5_epyc.json.gz"
 @pytest.fixture(scope="module")
 def mjereno(tmp_path_factory):
     rad = tmp_path_factory.mktemp("nestalnost")
-    return {n: mnest.mjeri_paket(p, rad / n) for n, p in (("b10", BUKA10), ("t", TISINA), ("b5", BUKA5))}
+    with pytest.MonkeyPatch.context() as mp_:
+        mp_.setenv("SHOFE_DRUGI_POKUSAJI", "0")      # polazište prije M22.2b (modul se mjeri prije autousea)
+        return {n: mnest.mjeri_paket(p, rad / n) for n, p in (("b10", BUKA10), ("t", TISINA), ("b5", BUKA5))}
 
 
 def test_paketi_nose_stroj():

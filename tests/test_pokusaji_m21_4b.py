@@ -34,6 +34,12 @@ BUKA = FIX / "paket_buka.json.gz"
 TISINA = FIX / "paket_tisina.json.gz"
 
 
+@pytest.fixture(autouse=True)
+def _bez_pokusaja_drugog(monkeypatch):
+    """Polazište prije M22.2b (0.99.73): plan.py traži pokušaje samo po whisperovim riječima."""
+    monkeypatch.setenv("SHOFE_DRUGI_POKUSAJI", "0")
+
+
 def _paket(p):
     return json.loads(gzip.decompress(Path(p).read_bytes()).decode("utf-8"))
 

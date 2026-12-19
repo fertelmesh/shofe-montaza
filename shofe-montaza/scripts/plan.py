@@ -46,7 +46,12 @@ SLOVA_KRAJ = 0.60        # …i druga polovica pokušaja: barem 60 % njenih slov
                          # sličnost samo zajednički početak: „koje dolaze kroz terorizam, koje dolaze kroz …")
 SLOVA_MIN = 40           # pokušaj od barem 40 slova i 3 riječi: kratke usporedne fraze u govoru („Poštovani
 SLOVA_MIN_RIJECI = 3     # predsjedniče Hrvatskog sabora, poštovani predsjedniče hrvatske Vlade") nisu pokušaji
-SLOVA_MAX = 250          # najviše ~35 riječi: dulje ponovljene rečenice nađe usporedba po riječima, a difflib po
+# M22.2b: Parakeetov pokušaj koji se preklapa s whisperovim produži ga NAPRIJED samo kad je između whisperova i
+# Parakeetova ponovnog početka cijeli pokušaj: ≥ 2 riječi i stanka ≥ 0,3 s prije ponovnog početka (na 7 paketa
+# pravi drugi pokušaj ima 4–17 riječi i stanku 0,84–1,40 s; pomak granice za jednu riječ nema stanke, ≤ 0,10 s)
+DRUGI_NAPRIJED_RIJECI = 2
+DRUGI_NAPRIJED_STANKA = 0.30
+SLOVA_MAX = 250        # najviše ~35 riječi: dulje ponovljene rečenice nađe usporedba po riječima, a difflib po
                          # slovima je kvadratan (~10 000 riječi: +0,6 s umjesto +1,6 s)
 
 
@@ -141,6 +146,45 @@ def find_retakes(words):
             if ij:
                 out.append(ij)
     return out
+
+
+def _indeks_u_vremenu(words, t):
+    """Prva whisperova riječ čija je sredina na ili iza t (len(words) ako je nema)."""
+    for k, w in enumerate(words):
+        if (w["s"] + w["e"]) / 2 >= t:
+            return k
+    return len(words)
+
+
+def pokusaji_drugog(words, drugi, retakes):
+    """M22.2b: ponovljeni pokušaji koje vidi samo drugi slušatelj. U jakoj buci (5 dB) whisper pokušaj i ponovni
+    početak zapiše toliko različito da ga find_retakes ne vidi ni po slovima, a Parakeet na istom zvuku (drukčije
+    greške) ga vidi — i obrnuto. find_retakes na Parakeetovim riječima; svaki njegov pokušaj (pi, pj) prenese se
+    u whisperove indekse po vremenu (prva riječ čija je sredina iza početka Parakeetove riječi). Uzme se samo
+    pokušaj koji ne dira nijedan već nađen po whisperu, ima barem jednu whisperovu riječ i isti govornik na oba
+    kraja. → [(i, j)] u whisperovim indeksima, poredani."""
+    if not drugi or len(drugi) < 3 or not words:
+        return []
+    dw = [w for w in drugi if norm_word(w.get("w", ""))]
+    nova = []
+    for pi, pj in find_retakes(dw):
+        i = _indeks_u_vremenu(words, dw[pi]["s"])
+        j = _indeks_u_vremenu(words, dw[pj]["s"])
+        if not (0 <= i < j < len(words)) or words[i].get("g") != words[j].get("g"):
+            continue
+        preklop = [(i0, j0) for i0, j0 in list(retakes) + nova if i < j0 and i0 < j]
+        if not preklop:
+            nova.append((i, j))
+            continue
+        # whisper je našao isti pokušaj, ali s drukčijim rubovima: dodaj samo ono što Parakeet vidi više
+        k = max(j0 for _i0, j0 in preklop)
+        if (j - k >= DRUGI_NAPRIJED_RIJECI and words[j]["s"] - words[j - 1]["e"] >= DRUGI_NAPRIJED_STANKA
+                and words[k].get("g") == words[j].get("g")):
+            nova.append((k, j))      # još jedan pokušaj iza whisperova ponovnog početka (dva lažna početka)
+        k0 = min(i0 for i0, _j0 in preklop)
+        if i < k0:
+            nova.append((i, k0))     # whisper je pokušaj počeo kasnije (u buci nije čuo prve riječi)
+    return sorted(nova)
 
 
 def _prije_srednjeg(words, n, j, out):
@@ -301,6 +345,13 @@ def is_retake(a, b):
     return difflib.SequenceMatcher(None, a, b[: len(a) + 2]).ratio() > 0.6
 
 
+def _odsjecak_rijec(n):
+    """1 odsječak, 2–4 odsječka, 5+ odsječaka (11–14 odsječaka)."""
+    if n % 10 == 1 and n % 100 != 11:
+        return "odsječak"
+    return "odsječka" if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else "odsječaka"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("projekt")
@@ -324,13 +375,19 @@ def main():
         die("transkript je prazan: u videu nema prepoznatog govora")
 
     retakes = find_retakes(words)
+    drugi = slusatelj.iz_transkripta(load_json(tr))
+    po_drugom_pok = pokusaji_drugog(words, drugi, retakes) if slusatelj.drugi_pokusaji() else []
+    retakes = sorted(retakes + po_drugom_pok)
     groups = split_segments(words, a.pauza, retakes=retakes)
     normed = [[norm_word(words[i]["w"]) for i in g] for g in groups]
     first = {g[0]: n for n, g in enumerate(groups)}
     retake_of = {}  # odsječak → odsječak s ponovnim početkom (po riječima)
+    samo_drugi = set()   # M22.2b: odsječci koje je izbacio samo pokušaj iz Parakeetovih riječi
     for i, j in retakes:
         for n, g in enumerate(groups):
             if g[0] >= i and g[-1] < j and j in first:
+                if n not in retake_of and (i, j) in po_drugom_pok:
+                    samo_drugi.add(n)
                 retake_of.setdefault(n, first[j])
     segs = []
     for n, g in enumerate(groups):
@@ -356,7 +413,8 @@ def main():
             seg["napomena"] = "samo poštapalica (auto)"
         elif n in retake_of:
             seg["zadrzi"] = False
-            seg["napomena"] = f"ponovljeno u #{retake_of[n] + 1}? (auto)"
+            seg["napomena"] = (f"ponovljeno u #{retake_of[n] + 1}? (auto"
+                               + (", čuo Parakeet)" if n in samo_drugi else ")"))
         else:
             for m in range(n + 1, min(n + 3, len(groups))):
                 if is_retake(normed[n], normed[m]):
@@ -393,7 +451,6 @@ def main():
     save_json(proj / "edit.json", edit)
 
     # M17.3b: drugi slušatelj (Parakeet na istom zvuku, transcript.json "drugi") → gdje ne čuju isto
-    drugi = slusatelj.iz_transkripta(load_json(tr))
     po_drugom = slusatelj.po_odsjeccima(slusatelj.neslaganja(words, drugi), groups) if drugi else {}
 
     lines = []
@@ -455,6 +512,11 @@ def main():
         ost = len(edit["poluglasovi"]) - len(rez)
         if ost:
             print(f"  {ost} ostaje (izrezao bi pola kratke riječi: \"zastita\": \"rijec\"; \"zadrzi\": false = ipak reži)")
+    n_pd = sum("čuo Parakeet)" in (s.get("napomena") or "") for s in segs)
+    if n_pd:
+        print(f"Ponovljeni pokušaji koje je u Parakeetovim riječima vidio samo drugi slušatelj: {n_pd} "
+              f"{_odsjecak_rijec(n_pd)} — „(auto, čuo Parakeet)” "
+              f"u transcript.txt (SHOFE_DRUGI_POKUSAJI=0 isključi)")
     samo = sum(w.get("izvor") == "parakeet" for w in words)
     if samo:
         print(f"Riječi koje je čuo samo Parakeet (whisper tu nije zapisao ništa): {samo} — [čuo samo Parakeet: …] "
