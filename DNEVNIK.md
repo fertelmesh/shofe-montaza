@@ -3017,4 +3017,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Popravak alata usput: prvi krug suca čitao je „ostaje bez” (riječ reference koju transkript spoji s drugom ostala je izvan raspona) → raspon se širi do granice rečenice po pravilu M12.1a (≤ 2 nepokrivene riječi); oba suca ocijenila ispravljen skup iznova. ROADMAP M23.4: prvi kandidat **isječak preko dva glasa**. ODLUKE.md.
 - Testovi: `tests/test_isjecci_sudac_m23_2.py` (16: tekst reference izvorni oblik, izrez unutra / na rubu, drugi glas, krivo čut kraj rečenice je u zvuku a pravi usred nije, bez riječi, mapa suca slijepa i deterministička, provjera i presuda, CLI, isti trenutak, licenca, pravi rad ×5: agenti 5 / 10, suci ocijenili točno današnji skup i slijepo, suci se slažu, sudac strožiji a buka jedan manje, „samo u transkriptu” preko dva govora, isti jaki trenuci). Lokalno: u PR-u; CI: u PR-u.
 - Za Marka: ništa novo (#300, #292, #270, #253, #157, #81).
-- PR #PR. Sljedeće: M23.3 (titl izabranih isječaka iz auta nakon Claudeova koraka 7).
+- PR #303. Sljedeće: M23.3 (titl izabranih isječaka iz auta nakon Claudeova koraka 7).
