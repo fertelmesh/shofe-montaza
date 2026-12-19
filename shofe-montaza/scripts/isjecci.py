@@ -100,6 +100,14 @@ ODJAVA = {"hvala", "vidimo", "bok", "pozdrav", "pozdravljamo", "slusamo", "cujem
           "zahvaljujemo"}
 GRANICA_UNUTRA = 1.5    # pauza unutar isječka dulja od ovoga = vjerojatno dvije odvojene cjeline
 NASTAVAK_PAUZA = 1.2    # rečenica s veznikom iza dulje pauze (ili drugog govornika) ne nastavlja misao
+# M23.4b1: isječak preko dva govora — kraj govora jednog čovjeka i početak govora drugoga (replike u Saboru, dva
+# duga monologa u podcastu) nije jedna misao ni kad je tema ista; slijepi sudac M23.2 takve daje < 5, a Claude 7
+# jer u tekstu ne vidi da govori drugi. Pitanje → odgovor jest jedna cjelina. Radi samo uz govornici.py.
+GOVOR_S = 12.0          # neprekinut govor jednog govornika barem ovoliko = govor (kraće = replika u razgovoru)
+GOVOR_DIO_S = 4.0       # isječak ima barem ovoliko od svakog od dva govora
+UPADICA_RIJECI = 3      # upad drugoga od ≤ 3 riječi i < 1,5 s („Da.", „Aha.") ne prekida govor
+UPADICA_S = 1.5
+GOVOR_KAZNA = 0.4       # od zaokruženosti (0–1) → −1 bod ukupno
 
 UPUTE = ("Za svaki isječak upiši \"ocjena\" (1–10: 9–10 objavio bih odmah, 7–8 dobar, 5–6 osrednji, ≤4 ne) i "
          "\"razlog\" (jedna rečenica: zašto radi ili ne radi samostalno na mrežama), po želji \"naslov\" "
@@ -184,6 +192,41 @@ class Snimka:
         self.trajanje = float(self.an.get("trajanje") or (words[-1]["e"] if words else 0.0))
         self.idf = self._idf()
         self.pjesme = []  # [(od, do)] nastupi bendova: isječak govora ne ide preko pjesme (nastupi.py)
+        self.govori = govori_snimke(words)   # M23.4b1: [{g, a, b, s, e}] po govornicima (prazno bez govornici.py)
+        self.gi = np.zeros(len(words), int)  # riječ → redni broj govora
+        for k, t in enumerate(self.govori):
+            self.gi[t["a"]:t["b"] + 1] = k
+
+    def preko_govora(self, a, b):
+        """Isječak [a, b] ide s govora jednog govornika na govor drugoga (oba ≥ GOVOR_S, u isječku od svakog ≥
+        GOVOR_DIO_S, prvi ne završava pitanjem) → (govor, govor) ili None."""
+        if not self.govori:
+            return None
+        w = self.words
+        od, do = w[a]["s"], w[b]["e"]
+        for k in range(int(self.gi[a]), int(self.gi[b])):
+            t1, t2 = self.govori[k], self.govori[k + 1]
+            if t1["e"] - t1["s"] < GOVOR_S or t2["e"] - t2["s"] < GOVOR_S:
+                continue
+            if _overlap(od, do, t1["s"], t1["e"]) < GOVOR_DIO_S or _overlap(od, do, t2["s"], t2["e"]) < GOVOR_DIO_S:
+                continue
+            if w[t1["b"]]["w"].rstrip("\"'”“»)").endswith("?"):
+                continue   # pitanje → odgovor
+            return t1, t2
+        return None
+
+    def ime(self, g):
+        return self.imena.get(g, g)
+
+    def tekst_po_glasovima(self, a, b):
+        """Tekst isječka s oznakom govornika na svakoj promjeni govora („[G1] … [G2] …") ili "" ako govori jedan."""
+        if not self.govori or self.gi[a] == self.gi[b]:
+            return ""
+        dijelovi = []
+        for k in range(int(self.gi[a]), int(self.gi[b]) + 1):
+            t = self.govori[k]
+            dijelovi.append(f"[{self.ime(t['g'])}] {_text(self.words, max(a, t['a']), min(b, t['b']))}")
+        return " ".join(dijelovi)
 
     def _idf(self):
         docs = [set(sk._terms(m.tekst)) for m in self.misli]
@@ -234,6 +277,67 @@ class Snimka:
 
     def pause_after(self, b):
         return self.words[b + 1]["s"] - self.words[b]["e"] if b + 1 < len(self.words) else 99.0
+
+
+def govori_snimke(words):
+    """Govori po govornicima (riječ "g" iz govornici.py) → [{g, a, b, s, e}]. Riječ bez govornika ostaje u govoru
+    prije nje; upad drugoga od ≤ UPADICA_RIJECI riječi i < UPADICA_S s između dva dijela istog govora ne prekida
+    govor. Bez ijednog govornika → []."""
+    if not any(w.get("g") for w in words):
+        return []
+    labs = [w.get("g") or None for w in words]
+    _popuni_rupe(words, labs)
+    runs = []   # [g, a, b]
+    for i, g in enumerate(labs):
+        if runs and g == runs[-1][0]:
+            runs[-1][2] = i
+        else:
+            runs.append([g, i, i])
+    spojeno = []
+    k = 0
+    while k < len(runs):
+        g, a, b = runs[k]
+        if (spojeno and k + 1 < len(runs) and runs[k + 1][0] == spojeno[-1][0] and b - a + 1 <= UPADICA_RIJECI
+                and words[b]["e"] - words[a]["s"] < UPADICA_S):
+            spojeno[-1][2] = runs[k + 1][2]   # upadica i nastavak idu u govor prije
+            k += 2
+            continue
+        if spojeno and spojeno[-1][0] == g:
+            spojeno[-1][2] = b
+        else:
+            spojeno.append([g, a, b])
+        k += 1
+    return [{"g": g, "a": a, "b": b, "s": float(words[a]["s"]), "e": float(words[b]["e"])} for g, a, b in spojeno]
+
+
+def _popuni_rupe(words, labs):
+    """Riječi bez govornika (u buci auta ~25 % rečenica, M18.4) dobiju govornika susjeda: rupa između dva dijela
+    istog govornika ide njemu; rupa između dva različita podijeli se na najvećoj stanci iza kraja rečenice (tamo
+    se govornik najvjerojatnije promijenio); na rubu snimke ide jedinom susjedu. Mijenja `labs`."""
+    n = len(labs)
+    i = 0
+    while i < n:
+        if labs[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < n and not labs[j + 1]:
+            j += 1
+        prije = labs[i - 1] if i > 0 else None
+        poslije = labs[j + 1] if j + 1 < n else None
+        if not prije or not poslije or prije == poslije:
+            g = prije or poslije
+            for k in range(i, j + 1):
+                labs[k] = g
+        else:
+            # rez ispred riječi r (r = i … j+1): i … r−1 → prije, r … j → poslije
+            def tezina(r):
+                pauza = words[r]["s"] - words[r - 1]["e"]
+                return pauza + (10.0 if kraj_recenice(words, r - 1) else 0.0)
+            r = max(range(i, j + 2), key=tezina)
+            for k in range(i, j + 1):
+                labs[k] = prije if k < r else poslije
+        i = j + 1
 
 
 def je_pozdrav(words, a, b):
@@ -354,6 +458,10 @@ def ocijeni(sn, a, b):
     if unutra:
         z -= 0.2 * min(unutra, 2)
         r_minus.append("duga stanka u sredini (dvije cjeline?)")
+    dva = sn.preko_govora(a, b)
+    if dva:
+        z -= GOVOR_KAZNA
+        r_minus.append(f"prelazi s govora {sn.ime(dva[0]['g'])} na govor {sn.ime(dva[1]['g'])} (dvije misli)")
     if sn.pause_after(b) >= PAUZA_GRANICA:
         z += 0.2
     # M16.3c: smijeh iza zadnje rečenice je najbolji kraj (poanta je sjela); smijeh tek iza sljedeće rečenice =
@@ -488,6 +596,7 @@ def kandidat(sn, a, b, izvor="shofe"):
         "pocetak": _text(w, fa, fb), "kraj": _text(w, la, lb) if la > fb else "",
         "tekst": _text(w, a, b),
         "govornici": [sn.imena.get(g, g) for g in gov],
+        **({"tekst_glasovi": tg} if (tg := sn.tekst_po_glasovima(a, b)) else {}),
         "tema": tema,
         "heuristika": {"ocjena": h, **dijelovi, "razlozi": razlozi},
         "ocjena": None, "razlog": "", "naslov": "", "hook": "",
@@ -713,6 +822,7 @@ def provjeri(sn, data, min_s=MIN_S, max_s=MAX_S):
             continue
         if not je_pjesma(c):
             up += upozorenja_pocetka(sn, c)
+            up += upozorenja_govora(sn, c)
         oc = c.get("ocjena")
         if oc is None or oc == "":
             gr.append(f"{cid}: nema Claudeove ocjene (1–10)")
@@ -796,6 +906,30 @@ def upozorenja_pocetka(sn, c):
     return up
 
 
+def upozorenja_govora(sn, c):
+    """M23.4b1: isječak koji s govora jednog čovjeka prelazi na govor drugoga (svaki svoja misao; nije pitanje →
+    odgovor) → upozorenje s mjestom promjene. Usput osvježi `tekst_glasovi` (govornici.py pokrenut poslije)."""
+    w = sn.words
+    a, b = (c.get("rijeci") or [None, None])[:2]
+    if a is None or b is None or not 0 <= a <= b < len(w):
+        return []
+    tg = sn.tekst_po_glasovima(a, b)
+    if tg:
+        c["tekst_glasovi"] = tg
+    else:
+        c.pop("tekst_glasovi", None)
+    dva = sn.preko_govora(a, b)
+    if not dva:
+        return []
+    t1, t2 = dva
+    kraj = " ".join(x["w"] for x in w[max(a, t1["b"] - 3):t1["b"] + 1])
+    pocetak = " ".join(x["w"] for x in w[t2["a"]:min(b, t2["a"] + 4) + 1])
+    g1, g2 = sn.ime(t1["g"]), sn.ime(t2["g"])
+    return [f"{c['id']}: na {fmt(t2['s'])} prelazi s govora {g1} („… {kraj}“) na govor {g2} („{pocetak} …“) — "
+            f"gledatelj čuje drugog čovjeka s njegovom mišlju; zadrži jedan govor (dodaj --od/--do … --umjesto "
+            f"{c['id']}) ili spusti ocjenu, osim ako {g2} izravno odgovara {g1}"]
+
+
 def upozorenja_navodnika(sn, c):
     """Naslov ili hook u navodnicima čita se kao doslovne riječi govornika (M13.1c): citat od 3+ riječi mora biti
     niz uzastopnih riječi koje se u isječku čuju (bez izrezanih), inače upozorenje."""
@@ -851,7 +985,7 @@ def tekst_popisa(data, cijeli=True):
             L.append(f"      pjesma: {c.get('nastup')}" + (f", {c['bpm']:.0f} BPM" if c.get("bpm") else "")
                      + (f", refren {ref}" if ref else "") + " — bez titlova, zvuk za glazbu")
         if cijeli and c.get("status") != "odbacen":
-            for line in textwrap.wrap(c["tekst"], 100):
+            for line in textwrap.wrap(c.get("tekst_glasovi") or c["tekst"], 100):
                 L.append(f"      │ {line}")
         L.append("")
     return "\n".join(L)
