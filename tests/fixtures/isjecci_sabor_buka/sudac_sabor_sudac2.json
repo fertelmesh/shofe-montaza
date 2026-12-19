@@ -1,0 +1,366 @@
+{
+ "ime": "sudac2",
+ "model": "Claude Opus 5.5",
+ "ocjene": [
+  {
+   "stavka": "S01",
+   "ocjena": 5,
+   "razlog": "Počinje usred rečenice („iako je kolegica govorila…”) i birokratskim uvodom o povjerenstvima, a tek na samom kraju se sazna da je riječ o lijeku Dinutuximab za bolesnu djecu, pa većina gledatelja ode prije poante.",
+   "kljuc": "1750-1841",
+   "tekst": "iako je kolegica govorila neki dan na ovu temu, ja ću danas opet ponoviti zato jer od tada pa do danas za obitelji oboljele djece odnosno za samu djecu nije se ništa promijenilo osim u segmentu da zasjeda još jedan od famoznih povjerenstva Vlade RH koje treba ili donijeti rješenje ili ne donijeti rješenje, ali u svakom slučaju ta povjerenstva ne donose apsolutno ništa brzo. A ono što se sad trenutno sad očekuje je jedno određena brzina. Naime, govorim vezano za aktualni problem za lijek Dinutuximab koji nije dostupno našim hrvatskim pacijentima.",
+   "trajanje": 40.9,
+   "agenti": [
+    [
+     "sabor_opus1",
+     "K12"
+    ]
+   ]
+  },
+  {
+   "stavka": "S02",
+   "ocjena": 7,
+   "razlog": "Jasan i bliskom publici razumljiv početak („Kao mladoj osobi…”), poanta o poslu, stanu i demografiji, čisto završava; malo je suho i „ovaj zakonski prijedlog” ostaje neodređen.",
+   "kljuc": "828-891",
+   "tekst": "Kao mladoj osobi možda sam i najviše svjestan šta je to šta tišti nas mlade a to sigurno jest jedan dobar i stalan posao, nakon toga dolazi potreba za stambenim zbrinjavanjem a to su preduvjeti za osnivanje obitelji, odnosno popravljanje demografske slike u RH koja je poglavito i u Slavoniji zaista poražavajuća. Ovaj zakonski prijedlog zasigurno ne rješava tu demografsku sliku ali je potiče.",
+   "trajanje": 28.9,
+   "agenti": [
+    [
+     "sabor_opus1",
+     "K7"
+    ],
+    [
+     "sabor_opus2",
+     "K3"
+    ]
+   ]
+  },
+  {
+   "stavka": "S03",
+   "ocjena": 3,
+   "razlog": "Priča o Kanadi i mobitelu je zbrkana, a nakon pitanja o kamatarima upada drugi glas s posve drugom temom („Olimpijada”, „turnir”), pa isječak nema jednu poantu.",
+   "kljuc": "424-503",
+   "tekst": "Po pitanju kredita, ja sam se čudio kada sam došao ovdje iz Kanade, ako vi potpišete ugovor za mobitel, to je legalni dokument. Važniji se dokumenti potpisuju u prisutnosti suda sa svjedocima. Ako ste vi stavili svoj potpis vi ste krivi za to. Kako je moguće da ljudi uzimaju kamate od kamatara u birtijama za stambene kredite, a ne reagira HNB? [drugi glas] Nije to dobro, nije dobro da država zakonom raspisuje Olimpijadu ili nekako natjecanje. Tko će prije, nije to turnir.",
+   "trajanje": 33.7,
+   "agenti": [
+    [
+     "sabor_buka_opus2",
+     "K4"
+    ],
+    [
+     "sabor_opus2",
+     "K11"
+    ]
+   ]
+  },
+  {
+   "stavka": "S04",
+   "ocjena": 3,
+   "razlog": "Počinje usred rečenice („ste ovdje spomenuli…”), usred se mijenja govornik koji tvrdi suprotno, a završava suhim postocima loših kredita bez zaključka.",
+   "kljuc": "2496-2606",
+   "tekst": "ste ovdje spomenuli demografsku komponentu ovog zakona. I ona možda čak i je ugrađena no međutim, ja smatram da ona dolazi puno prekasno jer mi danas živimo u državi koja ima 330 tisuća blokiranih, koja ima Ovršni zakon takav kakav ima koji je nemilosrdan i koji jako puno košta onoga tko dođe pod ovrhu. [drugi glas] I koliko god mi govorili o ukupnim tim lošim plasmanima ovdje smo danas čuli, moramo reći da hrvatski građani plaćaju svoje kredite i plaćaju svoje nekretnine. To se vidi i prema udjelu tih loših kredita, tzv. B i C kredita kojih je samo na razini 7,5% Ukoliko uzmemo nekakva poduzeća ili gospodarstvo ono je na razini 30%",
+   "trajanje": 46.5,
+   "agenti": [
+    [
+     "sabor_opus1",
+     "K13"
+    ]
+   ]
+  },
+  {
+   "stavka": "S05",
+   "ocjena": 2,
+   "razlog": "Dobro udarno pitanje o kamatarima u birtijama odmah prekida drugi glas s drugom temom, a isječak završava usred rečenice (zarezom).",
+   "kljuc": "467-568",
+   "tekst": "Kako je moguće da ljudi uzimaju kamate od kamatara u birtijama za stambene kredite, a ne reagira HNB? [drugi glas] Nije to dobro, nije dobro da država zakonom raspisuje Olimpijadu ili nekako natjecanje. Tko će prije, nije to turnir. Čak sam kada smo u prvom čitanju govorili o tom zakonu, možda bi bilo bolje rješenje da se vidi koliko uopće ima zainteresiranih pa se možda ukupna sredstva rasporede na taj broj zainteresiranih, da ne bude ovaj uvjet. Jer smo vidjeli, mislim da nam je prošlost pokazala kada su u pitanju kvote da je to bilo da su u pola noći zaprimani u pošti zahtjevi,",
+   "trajanje": 34.0,
+   "agenti": [
+    [
+     "sabor_buka_opus1",
+     "K6"
+    ]
+   ]
+  },
+  {
+   "stavka": "S06",
+   "ocjena": 4,
+   "razlog": "Podatak o 330 tisuća blokiranih je jak, ali počinje kao odgovor nekome („vi ste ovdje spomenuli”) i usred se javlja drugi govornik sa suprotnom tvrdnjom, pa gledatelj ne zna kome vjerovati.",
+   "kljuc": "2495-2575",
+   "tekst": "vi ste ovdje spomenuli demografsku komponentu ovog zakona. I ona možda čak i je ugrađena no međutim, ja smatram da ona dolazi puno prekasno jer mi danas živimo u državi koja ima 330 tisuća blokiranih, koja ima Ovršni zakon takav kakav ima koji je nemilosrdan i koji jako puno košta onoga tko dođe pod ovrhu. [drugi glas] I koliko god mi govorili o ukupnim tim lošim plasmanima ovdje smo danas čuli, moramo reći da hrvatski građani plaćaju svoje kredite i plaćaju svoje nekretnine.",
+   "trajanje": 33.0,
+   "agenti": [
+    [
+     "sabor_buka_opus1",
+     "K11"
+    ],
+    [
+     "sabor_buka_opus2",
+     "K11"
+    ],
+    [
+     "sabor_opus2",
+     "K12"
+    ]
+   ]
+  },
+  {
+   "stavka": "S07",
+   "ocjena": 6,
+   "razlog": "Konkretan i zanimljiv prijedlog (nula kamata za kuće na selu) i čist kraj, ali uvod „nakon praćenja od šest mjeseci” bez konteksta ne zna se čega, pa prva rečenica ne zadržava.",
+   "kljuc": "3173-3225",
+   "tekst": "Mislim da bi nakon praćenja od jednog šest mjeseci ministarstvo trebalo napraviti jednu analizu koja će vjerojatno pokazati da bi se kupnja kuća u seoskim sredinama, u ruralnim prostorima mogla subvencionirati sa sto postotnim iznosom kamate, da kamata bude tamo nula kuna, da država subvencionira potpunu kamatu za kupnju kuće u ruralnom prostoru.",
+   "trajanje": 28.4,
+   "agenti": [
+    [
+     "sabor_opus1",
+     "K14"
+    ],
+    [
+     "sabor_opus2",
+     "K13"
+    ]
+   ]
+  },
+  {
+   "stavka": "S08",
+   "ocjena": 4,
+   "razlog": "Dva glasa u 27 sekundi, a drugi govornik od poziva „dođite u Slavoniju” skače na rušenje Vlade i izbore, pa kraj otvara novu temu.",
+   "kljuc": "1872-1941",
+   "tekst": "Da bi mladi ostali u Hrvatskoj treba im posao i treba im stambeno zbrinjavanje. [drugi glas] Na kraju mladi ako želite jeftine kuće, stanove dođite u Slavoniju, uzet ćete za 10, 20, 30 tisuća kuna i od tih 100 tisuća kuna odmah se kuća kupi i možete živjeti. Međutim, a šta ćemo raditi? Hajmo sad srušiti ovu Vladu ove godine pa ćemo opet na izbore, pa ćemo sljedeće godine ponovno tražiti izbore.",
+   "trajanje": 27.4,
+   "agenti": [
+    [
+     "sabor_buka_opus1",
+     "K3"
+    ],
+    [
+     "sabor_buka_opus2",
+     "K2"
+    ],
+    [
+     "sabor_opus1",
+     "K6"
+    ],
+    [
+     "sabor_opus2",
+     "K4"
+    ]
+   ]
+  },
+  {
+   "stavka": "S09",
+   "ocjena": 7,
+   "razlog": "Snažan početak o Slavoniji, slikovita emocija (1900 eura je „znanstvena fantastika”, „pseća kućica”) i čist kraj o nedovršenim kućama, ali čuje se rez usred i „ovakav zakon” ostaje neodređen.",
+   "kljuc": "611-731-671-692",
+   "tekst": "Mi u Slavoniji kada bi bio nekakav regionalni parlament slavonski nikada ne bi donosili ovakav zakon. Pazite 1900 eura po kvadratu u nekakvom ruralnom prostoru, znate šta je to, to je znanstvena fantastika, nema 1900 eura. Mi danas imamo ljude koji su bez posla, koji teško žive teško da bi i pseću kućicu napravili sa poticajima a kamoli stambeni objekt. […] Kada se vozite u Slavoniju vidite da nije ni ovaj, zapravo ovi poticaji za energetsku obnovu, ni oni nisu dali još rezultate a mnogo kuća je i dan danas je neožbukano, mnoge kuće su davno počete a nisu završene.",
+   "trajanje": 34.4,
+   "agenti": [
+    [
+     "sabor_opus1",
+     "K11"
+    ],
+    [
+     "sabor_opus2",
+     "K10"
+    ]
+   ]
+  },
+  {
+   "stavka": "S10",
+   "ocjena": 7,
+   "razlog": "Kratko, s jakom emocijom i udarnom završnom rečenicom o psećoj kućici, ali počinje kao odgovor nekome („Istina, nije krivo ministarstvo”) i ne kaže koji je zakon.",
+   "kljuc": "600-670",
+   "tekst": "Istina, nije krivo ministarstvo, zakon se donosi za područje cijele RH. Mi u Slavoniji kada bi bio nekakav regionalni parlament slavonski nikada ne bi donosili ovakav zakon. Pazite 1900 eura po kvadratu u nekakvom ruralnom prostoru, znate šta je to, to je znanstvena fantastika, nema 1900 eura. Mi danas imamo ljude koji su bez posla, koji teško žive teško da bi i pseću kućicu napravili sa poticajima a kamoli stambeni objekt.",
+   "trajanje": 26.3,
+   "agenti": [
+    [
+     "sabor_buka_opus1",
+     "K1"
+    ],
+    [
+     "sabor_buka_opus2",
+     "K1"
+    ]
+   ]
+  },
+  {
+   "stavka": "S11",
+   "ocjena": 3,
+   "razlog": "Počinje usred misli, nakon prve rečenice govori drugi glas koji se poziva na kolegu i „manipulacije” u raspravi, a 50 s je predugo za tu količinu sadržaja.",
+   "kljuc": "779-891",
+   "tekst": "jasno je da se ovim zakonom želi nastaviti po meni jedna dobra praksa, jedna dobra ideja sa kojom se krenulo još 2012. godine. [drugi glas] Evo ja bih se složio sa kolegom Bačiće m da je tijekom ove rasprave bilo dosta manipulacija o samom zakonu kojega ja osobno smatram jako dobrim. Kao mladoj osobi možda sam i najviše svjestan šta je to šta tišti nas mlade a to sigurno jest jedan dobar i stalan posao, nakon toga dolazi potreba za stambenim zbrinjavanjem a to su preduvjeti za osnivanje obitelji, odnosno popravljanje demografske slike u RH koja je poglavito i u Slavoniji zaista poražavajuća. Ovaj zakonski prijedlog zasigurno ne rješava tu demografsku sliku ali je potiče.",
+   "trajanje": 49.7,
+   "agenti": [
+    [
+     "sabor_buka_opus1",
+     "K12"
+    ]
+   ]
+  },
+  {
+   "stavka": "S12",
+   "ocjena": 5,
+   "razlog": "Zanimljiv prijedlog o nultoj kamati dolazi tek nakon tromog uvoda („Ja govorim ovdje o čisto u sklopu onog dijela…”) koji ne zadržava gledatelja; kraj je čist.",
+   "kljuc": "3139-3225",
+   "tekst": "Ja govorim ovdje o čisto u sklopu onog dijela da je ovo zakon koji se donosi radi poboljšanja demografske obnove u RH. Nadalje ovim zakonom se omogućuje kupnja kuće, omogućuje se kupnja nekretnina, stana. Mislim da bi nakon praćenja od jednog šest mjeseci ministarstvo trebalo napraviti jednu analizu koja će vjerojatno pokazati da bi se kupnja kuća u seoskim sredinama, u ruralnim prostorima mogla subvencionirati sa sto postotnim iznosom kamate, da kamata bude tamo nula kuna, da država subvencionira potpunu kamatu za kupnju kuće u ruralnom prostoru.",
+   "trajanje": 46.8,
+   "agenti": [
+    [
+     "sabor_buka_opus1",
+     "K13"
+    ]
+   ]
+  },
+  {
+   "stavka": "S13",
+   "ocjena": 4,
+   "razlog": "Razumljivo i čisto završava, ali je generički politički govor podrške Vladi bez konkretne informacije ili emocije koja bi zaustavila listanje.",
+   "kljuc": "1580-1651",
+   "tekst": "Iseljavanje i stambeno pitanje jest životno pitanje obitelji posebno mladih obitelji. naravno ova mjera je jedna od mjera koje Vlada i ministarstvo žele pridonijeti ukupnom razdvoju, demografiji na cijelom području RH. Svaka mjera koja je pozitivna, a to ovaj Prijedlog zakona o subvencioniranju stambenih kredita jest, treba imati podršku svih u ovom zakonodavnom domu. Često puta nažalost ovim i svim temama i prijedlozima pristupamo pesimistički i sa velikom dozom kritizerstva i površnosti.",
+   "trajanje": 41.0,
+   "agenti": [
+    [
+     "sabor_opus1",
+     "K1"
+    ]
+   ]
+  },
+  {
+   "stavka": "S14",
+   "ocjena": 8,
+   "razlog": "Jaka emocija i jasna optužba (Dalić je lagala, traži se ostavka), a završava udarnim podatkom da 3000 ljudi u Konzumu ostaje bez posla; početak je malo zapetljan.",
+   "kljuc": "1652-1741",
+   "tekst": "Ja sam pretpostavljao da to šta govori gospođa Dalić i svi oni koji prate situaciju nije istina, da nam se govore neistine, ali jednostavno kada se stvari ovako plastično dese, kada ljudi ostanu bez posla ne možeš, a ne reagirati u ovome Saboru. I to je po meni jedan od ključnih razloga zbog kojeg će klub SDP-a i tražiti odlazak i ostavku Martine Dalić sa mjesta potpredsjednice Vlade jer je lagala građane RH govorivši da neće biti otpuštanja prije svega četrdesetak dana. Tri tisuće ljudi u Konzumu ostaje bez posla.",
+   "trajanje": 47.8,
+   "agenti": [
+    [
+     "sabor_buka_opus1",
+     "K8"
+    ],
+    [
+     "sabor_buka_opus2",
+     "K3"
+    ],
+    [
+     "sabor_opus1",
+     "K3"
+    ],
+    [
+     "sabor_opus2",
+     "K1"
+    ]
+   ]
+  },
+  {
+   "stavka": "S15",
+   "ocjena": 4,
+   "razlog": "Počinje proceduralno („javio sam se za repliku”), a ostatak je gusto i zapetljano tumačenje PDV-a i poreza na promet nekretnina koje je teško pratiti u 50 sekundi.",
+   "kljuc": "1156-1274",
+   "tekst": "javio sam se za repliku iz jednog razloga što se cijelo jutro kroz ovu sabornicu provlači nešto što naprosto nije istina. Najveća je tragedija kad zakone koji su na snazi u RH 20 godina netko tumači drugačije i kad neke odredbe za ulazak Hrvatske u EU, za koje su glasale danas proglašavaju da to nije dobro itd. Dakle, što se tiče poreza na promet nekretnina, od uvođenja PDV-a u RH za nove nekretnine jedino, ali kvotni dio građevinskog zemljišta se plaća porezom na promet nekretnina, a na kompletan građevinski dio se plaća PDV i toga građani koji su kupovali prvu nekretninu nisu bili oslobođeni, bili su oslobođeni samo ovoga poreza na promet nekretnina koji se odnosio na građevinsko zemljište.",
+   "trajanje": 49.8,
+   "agenti": [
+    [
+     "sabor_buka_opus2",
+     "K7"
+    ]
+   ]
+  },
+  {
+   "stavka": "S16",
+   "ocjena": 6,
+   "razlog": "Bliska i jasna poanta (najam plaćaš cijeli život i nemaš ništa) s čistim krajem, ali počinje kao odgovor sugovorniku („ovo što ste vi govorili stoji”).",
+   "kljuc": "1077-1153",
+   "tekst": "Najam stanova je o.k. i ovo što ste vi govorili stoji to, međutim ipak i u tradiciji hrvatskog čovjeka, a i normalnije bi bilo da se misli o kupovini stana nego o najmu stana. Najam stana je nešto što cijeli život plaćate i na kraju nemate ništa. A kada vi kupite svoju nekretninu kada ulažete u svoju nekretninu vi i u stare dane imate svoju neku nekretninu, imate neki kapital to je jedna štednja za cijeli život.",
+   "trajanje": 25.4,
+   "agenti": [
+    [
+     "sabor_buka_opus1",
+     "K5"
+    ],
+    [
+     "sabor_buka_opus2",
+     "K6"
+    ],
+    [
+     "sabor_opus1",
+     "K5"
+    ],
+    [
+     "sabor_opus2",
+     "K6"
+    ]
+   ]
+  },
+  {
+   "stavka": "S17",
+   "ocjena": 6,
+   "razlog": "Odlično udarno pitanje i primjer (200 kuna poreza naspram oproštenih milijuna), ali na kraju započinje novu, nezavršenu misao o komparativnim zakonima.",
+   "kljuc": "354-423",
+   "tekst": "Kako je moguće da u ovoj državi imamo paralelni sustav. Jedan sustav pravni za neke i fiskalni neki za druge. To je sve umreženo, uvezano ta pitanja npr. čovjek nije platio 200 kuna poreza zatvara se, a imate gore u Rijeci gospodina koji 500 ljudi, 50 svojih ustvari pajdi oprašta milijunske dugove itd., itd. Po tome šta je problem, studira li iko ovdje komparativne zakone iz drugih zemalja, jednostavne zakone.",
+   "trajanje": 32.4,
+   "agenti": [
+    [
+     "sabor_buka_opus1",
+     "K2"
+    ],
+    [
+     "sabor_opus2",
+     "K2"
+    ]
+   ]
+  },
+  {
+   "stavka": "S18",
+   "ocjena": 3,
+   "razlog": "Ne zna se s kim je sukob ni što se događa „na granici”, pa bez ostatka rasprave gledatelj ne razumije o čemu je riječ.",
+   "kljuc": "2421-2471",
+   "tekst": "Naravno nećemo oko za oko, zub za zub, međutim moramo pokazati svoj stav, ali imamo načina da odgovorimo i to sigurno. To je pritisak što će se sada raditi na granici, to je ružno neprihvatljivo, a kažem možemo i mi odgovoriti. Ali Sabor i Vlada moraju uskladiti plan rješavanja ovih problema.",
+   "trajanje": 23.1,
+   "agenti": [
+    [
+     "sabor_buka_opus2",
+     "K5"
+    ]
+   ]
+  },
+  {
+   "stavka": "S19",
+   "ocjena": 6,
+   "razlog": "Važna i emotivna tema (lijek za bolesnu djecu nije dostupan) s čistim početkom i krajem, ali uvod o kolegici i povjerenstvima je spor, a poanta stiže tek na kraju.",
+   "kljuc": "1749-1841",
+   "tekst": "Evo iako je kolegica govorila neki dan na ovu temu, ja ću danas opet ponoviti zato jer od tada pa do danas za obitelji oboljele djece odnosno za samu djecu nije se ništa promijenilo osim u segmentu da zasjeda još jedan od famoznih povjerenstva Vlade RH koje treba ili donijeti rješenje ili ne donijeti rješenje, ali u svakom slučaju ta povjerenstva ne donose apsolutno ništa brzo. A ono što se sad trenutno sad očekuje je jedno određena brzina. Naime, govorim vezano za aktualni problem za lijek Dinutuximab koji nije dostupno našim hrvatskim pacijentima.",
+   "trajanje": 42.0,
+   "agenti": [
+    [
+     "sabor_buka_opus1",
+     "K4"
+    ],
+    [
+     "sabor_buka_opus2",
+     "K8"
+    ],
+    [
+     "sabor_opus2",
+     "K9"
+    ]
+   ]
+  },
+  {
+   "stavka": "S20",
+   "ocjena": 8,
+   "razlog": "Udarno pitanje odmah na početku, jasan kontrast (200 kuna poreza naspram oproštenih milijunskih dugova) i završava na vrhuncu, ne ulazeći u novu temu.",
+   "kljuc": "354-407",
+   "tekst": "Kako je moguće da u ovoj državi imamo paralelni sustav. Jedan sustav pravni za neke i fiskalni neki za druge. To je sve umreženo, uvezano ta pitanja npr. čovjek nije platio 200 kuna poreza zatvara se, a imate gore u Rijeci gospodina koji 500 ljudi, 50 svojih ustvari pajdi oprašta milijunske dugove itd., itd.",
+   "trajanje": 24.7,
+   "agenti": [
+    [
+     "sabor_buka_opus2",
+     "K9"
+    ],
+    [
+     "sabor_opus1",
+     "K2"
+    ]
+   ]
+  }
+ ]
+}
