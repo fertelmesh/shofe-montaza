@@ -16,3 +16,10 @@ ocijenjeni isječci (s tekstom transkripta) dvaju zasebnih agenata (Claude Opus 
 `sudac_sabor_sudac1.json` i `sudac_sabor_sudac2.json` — ocjene dvaju slijepih sudaca (Claude Opus 5.5,
 `tests/sudac_isjecaka.py`, sjeme 23 i 7) s tekstom zapisnika u rasponu svakog isječka. Sve se dijeli pod istom
 licencom (CC BY-SA 4.0) i nije dio Shofea. ODLUKE.md 2026-12-19 M23.2.
+
+**M23.3 (titl isječaka nakon Claudea):** `titl_m23_3/skup_buka.json` i `titl_m23_3/skup_tisina.json` — za 8
+isječaka koje su agenti M23.2 ocijenili ≥ 7 (isti trenuci i na snimci bez buke, `paket_sabor.json.gz`): riječi
+transkripta oko isječka, odsječci iz plan.py, retci transcript.txt, titl kako ga render složi i tekst zapisnika u
+rasponu isječka (`tests/titl_isjecaka.py pripremi`). `titl_m23_3/ispravci_{buka,tisina}_opus{1,2}.json` —
+ispravci teksta četiriju zasebnih agenata (Claude Opus 5.5) po koraku 7 SKILL.md (Shofe 0.99.74). Sve se dijeli
+pod istom licencom (CC BY-SA 4.0) i nije dio Shofea. ODLUKE.md 2026-12-19 M23.3.
