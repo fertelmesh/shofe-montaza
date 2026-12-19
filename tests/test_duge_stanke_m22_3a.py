@@ -171,3 +171,47 @@ def test_cli_i_workflow(lazni_fleurs, tmp_path):  # noqa: F811
     assert "duge_stanke:" in wf and "DUGE_STANKE: ${{ inputs.duge_stanke || '0' }}" in wf
     assert wf.count('--duge-stanke "$DUGE_STANKE"') == 2
     assert "inputs.duge_stanke || ''" in wf.split("concurrency:")[1].split("jobs:")[0]
+
+
+# --- pravi whisper + Parakeet, run 50442142213 (0.99.73, buka 10 dB, duge stanke 0,4) ---------------------------
+
+PAKETI = ROOT / "tests" / "fixtures" / "pokusaji_buka" / "m22_3a"
+
+
+@pytest.fixture(scope="module", params=["tisina", "buka10"])
+def pravi(request, tmp_path_factory):
+    rad = tmp_path_factory.mktemp(request.param)
+    radovi = mj.uvoz(PAKETI / f"paket_{request.param}.json.gz", rad)
+    return request.param, [mj.ponovi_plan(r, ispis=TIHO) for r in sorted(radovi)]
+
+
+def test_pravi_whisper_stanke_bez_izmisljotina_i_izrezane(pravi):
+    ime, rez = pravi
+    u = mj.stanke_ukupno(rez)
+    assert u["stanki"] == 19 and 150 <= u["sekundi"] <= 152
+    assert u["rijeci"] == 0 and u["u_titlu"] == 0
+    assert u["najvise_ostalo_s"] <= 0.25 and u["prolazi"]
+
+
+def test_pravi_whisper_pokusaji_uz_duge_stanke(pravi):
+    ime, rez = pravi
+    u = mj.ukupno(rez)
+    assert (u["izbaceno"], u["pokusaja"], u["krivo"], u["zadrzanih"], u["okrnjeno"]) == (50, 50, 0, 62, 0)
+
+
+def test_pravi_paketi_isti_reelovi_kao_bez_dugih_stanki():
+    """Iste misli i pokušaji kao paket M22.2a (sjeme 11 / 29) — duge stanke ne mijenjaju scenarij."""
+    import gzip
+    novi = json.loads(gzip.decompress((PAKETI / "paket_buka10.json.gz").read_bytes()))
+    stari = json.loads(gzip.decompress((ROOT / "tests" / "fixtures" / "pokusaji_buka" / "m22_2" /
+                                        "paket_buka10_epyc.json.gz").read_bytes()))
+    assert sorted(novi) == sorted(stari)
+    for ime in novi:
+        a = [(u["misao"], u["uloga"], u["datoteka"], u["udio"]) for u in stari[ime]["referenca"]["uzimanja"]]
+        b = [(u["misao"], u["uloga"], u["datoteka"], u["udio"]) for u in novi[ime]["referenca"]["uzimanja"]]
+        assert a == b
+        assert novi[ime]["referenca"]["duge_udio"] == 0.4 and "duge_stanke" not in stari[ime]["referenca"]
+        # ni Parakeet ne čuje ništa u stankama
+        dw = (novi[ime].get("drugi") or {}).get("words") or []
+        for st in novi[ime]["referenca"]["duge_stanke"]:
+            assert not [w for w in dw if st["s"] + 0.3 <= (w["s"] + w["e"]) / 2 <= st["e"] - 0.3]
