@@ -1,5 +1,6 @@
 """M23.3: titl isječaka iz epizode iz auta nakon Claudeova koraka 7 (tests/titl_isjecaka.py)."""
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -208,9 +209,20 @@ def test_pripremi_iz_paketa_isto(ime, paket):
     s = ti.pripremi(paket, OCJENE)
     f = _skup(ime)
     assert list(s["isjecci"]) == list(f["isjecci"])
+    bez_broja = lambda x: re.sub(r"#\d+", "#", x)   # noqa: E731
     for k, c in s["isjecci"].items():
-        for polje in ("od", "do", "referenca", "transcript_txt", "titl", "rijeci"):
+        # M23.4a (0.99.75): u A3 „najmu stana.” više nije lažni ponovljeni pokušaj → titl drukčiji, a od A3 dalje
+        # jedan odsječak manje (brojevi odsječaka i indeksi `rijeci` pomaknuti; isti tekst)
+        for polje in ("od", "do", "referenca"):
             assert c[polje] == f["isjecci"][k][polje], (k, polje)
+        if k in ("A1", "A2"):
+            assert c["rijeci"] == f["isjecci"][k]["rijeci"]
+        if k != "A3":
+            assert c["titl"] == f["isjecci"][k]["titl"], k
+            assert bez_broja(c["transcript_txt"]) == bez_broja(f["isjecci"][k]["transcript_txt"]), k
+    a3 = s["isjecci"]["A3"]
+    assert "nego Najam" not in a3["titl"] and "najmu stana. Najam stana je" in a3["titl"]
+    assert " X " not in a3["transcript_txt"]
 
 
 def test_izvor_licenca():
