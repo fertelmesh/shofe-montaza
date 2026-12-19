@@ -142,7 +142,9 @@ def test_pripremi_sve_istodobno(monkeypatch, tmp_path):
     rez = grafika.pripremi_sve(tmp_path, gs, 270, 480, 30, ispis=True)
     s = time.perf_counter() - t
     assert set(rez) == {f"E{i}" for i in range(1, 7)}                   # E9 (tekst iza osobe) ide kroz osoba.py
-    assert najvise[0] == 3 and s < 0.3 * 6 * 0.75                        # 6 × 0,3 s jedna po jedna
+    # 6 × 0,3 s jedna po jedna = 1,8 s; tri istodobno ~0,6 s. Granica 0,9 × 1,8 = 1,62 s: zauzeti Windows runner
+    # imao je 1,40 s (PR #296, granica 0,75 × 1,8 = 1,35 s bila je preuska), a serijski bi i dalje pao
+    assert najvise[0] == 3 and s < 0.3 * 6 * 0.9
     assert {m for m, _ in mjesta} == {0, 1, 2}
     assert isinstance(rez["E3"], grafika.Greska) and rez["E1"] == (tmp_path / "E1.mov", True)
     assert rez["E5"][1] is False
