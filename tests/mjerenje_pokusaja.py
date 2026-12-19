@@ -670,6 +670,22 @@ def tablica_drugih(zapisi):
     return redci
 
 
+def stroj():
+    """M22.2: procesor i broj jezgri stroja koji je prepisivao (whisper u buci nije isti iz pokretanja u
+    pokretanje; usporedba po procesoru). Linux: /proc/cpuinfo „model name”, inače platform.processor()."""
+    import platform
+    model = ""
+    try:
+        for red in Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace").splitlines():
+            if red.lower().startswith("model name"):
+                model = red.split(":", 1)[1].strip()
+                break
+    except OSError:
+        pass
+    return {"procesor": " ".join((model or platform.processor() or "?").split()), "jezgri": os.cpu_count(),
+            "sustav": platform.system()}
+
+
 def izvoz(radovi, izlaz):
     """Sažeti paket (gzip JSON) za plan.py bez whispera: {ime: {referenca, words: [[w, s, e, p]], drugi?}}.
     CI ga ispiše u log kao base64 (artefakti se iz agentova okruženja ne mogu skinuti)."""
@@ -690,7 +706,11 @@ def izvoz(radovi, izlaz):
                                     **({"izmisljotine": ob["izmisljotine"]} if ob.get("izmisljotine") else {}),
                                     # M20.2b: put „govor u buci” (filtar + VAD na očišćenom) vidljiv i u paketu
                                     **({"put_u_buci": put_u_buci(tr)} if put_u_buci(tr) else {}),
-                                    **({"drugi_rupe": ob["drugi_rupe"]} if ob.get("drugi_rupe") else {})},
+                                    **({"drugi_rupe": ob["drugi_rupe"]} if ob.get("drugi_rupe") else {}),
+                                    # M22.2: što je drugi slušatelj zamijenio (petlje, YouTube izmišljotine)
+                                    **({k: ob[k] for k in ("drugi_petlje", "drugi_izmisljotine") if ob.get(k)})},
+                         # M22.2: whisper nije isti na svakom procesoru → stroj na kojem je prepisano ide u paket
+                         "stroj": stroj(),
                          # M20.3a: riječ iz stanke whispera koju je čuo samo Parakeet nosi i izvor (5. polje)
                          "words": [[w["w"], w["s"], w["e"], w.get("p", 1.0), *([w["izvor"]] if w.get("izvor") else [])]
                                    for w in tr.get("words") or []]}
@@ -743,6 +763,8 @@ def uvoz(paket, rad):
         words = [{"w": x[0], "s": x[1], "e": x[2], "p": x[3], **({"izvor": x[4]} if len(x) > 4 else {})}
                  for x in d["words"]]
         tr = {"language": d.get("language"), "words": words, "obrada": d.get("obrada") or {}}
+        if d.get("stroj"):
+            tr["stroj"] = d["stroj"]
         if d.get("drugi"):
             tr["drugi"] = d["drugi"]
             tr["words"] = petlje_kao_proizvod(tr)

@@ -21,7 +21,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45   # serijski je skup na Windowsu trajao ~46 min; usporedno (M7.3b3) bitno kraće
+    timeout-minutes: 60   # Windows usporedno 27–43 min (prosinac 2026); sporiji runner je #295 prekinuo na 43 min s 2211 zelenih i 0 palih
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
