@@ -113,6 +113,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
+      # M22.2: whisper u buci nije isti iz pokretanja u pokretanje — procesor runnera u sažetku (i u paketu)
+      - name: Stroj
+        run: echo "Stroj: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | xargs), $(nproc) jezgri" | tee -a "$GITHUB_STEP_SUMMARY"
       - run: python -m pip install -r requirements-dev.txt -r requirements.txt
       # isti ključ kao mjerenje.yml (FLEURS hr test, ~0,5 GB) i whisper (turbo)
       - uses: actions/cache@v5
