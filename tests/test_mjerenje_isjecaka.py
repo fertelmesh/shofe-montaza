@@ -126,7 +126,7 @@ def test_napravi_s_laznim_izvorom(tmp_path, monkeypatch):
 
 def test_ref_rijeci():
     rr = mi.ref_rijeci(_ref())
-    assert rr[0] == {"w": "gospodine", "govor": 0, "rec": 0, "poc": True, "kraj": False, "poc_govora": True,
+    assert rr[0] == {"w": "gospodine", "t": "Gospodine", "govor": 0, "rec": 0, "poc": True, "kraj": False, "poc_govora": True,
                      "obracanje": True}
     assert rr[5]["kraj"] and rr[5]["w"] == "energiji"
     assert rr[6]["poc"] and not rr[6]["poc_govora"]

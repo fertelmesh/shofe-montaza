@@ -35,6 +35,12 @@ pravila, i koji od njih počinju bez konteksta („U tom smislu", „ovog izvje�
   python tests/mjerenje_isjecaka.py agent RAD/g1 MAPA            mapa za agenta: skill + epizoda + ZADATAK.md
   python tests/mjerenje_isjecaka.py spremi MAPA --ime opus1 --model "Claude Opus 5.5" [--izlaz DAT]
   python tests/mjerenje_isjecaka.py ukus RAD/g1 OCJENE.json [OCJENE.json ...] [--json DAT]
+
+M23.1 — ista snimka u buci auta (isjecci.yml ulaz `buka`, tests/make_buka_auta.py napravi): pravila bez tema i s
+temama iz reference (granice govora, kao Claude u koraku 1) u buci prema tišini, udio riječi poravnatih s referencom,
+WER cijele snimke i unutar svakog prijedloga, i koji prijedlozi su se u buci pomaknuli ili nestali i zašto
+(ispuštena riječ na granici, druga interpunkcija, druga stanka — inače heuristika izabrala drugo).
+  python tests/mjerenje_isjecaka.py usporedi RAD/sabor_buka10 PAKET_ILI_RAD_TIŠINE [--json DAT]
 """
 import argparse
 import difflib
@@ -133,7 +139,7 @@ def ref_rijeci(ref):
             sve = [x for q in ref["recenice"] if q["govor"] == r["govor"] for x in str(q["t"]).split() if fold(x)]
             obr = duljina_obracanja(sve)
         for k, x in enumerate(sirove):
-            out.append({"w": fold(x), "govor": r["govor"], "rec": ri, "poc": k == 0 or (obr > 0 and k == obr),
+            out.append({"w": fold(x), "t": x, "govor": r["govor"], "rec": ri, "poc": k == 0 or (obr > 0 and k == obr),
                         "kraj": k == len(sirove) - 1, "poc_govora": k == 0 and r["govor"] != prosli_govor,
                         "obracanje": k < obr})
         obr = max(0, obr - len(sirove))
@@ -144,14 +150,39 @@ def ref_rijeci(ref):
 
 def poravnaj(words, rr):
     """Indeks riječi reference za svaku riječ transkripta (None = nije poravnata)."""
+    return poravnaj_i_wer(words, rr)[0]
+
+
+def poravnaj_i_wer(words, rr):
+    """(mapa kao `poravnaj`, WER cijele snimke iz istog poravnanja). WER iz difflibovih operacija (zamjena =
+    veća od dvije strane, brisanje, umetanje) je gornja granica pravog (Levenshtein) — na 3000+ riječi pravi je
+    prespor za testove, a za usporedbu buke i tišine na istoj snimci dovoljan."""
     hyp = [fold(w["w"]) for w in words]
     m = difflib.SequenceMatcher(None, hyp, [x["w"] for x in rr], autojunk=False)
     mapa = [None] * len(words)
+    gresaka = 0
     for op, i1, i2, j1, j2 in m.get_opcodes():
         if op == "equal" or (op == "replace" and i2 - i1 == j2 - j1):
             for k in range(i2 - i1):
                 mapa[i1 + k] = j1 + k
-    return mapa
+        if op == "replace":
+            gresaka += max(sum(1 for x in hyp[i1:i2] if x), j2 - j1)
+        elif op == "delete":
+            gresaka += sum(1 for x in hyp[i1:i2] if x)
+        elif op == "insert":
+            gresaka += j2 - j1
+    return mapa, round(gresaka / max(len(rr), 1), 3)
+
+
+def udaljenost(ref, hyp):
+    """Levenshtein na riječima (za kratke raspone: jedan prijedlog)."""
+    pret = list(range(len(hyp) + 1))
+    for i, r in enumerate(ref, 1):
+        cur = [i] + [0] * len(hyp)
+        for j, h in enumerate(hyp, 1):
+            cur[j] = min(pret[j] + 1, cur[j - 1] + 1, pret[j - 1] + (r != h))
+        pret = cur
+    return pret[-1]
 
 
 def _granica(mapa, a, b, smjer, rr=None):
@@ -208,6 +239,11 @@ def ocijeni_isjecak(c, words, mapa, rr, ostali=()):
         pogreske += ["pocetak", "kraj"]
     else:
         A, B = rr[min(ra, len(rr) - 1)], rr[min(rb, len(rr) - 1)]
+        # M23.1: raspon reference (za usporedbu buke i tišine) i WER unutar prijedloga
+        ref_w = [x["w"] for x in rr[ra:rb + 1]]
+        hyp_w = [fold(words[i]["w"]) for i in range(a, b + 1) if fold(words[i]["w"])]
+        out["ref"] = [ra, rb]
+        out["wer"] = round(udaljenost(ref_w, hyp_w) / max(len(ref_w), 1), 3)
         out.update({"govor_od": A["govor"], "govor_do": B["govor"], "poc_govora": A["poc_govora"],
                     "kraj_govora": rb + 1 >= len(rr) or rr[rb + 1]["govor"] != B["govor"],
                     "recenica": [A["rec"], B["rec"]]})
@@ -249,7 +285,7 @@ def ocijeni_isjecak(c, words, mapa, rr, ostali=()):
 
 def ocijeni(isjecci, words, ref):
     rr = ref_rijeci(ref)
-    mapa = poravnaj(words, rr)
+    mapa, wer = poravnaj_i_wer(words, rr)
     govor = [c for c in isjecci if c.get("vrsta") != "pjesma"]
     rez = [ocijeni_isjecak(c, words, mapa, rr, govor) for c in govor]
     n = len(rez)
@@ -259,7 +295,8 @@ def ocijeni(isjecci, words, ref):
     gov = ref.get("govori") or []
     return {"isjecaka": n, "objavljivo": ok, "na_10": round(10 * ok / n, 1) if n else 0.0,
             "prolazi": n > 0 and 10 * ok / n >= CILJ, "po_pravilu": po,
-            "poravnato_rijeci": round(pokriveno, 3),
+            "poravnato_rijeci": round(pokriveno, 3), "wer_rijeci": wer,
+            "pokriveno_reference": round(len({m for m in mapa if m is not None}) / max(len(rr), 1), 3),
             "govora": len(gov), "govora_20_60": sum(MIN_S <= g["e"] - g["s"] <= MAX_S + 10 for g in gov),
             "recenica": len(ref.get("recenice") or []), "isjecci": rez}
 
@@ -572,6 +609,12 @@ def spremi_agenta(mapa, ime, model, izlaz=None, rad=None):
 
 def heuristika_s_trenucima(rad, ocjene, broj=10, ispis=print):
     """isjecci.py predlozi na istom transkriptu s agentovim `teme`/`trenuci` → pravila (kao M12.1a)."""
+    return predlozi_na_kopiji(rad, ocjene.get("teme") or [], ocjene.get("trenuci") or [], broj)
+
+
+def predlozi_na_kopiji(rad, teme=None, trenuci=None, broj=10):
+    """isjecci.py predlozi + ocjena na kopiji rada (izvorni rad se ne mijenja) s ovim `teme` / `trenuci` u
+    analiza.json (None = bez njih) → zapis kao `ocijeni_rad`."""
     import tempfile
     rad = Path(rad)
     with tempfile.TemporaryDirectory() as tmp:
@@ -579,8 +622,14 @@ def heuristika_s_trenucima(rad, ocjene, broj=10, ispis=print):
         (kopija / "projekt").mkdir(parents=True)
         shutil.copy(rad / "referenca.json", kopija / "referenca.json")
         shutil.copy(rad / "projekt" / "transcript.json", kopija / "projekt" / "transcript.json")
-        an = json.loads((rad / "projekt" / "analiza.json").read_text(encoding="utf-8"))
-        an["teme"], an["trenuci"] = ocjene.get("teme") or [], ocjene.get("trenuci") or []
+        ap = rad / "projekt" / "analiza.json"
+        an = json.loads(ap.read_text(encoding="utf-8")) if ap.exists() else {}
+        an.pop("teme", None)
+        an.pop("trenuci", None)
+        if teme:
+            an["teme"] = teme
+        if trenuci:
+            an["trenuci"] = trenuci
         (kopija / "projekt" / "analiza.json").write_text(json.dumps(an, ensure_ascii=False), encoding="utf-8")
         predlozi(kopija, broj, ispis=lambda *a, **k: None)
         return ocijeni_rad(kopija, ispis=lambda *a, **k: None)
@@ -629,6 +678,263 @@ def tablica_ukusa(zapisi):
     return "\n".join(L)
 
 
+# --- M23.1: ista snimka u buci auta prema tišini -------------------------------------------------------------
+
+POMAK_ISTI = DRUKCIJE   # granica pomaknuta za ≤ toliko riječi reference = isti isječak
+KRAJ_RECENICE = re.compile(r"[.!?…][\"'”“»)]*$")
+RAZLOZI = (("ispustena", "ispuštena / krivo čuta riječ na granici"), ("interpunkcija", "druga interpunkcija na granici"),
+           ("stanka", "druga stanka na granici"), ("odabir", "granica ista, heuristika izabrala drugo"))
+
+
+def teme_iz_reference(ref):
+    """Teme na granicama govora (kao što ih Claude napiše u koraku 1: jedan govor = jedna tema)."""
+    return [{"od": g["s"], "do": g["e"], "naslov": f"Govor {i}"} for i, g in enumerate(ref.get("govori") or [])]
+
+
+def _ucitaj_rad(rad):
+    rad = Path(rad)
+    ref = json.loads((rad / "referenca.json").read_text(encoding="utf-8"))
+    words = json.loads((rad / "projekt" / "transcript.json").read_text(encoding="utf-8")).get("words") or []
+    return stanje(ref, words)
+
+
+def stanje(ref, words):
+    """Transkript poravnat s referencom: {ref, words, rr, mapa, natrag (riječ reference → prva riječ transkripta),
+    wer}."""
+    rr = ref_rijeci(ref)
+    mapa, wer = poravnaj_i_wer(words, rr)
+    natrag = {}
+    for i, m in enumerate(mapa):
+        if m is not None:
+            natrag.setdefault(m, i)
+    return {"ref": ref, "words": words, "rr": rr, "mapa": mapa, "natrag": natrag, "wer": wer}
+
+
+def _na_granici(j, T, B, prag=None):
+    """Zašto bi granica ispred riječi reference `j` mogla biti različita u buci (B) i tišini (T): riječ `j` ili ona
+    prije nje nije poravnata u jednom od transkripata (ispuštena / krivo čuta), riječ ispred granice ima drugu
+    interpunkciju (kraj rečenice), ili je stanka ispred `j` druge vrste (preko / ispod PAUZA_GRANICA) ili se
+    razlikuje ≥ 0,5 s. → razlog ili None."""
+    prag = 1.0 if prag is None else prag
+    if j <= 0 or j >= len(T["rr"]):
+        return None
+    it, ib = T["natrag"].get(j), B["natrag"].get(j)
+    pt, pb = T["natrag"].get(j - 1), B["natrag"].get(j - 1)
+    if it is None or ib is None or pt is None or pb is None:
+        return "ispustena"
+    kt = bool(KRAJ_RECENICE.search(T["words"][it - 1]["w"])) if it > 0 else True
+    kb = bool(KRAJ_RECENICE.search(B["words"][ib - 1]["w"])) if ib > 0 else True
+    if kt != kb:
+        return "interpunkcija"
+    st = T["words"][it]["s"] - T["words"][it - 1]["e"] if it > 0 else 99.0
+    sb = B["words"][ib]["s"] - B["words"][ib - 1]["e"] if ib > 0 else 99.0
+    if (st >= prag) != (sb >= prag) or abs(st - sb) >= 0.5:
+        return "stanka"
+    return None
+
+
+def tocke(X):
+    """Kraj rečenice u transkriptu prema referenci (riječi poravnate s njom): točnih, lažnih (točka / upitnik usred
+    rečenice reference — isječak tamo može početi ili završiti) i propuštenih (kraj rečenice bez točke)."""
+    out = {"tocnih": 0, "laznih": 0, "propustenih": 0}
+    for i, j in enumerate(X["mapa"]):
+        if j is None:
+            continue
+        tocka, kraj = bool(KRAJ_RECENICE.search(X["words"][i]["w"])), X["rr"][j]["kraj"]
+        if tocka:
+            out["tocnih" if kraj else "laznih"] += 1
+        elif kraj:
+            out["propustenih"] += 1
+    return out
+
+
+def wer_po_govorima(ref, words, rub=0.3):
+    """Pravi WER (Levenshtein) zbrojen po govorima reference: riječ transkripta pripada govoru u koji pada njezina
+    sredina (± `rub` s). Točniji od difflibova za cijelu snimku; None ako govori nemaju vremena."""
+    gov = [g for g in ref.get("govori") or [] if "s" in g and "e" in g]
+    if not gov:
+        return None
+    ukupno = gresaka = 0
+    for g in gov:
+        rw = [fold(x) for x in str(g.get("tekst") or "").split() if fold(x)]
+        hw = [fold(w["w"]) for w in words if g["s"] - rub <= (w["s"] + w["e"]) / 2 <= g["e"] + rub and fold(w["w"])]
+        ukupno += len(rw)
+        gresaka += udaljenost(rw, hw)
+    return round(gresaka / max(ukupno, 1), 3)
+
+
+def _ref_tekst(rr, a, b, n=6):
+    return " ".join(x.get("t") or x["w"] for x in rr[a:min(b, a + n - 1) + 1])
+
+
+def parovi(tisina, buka, T, B):
+    """Prijedlozi tišine i buke spareni po rasponu reference (najveće preklapanje) → [{status, …}].
+    status: isti (obje granice ≤ POMAK_ISTI riječi), pomaknut, nestao (samo u tišini), novi (samo u buci)."""
+    def raspon(r):
+        return tuple(r["ref"]) if r.get("ref") else None
+    tt = [r for r in tisina["isjecci"] if raspon(r)]
+    bb = [r for r in buka["isjecci"] if raspon(r)]
+    upareni, out = set(), []
+    for t in tt:
+        a, b = raspon(t)
+        najbolji, prek = None, 0
+        for k, x in enumerate(bb):
+            if k in upareni:
+                continue
+            c, d = raspon(x)
+            o = min(b, d) - max(a, c) + 1
+            if o > prek:
+                najbolji, prek = k, o
+        z = {"tisina": t["id"], "ref_tisina": [a, b], "tekst": _ref_tekst(T["rr"], a, b),
+             "objavljivo_tisina": t["objavljivo"], "pogreske_tisina": t["pogreske"], "wer_tisina": t.get("wer")}
+        if najbolji is None:
+            z.update({"status": "nestao", "razlozi": [], "buka": None})
+            out.append(z)
+            continue
+        upareni.add(najbolji)
+        x = bb[najbolji]
+        c, d = raspon(x)
+        razlozi = []
+        for jt, jb in ((a, c), (b + 1, d + 1)):
+            if abs(jt - jb) > POMAK_ISTI:
+                r = _na_granici(jt, T, B) or _na_granici(jb, T, B) or "odabir"
+                razlozi.append(r)
+        z.update({"buka": x["id"], "ref_buka": [c, d], "pomak": [c - a, d - b],
+                  "status": "isti" if not razlozi else "pomaknut", "razlozi": razlozi,
+                  "objavljivo_buka": x["objavljivo"], "pogreske_buka": x["pogreske"], "wer_buka": x.get("wer")})
+        out.append(z)
+    for k, x in enumerate(bb):
+        if k not in upareni:
+            c, d = raspon(x)
+            out.append({"status": "novi", "tisina": None, "buka": x["id"], "ref_buka": [c, d],
+                        "tekst": _ref_tekst(B["rr"], c, d), "objavljivo_buka": x["objavljivo"],
+                        "pogreske_buka": x["pogreske"], "wer_buka": x.get("wer"), "razlozi": []})
+    return out
+
+
+def _rad_tisine(izvor, ime, tmp):
+    """Rad tišine: mapa rada ili paket (.json.gz; uzme se rad istog imena kao buka bez „_buka…", inače jedini)."""
+    izvor = Path(izvor)
+    if izvor.is_dir():
+        return izvor
+    radovi = uvoz(izvor, tmp)
+    osnova = re.sub(r"_buka[-\d.,]*$", "", ime)
+    for r in radovi:
+        if r.name == osnova:
+            return r
+    if len(radovi) == 1:
+        return radovi[0]
+    raise SystemExit(f"GREŠKA: u {izvor} nema rada „{osnova}” ({', '.join(r.name for r in radovi)})")
+
+
+def usporedi(rad_buka, tisina, broj=10, ispis=print):
+    """Ista snimka u buci auta prema tišini (M23.1): pravila bez tema i s temama iz reference, poravnanje i WER,
+    prijedlozi spareni po referenci (isti / pomaknut / nestao / novi) i zašto. Radovi se ne mijenjaju."""
+    import tempfile
+    rad_buka = Path(rad_buka)
+    with tempfile.TemporaryDirectory() as tmp:
+        rad_t = _rad_tisine(tisina, rad_buka.name, Path(tmp))
+        T, B = _ucitaj_rad(rad_t), _ucitaj_rad(rad_buka)
+        idt = [g.get("id") for g in T["ref"].get("govori") or []]
+        idb = [g.get("id") for g in B["ref"].get("govori") or []]
+        if idt != idb or [x["w"] for x in T["rr"]] != [x["w"] for x in B["rr"]]:
+            raise SystemExit(f"GREŠKA: {rad_t.name} i {rad_buka.name} nisu ista snimka (govori / tekst reference)")
+        teme = teme_iz_reference(T["ref"])
+        out = {"buka": B["ref"].get("buka") or {}, "ime_buka": rad_buka.name, "ime_tisina": rad_t.name,
+               "motor_buka": ((json.loads((rad_buka / "projekt" / "transcript.json").read_text(encoding="utf-8"))
+                               .get("obrada") or {}).get("motor")),
+               "varijante": {}}
+        for var, tm in (("bez_tema", None), ("s_temama", teme)):
+            zt = predlozi_na_kopiji(rad_t, tm, None, broj)
+            zb = predlozi_na_kopiji(rad_buka, tm, None, broj)
+            pp = parovi(zt, zb, T, B)
+            out["varijante"][var] = {"tisina": zt, "buka": zb, "parovi": pp}
+        z0 = out["varijante"]["bez_tema"]
+        for k, X, z in (("tisina_rijeci", T, z0["tisina"]), ("buka_rijeci", B, z0["buka"])):
+            out[k] = {"poravnato": z["poravnato_rijeci"], "wer": z["wer_rijeci"],
+                      "pokriveno_reference": z["pokriveno_reference"],
+                      "wer_po_govorima": wer_po_govorima(X["ref"], X["words"]), "tocke": tocke(X)}
+    for var, v in out["varijante"].items():
+        st = {k: sum(p["status"] == k for p in v["parovi"]) for k in ("isti", "pomaknut", "nestao", "novi")}
+        v["statusi"] = st
+        v["razlozi"] = {k: sum(k in p["razlozi"] for p in v["parovi"]) for k, _ in RAZLOZI}
+        ispis(f"{var}: tišina {v['tisina']['objavljivo']} / {v['tisina']['isjecaka']}, buka "
+              f"{v['buka']['objavljivo']} / {v['buka']['isjecaka']} po pravilima; isti {st['isti']}, pomaknut "
+              f"{st['pomaknut']}, nestao {st['nestao']}, novi {st['novi']}", flush=True)
+    return out
+
+
+def _medijan(xs):
+    xs = sorted(x for x in xs if x is not None)
+    if not xs:
+        return None
+    n = len(xs)
+    return xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2
+
+
+def _pc(x):
+    return "—" if x is None else f"{100 * x:.0f} %"
+
+
+def _pc1(x):
+    return "—" if x is None else f"{100 * x:.1f} %".replace(".", ",")
+
+
+def tablica_usporedbe(u):
+    b = u.get("buka") or {}
+    snr = b.get("snr_govorni_pojas_db", b.get("snr_db"))
+    naslov = f"buka {snr:g} dB" if isinstance(snr, (int, float)) else "buka"
+    V = u["varijante"]
+    L = [f"## Isječci u buci auta prema tišini (M23.1): {u['ime_buka']} prema {u['ime_tisina']}", "",
+         f"Buka: {b.get('izvor_buke') or '?'}, SNR u govornom pojasu {snr} dB; motor {u.get('motor_buka') or '?'}. "
+         "Teme iz reference = granice govora (kao Claude u koraku 1).", "",
+         f"| | tišina | {naslov} |", "|---|---|---|",
+         f"| riječi transkripta poravnate s referencom | {_pc(u['tisina_rijeci']['poravnato'])} | "
+         f"{_pc(u['buka_rijeci']['poravnato'])} |",
+         f"| riječi reference pokrivene | {_pc(u['tisina_rijeci']['pokriveno_reference'])} | "
+         f"{_pc(u['buka_rijeci']['pokriveno_reference'])} |",
+         f"| WER po govorima (Levenshtein) | {_pc1(u['tisina_rijeci'].get('wer_po_govorima'))} | "
+         f"{_pc1(u['buka_rijeci'].get('wer_po_govorima'))} |",
+         f"| WER cijele snimke (difflib, gornja granica) | {_pc(u['tisina_rijeci']['wer'])} | "
+         f"{_pc(u['buka_rijeci']['wer'])} |"]
+    tt, tb = u["tisina_rijeci"].get("tocke"), u["buka_rijeci"].get("tocke")
+    if tt and tb:
+        L += [f"| kraj rečenice: točnih / lažnih (usred rečenice) / propuštenih | {tt['tocnih']} / {tt['laznih']} / "
+              f"{tt['propustenih']} | {tb['tocnih']} / {tb['laznih']} / {tb['propustenih']} |"]
+    for var, opis in (("bez_tema", "bez tema"), ("s_temama", "s temama iz reference")):
+        v = V[var]
+        L.append(f"| WER unutar prijedloga, medijan ({opis}) | "
+                 f"{_pc(_medijan(r.get('wer') for r in v['tisina']['isjecci']))} | "
+                 f"{_pc(_medijan(r.get('wer') for r in v['buka']['isjecci']))} |")
+    for var, opis in (("bez_tema", "bez tema"), ("s_temama", "s temama iz reference")):
+        v = V[var]
+        L.append(f"| **objavljivo po pravilima, {opis}** | {v['tisina']['objavljivo']} / {v['tisina']['isjecaka']} | "
+                 f"**{v['buka']['objavljivo']} / {v['buka']['isjecaka']}** |")
+    L += ["", "| zašto ne bi objavio bez izmjena | tišina bez tema | buka bez tema | tišina s temama | buka s temama |",
+          "|---|---|---|---|---|"]
+    for k, opis in PRAVILA:
+        L.append(f"| {opis} | {V['bez_tema']['tisina']['po_pravilu'][k]} | {V['bez_tema']['buka']['po_pravilu'][k]} | "
+                 f"{V['s_temama']['tisina']['po_pravilu'][k]} | {V['s_temama']['buka']['po_pravilu'][k]} |")
+    for var, opis in (("bez_tema", "bez tema"), ("s_temama", "s temama iz reference")):
+        v = V[var]
+        st, rz = v["statusi"], v["razlozi"]
+        L += ["", f"### Prijedlozi {opis}: isti {st['isti']}, pomaknut {st['pomaknut']}, nestao {st['nestao']}, "
+                  f"novi {st['novi']}", "",
+              "Razlozi pomaka (po granici): " + ", ".join(f"{o} {rz[k]}" for k, o in RAZLOZI), "",
+              "| tišina | buka | status | pomak (riječi: početak, kraj) | zašto | WER u buci | pravila tišina → buka | "
+              "početak (referenca) |", "|---|---|---|---|---|---|---|---|"]
+        for p in v["parovi"]:
+            pom = f"{p['pomak'][0]:+d}, {p['pomak'][1]:+d}" if p.get("pomak") else "—"
+            zasto = ", ".join(dict(RAZLOZI)[r] for r in p["razlozi"]) or "—"
+            pt = ("✅" if p.get("objavljivo_tisina") else ", ".join(p.get("pogreske_tisina") or [])) \
+                if p.get("tisina") else "—"
+            pb = ("✅" if p.get("objavljivo_buka") else ", ".join(p.get("pogreske_buka") or [])) \
+                if p.get("buka") else "—"
+            L.append(f"| {p.get('tisina') or '—'} | {p.get('buka') or '—'} | {p['status']} | {pom} | {zasto} | "
+                     f"{_pc(p.get('wer_buka'))} | {pt} → {pb} | „{p['tekst']} …“ |")
+    return "\n".join(L)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -665,6 +971,11 @@ def main(argv=None):
     p.add_argument("rad")
     p.add_argument("ocjene", nargs="+")
     p.add_argument("--json")
+    p = sub.add_parser("usporedi", help="M23.1: ista snimka u buci auta prema tišini")
+    p.add_argument("rad")
+    p.add_argument("tisina", help="rad tišine ili paket (.json.gz)")
+    p.add_argument("--broj", type=int, default=10)
+    p.add_argument("--json")
     a = ap.parse_args(argv)
     if a.cmd == "referenca":
         ref = json.loads((Path(a.govor) / "referenca.json").read_text(encoding="utf-8"))
@@ -679,6 +990,12 @@ def main(argv=None):
         print(tablica_ukusa(zapisi))
         if a.json:
             Path(a.json).write_text(json.dumps(zapisi, ensure_ascii=False, indent=1), encoding="utf-8")
+    elif a.cmd == "usporedi":
+        u = usporedi(a.rad, a.tisina, a.broj)
+        print()
+        print(tablica_usporedbe(u))
+        if a.json:
+            Path(a.json).write_text(json.dumps(u, ensure_ascii=False, indent=1), encoding="utf-8")
     elif a.cmd == "mjeri":
         mjeri(a.govor, a.rad, a.motor, a.broj)
     elif a.cmd == "predlozi":
