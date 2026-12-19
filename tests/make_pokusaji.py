@@ -21,7 +21,14 @@ Svako uzimanje se obreže na govor ±0,1 s i izjednači na −26 dBFS (kao make_
   recenice: [{t, s, e}] — samo zadržana uzimanja (scenarij koji Marko želi na kraju)
 Mjerenje: tests/mjerenje_pokusaja.py. Ništa od FLEURS-a se ne sprema u repozitorij.
 
+M22.3a: `--duge-stanke UDIO` — između misli (ne između pokušaja) s vjerojatnošću UDIO stanka od 3–15 s, kao u
+Renaultu 4 kad Marko razmišlja, vozi ili čeka (FLEURS reelovi imaju stanke < 1,5 s). Stanka je tišina; buku auta
+kroz nju (motor, cesta) doda `make_buka_auta.py napravi`, koji SNR mjeri samo na govoru — stanke ga ne mijenjaju.
+Referenca: duge_stanke: [{s, e, misao}] (samo zvuk bez govora). Za odluku o stanci vlastiti generator slučajnih
+brojeva → s UDIO 0 (zadano) reelovi su bit po bit isti kao prije, a s UDIO > 0 iste misli i isti pokušaji.
+
   python tests/make_pokusaji.py IZLAZ --reelova 4 --minuta 3 [--izvor fleurs_izvor] [--sjeme 11] [--isto-citanje]
+                                       [--duge-stanke 0.4]
 """
 import argparse
 import json
@@ -41,6 +48,7 @@ STANKA_MISLI = (0.4, 1.2)        # između dviju misli
 STANKA_POKUSAJA = (0.15, 1.5)    # između pokušaja i ponovnog početka (log-jednoliko: kratke su česte)
 UDIO_POCETKA = (0.3, 0.7)        # dokle u govor ide lažni početak
 RUB = 0.1                        # govor ±0,1 s
+DUGA_STANKA = (3.0, 15.0)        # M22.3a: duga stanka između misli (s), jednoliko
 OKVIR = int(0.02 * SR)
 
 
@@ -155,9 +163,11 @@ def scenarij(redci, reelova=4, minuta=3.0, sjeme=11, isto=False, vrste=VRSTE):
     return reelovi
 
 
-def slozi(misli, snimke, sjeme=11, cilj_db=fg.CILJ_DB):
-    """Misli → (zvuk, uzimanja, recenice). snimke: {ime datoteke: float32}."""
+def slozi(misli, snimke, sjeme=11, cilj_db=fg.CILJ_DB, duge=0.0, stanke_out=None):
+    """Misli → (zvuk, uzimanja, recenice). snimke: {ime datoteke: float32}. M22.3a: `duge` = vjerojatnost duge
+    stanke (DUGA_STANKA) prije misli k > 1; svaka se doda u `stanke_out` kao {s, e, misao}."""
     rnd = random.Random(sjeme + 1)
+    rnd_duge = random.Random(sjeme + 7919)     # zaseban: duge = 0 ne mijenja ništa od dosadašnjeg
     dijelovi, uzimanja, recenice, t = [], [], [], 0.0
 
     def dodaj(x, stanka_prije, **info):
@@ -178,6 +188,11 @@ def slozi(misli, snimke, sjeme=11, cilj_db=fg.CILJ_DB):
             continue
         g = obrezi(g)
         stanka = rnd.uniform(*STANKA_MISLI) if k > 1 else 0.3
+        duga = k > 1 and duge > 0 and rnd_duge.random() < duge
+        if duga:
+            stanka = round(rnd_duge.uniform(*DUGA_STANKA), 3)
+            if stanke_out is not None:
+                stanke_out.append({"s": round(t, 3), "e": round(t + int(stanka * SR) / SR, 3), "misao": k})
         for p in m["pokusaji"]:
             x = snimke.get(Path(p["datoteka"]).name)
             x = g if x is None else obrezi(x)
@@ -213,7 +228,7 @@ def spremi_wav(put, zvuk):
         w.writeframes((np.clip(zvuk, -1, 1) * 32767).astype(np.int16).tobytes())
 
 
-def napravi(izlaz, reelova=4, minuta=3.0, izvor=None, sjeme=11, isto=False):
+def napravi(izlaz, reelova=4, minuta=3.0, izvor=None, sjeme=11, isto=False, duge=0.0):
     izlaz = Path(izlaz)
     izvor = fg.preuzmi(Path(izvor) if izvor else izlaz.parent / "fleurs_izvor")
     redci = fg.citaj_tsv((izvor / "test.tsv").read_text(encoding="utf-8"))
@@ -222,16 +237,21 @@ def napravi(izlaz, reelova=4, minuta=3.0, izvor=None, sjeme=11, isto=False):
     snimke = fg.ucitaj_snimke(izvor, imena)
     out = []
     for n, misli in enumerate(reelovi, 1):
-        zvuk, uzimanja, recenice = slozi(misli, snimke, sjeme + n)
+        stanke = []
+        zvuk, uzimanja, recenice = slozi(misli, snimke, sjeme + n, duge=duge, stanke_out=stanke)
         d = izlaz / f"reel{n}"
         d.mkdir(parents=True, exist_ok=True)
         spremi_wav(d / "govor.wav", zvuk)
         ref = {"trajanje": round(len(zvuk) / SR, 3), "sjeme": sjeme + n, "izvor": f"FLEURS {fg.JEZIK} test (CC BY 4.0)",
                "isto_citanje": isto, "razina_db": fg.CILJ_DB, "uzimanja": uzimanja, "recenice": recenice}
+        if duge > 0:
+            ref.update({"duge_udio": duge, "duge_stanke": stanke})
         (d / "referenca.json").write_text(json.dumps(ref, ensure_ascii=False, indent=1), encoding="utf-8")
         pok = [u for u in uzimanja if u["uloga"] == "pokusaj"]
         print(f"reel{n}: {ref['trajanje'] / 60:.1f} min, {len(recenice)} misli, {len(pok)} pokušaja "
-              f"({sum(not u['isto_citanje'] for u in pok)} iz drugog čitanja) → {d}", flush=True)
+              f"({sum(not u['isto_citanje'] for u in pok)} iz drugog čitanja)"
+              + (f", {len(stanke)} dugih stanki ({sum(x['e'] - x['s'] for x in stanke):.0f} s)" if duge > 0 else "")
+              + f" → {d}", flush=True)
         out.append(ref)
     return out
 
@@ -244,8 +264,10 @@ def main(argv=None):
     ap.add_argument("--izvor", help="mapa s FLEURS test.tsv i test.tar.gz (što nedostaje, skine se u nju)")
     ap.add_argument("--sjeme", type=int, default=11)
     ap.add_argument("--isto-citanje", action="store_true", help="pokušaj je uvijek dio iste snimke")
+    ap.add_argument("--duge-stanke", type=float, default=0.0,
+                    help="M22.3a: vjerojatnost stanke od 3–15 s između misli (0 = kao dosad)")
     a = ap.parse_args(argv)
-    napravi(a.izlaz, a.reelova, a.minuta, a.izvor, a.sjeme, a.isto_citanje)
+    napravi(a.izlaz, a.reelova, a.minuta, a.izvor, a.sjeme, a.isto_citanje, a.duge_stanke)
     return 0
 
 

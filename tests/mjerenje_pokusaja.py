@@ -49,6 +49,10 @@ CILJ_KRIVO = 0.05
 STANKE = ((0.0, 0.3, "< 0,3 s"), (0.3, 0.7, "0,3–0,7 s"), (0.7, 99.0, "≥ 0,7 s"))
 FPS = 30
 DUGA_RIJEC = 1.5        # riječ dulja od 1,5 s: whisper je preko nje razvukao govor koji nije zapisao
+# M22.3a: duga stanka bez govora (make_pokusaji.py --duge-stanke): riječ čija je sredina u stanci dalje od 0,3 s
+# od govora je izmišljena; u gotovom reelu od stanke smije ostati koliko i od obične (dah na rubovima)
+RUB_STANKE = 0.3
+CILJ_STANKA_OSTAJE = 1.0   # s zvuka iz duge stanke u gotovom reelu, najviše (po stanci)
 
 
 # --- pokretanje proizvoda ---------------------------------------------------------------------------------
@@ -200,7 +204,69 @@ def ocijeni(ref, words, edit):
                                      else _stanka(o["razmak_whisper"]))
     rez["po_citanju"] = _po(pok, lambda o: "isto čitanje" if o["isto_citanje"] else "drugo čitanje")
     rez["prolazi"] = bool(pok) and rez["uhvaceno"] >= CILJ_UHVACENO and (rez["krivo_udio"] or 0) <= CILJ_KRIVO
+    if ref.get("duge_stanke"):
+        rez["stanke"] = ocijeni_stanke(ref["duge_stanke"], words, rasponi)
     return rez
+
+
+def ocijeni_stanke(stanke, words, rasponi):
+    """M22.3a: duge stanke bez govora (samo buka auta) → izmišljene riječi u njima (u prijepisu i u gotovom reelu,
+    tj. u titlu) i koliko zvuka stanke ostaje u gotovom reelu."""
+    popis = []
+    for st in stanke:
+        a, b = st["s"] + RUB_STANKE, st["e"] - RUB_STANKE
+        u = [w for w in words if a <= (w["s"] + w["e"]) / 2 <= b]
+        u_titlu = [w for w in u if _preklop((w["s"] + w["e"]) / 2 - 1e-3, (w["s"] + w["e"]) / 2 + 1e-3, rasponi) > 0]
+        popis.append({"misao": st.get("misao"), "s": st["s"], "e": st["e"], "trajanje": round(st["e"] - st["s"], 3),
+                      "rijeci": len(u), "u_titlu": len(u_titlu),
+                      "tekst": " ".join(w["w"] + ("*" if w.get("izvor") else "") for w in u),
+                      "ostalo_s": round(_preklop(st["s"], st["e"], rasponi), 3)})
+    return {"stanki": len(popis), "sekundi": round(sum(x["trajanje"] for x in popis), 1),
+            "rijeci": sum(x["rijeci"] for x in popis), "u_titlu": sum(x["u_titlu"] for x in popis),
+            "ostalo_s": round(sum(x["ostalo_s"] for x in popis), 2),
+            "najvise_ostalo_s": round(max((x["ostalo_s"] for x in popis), default=0.0), 2),
+            "prolazi": all(x["u_titlu"] == 0 and x["ostalo_s"] <= CILJ_STANKA_OSTAJE for x in popis),
+            "popis": popis}
+
+
+def stanke_ukupno(zapisi):
+    """M22.3a: zbroj ocjena dugih stanki → None kad reelovi nemaju dugih stanki."""
+    st = [z["stanke"] for z in zapisi if z.get("stanke")]
+    if not st:
+        return None
+    return {"stanki": sum(x["stanki"] for x in st), "sekundi": round(sum(x["sekundi"] for x in st), 1),
+            "rijeci": sum(x["rijeci"] for x in st), "u_titlu": sum(x["u_titlu"] for x in st),
+            "ostalo_s": round(sum(x["ostalo_s"] for x in st), 2),
+            "najvise_ostalo_s": max(x["najvise_ostalo_s"] for x in st),
+            "prolazi": all(x["prolazi"] for x in st)}
+
+
+def tablica_stanki(zapisi, primjera=10):
+    """M22.3a: tablica dugih stanki bez govora (prazna lista kad ih nema)."""
+    u = stanke_ukupno(zapisi)
+    if not u:
+        return []
+    redci = ["", "### Duge stanke bez govora (M22.3a)", "",
+             "| reel | stanki | sekundi | izmišljenih riječi | u titlu | ostalo u reelu (s) | najviše po stanci (s) | "
+             "cilj |", "|---|---|---|---|---|---|---|---|"]
+    for z in zapisi:
+        x = z.get("stanke")
+        if x:
+            redci.append(f"| {z.get('ime', '?')} | {x['stanki']} | {x['sekundi']:.0f} | {x['rijeci']} | "
+                         f"{x['u_titlu']} | {x['ostalo_s']:.1f} | {x['najvise_ostalo_s']:.1f} | "
+                         f"{'✅' if x['prolazi'] else '❌'} |")
+    redci.append(f"| **ukupno** | {u['stanki']} | {u['sekundi']:.0f} | {u['rijeci']} | {u['u_titlu']} | "
+                 f"{u['ostalo_s']:.1f} | {u['najvise_ostalo_s']:.1f} | {'✅' if u['prolazi'] else '❌'} |")
+    redci += ["", f"Cilj: 0 izmišljenih riječi u titlu (sredina riječi u stanci, više od {RUB_STANKE:g} s od "
+                  f"govora) i najviše {CILJ_STANKA_OSTAJE:g} s stanke u gotovom reelu po stanci. "
+                  "* = riječ drugog slušatelja."]
+    izm = [(z.get("ime"), x) for z in zapisi for x in (z.get("stanke") or {}).get("popis", []) if x["rijeci"]]
+    if izm:
+        redci += ["", f"Riječi u dugim stankama (prvih {min(primjera, len(izm))} od {len(izm)}):", ""]
+        for ime, x in izm[:primjera]:
+            redci.append(f"- {ime} prije misli {x['misao']} ({x['s']:.1f}–{x['e']:.1f} s, u titlu {x['u_titlu']}): "
+                         f"{x['tekst']}")
+    return redci
 
 
 def _podrucja_pokusaja(uzimanja):
@@ -528,6 +594,7 @@ def tablica(zapisi, primjera=10):
     redci += tablica_kratkih(zapisi)
     redci += tablica_izmisljotina(zapisi)
     redci += tablica_drugih(zapisi)
+    redci += tablica_stanki(zapisi)
     ostali = [(z.get("ime"), o) for z in zapisi for o in z["uzimanja"] if o["uloga"] == "pokusaj" and not o["izbacen"]]
     if ostali:
         redci += ["", f"Pokušaji koji su ostali (prvih {min(primjera, len(ostali))} od {len(ostali)}):", ""]
@@ -818,7 +885,8 @@ def main(argv=None):
         if a.json:
             Path(a.json).write_text(json.dumps({"reelovi": [{k: v for k, v in z.items() if k != "uzimanja"}
                                                               for z in zapisi], "ukupno": ukupno(zapisi) if zapisi
-                                                             else None, "kratke_rupe": kratke_ukupno(zapisi)},
+                                                             else None, "kratke_rupe": kratke_ukupno(zapisi),
+                                              "stanke": stanke_ukupno(zapisi)},
                                                ensure_ascii=False, indent=1),
                                     encoding="utf-8")
     return 0

@@ -27,6 +27,9 @@ name: ponovljeni pokušaji na pravom govoru
 # (PAKET BUKA) za `mjerenje_ispravka.py`; tišina (rad/) i buka su s istog stroja i iste verzije. Ulaz `slusatelj`
 # = 1: drugi slušatelj (Parakeet fp32, oznaka `[Parakeet: …]` u transcript.txt) skinut i uključen kao kod Marka
 # koji ima model; paket nosi i njegove riječi (transcript.json "drugi").
+# M22.3a: ulaz `duge_stanke` (vjerojatnost, npr. 0.4) — reelovi s dugim stankama (3–15 s) između misli, kao u autu
+# kad Marko razmišlja ili vozi; s bukom je u stanci samo buka auta. Tablica „Duge stanke bez govora”: izmišljene
+# riječi u stankama (u prijepisu i u titlu) i koliko stanke ostaje u reelu. Prazno = reelovi kao dosad.
 
 on:
   schedule:
@@ -66,6 +69,9 @@ on:
       slusatelj:
         description: "M20.2a: 1 = drugi slušatelj (Parakeet) skinut i uključen kao kod Marka; prazno = kao proizvod bez modela na disku"
         default: ""
+      duge_stanke:
+        description: "M22.3a: vjerojatnost duge stanke (3–15 s, samo buka) između misli, npr. 0.4; prazno = kao dosad"
+        default: ""
   pull_request:
     paths:
       - shofe-montaza/scripts/plan.py
@@ -81,7 +87,7 @@ on:
       - .github/workflows/pokusaji.yml
 
 concurrency:
-  group: pokusaji-${{ github.ref }}-${{ inputs.upit || '' }}-${{ inputs.buka || '' }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  group: pokusaji-${{ github.ref }}-${{ inputs.upit || '' }}-${{ inputs.buka || '' }}-${{ inputs.duge_stanke || '' }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -107,6 +113,7 @@ jobs:
       SJEME: ${{ inputs.sjeme || '11' }}
       BUKA: ${{ inputs.buka || '' }}
       SHOFE_DRUGI_SLUSATELJ: ${{ inputs.slusatelj || '' }}
+      DUGE_STANKE: ${{ inputs.duge_stanke || '0' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -140,8 +147,8 @@ jobs:
           key: demand-tcar-16k-v1
       - name: Reelovi s pokušajima (drugo čitanje) i jedan s istom snimkom
         run: |
-          python tests/make_pokusaji.py reel --reelova "$REELOVA" --minuta "$MINUTA" --izvor fleurs_izvor --sjeme "$SJEME"
-          python tests/make_pokusaji.py isto --reelova 1 --minuta "$MINUTA" --izvor fleurs_izvor --isto-citanje --sjeme 29
+          python tests/make_pokusaji.py reel --reelova "$REELOVA" --minuta "$MINUTA" --izvor fleurs_izvor --sjeme "$SJEME" --duge-stanke "$DUGE_STANKE"
+          python tests/make_pokusaji.py isto --reelova 1 --minuta "$MINUTA" --izvor fleurs_izvor --isto-citanje --sjeme 29 --duge-stanke "$DUGE_STANKE"
       # M21.1b6: Zenodo zna vratiti 500 (run 50101907414: reel 1 tiho dobio sintetsku buku) → skini prije, do 4
       # pokušaja; ako ne uspije, posao pada (u CI-ju `napravi` ne uzima sintetsku buku umjesto DEMAND-a)
       - name: DEMAND TCAR (Zenodo, do 4 pokušaja)
