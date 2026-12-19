@@ -3026,4 +3026,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Novi razred za M23.4:** lažni ponovljeni pokušaj u isječku — „nego o najmu stana. Najam stana je …”: plan.py `najmu stana.` označi `X`, titl i video „nego Najam stana je …” (u buci i u tišini); dva od četiri agenta su to sama primijetila. Dodan kao prvi kandidat M23.4.
 - Testovi: `tests/test_titl_isjecaka_m23_3.py` (20: izbor isječaka i isti trenutak, granice na drugi transkript, trajanje s izrezima, titl kao render / samo unutar isječka / ispravak ulazi / izrez i `X` nisu u titlu, zadatak bez reference i buke i isti za oba, isti isječci u buci i tišini, rezultat buka i tišina, usporedi, pokvareno = gramatika, „jedna tisuća”, CLI, skup se iz paketa složi isto ×2, licenca). Podaci `tests/fixtures/isjecci_sabor_buka/titl_m23_3/` (CC BY-SA 4.0). Lokalno: svi testovi (u PR-u); CI: u PR-u.
 - Za Marka: ništa novo (#300, #292, #270, #253, #157, #81).
-- PR #PR. Sljedeće: M23.4 (popravci — prvo lažni ponovljeni pokušaj u isječku, pa isječak preko dva glasa).
+- PR #304. Sljedeće: M23.4 (popravci — prvo lažni ponovljeni pokušaj u isječku, pa isječak preko dva glasa).
