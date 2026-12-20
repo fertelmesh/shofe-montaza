@@ -35,3 +35,9 @@ ove snimke s bukom (`sabor_buka10`), iste snimke bez buke (`sabor`) i VoxPopuli 
 Parakeetova vjerojatnost točke, stanka iza nje i je li kraj rečenice u referenci (`isjecci.yml`, runovi 50558166651 i
 50558168474, Shofe 0.99.77 grana; `tests/tocke_buka.py pk`). Dijeli se pod istom licencom (CC BY-SA 4.0) i nije dio
 Shofea. ODLUKE.md 2026-12-20 M23.4b3a.
+
+**M23.4b3b (Claudeova provjera granica):** `ocjene_sabor_buka_b3b_opus{1,2}.json` (cijeli put: teme, trenuci, ocjene),
+`ocjene_sabor_buka_b3b_bez_tema_opus{3,4}.json` (ocjene prijedloga isjecci.py bez tema, uputa 0.99.77) i
+`ocjene_sabor_buka_b3b_kontrola_opus{5,6}.json` (isto, SKILL.md bez rečenice o provjeri granica) — rad šest zasebnih
+agenata (Claude Opus 5.5) na ovom paketu, Shofe 0.99.77 (`mjerenje_isjecaka.py spremi`; tekst isječaka je iz
+transkripta ove snimke). Dijeli se pod istom licencom (CC BY-SA 4.0) i nije dio Shofea. ODLUKE.md 2026-12-20 M23.4b3b.

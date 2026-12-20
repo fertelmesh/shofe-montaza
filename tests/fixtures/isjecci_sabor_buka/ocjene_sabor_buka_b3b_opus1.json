@@ -1,0 +1,533 @@
+{
+ "ime": "sabor_buka_b3b_opus1",
+ "model": "Claude Opus 5.5",
+ "snimka": "g1",
+ "shofe": "0.99.77",
+ "novi_pokrenut": 0,
+ "teme": [
+  {
+   "od": 0.27,
+   "do": 40.08,
+   "naslov": "Zakon u dva čitanja",
+   "sazetak": "Zastupnik traži da zakon ide u dva čitanja i da državna tajnica konkretizira njegov učinak."
+  },
+  {
+   "od": 41.32,
+   "do": 193.83,
+   "naslov": "Kako je nastala strategija nacionalne sigurnosti",
+   "sazetak": "Predlagatelj opisuje dva nedovršena pokušaja i novi, otvoreni proces izrade strategije s više od 150 ljudi."
+  },
+  {
+   "od": 194.87,
+   "do": 254.48,
+   "naslov": "Fiskalna nepismenost i dvostruka mjerila",
+   "sazetak": "Zastupnik kaže da Hrvati pate od fiskalne nepismenosti i da država ima jedan sustav za male, a drugi za velike dužnike."
+  },
+  {
+   "od": 254.66,
+   "do": 288.32,
+   "naslov": "Kamatari i kvote „tko prije“",
+   "sazetak": "Kritika kamatara i dodjele subvencija po redu prijave, kad su zahtjevi zaprimani u pola noći."
+  },
+  {
+   "od": 289.11,
+   "do": 359.94,
+   "naslov": "Slavonija i 1.900 eura po kvadratu",
+   "sazetak": "Zastupnik iz Slavonije kaže da je cijena od 1.900 eura po kvadratu na selu znanstvena fantastika i da mjera tamo neće imati učinka."
+  },
+  {
+   "od": 360.41,
+   "do": 493.63,
+   "naslov": "Mladi i subvencionirani stambeni krediti",
+   "sazetak": "Mladi zastupnik brani zakon o subvencioniranju stambenih kredita: mladima treba stalan posao pa stan."
+  },
+  {
+   "od": 494.06,
+   "do": 531.54,
+   "naslov": "Najam ili kupnja stana",
+   "sazetak": "Replika: kupnja stana je normalnija od najma, jer najam plaćaš cijeli život i na kraju nemaš ništa."
+  },
+  {
+   "od": 531.54,
+   "do": 601.23,
+   "naslov": "Porez na promet nekretnina i PDV",
+   "sazetak": "Replika o tome tko je i kada uveo PDV i porez na građevinsko zemljište nakon ulaska u EU."
+  },
+  {
+   "od": 601.63,
+   "do": 746.18,
+   "naslov": "Ugovor s Poljskom o tajnim podacima",
+   "sazetak": "Državna tajnica predstavlja ugovor Hrvatske i Poljske o zaštiti klasificiranih podataka."
+  },
+  {
+   "od": 747.24,
+   "do": 788.86,
+   "naslov": "Stambeno pitanje i iseljavanje",
+   "sazetak": "Stambeno pitanje je životno pitanje mladih obitelji, a Sabor zakonima pristupa pesimistično."
+  },
+  {
+   "od": 790.27,
+   "do": 838.8,
+   "naslov": "Ostavka Martine Dalić i Konzum",
+   "sazetak": "Klub SDP-a traži ostavku Martine Dalić jer je, kako tvrdi, lagala da neće biti otpuštanja u Konzumu."
+  },
+  {
+   "od": 839.51,
+   "do": 887.23,
+   "naslov": "Lijek koji nije dostupan djeci",
+   "sazetak": "Zastupnik ponavlja da se za obitelji oboljele djece ništa nije promijenilo i da lijek još nije dostupan hrvatskim pacijentima."
+  },
+  {
+   "od": 887.57,
+   "do": 927.08,
+   "naslov": "Odlazak mladih i jeftine kuće u Slavoniji",
+   "sazetak": "Mladima treba posao i stan; u Slavoniji su kuće jeftine, ali pitanje je od čega živjeti."
+  },
+  {
+   "od": 927.4,
+   "do": 1023.49,
+   "naslov": "Civilno društvo, Predsjednica i strategija",
+   "sazetak": "Zahvala civilnom društvu i Predsjednici te usporedba s državama koje strategiju mijenjaju svakih desetak godina."
+  },
+  {
+   "od": 1024.91,
+   "do": 1162.54,
+   "naslov": "SDP podržava ugovor: sigurnost i suradnja",
+   "sazetak": "Klub SDP-a podržava ugovor jer nitko sam ne može osigurati sigurnost, a prijetnje su asimetrične."
+  },
+  {
+   "od": 1163.61,
+   "do": 1186.73,
+   "naslov": "Odgovor na pritisak na granici",
+   "sazetak": "Nećemo oko za oko, ali Sabor i Vlada moraju uskladiti plan za probleme na granici."
+  },
+  {
+   "od": 1187.51,
+   "do": 1200.31,
+   "naslov": "Predsjedavajući daje riječ",
+   "sazetak": "Predsjedavajući nastavlja raspravu i daje riječ Branku Hrgu."
+  },
+  {
+   "od": 1200.79,
+   "do": 1287.9,
+   "naslov": "Demografija, blokirani i ovrhe",
+   "sazetak": "Replika: demografske mjere dolaze prekasno u državi s 330 tisuća blokiranih, a građani ipak uredno plaćaju kredite."
+  },
+  {
+   "od": 1288.84,
+   "do": 1423.66,
+   "naslov": "Agrokor, Konzum i otpuštanja",
+   "sazetak": "Zastupnik tvrdi da bi bez zakona o izvanrednoj upravi stradalo svih 40.000 zaposlenika Agrokora i dobavljači."
+  },
+  {
+   "od": 1424.57,
+   "do": 1508.9,
+   "naslov": "Anuiteti i otplatni plan",
+   "sazetak": "Državna tajnica objašnjava odredbe o anuitetima, konverziji i besplatnom otplatnom planu."
+  },
+  {
+   "od": 1509.22,
+   "do": 1557.99,
+   "naslov": "Kamata nula za kuće na selu",
+   "sazetak": "Prijedlog da država nakon analize subvencionira cijelu kamatu za kupnju kuće u ruralnom prostoru."
+  },
+  {
+   "od": 1558.31,
+   "do": 1572.81,
+   "naslov": "Predsjedavajući: tko je sljedeći",
+   "sazetak": "Predsjedavajući proziva sljedeće govornike."
+  }
+ ],
+ "trenuci": [
+  {
+   "od": 66.91,
+   "do": 75.71,
+   "vrsta": "hook",
+   "ocjena": 3,
+   "opis": "Konkretna činjenica: strategija nacionalne sigurnosti nije ažurirana petnaest godina."
+  },
+  {
+   "od": 194.87,
+   "do": 202.3,
+   "vrsta": "citat",
+   "ocjena": 4,
+   "opis": "Kratka, citatna tvrdnja da Hrvati pate od fiskalne nepismenosti."
+  },
+  {
+   "od": 202.3,
+   "do": 227.58,
+   "vrsta": "poanta",
+   "ocjena": 5,
+   "opis": "Snažan kontrast: čovjeku koji nije platio 200 kuna poreza „zatvara se“, a drugome se opraštaju milijunski dugovi."
+  },
+  {
+   "od": 235.52,
+   "do": 254.48,
+   "vrsta": "ostalo",
+   "ocjena": 3,
+   "opis": "Usporedba s Kanadom: ugovor se potpisuje uz svjedoke i tko potpiše, odgovoran je."
+  },
+  {
+   "od": 254.66,
+   "do": 262.34,
+   "vrsta": "hook",
+   "ocjena": 3,
+   "opis": "Pitanje kako je moguće da ljudi za stambene kredite posuđuju od kamatara u birtijama."
+  },
+  {
+   "od": 262.34,
+   "do": 288.32,
+   "vrsta": "poanta",
+   "ocjena": 3,
+   "opis": "Slikovito: dodjela po redu prijave nije turnir, zahtjevi su se zaprimali u pola noći u pošti."
+  },
+  {
+   "od": 306.23,
+   "do": 320.37,
+   "vrsta": "hook",
+   "ocjena": 5,
+   "opis": "Retoričko pitanje i odgovor: 1.900 eura po kvadratu na selu je znanstvena fantastika."
+  },
+  {
+   "od": 320.37,
+   "do": 327.97,
+   "vrsta": "emocija",
+   "ocjena": 4,
+   "opis": "Ljudi bez posla teško bi napravili i kućicu, kamoli stambeni objekt."
+  },
+  {
+   "od": 336.5,
+   "do": 359.94,
+   "vrsta": "poanta",
+   "ocjena": 4,
+   "opis": "Slika Slavonije: kuće i danas nežbukane, mjera tamo neće imati učinka, možda samo za stanove."
+  },
+  {
+   "od": 388.9,
+   "do": 403.46,
+   "vrsta": "citat",
+   "ocjena": 4,
+   "opis": "Mlada osoba govori što tišti mlade: prvo stalan posao, onda stambeno zbrinjavanje."
+  },
+  {
+   "od": 418.78,
+   "do": 430.38,
+   "vrsta": "poanta",
+   "ocjena": 3,
+   "opis": "Pošteno priznanje: zakon ne rješava stambeno pitanje svih mladih, ali su kriteriji jasni."
+  },
+  {
+   "od": 512.22,
+   "do": 531.54,
+   "vrsta": "citat",
+   "ocjena": 5,
+   "opis": "Jasna, svakome razumljiva poanta: najam plaćaš cijeli život i na kraju nemaš ništa, kupnja je štednja."
+  },
+  {
+   "od": 531.54,
+   "do": 540.1,
+   "vrsta": "hook",
+   "ocjena": 4,
+   "opis": "Najava da se cijelo jutro kroz sabornicu provlači nešto što nije istina."
+  },
+  {
+   "od": 747.24,
+   "do": 753.24,
+   "vrsta": "citat",
+   "ocjena": 4,
+   "opis": "Kratka rečenica za citat: iseljavanje i stambeno pitanje su životno pitanje mladih obitelji."
+  },
+  {
+   "od": 778.8,
+   "do": 788.86,
+   "vrsta": "citat",
+   "ocjena": 3,
+   "opis": "Samokritika: Sabor prijedlozima pristupa pesimistično, kritizerski i površno."
+  },
+  {
+   "od": 790.27,
+   "do": 838.8,
+   "vrsta": "emocija",
+   "ocjena": 5,
+   "opis": "Oštar politički trenutak: traže ostavku Martine Dalić jer je lagala, tri tisuće ljudi u Konzumu ostaje bez posla."
+  },
+  {
+   "od": 845.51,
+   "do": 887.23,
+   "vrsta": "emocija",
+   "ocjena": 5,
+   "opis": "Emotivna tema: za obitelji oboljele djece ništa se nije promijenilo, povjerenstva ne donose ništa brzo, lijek nije dostupan."
+  },
+  {
+   "od": 887.57,
+   "do": 903.65,
+   "vrsta": "savjet",
+   "ocjena": 4,
+   "opis": "Jasna poruka: da bi mladi ostali u Hrvatskoj, treba im posao i stan."
+  },
+  {
+   "od": 904.81,
+   "do": 918.73,
+   "vrsta": "poanta",
+   "ocjena": 5,
+   "opis": "Ironija: dođite u Slavoniju, kuća je jeftina — ali od čega ćemo živjeti?"
+  },
+  {
+   "od": 918.97,
+   "do": 927.08,
+   "vrsta": "ostalo",
+   "ocjena": 3,
+   "opis": "Šala na račun stalnih izbora: srušimo vladu pa opet na izbore."
+  },
+  {
+   "od": 1050.26,
+   "do": 1065.7,
+   "vrsta": "citat",
+   "ocjena": 3,
+   "opis": "Citatna misao: nitko danas sam ne može osigurati potpunu sigurnost svojih građana."
+  },
+  {
+   "od": 1097.24,
+   "do": 1126.9,
+   "vrsta": "ostalo",
+   "ocjena": 3,
+   "opis": "Objašnjenje asimetričnih prijetnji: terorizam, organizirani kriminal, krijumčarske mreže."
+  },
+  {
+   "od": 1163.61,
+   "do": 1186.73,
+   "vrsta": "citat",
+   "ocjena": 3,
+   "opis": "Odmjeren stav: nećemo oko za oko, ali pritisak na granici je neprihvatljiv."
+  },
+  {
+   "od": 1210.79,
+   "do": 1227.78,
+   "vrsta": "hook",
+   "ocjena": 4,
+   "opis": "Snažan broj: država s 330 tisuća blokiranih i nemilosrdnim Ovršnim zakonom."
+  },
+  {
+   "od": 1228.02,
+   "do": 1236.58,
+   "vrsta": "poanta",
+   "ocjena": 4,
+   "opis": "Obrana građana: hrvatski građani plaćaju svoje kredite i svoje nekretnine."
+  },
+  {
+   "od": 1313.27,
+   "do": 1350.4,
+   "vrsta": "poanta",
+   "ocjena": 4,
+   "opis": "Bez zakona o izvanrednoj upravi stradalo bi svih 40.000 zaposlenika Agrokora i mali dobavljači."
+  },
+  {
+   "od": 1485.09,
+   "do": 1502.5,
+   "vrsta": "savjet",
+   "ocjena": 3,
+   "opis": "Korisna informacija za građane: banka mora besplatno dati otplatni plan u bilo kojem trenutku."
+  },
+  {
+   "od": 1527.77,
+   "do": 1557.99,
+   "vrsta": "poanta",
+   "ocjena": 4,
+   "opis": "Konkretan prijedlog: kamata nula kuna za kupnju kuće u ruralnom prostoru."
+  }
+ ],
+ "isjecci": [
+  {
+   "id": "K1",
+   "od": 301.43,
+   "do": 327.97,
+   "trajanje": 26.3,
+   "ocjena": 8,
+   "razlog": "Zastupnik u pola minute jasno kaže da je 1.900 eura po kvadratu na selu u Slavoniji znanstvena fantastika i završava slikom ljudi koji ni kućicu ne mogu napraviti.",
+   "naslov": "Slavonija i 1.900 eura po kvadratu",
+   "hook": "1.900 eura po kvadratu na selu?",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Istina nije krivo ministarstvo, zakon se donosi za području cijele erha Mi u Slavoniji kad bi bio nekakav regionalni parlament Slavonski nikada ne bi donosio ovakav zakon, pazite jedna tisuća devetsto eura po kvadratu u nekakvom ruralnom prostoru znate što je to To je znanstvena fantastika, nema 1900 eura.",
+   "kraj": "I danas imamo ljude koji su bez posla, koji teško žive, teško da bi sjeću kućnice napravili s bodicama kamoli stambeni objekt.",
+   "tekst": "Istina nije krivo ministarstvo, zakon se donosi za području cijele erha Mi u Slavoniji kad bi bio nekakav regionalni parlament Slavonski nikada ne bi donosio ovakav zakon, pazite jedna tisuća devetsto eura po kvadratu u nekakvom ruralnom prostoru znate što je to To je znanstvena fantastika, nema 1900 eura. I danas imamo ljude koji su bez posla, koji teško žive, teško da bi sjeću kućnice napravili s bodicama kamoli stambeni objekt.",
+   "heuristika": {
+    "ocjena": 8.92
+   }
+  },
+  {
+   "id": "K7",
+   "od": 506.46,
+   "do": 531.54,
+   "trajanje": 25.4,
+   "ocjena": 8,
+   "razlog": "Kratka, svima razumljiva poanta o tome zašto je kupnja stana bolja od najma, sa zaokruženim krajem o štednji za cijeli život.",
+   "naslov": "Zašto kupnja, a ne najam stana",
+   "hook": "Najam ili kupnja stana?",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Najam stanova je ok i ovo što vi govorili stoji to, međutim ipak i u tradiciji hrvatskog čovjeka i normalnije bi bilo da se misli o kupovini stana nego najmu stana.",
+   "kraj": "A kad vi kupite svoju nekretninu, kad ulažete u svoju nekretninu, vi i u stvari dana imate svoju neku nekretninu, imate neki kapital, to je jedna štednja za cijeli život.",
+   "tekst": "Najam stanova je ok i ovo što vi govorili stoji to, međutim ipak i u tradiciji hrvatskog čovjeka i normalnije bi bilo da se misli o kupovini stana nego najmu stana. Najam stana je nešto što cijeli život plaćate i na kraju nemate ništa. A kad vi kupite svoju nekretninu, kad ulažete u svoju nekretninu, vi i u stvari dana imate svoju neku nekretninu, imate neki kapital, to je jedna štednja za cijeli život.",
+   "heuristika": {
+    "ocjena": 8.07
+   }
+  },
+  {
+   "id": "K2",
+   "od": 790.27,
+   "do": 838.8,
+   "trajanje": 47.8,
+   "ocjena": 7,
+   "razlog": "Oštar i emotivan politički istup s jasnim zahtjevom za ostavkom i završnom rečenicom o tri tisuće ljudi bez posla, ali tko ne prati politiku možda ne zna tko je Martina Dalić.",
+   "naslov": "SDP traži ostavku Martine Dalić",
+   "hook": "Zašto SDP traži ostavku Martine Dalić?",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Ja sam pretpostavljao da to šta govori gospođa Dalić i svi oni koji prate situaciju nije istina, da nam se govore neistine, ali jednostavno kada se stvari ovako plasično dese kada ljudi ostanu bez posla, ne možeš a ne reagirati u ovom sabor.",
+   "kraj": "Tri tisuće ljudi konzumu ostaje bezpostavno.",
+   "tekst": "Ja sam pretpostavljao da to šta govori gospođa Dalić i svi oni koji prate situaciju nije istina, da nam se govore neistine, ali jednostavno kada se stvari ovako plasično dese kada ljudi ostanu bez posla, ne možeš a ne reagirati u ovom sabor. I to je po meni. Jedan od ključnih razloga zbog kojeg će klub esdepea i tražiti odlazak i ostavku Martine Dalić sa mjesta potpredsjednade jer je lagala građana erha govorivši da neće biti otpuštanja prije svega četriak dana. Tri tisuće ljudi konzumu ostaje bezpostavno.",
+   "heuristika": {
+    "ocjena": 8.68
+   }
+  },
+  {
+   "id": "K3",
+   "od": 202.3,
+   "do": 235.52,
+   "trajanje": 32.4,
+   "ocjena": 7,
+   "razlog": "Počinje jakim pitanjem i ima jasan kontrast između 200 kuna neplaćenog poreza i oproštenih milijunskih dugova, iako je dio o čovjeku iz Rijeke malo nejasan.",
+   "naslov": "200 kuna poreza i milijunski dugovi",
+   "hook": "Kako je moguće da imamo paralelni sustav?",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Kako je moguće da u ovoj državi imamo paralelni sustav?",
+   "kraj": "Jedan sustav pravni za neke i fiskalni a neki za druge, to je sve umreženo, uvezano, ta pitanja naprimjer čovjek nije platio ovaj dvjesto kuna porezima, zatvara se, a imate gore u rijeci gospodina koji petsto ljudi, petsto ljudi, pedeset svojih stvari hajdi, oprašta milijunske dugove itede itede Po tome Šta je problem sa studirali i ovdje komperativne zakone iz drugih zemalja, jednostavne zakone.",
+   "izrezi": [
+    {
+     "od": 227.8,
+     "do": 235.6
+    }
+   ],
+   "tekst": "Kako je moguće da u ovoj državi imamo paralelni sustav? Jedan sustav pravni za neke i fiskalni a neki za druge, to je sve umreženo, uvezano, ta pitanja naprimjer čovjek nije platio ovaj dvjesto kuna porezima, zatvara se, a imate gore u rijeci gospodina koji petsto ljudi, petsto ljudi, pedeset svojih stvari hajdi, oprašta milijunske dugove itede itede Po tome Šta je problem sa studirali i ovdje komperativne zakone iz drugih zemalja, jednostavne zakone.",
+   "heuristika": {
+    "ocjena": 8.49
+   }
+  },
+  {
+   "id": "K5",
+   "od": 843.75,
+   "do": 887.23,
+   "trajanje": 42.0,
+   "ocjena": 7,
+   "razlog": "Emotivna tema oboljele djece i sporih povjerenstava, ali tek se na kraju kaže da je riječ o lijeku pa početak „na ovu temu“ u prvim sekundama visi.",
+   "naslov": "Oboljela djeca i nedostupan lijek",
+   "hook": "Lijek nije dostupan hrvatskim pacijentima",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Evo iako je kolegica govorila neki dan na ovu temu, ja ću danas opet ponoviti zato jer od tada pa do danas za obitelji oboljele djece odnosno za samu djecu nije se ništa promijenilo osim u segmentu da zasjeda još jedan od famoznih povjerenstva Vlade erha koje treba Ili donijeti rješenje ili ne donijeti rješenje, ali u svakom slučaju ta povjerenstva ne donose apsolutno ništa brzo.",
+   "kraj": "Naime, govorim vezano za aktualni problem za lijek dinotoksimap koji nije dostupan našim hrvatskim pacijentima.",
+   "tekst": "Evo iako je kolegica govorila neki dan na ovu temu, ja ću danas opet ponoviti zato jer od tada pa do danas za obitelji oboljele djece odnosno za samu djecu nije se ništa promijenilo osim u segmentu da zasjeda još jedan od famoznih povjerenstva Vlade erha koje treba Ili donijeti rješenje ili ne donijeti rješenje, ali u svakom slučaju ta povjerenstva ne donose apsolutno ništa brzo. A ono što se sad trenutno sad očekuje je jedno određeno brzina. Naime, govorim vezano za aktualni problem za lijek dinotoksimap koji nije dostupan našim hrvatskim pacijentima.",
+   "heuristika": {
+    "ocjena": 8.39
+   }
+  },
+  {
+   "id": "K6",
+   "od": 897.97,
+   "do": 927.08,
+   "trajanje": 27.4,
+   "ocjena": 7,
+   "razlog": "Jasna poruka da mladima treba posao i stan te ironična ponuda jeftinih kuća u Slavoniji, ali kraj skreće na rušenje vlade i izbore.",
+   "naslov": "Mladi, posao i kuće u Slavoniji",
+   "hook": "Jeftina kuća u Slavoniji, a posao?",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Da bi mladi ostali u Hrvatskoj, treba im posao, treba im stambeno zbrinjavati.",
+   "kraj": "Na kraju mladi ako želite jeftine kuće, stanove, dođite u Slavoniju, uzetite za dvadeset i trideset tisuća kuna netko sto tisuća kuna evo otma se kuća kupi i možete živjeti međutim a šta ćemo raditi ajmo sad struštovu vladu Ove godine pa ćemo opet na izbore pa ćemo sljedeće godine ponovo tražiti izbore.",
+   "tekst": "Da bi mladi ostali u Hrvatskoj, treba im posao, treba im stambeno zbrinjavati. Na kraju mladi ako želite jeftine kuće, stanove, dođite u Slavoniju, uzetite za dvadeset i trideset tisuća kuna netko sto tisuća kuna evo otma se kuća kupi i možete živjeti međutim a šta ćemo raditi ajmo sad struštovu vladu Ove godine pa ćemo opet na izbore pa ćemo sljedeće godine ponovo tražiti izbore.",
+   "heuristika": {
+    "ocjena": 7.63
+   }
+  },
+  {
+   "id": "K9",
+   "od": 1527.77,
+   "do": 1557.99,
+   "trajanje": 29.1,
+   "ocjena": 6,
+   "razlog": "Konkretan prijedlog da država za kuće na selu plati cijelu kamatu, ali govor je spor i birokratski pa slabo drži pažnju do poante.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Mislim da bi nakon praćenja od jedno 6 mjeseci ministarstvo trebalo napraviti jednu analizu koja će vjerojatno pokazati da bi se kupnja kuća.",
+   "kraj": "Da kamata bude tamo nula kuna da država subvencionira potpunu kamatu za kupnju kuće u ruralnom prostoru.",
+   "tekst": "Mislim da bi nakon praćenja od jedno 6 mjeseci ministarstvo trebalo napraviti jednu analizu koja će vjerojatno pokazati da bi se kupnja kuća. U seoskim sredinama u ruralnim prostorima mogla subvencionirati sa 100% iznosom kamata. Da kamata bude tamo nula kuna da država subvencionira potpunu kamatu za kupnju kuće u ruralnom prostoru.",
+   "heuristika": {
+    "ocjena": 6.84
+   }
+  },
+  {
+   "id": "K4",
+   "od": 747.24,
+   "do": 788.86,
+   "trajanje": 40.7,
+   "ocjena": 5,
+   "razlog": "Prva rečenica o iseljavanju i stambenom pitanju je dobra, ali ostatak je općenita podrška zakonu bez poante i s malo energije.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Iseljavanje i stambeno pitanje je životno pitanje obitelji, posebno mladih obitelji.",
+   "kraj": "Često puta, nažalost, ovim i svim temama i prijedlozima pristupamo pesimistički i sa velikom dozom kritizerstva i površnosti.",
+   "tekst": "Iseljavanje i stambeno pitanje je životno pitanje obitelji, posebno mladih obitelji. Naravno, ova mjera je jedna od mjera koje vlada i ministarstvo žele pridonijeti ukupnom razvoju demografiji na cijelom području Republike Hrvatske. Svaka mjera. Koja je pozitivna, a to ovaj prijedlog zakona o subvencioniranju ustabenih kredita jest, treba imati podošku svih u ovom zakonodavnom domu. Često puta, nažalost, ovim i svim temama i prijedlozima pristupamo pesimistički i sa velikom dozom kritizerstva i površnosti.",
+   "heuristika": {
+    "ocjena": 8.44
+   }
+  },
+  {
+   "id": "K8",
+   "od": 531.54,
+   "do": 582.7,
+   "trajanje": 50.8,
+   "ocjena": 4,
+   "razlog": "Replika puna stručnih pojmova o PDV-u i porezu na promet nekretnina koju je bez ostatka rasprave teško pratiti.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Kolega Horat, javio sam se za repliku iz jednog razloga što se cijelo jutro kroz ovu sabornicu provlači nešto što naprosto nije istina.",
+   "kraj": "Najveća je tragedija kad zakone koji su nasili u erha dvadeso tumači drugačije i kad neke odredbe za ulaz u Hrvatsku u EU za koje su glasale danas proglasavaju da to nije dobro itede Dakle, što se tiče poreza na promet nekretnina, od uvođenja poreza na dodanu vrijednost u erha za nove nekretnine, jedino nalekvotni dio građevinskog zemljišta se plaća porez na promet nekretnina, a na kompletan građevinski dio se plaća pedeve i toga građani koji su kupovali prvu nekretninu nisu bili oslobođeni, bili su oslobođeni samo ovoga poreza na promet nekretnina koje se odnose na građevinsko zemljište.",
+   "izrezi": [
+    {
+     "od": 531.49,
+     "do": 532.5
+    }
+   ],
+   "tekst": "Kolega Horat, javio sam se za repliku iz jednog razloga što se cijelo jutro kroz ovu sabornicu provlači nešto što naprosto nije istina. Najveća je tragedija kad zakone koji su nasili u erha dvadeso tumači drugačije i kad neke odredbe za ulaz u Hrvatsku u EU za koje su glasale danas proglasavaju da to nije dobro itede Dakle, što se tiče poreza na promet nekretnina, od uvođenja poreza na dodanu vrijednost u erha za nove nekretnine, jedino nalekvotni dio građevinskog zemljišta se plaća porez na promet nekretnina, a na kompletan građevinski dio se plaća pedeve i toga građani koji su kupovali prvu nekretninu nisu bili oslobođeni, bili su oslobođeni samo ovoga poreza na promet nekretnina koje se odnose na građevinsko zemljište.",
+   "heuristika": {
+    "ocjena": 8.01
+   }
+  },
+  {
+   "id": "K10",
+   "od": 1086.06,
+   "do": 1126.9,
+   "trajanje": 40.9,
+   "ocjena": 4,
+   "razlog": "Suhoparno objašnjenje međunarodnog ugovora o razmjeni podataka koje počinje usred misli i nema poantu za mreže.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Kad to radimo međunarodno onda to radimo temeljem. Ovaj ugovor koji ste nam vi danas predstavili jedan takav ugovor koji je nužan da bi ta suradnja funkcionirala.",
+   "kraj": "Prijetnama koje dolaze kroz terorizam, koji dolaze kroz organizirani kriminal kroz razne oblike kriumčarskih mreža.",
+   "tekst": "Kad to radimo međunarodno onda to radimo temeljem. Ovaj ugovor koji ste nam vi danas predstavili jedan takav ugovor koji je nužan da bi ta suradnja funkcionirala. A suradnja mora funkcionirati i moraju se informacije razminjivati, jer jednostavno danas su izazovi prijetnje našoj sigurnosti takve da dolaze sa svih strana i nisu samo više u okviru oružane agresije ili nekog organiziranog naselja od strane države. To je prije svega se radi o asimetričnim prijetnjama. Prijetnama koje dolaze kroz terorizam, koji dolaze kroz organizirani kriminal kroz razne oblike kriumčarskih mreža.",
+   "heuristika": {
+    "ocjena": 6.97
+   }
+  }
+ ]
+}

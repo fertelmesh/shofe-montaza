@@ -1,0 +1,287 @@
+{
+ "ime": "sabor_buka_b3b_kontrola_opus6",
+ "model": "Claude Opus 5.5 (SKILL.md bez upute 0.99.77)",
+ "snimka": "g1",
+ "shofe": "0.99.77",
+ "novi_pokrenut": 1,
+ "teme": [],
+ "trenuci": [],
+ "isjecci": [
+  {
+   "id": "K5",
+   "od": 202.3,
+   "do": 235.52,
+   "trajanje": 32.4,
+   "ocjena": 8,
+   "razlog": "Snažno retoričko pitanje i kontrast koji svatko razumije: čovjek zbog 200 kuna poreza ide u zatvor, a drugome se opraštaju milijunski dugovi.",
+   "naslov": "Zatvor za 200 kuna, oprost milijuna?",
+   "hook": "Kako je moguć paralelni sustav?",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Kako je moguće da u ovoj državi imamo paralelni sustav?",
+   "kraj": "Jedan sustav pravni za neke i fiskalni a neki za druge, to je sve umreženo, uvezano, ta pitanja naprimjer čovjek nije platio ovaj dvjesto kuna porezima, zatvara se, a imate gore u rijeci gospodina koji petsto ljudi, petsto ljudi, pedeset svojih stvari hajdi, oprašta milijunske dugove itede itede Po tome Šta je problem sa studirali i ovdje komperativne zakone iz drugih zemalja, jednostavne zakone.",
+   "izrezi": [
+    {
+     "od": 228.0,
+     "do": 235.52
+    }
+   ],
+   "tekst": "Kako je moguće da u ovoj državi imamo paralelni sustav? Jedan sustav pravni za neke i fiskalni a neki za druge, to je sve umreženo, uvezano, ta pitanja naprimjer čovjek nije platio ovaj dvjesto kuna porezima, zatvara se, a imate gore u rijeci gospodina koji petsto ljudi, petsto ljudi, pedeset svojih stvari hajdi, oprašta milijunske dugove itede itede Po tome Šta je problem sa studirali i ovdje komperativne zakone iz drugih zemalja, jednostavne zakone.",
+   "heuristika": {
+    "ocjena": 7.78
+   }
+  },
+  {
+   "id": "K3",
+   "od": 301.43,
+   "do": 359.94,
+   "trajanje": 56.7,
+   "ocjena": 8,
+   "razlog": "Konkretna i slikovita kritika — 1900 eura po kvadratu u ruralnom prostoru je „znanstvena fantastika“, a kuće u Slavoniji i danas stoje nežbukane — sa zaokruženim krajem da se boji da mjera tamo neće puno pomoći.",
+   "naslov": "Hoće li mjera pomoći Slavoniji?",
+   "hook": "1900 eura po kvadratu na selu?",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Istina nije krivo ministarstvo, zakon se donosi za području cijele erha Mi u Slavoniji kad bi bio nekakav regionalni parlament Slavonski nikada ne bi donosio ovakav zakon, pazite jedna tisuća devetsto eura po kvadratu u nekakvom ruralnom prostoru znate što je to To je znanstvena fantastika, nema 1900 eura.",
+   "kraj": "Možda kupnja stanova će sa ovima ostvariti, ali gradnja kuća.",
+   "tekst": "Istina nije krivo ministarstvo, zakon se donosi za području cijele erha Mi u Slavoniji kad bi bio nekakav regionalni parlament Slavonski nikada ne bi donosio ovakav zakon, pazite jedna tisuća devetsto eura po kvadratu u nekakvom ruralnom prostoru znate što je to To je znanstvena fantastika, nema 1900 eura. I danas imamo ljude koji su bez posla, koji teško žive, teško da bi sjeću kućnice napravili s bodicama kamoli stambeni objekt. Njegdje podaci iznose da su najveći broj stambenih objekata zapravo kuća. Vi ste spominjali kolega Panenić kuća, izrađen je tamo prije 1987. godine. Kad se vozite u Slavoniju vidite da nije ni ovaj poticaj za energetsku obnov, ni oni nisu dali još rezultate, ja mnogo kuća i dan danas je nežbukano, mnogi kuće davno počete, a nisu završeni. Ono što želim reći, dakle u Slavoniji bojim se da ova mjera neće donesti puno učinka, vi ste to dobro upozorili. Možda kupnja stanova će sa ovima ostvariti, ali gradnja kuća.",
+   "heuristika": {
+    "ocjena": 6.8
+   }
+  },
+  {
+   "id": "K4",
+   "od": 812.88,
+   "do": 838.8,
+   "trajanje": 25.2,
+   "ocjena": 7,
+   "razlog": "Kratko i oštro: klub SDP-a će tražiti ostavku Martine Dalić jer je, kaže govornik, lagala o otpuštanjima, a 3000 ljudi Konzuma ostaje bez posla — razumljivo samo za sebe, ali vezano uz tadašnje vijesti.",
+   "naslov": "SDP će tražiti ostavku Dalić",
+   "hook": "Zašto će SDP tražiti ostavku?",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Jedan od ključnih razloga zbog kojeg će klub esdepea i tražiti odlazak i ostavku Martine Dalić sa mjesta potpredsjednade jer je lagala građana erha govorivši da neće biti otpuštanja prije svega četriak dana.",
+   "kraj": "Tri tisuće ljudi konzumu ostaje bezpostavno.",
+   "tekst": "Jedan od ključnih razloga zbog kojeg će klub esdepea i tražiti odlazak i ostavku Martine Dalić sa mjesta potpredsjednade jer je lagala građana erha govorivši da neće biti otpuštanja prije svega četriak dana. Tri tisuće ljudi konzumu ostaje bezpostavno.",
+   "heuristika": {
+    "ocjena": 7.88
+   }
+  },
+  {
+   "id": "K1",
+   "od": 897.97,
+   "do": 927.08,
+   "trajanje": 27.4,
+   "ocjena": 7,
+   "razlog": "Jasna poruka mladima — jeftine kuće u Slavoniji, ali gdje raditi — s ironičnim krajem o rušenju Vlade i novim izborima, razumljiva sama za sebe.",
+   "naslov": "Jeftine kuće u Slavoniji, a posao?",
+   "hook": "Jeftine kuće, a šta ćemo raditi?",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Da bi mladi ostali u Hrvatskoj, treba im posao, treba im stambeno zbrinjavati.",
+   "kraj": "Na kraju mladi ako želite jeftine kuće, stanove, dođite u Slavoniju, uzetite za dvadeset i trideset tisuća kuna netko sto tisuća kuna evo otma se kuća kupi i možete živjeti međutim a šta ćemo raditi ajmo sad struštovu vladu Ove godine pa ćemo opet na izbore pa ćemo sljedeće godine ponovo tražiti izbore.",
+   "tekst": "Da bi mladi ostali u Hrvatskoj, treba im posao, treba im stambeno zbrinjavati. Na kraju mladi ako želite jeftine kuće, stanove, dođite u Slavoniju, uzetite za dvadeset i trideset tisuća kuna netko sto tisuća kuna evo otma se kuća kupi i možete živjeti međutim a šta ćemo raditi ajmo sad struštovu vladu Ove godine pa ćemo opet na izbore pa ćemo sljedeće godine ponovo tražiti izbore.",
+   "heuristika": {
+    "ocjena": 6.91
+   }
+  },
+  {
+   "id": "K15",
+   "od": 843.75,
+   "do": 887.23,
+   "trajanje": 42.0,
+   "ocjena": 6,
+   "razlog": "Emotivna i važna tema (oboljela djeca čekaju lijek, povjerenstva ništa ne rješavaju brzo), ali počinje s „na ovu temu“ i tek zadnja rečenica kaže o kojem je lijeku riječ.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Evo iako je kolegica govorila neki dan na ovu temu, ja ću danas opet ponoviti zato jer od tada pa do danas za obitelji oboljele djece odnosno za samu djecu nije se ništa promijenilo osim u segmentu da zasjeda još jedan od famoznih povjerenstva Vlade erha koje treba Ili donijeti rješenje ili ne donijeti rješenje, ali u svakom slučaju ta povjerenstva ne donose apsolutno ništa brzo.",
+   "kraj": "Naime, govorim vezano za aktualni problem za lijek dinotoksimap koji nije dostupan našim hrvatskim pacijentima.",
+   "tekst": "Evo iako je kolegica govorila neki dan na ovu temu, ja ću danas opet ponoviti zato jer od tada pa do danas za obitelji oboljele djece odnosno za samu djecu nije se ništa promijenilo osim u segmentu da zasjeda još jedan od famoznih povjerenstva Vlade erha koje treba Ili donijeti rješenje ili ne donijeti rješenje, ali u svakom slučaju ta povjerenstva ne donose apsolutno ništa brzo. A ono što se sad trenutno sad očekuje je jedno određeno brzina. Naime, govorim vezano za aktualni problem za lijek dinotoksimap koji nije dostupan našim hrvatskim pacijentima.",
+   "heuristika": {
+    "ocjena": 7.01
+   }
+  },
+  {
+   "id": "K12",
+   "od": 1527.77,
+   "do": 1557.99,
+   "trajanje": 29.1,
+   "ocjena": 6,
+   "razlog": "Konkretan prijedlog da država plaća cijelu kamatu za kupnju kuće na selu, ali bez energije, a „nakon praćenja“ čega gledatelj ne zna.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Mislim da bi nakon praćenja od jedno 6 mjeseci ministarstvo trebalo napraviti jednu analizu koja će vjerojatno pokazati da bi se kupnja kuća.",
+   "kraj": "Da kamata bude tamo nula kuna da država subvencionira potpunu kamatu za kupnju kuće u ruralnom prostoru.",
+   "tekst": "Mislim da bi nakon praćenja od jedno 6 mjeseci ministarstvo trebalo napraviti jednu analizu koja će vjerojatno pokazati da bi se kupnja kuća. U seoskim sredinama u ruralnim prostorima mogla subvencionirati sa 100% iznosom kamata. Da kamata bude tamo nula kuna da država subvencionira potpunu kamatu za kupnju kuće u ruralnom prostoru.",
+   "heuristika": {
+    "ocjena": 6.38
+   }
+  },
+  {
+   "id": "K2",
+   "od": 1126.9,
+   "do": 1162.54,
+   "trajanje": 35.9,
+   "ocjena": 4,
+   "razlog": "Suhoparno objašnjenje razmjene tajnih podataka s drugim državama koje počinje s „takvim prijetnjama“ koje gledatelj nije čuo i nema poante za mreže.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Da bi mogli u suradnji s drugim državama doskočiti takvim prijetnjama jednostavno morate razminjivati podatke, a da bi ih razminjivali morate ih tretirati određenim standardom ako su klasificirani.",
+   "kraj": "Prema tome, ovaj ugovor je potvrban ugovor Republici Hrvatskoj, takve ugovore bi trebalo sklobiti svim saveznicima koji rade s nama na osjebiravanju naše sigurnosti i sa svim susjedima te drugim državama koje imaju istu ulicu vađenu.",
+   "tekst": "Da bi mogli u suradnji s drugim državama doskočiti takvim prijetnjama jednostavno morate razminjivati podatke, a da bi ih razminjivali morate ih tretirati određenim standardom ako su klasificirani. U suprotnom činite još veću štetu od one koju bi napravili da ne razmjenjujete takve podatke. Prema tome, ovaj ugovor je potvrban ugovor Republici Hrvatskoj, takve ugovore bi trebalo sklobiti svim saveznicima koji rade s nama na osjebiravanju naše sigurnosti i sa svim susjedima te drugim državama koje imaju istu ulicu vađenu.",
+   "heuristika": {
+    "ocjena": 8.06
+   }
+  },
+  {
+   "id": "K7",
+   "od": 747.24,
+   "do": 788.86,
+   "trajanje": 40.7,
+   "ocjena": 4,
+   "razlog": "Općenite političke fraze o podršci mjeri i pesimizmu u Saboru, bez konkretnog primjera i s malo energije.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Iseljavanje i stambeno pitanje je životno pitanje obitelji, posebno mladih obitelji.",
+   "kraj": "Često puta, nažalost, ovim i svim temama i prijedlozima pristupamo pesimistički i sa velikom dozom kritizerstva i površnosti.",
+   "tekst": "Iseljavanje i stambeno pitanje je životno pitanje obitelji, posebno mladih obitelji. Naravno, ova mjera je jedna od mjera koje vlada i ministarstvo žele pridonijeti ukupnom razvoju demografiji na cijelom području Republike Hrvatske. Svaka mjera. Koja je pozitivna, a to ovaj prijedlog zakona o subvencioniranju ustabenih kredita jest, treba imati podošku svih u ovom zakonodavnom domu. Često puta, nažalost, ovim i svim temama i prijedlozima pristupamo pesimistički i sa velikom dozom kritizerstva i površnosti.",
+   "heuristika": {
+    "ocjena": 7.44
+   }
+  },
+  {
+   "id": "K8",
+   "od": 9.31,
+   "do": 40.08,
+   "trajanje": 29.3,
+   "ocjena": 3,
+   "razlog": "Proceduralni govor o hitnom postupku i dva čitanja koji izvan Sabora gledatelju ništa ne znači.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Imali smo prilike ovdje raspravljati o puno zakona koji nose oznaku P.",
+   "kraj": "I onda ja zamolit državnu tajnicu da Ministarstvo rada i mirovinskog sustava malo konkretizira životno ovaj zakon.",
+   "tekst": "Imali smo prilike ovdje raspravljati o puno zakona koji nose oznaku P. Ze-e išli su svi u hitnom postupku, mogao je i ovaj slobodno ići što se tiče njegovih efekata. Ali ako želimo imati razumijevanje ove problematike, onda je dobro da je u dva čitanja. I onda ja zamolit državnu tajnicu da Ministarstvo rada i mirovinskog sustava malo konkretizira životno ovaj zakon.",
+   "heuristika": {
+    "ocjena": 7.34
+   }
+  },
+  {
+   "id": "K9",
+   "od": 332.21,
+   "do": 366.41,
+   "trajanje": 32.9,
+   "ocjena": 3,
+   "razlog": "Druga polovica istog govora koji je sada cijeli u K3, a na kraju upada pozdrav sljedećeg govornika.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Vi ste spominjali kolega Panenić kuća, izrađen je tamo prije 1987. godine.",
+   "kraj": "Također čestitam na želim uspješno uvođenjem.",
+   "tekst": "Vi ste spominjali kolega Panenić kuća, izrađen je tamo prije 1987. godine. Kad se vozite u Slavoniju vidite da nije ni ovaj poticaj za energetsku obnov, ni oni nisu dali još rezultate, ja mnogo kuća i dan danas je nežbukano, mnogi kuće davno počete, a nisu završeni. Ono što želim reći, dakle u Slavoniji bojim se da ova mjera neće donesti puno učinka, vi ste to dobro upozorili. Možda kupnja stanova će sa ovima ostvariti, ali gradnja kuća. Hvala lijepa poštovani potpredsjedniče Hrvatskog sabora. Također čestitam na želim uspješno uvođenjem.",
+   "heuristika": {
+    "ocjena": 7.3
+   }
+  },
+  {
+   "id": "K11",
+   "od": 1163.61,
+   "do": 1200.31,
+   "trajanje": 36.0,
+   "ocjena": 3,
+   "razlog": "Ne zna se o kojem pritisku na granici i kome se odgovara, a na kraju predsjedavajući najavljuje sljedećeg govornika.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Naravno nećemo oko za oko zu za zu, međutim moramo pokazati svoj stav, ali imamo način da otvorimo i to sigurno.",
+   "kraj": "U ime Kluba zastupnika HDS-a, HSLS-a i HDSP-a uvaženi kolega Branko Hrg.",
+   "tekst": "Naravno nećemo oko za oko zu za zu, međutim moramo pokazati svoj stav, ali imamo način da otvorimo i to sigurno. To je pritisak što će se sad vrati na granici, to je ružno neprihvatljivo, a kažem možemo i mi odgovoriti. Ali Sabor i Vlada moraju znači uskladiti plan rješavanja ovih problema. Zahvaljujem se. Nastavljamo dalje sa raspravom. U ime Kluba zastupnika HDS-a, HSLS-a i HDSP-a uvaženi kolega Branko Hrg.",
+   "heuristika": {
+    "ocjena": 7.29
+   }
+  },
+  {
+   "id": "K13",
+   "od": 988.24,
+   "do": 1023.49,
+   "trajanje": 33.6,
+   "ocjena": 3,
+   "razlog": "Suhoparno objašnjenje da i druge države donose takve strateške dokumente svakih desetak godina, bez poante za mreže.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Mi smo poštovane zastupnice i zastupnici željeli da ovaj dokument koji će biti referentan bude u skladu s onim što danas rade druge države, gotovo sve naše zemlje, susjedne, velike zemlje, partneri, ključne zemlje u Međunarodnoj zajednici usvajaju ovakve dokumente u razdobljima od otprilike desetak godina.",
+   "kraj": "To znači da se svaka država prilagođava mijenjajućim globalnim okolnostima.",
+   "tekst": "Mi smo poštovane zastupnice i zastupnici željeli da ovaj dokument koji će biti referentan bude u skladu s onim što danas rade druge države, gotovo sve naše zemlje, susjedne, velike zemlje, partneri, ključne zemlje u Međunarodnoj zajednici usvajaju ovakve dokumente u razdobljima od otprilike desetak godina. To znači da se svaka država prilagođava mijenjajućim globalnim okolnostima.",
+   "heuristika": {
+    "ocjena": 7.14
+   }
+  },
+  {
+   "id": "K6",
+   "od": 582.86,
+   "do": 625.15,
+   "trajanje": 41.3,
+   "ocjena": 2,
+   "razlog": "Spaja kraj jednog govora o porezu na građevinsko zemljište s početkom drugog govora o ugovoru s Poljskom, dvije nepovezane misli bez poante.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Ulaskom Hrvatske u EU Hrvatska se obavezala da će sukladno direktivama EU uvesti porez na građevinsko zemljište od dvadeset pet posto i na kraju krajeva to je bilo i u programu Vlade esdepea haenesa one kukuriku koalicije jer to je nešto naprosto što smo preuzeli.",
+   "kraj": "Ustavna osnova za donošenje ovoga zakona je članak 140 stavak jedan Ustava erha.",
+   "tekst": "Ulaskom Hrvatske u EU Hrvatska se obavezala da će sukladno direktivama EU uvesti porez na građevinsko zemljište od dvadeset pet posto i na kraju krajeva to je bilo i u programu Vlade esdepea haenesa one kukuriku koalicije jer to je nešto naprosto što smo preuzeli. Poštovani predsjedavajući, poštovani zastupnici i zastupnice. Pred vama je prijedlog zakona o potvrđivanju ugovora između Vlade Republike Hrvatske i Vlade Republike Polske u žoju zaštiti klasificiranih podataka sa konačnim prijedlogom zakona. Ustavna osnova za donošenje ovoga zakona je članak 140 stavak jedan Ustava erha.",
+   "heuristika": {
+    "ocjena": 7.68
+   }
+  },
+  {
+   "id": "K10",
+   "od": 717.7,
+   "do": 746.18,
+   "trajanje": 28.8,
+   "ocjena": 2,
+   "razlog": "Pravni tekst o potvrđivanju međunarodnog ugovora, suhoparan i bez ikakve poante za mreže.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Za provedbu ovog zakona nisu potrebna dodatna financijska sredstva i sukladno ovoj prirodi postupka potvrđivanja međunarodnih ugovora kojim država formalno izražava svoju volju da postane obvezna međunarodnim ugovorom, a kao i činjenica da se u pravilu međunarodnih ugovora ne mogu mijenjati dopunjavati tekst međunarodnog ugovora.",
+   "kraj": "Predlažemo da se ovaj prijedlog zakona raspravi, prihvati po hitnom postupu, objedinjujući prvo i drugo čitak.",
+   "tekst": "Za provedbu ovog zakona nisu potrebna dodatna financijska sredstva i sukladno ovoj prirodi postupka potvrđivanja međunarodnih ugovora kojim država formalno izražava svoju volju da postane obvezna međunarodnim ugovorom, a kao i činjenica da se u pravilu međunarodnih ugovora ne mogu mijenjati dopunjavati tekst međunarodnog ugovora. Predlažemo da se ovaj prijedlog zakona raspravi, prihvati po hitnom postupu, objedinjujući prvo i drugo čitak.",
+   "heuristika": {
+    "ocjena": 7.29
+   }
+  },
+  {
+   "id": "K14",
+   "od": 625.15,
+   "do": 651.7,
+   "trajanje": 26.3,
+   "ocjena": 1,
+   "razlog": "Pravni tekst o ugovoru s Poljskom, bez ikakve vrijednosti za mreže.",
+   "naslov": "",
+   "hook": "",
+   "izvor": "shofe",
+   "status": "prijedlog",
+   "pocetak": "Ovim zakonom utvrđuje se potvrđuje se ugovor između. Vlade Republike Hrvatske i Vlade Republike Poljske uzamnoj zaštiti klasificiranih podataka, a koji se njegove odredbe onda su to članku 140 poslale sastavni dio pravnog poretka Republike Hrvatske.",
+   "kraj": "Vlada Republike Hrvatske je potpisala ovaj ugovor 6. listopada 2016. godine u varšavi.",
+   "tekst": "Ovim zakonom utvrđuje se potvrđuje se ugovor između. Vlade Republike Hrvatske i Vlade Republike Poljske uzamnoj zaštiti klasificiranih podataka, a koji se njegove odredbe onda su to članku 140 poslale sastavni dio pravnog poretka Republike Hrvatske. Vlada Republike Hrvatske je potpisala ovaj ugovor 6. listopada 2016. godine u varšavi.",
+   "heuristika": {
+    "ocjena": 7.11
+   }
+  }
+ ]
+}
