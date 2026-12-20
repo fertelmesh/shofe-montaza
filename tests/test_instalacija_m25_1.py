@@ -132,7 +132,32 @@ def test_workflow_scenariji_i_instalirana_kopija():
 
 @pytest.mark.skipif(not REZ.exists(), reason="mjerenje još nije uvezeno")
 def test_pravo_mjerenje():
+    """Run 50688357162 (windows-latest, Windows Server 2025, 20. 12. 2026.): 3.11–3.14 rade od dvoklika do
+    transkripcije; svaki put do Pythona 3.15 (sam, preko 3.12, upravitelj s python.org) ne instalira ni jedan paket."""
     rez = json.loads(REZ.read_text(encoding="utf-8"))
     po = {r["scenarij"]: r for r in rez}
     assert set(po) == set(ins.REDOSLIJED)
-    assert all(r.get("koraci") for r in rez)
+    for s in ("3.11", "3.12", "3.13", "3.14"):
+        r = po[s]
+        assert ins.ishod(r) == "radi", s
+        assert r["python"].startswith(s + ".")
+        assert ins.korak(r, "instaliraj")["zeleno_gotovo"]
+        assert ins.korak(r, "whisper")["rijeci"] >= 15 and ins.korak(r, "parakeet")["rijeci"] == 15
+        assert not ins.ne_ide(r)
+        assert ins.korak(r, "instaliraj")["s"] < 180          # dvoklik → zeleno: 1,5–2 min (bez wingeta)
+    for s in ("3.15", "3.15+3.12", "upravitelj"):
+        r = po[s]
+        assert ins.ishod(r) == "paketi", s
+        assert r["python"].startswith("3.15.")                  # install.ps1 uzme `python` = 3.15
+        # jedini paket bez kotača za 3.15 je onnxruntime; faster-whisper pada samo zbog njega
+        assert ins.ne_ide(r) == ["onnxruntime", "faster-whisper"]
+        assert "No matching distribution found for onnxruntime" in r["paketi"]["onnxruntime"]
+        assert "(line 4)" in ins.pip_greske(r)[0]              # requirements.txt redak 4 = faster-whisper
+        ins_k, doc = ins.korak(r, "instaliraj"), ins.korak(r, "doctor")
+        assert ins_k["crveno_nedostaje"] and ins_k["kod"] == 0  # pause u INSTALIRAJ.bat: izlazni kod uvijek 0
+        # doctor.py pada tracebackom (osoba.py → numpy) umjesto da kaže što napraviti → M25.2
+        assert "Traceback" in doc["zadnji"] and "No module named 'numpy'" in doc["zadnji"]
+    # 3.12 je pored 3.15 i `py -3.12` bi ga našao, ali install.ps1 uzme `python`
+    assert "-V:3.12" in po["3.15+3.12"]["py_popis"]
+    # upravitelj (python.org, pymanager): `python` = najnoviji stabilni, sam instaliran u %LOCALAPPDATA%\Python
+    assert "pythoncore-3.15-64" in po["upravitelj"]["python_exe"]
