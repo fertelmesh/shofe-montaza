@@ -3138,4 +3138,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Podaci `tests/fixtures/titl_m24_3/` (Sabor CC BY-SA 4.0, FLEURS CC BY 4.0, IZVOR.md).
 - Testovi: `tests/test_titl_oznake_m24_3.py` (14: jednakovrijedno, razred, oznake kao plan.py i ispred rječnika, broj oznaka pravih paketa = M24.2, zadatak isti osim oznaka i bez reference, ishod, krive riječi po agentu ×2, FLEURS blizu cilja, mala dobit oznaka, Sabor = govornikova gramatika, CLI, licenca); `test_slusatelj_isjecaka_m24_1/2` nove brojke. Lokalno novi i svi testovi koji koriste `jednakovrijedno` zeleni (381); cijeli paket: CI Linux + Windows.
 - Za Marka: ništa novo (#313, #300, #292, #270, #253, #157, #81).
-- PR #PR. Sljedeće: M24.4 (zatvaranje M24: demo, „Pregled M24”, plan M25).
+- PR #317. Sljedeće: M24.4 (zatvaranje M24: demo, „Pregled M24”, plan M25).
