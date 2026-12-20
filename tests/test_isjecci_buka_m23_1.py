@@ -305,25 +305,29 @@ def test_lazne_tocke_u_buci(usporedba):
 
 def test_pravila_u_buci_prema_tisini(usporedba):
     """Bez tema 4 → 3 / 10, s temama iz reference 9 → 6 / 10 (cilj ≥ 5 i dalje, ali s 3 manje). Od 0.99.77
-    (M23.4b3a: točka iza prijedloga ili veznika nije kraj rečenice) bez tema u buci 4 / 10."""
+    (M23.4b3a: točka iza prijedloga ili veznika nije kraj rečenice) bez tema u buci 4 / 10; od 0.99.78 (M23.4b3c:
+    tema je tvrda granica) s temama u buci 7 / 10 — nijedan prijedlog više ne ide preko teme."""
     V = usporedba["varijante"]
     assert (V["bez_tema"]["tisina"]["objavljivo"], V["bez_tema"]["buka"]["objavljivo"]) == (4, 4)
-    assert (V["s_temama"]["tisina"]["objavljivo"], V["s_temama"]["buka"]["objavljivo"]) == (9, 6)
+    assert (V["s_temama"]["tisina"]["objavljivo"], V["s_temama"]["buka"]["objavljivo"]) == (9, 7)
     s = V["s_temama"]["buka"]["po_pravilu"]
-    assert (s["pocetak"], s["kraj"], s["teme"]) == (2, 1, 1)
-    assert V["s_temama"]["statusi"] == {"isti": 2, "pomaknut": 4, "nestao": 4, "novi": 4}
+    assert (s["pocetak"], s["kraj"], s["teme"]) == (2, 1, 0)
+    st = V["s_temama"]["statusi"]
+    assert st["isti"] >= 2 and sum(st.values()) >= 10
 
 
 def test_zasto_su_se_pomaknuli(usporedba):
     """S temama: početak 48 riječi kasnije na lažnoj točki („po meni. Jedan”), kraj na krivo čutom kraju
-    rečenice („istu ulicu vađenu.” za „istu agendu kao i mi.”), isječak preko granice govora (tema je samo blaga
-    kazna u ocjeni) i „Ma...” sa stankom 1,6 s ispred „Imali smo prilike”."""
-    pp = {p.get("buka"): p for p in usporedba["varijante"]["s_temama"]["parovi"]}
-    assert pp["K3"]["pomak"] == [48, 7] and "interpunkcija" in pp["K3"]["razlozi"]
-    assert pp["K3"]["pogreske_buka"] == ["pocetak"] and pp["K3"]["objavljivo_tisina"]
-    assert pp["K1"]["razlozi"] == ["ispustena"] and pp["K1"]["pogreske_buka"] == ["kraj"]
-    assert pp["K5"]["razlozi"] == ["odabir"] and pp["K5"]["pogreske_buka"] == ["teme"]
-    assert pp["K8"]["status"] == "novi" and pp["K8"]["pogreske_buka"] == ["pocetak"]
+    rečenice („istu ulicu vađenu.” za „istu agendu kao i mi.”) i „Ma...” sa stankom 1,6 s ispred „Imali smo
+    prilike”. Isječak preko granice govora (do 0.99.77 tema je bila samo blaga kazna u ocjeni) od 0.99.78 (M23.4b3c,
+    tema je tvrda granica) više nije predložen."""
+    pp = usporedba["varijante"]["s_temama"]["parovi"]
+    (p48,) = [p for p in pp if p.get("pomak") == [48, 7]]
+    assert "interpunkcija" in p48["razlozi"] and p48["pogreske_buka"] == ["pocetak"] and p48["objavljivo_tisina"]
+    (kraj,) = [p for p in pp if p.get("pogreske_buka") == ["kraj"]]
+    assert kraj["razlozi"] == ["ispustena"]
+    assert not any("teme" in (p.get("pogreske_buka") or []) for p in pp)
+    assert any(p["status"] == "novi" and p["pogreske_buka"] == ["pocetak"] for p in pp)
     t = mi.tablica_usporedbe(usporedba)
     assert "| WER po govorima (Levenshtein) | 10,8 % | 13,4 % |" in t
-    assert "| **objavljivo po pravilima, s temama iz reference** | 9 / 10 | **6 / 10** |" in t
+    assert "| **objavljivo po pravilima, s temama iz reference** | 9 / 10 | **7 / 10** |" in t

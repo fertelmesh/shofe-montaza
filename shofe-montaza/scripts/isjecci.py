@@ -108,6 +108,12 @@ GOVOR_DIO_S = 4.0       # isječak ima barem ovoliko od svakog od dva govora
 UPADICA_RIJECI = 3      # upad drugoga od ≤ 3 riječi i < 1,5 s („Da.", „Aha.") ne prekida govor
 UPADICA_S = 1.5
 GOVOR_KAZNA = 0.4       # od zaokruženosti (0–1) → −1 bod ukupno
+# M23.4b3c: Claudeova tema (analiza.json, korak 1) je tvrda granica isječka — prijedlozi ne idu preko nje dok ima
+# mjesta unutar tema (prije samo −0,25 od zaokruženosti, pa je u buci prošao isječak sa 6 s tuđeg govora).
+TEMA_DIO_S = 3.0        # od svake od dvije teme u isječku barem ovoliko govora = isječak prelazi u drugu temu
+TEMA_PRIVUCI_S = 3.0    # granica teme se privuče na najbliži početak rečenice unutar ovoliko sekundi
+TEMA_RUPA_S = 6.0       # razmak između dviju tema dulji od ovoga = dvije granice (kraj jedne, početak druge)
+TEMA_KAZNA = 0.4        # od zaokruženosti → −1 bod (isto kao preko dva govora)
 
 UPUTE = ("Za svaki isječak upiši \"ocjena\" (1–10: 9–10 objavio bih odmah, 7–8 dobar, 5–6 osrednji, ≤4 ne) i "
          "\"razlog\" (jedna rečenica: zašto radi ili ne radi samostalno na mrežama), po želji \"naslov\" "
@@ -163,6 +169,40 @@ def _text(words, a, b):
     return " ".join(words[i]["w"] for i in range(a, b + 1)).strip()
 
 
+def granice_tema(words, teme):
+    """Claudeove teme (analiza.json „teme": [{od, do, naslov}]) → [(k, naslov prije, naslov poslije)]: riječ k
+    počinje novu temu. Granica je sredina između kraja jedne i početka sljedeće teme (rupa > TEMA_RUPA_S → kraj i
+    početak zasebno), privučena na najbliži početak rečenice unutar TEMA_PRIVUCI_S (Claude teme piše iz
+    transkripta, pa granica smije biti malo pomaknuta; u buci su granice rečenica nesigurne, M23.4b3a)."""
+    tt = []
+    for t in teme or []:
+        try:
+            tt.append((float(t["od"]), float(t["do"]), str(t.get("naslov") or "")))
+        except (KeyError, TypeError, ValueError):
+            continue
+    tt = sorted(x for x in tt if x[1] > x[0])
+    if len(tt) < 2 or len(words) < 2:
+        return []
+    vremena = []
+    for (o0, d0, n0), (o1, d1, n1) in zip(tt, tt[1:]):
+        if o1 - d0 > TEMA_RUPA_S:
+            vremena += [(d0, n0, ""), (o1, "", n1)]
+        else:
+            vremena.append(((d0 + o1) / 2, n0, n1))
+    sredine = np.array([(w["s"] + w["e"]) / 2 for w in words])
+    pocetci = [i for i in range(1, len(words)) if kraj_recenice(words, i - 1)]
+    out = {}
+    for T, n0, n1 in vremena:
+        k = int(np.searchsorted(sredine, T))
+        if k <= 0 or k >= len(words):
+            continue
+        blizu = [i for i in pocetci if abs((words[i - 1]["e"] + words[i]["s"]) / 2 - T) <= TEMA_PRIVUCI_S]
+        if blizu:
+            k = min(blizu, key=lambda i: abs((words[i - 1]["e"] + words[i]["s"]) / 2 - T))
+        out.setdefault(k, (k, n0, n1))
+    return [out[k] for k in sorted(out)]
+
+
 class Snimka:
     """Riječi snimke s pomoćnim nizovima za brzu procjenu trajanja isječka."""
 
@@ -196,6 +236,16 @@ class Snimka:
         self.gi = np.zeros(len(words), int)  # riječ → redni broj govora
         for k, t in enumerate(self.govori):
             self.gi[t["a"]:t["b"] + 1] = k
+        self.granice_tema = granice_tema(words, self.an.get("teme"))  # M23.4b3c: [(k, tema prije, tema poslije)]
+
+    def preko_teme(self, a, b):
+        """Isječak [a, b] prelazi iz jedne Claudeove teme u drugu (od svake ≥ TEMA_DIO_S govora) → (k, tema
+        prije, tema poslije) prve takve granice ili None."""
+        for g in self.granice_tema:
+            k = g[0]
+            if a < k <= b and min(self.cd[k] - self.cd[a], self.cd[b + 1] - self.cd[k]) >= TEMA_DIO_S:
+                return g
+        return None
 
     def preko_govora(self, a, b):
         """Isječak [a, b] ide s govora jednog govornika na govor drugoga (oba ≥ GOVOR_S, u isječku od svakog ≥
@@ -480,13 +530,13 @@ def ocijeni(sn, a, b):
                 shares.append(_overlap(od, do, float(t["od"]), float(t["do"])) / max(do - od, 0.1))
             except (KeyError, TypeError, ValueError):
                 pass
-        if shares:
-            big = sorted(shares, reverse=True)
-            if big[0] >= 0.95:
-                z += 0.1
-            elif len(big) > 1 and big[1] >= 0.08 and big[1] * (do - od) >= 3.0:
-                z -= 0.25
-                r_minus.append("prelazi u drugu temu")
+        preko = sn.preko_teme(a, b)
+        if preko:
+            z -= TEMA_KAZNA
+            r_minus.append("prelazi u drugu temu" + (f" („{preko[1]}“ → „{preko[2]}“)" if preko[1] and preko[2]
+                                                       else ""))
+        elif shares and max(shares) >= 0.95:
+            z += 0.1
     for t in trenuci:
         try:
             t0, t1 = float(t["od"]), float(t["do"])
@@ -604,8 +654,9 @@ def kandidat(sn, a, b, izvor="shofe"):
     }
 
 
-def svi_prozori(sn, min_s=MIN_S, max_s=MAX_S):
-    """Svi nizovi cijelih misli od min_s do max_s sekundi → [(ocjena, a, b)] (indeksi riječi)."""
+def svi_prozori(sn, min_s=MIN_S, max_s=MAX_S, preko_tema=None):
+    """Svi nizovi cijelih misli od min_s do max_s sekundi → [(ocjena, a, b)] (indeksi riječi). `preko_tema`
+    (M23.4b3c): None = svi, False = samo unutar jedne Claudeove teme, True = samo oni koji prelaze u drugu temu."""
     out = []
     M = sn.misli
     for k0, m0 in enumerate(M):
@@ -623,9 +674,23 @@ def svi_prozori(sn, min_s=MIN_S, max_s=MAX_S):
             if sn.pjesme and any(_overlap(sn.words[a]["s"], sn.words[b]["e"], p0, p1) > 0 for p0, p1 in sn.pjesme):
                 break  # dalje bi isječak uključio pjesmu
             if d >= min_s:
+                if preko_tema is not None and bool(sn.preko_teme(a, b)) != preko_tema:
+                    continue
                 h, _, _ = ocijeni(sn, a, b)
                 out.append((h, a, b))
     return out
+
+
+def odaberi_po_temama(sn, broj, min_s=MIN_S, max_s=MAX_S, zauzeto=()):
+    """M23.4b3c: najbolji isječci unutar jedne Claudeove teme; tek kad njih ponestane, oni preko granice teme
+    (s kaznom u ocjeni). Bez tema isto kao odaberi(svi_prozori)."""
+    if not sn.granice_tema:
+        return odaberi(sn, svi_prozori(sn, min_s, max_s), broj, zauzeto)
+    chosen = odaberi(sn, svi_prozori(sn, min_s, max_s, preko_tema=False), broj, zauzeto)
+    if len(chosen) < broj:
+        uz = list(zauzeto) + [(sn.words[a]["s"], sn.words[b]["e"]) for a, b in chosen]
+        chosen += odaberi(sn, svi_prozori(sn, min_s, max_s, preko_tema=True), broj - len(chosen), uz)
+    return chosen
 
 
 def odaberi(sn, prozori, broj, zauzeto=()):
@@ -822,7 +887,8 @@ def provjeri(sn, data, min_s=MIN_S, max_s=MAX_S):
             continue
         if not je_pjesma(c):
             up += upozorenja_pocetka(sn, c)
-            up += upozorenja_govora(sn, c)
+            ug = upozorenja_govora(sn, c)
+            up += ug or upozorenja_teme(sn, c)   # isto mjesto se ne javlja dvaput
         oc = c.get("ocjena")
         if oc is None or oc == "":
             gr.append(f"{cid}: nema Claudeove ocjene (1–10)")
@@ -930,6 +996,26 @@ def upozorenja_govora(sn, c):
             f"{c['id']}) ili spusti ocjenu, osim ako {g2} izravno odgovara {g1}"]
 
 
+def upozorenja_teme(sn, c):
+    """M23.4b3c: isječak koji prelazi iz jedne Claudeove teme (analiza.json) u drugu (od svake ≥ TEMA_DIO_S
+    govora) → upozorenje s mjestom granice. Na konačnim isječcima četiriju agenata Sabora 4 od 5 takvih ide i preko
+    dva govora (referenca)."""
+    w = sn.words
+    a, b = (c.get("rijeci") or [None, None])[:2]
+    if a is None or b is None or not 0 <= a <= b < len(w):
+        return []
+    g = sn.preko_teme(a, b)
+    if not g:
+        return []
+    k, n0, n1 = g
+    kraj = " ".join(x["w"] for x in w[max(a, k - 4):k])
+    pocetak = " ".join(x["w"] for x in w[k:min(b, k + 4) + 1])
+    teme = f"iz teme „{n0}“ u temu „{n1}“" if n0 and n1 else "u drugu temu"
+    return [f"{c['id']}: na {fmt(w[k]['s'])} prelazi {teme} („… {kraj}“ | „{pocetak} …“) — dvije misli; zadrži "
+            f"jednu temu (dodaj --od/--do … --umjesto {c['id']}) ili spusti ocjenu; ako je to ista misao, granica "
+            f"teme u analiza.json je kriva — popravi je"]
+
+
 def upozorenja_navodnika(sn, c):
     """Naslov ili hook u navodnicima čita se kao doslovne riječi govornika (M13.1c): citat od 3+ riječi mora biti
     niz uzastopnih riječi koje se u isječku čuju (bez izrezanih), inače upozorenje."""
@@ -1022,7 +1108,7 @@ def cmd_predlozi(proj, sn, a):
         die(f"{DATOTEKA} već postoji. Za još kandidata: isjecci.py {proj} novi; "
             f"za sve ispočetka (gubi ocjene i odabir): predlozi --ponovo")
     pro = svi_prozori(sn, a.min, a.max)
-    chosen = odaberi(sn, pro, a.broj)
+    chosen = odaberi_po_temama(sn, a.broj, a.min, a.max)
     data = {"shofe": version(), "napravljeno": _dt.datetime.now().isoformat(timespec="seconds"),
             "postavke": {"min_s": a.min, "max_s": a.max}, "upute": UPUTE, "isjecci": []}
     for n, (x, y) in enumerate(chosen, 1):
@@ -1083,7 +1169,7 @@ def treba_novih(proj, sn, data, dobrih):
     if bira_claude and not data.get("novi_pokrenut"):
         st = data.get("postavke") or {}
         zauzeto = [(c["od"], c["do"]) for c in cs]
-        if odaberi(sn, svi_prozori(sn, st.get("min_s", MIN_S), st.get("max_s", MAX_S)), 1, zauzeto):
+        if odaberi_po_temama(sn, 1, st.get("min_s", MIN_S), st.get("max_s", MAX_S), zauzeto):
             print(f"\nSamo {dobrih} od {DOBRIH} ima ocjenu ≥ 7. Claude: prije nego javiš popis, jednom pokreni "
                   f"`isjecci.py {proj} novi`, ocijeni nove (kao prve: ne diži ocjene da bi ih bilo {DOBRIH}) "
                   f"i opet provjeri.")
@@ -1100,7 +1186,7 @@ def cmd_novi(proj, sn, a):
     st = data.get("postavke") or {}
     lo, hi = st.get("min_s", a.min), st.get("max_s", a.max)
     zauzeto = [(c["od"], c["do"]) for c in data.get("isjecci", [])]
-    chosen = odaberi(sn, svi_prozori(sn, lo, hi), a.broj, zauzeto)
+    chosen = odaberi_po_temama(sn, a.broj, lo, hi, zauzeto)
     data["novi_pokrenut"] = int(data.get("novi_pokrenut") or 0) + 1   # provjeri više ne traži nove (M12.1c)
     pj = kandidati_pjesama(sn, data)
     for c in pj:
