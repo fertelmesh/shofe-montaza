@@ -1,0 +1,46 @@
+{
+ "prozori": {
+  "A2": [
+   237.014,
+   279.502
+  ],
+  "A6": [
+   906.934,
+   933.454
+  ]
+ },
+ "izvor": "FLEURS hr_hr test (Google, CC BY 4.0, https://huggingface.co/datasets/google/fleurs); buka auta DEMAND TCAR (Thiemann, Ito, Vincent 2013; https://zenodo.org/records/1227121), CC BY 4.0, 10 dB u govornom pojasu",
+ "trajanje": 1502.031,
+ "recenice": [
+  [
+   236.801,
+   250.421,
+   "Sundarbans je najveći priobalni pojas mangrova na svijetu, a proteže se 80 km (50 milja) od obale sve do Bangladeša i indijskog zaleđa."
+  ],
+  [
+   250.872,
+   258.492,
+   "To se zove kemijski pH. Pokazatelj vam može biti sok crvenog kupusa."
+  ],
+  [
+   259.388,
+   269.948,
+   "Guverner Kalifornije, Arnold Schwarzenegger, potpisao je prijedlog zakona kojim se maloljetnicima zabranjuje prodaja ili iznajmljivanje nasilnih videoigara."
+  ],
+  [
+   270.405,
+   279.525,
+   "Rika tigra nije slična riki na sav glas kakvu ima lav, već više kao niz nerazumljivih, izvikanih riječi."
+  ],
+  [
+   907.045,
+   921.925,
+   "\"Visoravan Giza ili \"\"Nekropola u Gizi\"\" u egipatskoj Dolini mrtvih sadrži nekoliko piramida (od kojih je Velika piramida najveća), nekoliko malih grobnica, nekoliko hramova i Veliku sfingu.\""
+  ],
+  [
+   922.405,
+   933.345,
+   "\"Raspravu je potaknuo spor oko trošenja sredstava za pomoć i obnovu nakon uragana Katrine, koji su neki fiskalni konzervativci duhovito nazvali \"\"Bushevim sporazumom za New Orleans\"\".　　\""
+  ]
+ ]
+}

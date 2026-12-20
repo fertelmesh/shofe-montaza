@@ -119,12 +119,8 @@ def test_zvuk_u_fixtures():
 
 
 def test_readme_demoa():
+    # M24.4a: demo M23 zamijenjen demom M24; ostaje u povijesti (link u demo/README.md)
     import make_demo_m2 as M2
     t = (M2.DEMO / "README.md").read_text(encoding="utf-8")
-    if "M23_isjecci_auto.mp4" not in t:
-        pytest.skip("demo M23 još nije napravljen")
-    assert "CC BY-SA 4.0" in t and "make_demo_m23.py" in t and "ParlaSpeech" in t and "DEMAND" in t
-    assert "demo M22" in t and "#300" in t
-    for ime in ("M23_isjecci_auto.mp4", "M23_isjecci_auto.png"):
-        f = M2.DEMO / ime
-        assert f.exists() and f.stat().st_size / 1e6 <= M2.MAX_MB, ime
+    assert "make_demo_m23.py" in t and "#313" in t and "8fa4a7a" in t
+    assert not list(M2.DEMO.glob("M23_*"))
