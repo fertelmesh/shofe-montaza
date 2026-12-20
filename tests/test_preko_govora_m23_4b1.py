@@ -168,9 +168,10 @@ def mjerenje():
 
 def test_sabor_prijedlozi(mjerenje):
     t, b = mjerenje["sabor"]["prijedlozi"], mjerenje["sabor_buka10"]["prijedlozi"]
-    # bez govornika kao prije (M23.1): tišina 4 / 10, buka 3 / 10 po pravilima
+    # bez govornika kao prije (M23.1): tišina 4 / 10, buka 3 / 10 po pravilima; od 0.99.77 (M23.4b3a, „Gubi pravo
+    # na." više nije kraj rečenice) buka 3 preko dva govora / 4 po pravilima
     assert (t["bez_govornika"]["preko"], t["bez_govornika"]["objavljivo"]) == (5, 4)
-    assert (b["bez_govornika"]["preko"], b["bez_govornika"]["objavljivo"]) == (4, 3)
+    assert (b["bez_govornika"]["preko"], b["bez_govornika"]["objavljivo"]) == (3, 4)
     # s govornicima nijedan prijedlog preko dva govora; po pravilima 9 / 10 i 7 / 10
     assert (t["iz_reference"]["preko"], t["iz_reference"]["objavljivo"]) == (0, 9)
     assert (b["iz_reference"]["preko"], b["iz_reference"]["objavljivo"]) == (0, 7)
