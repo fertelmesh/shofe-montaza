@@ -23,7 +23,7 @@ on:
       - shofe-montaza/scripts/doctor.py
 
 concurrency:
-  group: instalacija-${{ github.ref }}
+  group: instalacija-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
