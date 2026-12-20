@@ -3156,4 +3156,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Odluka: M25 = prva instalacija i prvo pokretanje kod Marka** (ODLUKE.md, tablica „Gotovo kad” nakon M24). ROADMAP: M25.1 `instalacija.yml` (Python 3.11–3.15 na Windowsu, install.ps1, doctor, whisper i Parakeet iz instalirane kopije), M25.2 izbor podržanog Pythona + jasna poruka, M25.3 prvo pokretanje s pravim modelima i praznom predmemorijom, M25.4 zatvaranje.
 - Proizvod isti (0.99.79). Testovi: `tests/test_plan_m25.py` (4: ostatak FLEURS i Sabor po motorima, stanje provjere Pythona, plan zapisan). Lokalno zeleni; CI Linux + Windows: u PR-u.
 - Za Marka: ako si već instalirao Python 3.15, Shofe se neće instalirati dok M25.2 ne bude gotov — tada samo ponovno pokreni INSTALIRAJ.bat. Ostala pitanja (#319, #313, #300, #292, #81) i dalje vrijede.
-- PR #?. Sljedeće: M25.1 (`instalacija.yml`, matrica Pythona na Windowsu).
+- PR #320. Sljedeće: M25.1 (`instalacija.yml`, matrica Pythona na Windowsu).
