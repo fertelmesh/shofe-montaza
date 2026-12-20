@@ -3071,6 +3071,6 @@ Jedan unos po krugu, najnoviji na dnu.
   - **Ciljano (gotovi prijedlozi bez tema s tri lažna početka, među njima „I to je po meni. | Jedan od ključnih razloga …”):** s uputom oba agenta popravila 2 / 3, treći (proceduralan) ocijenila 3 → ≥ 7 na lažnoj točki **0**. **Kontrola** (SKILL.md bez rečenice 0.99.77): jedan agent isto, drugi ništa nije popravio i „Jedan od ključnih razloga …” ostavio s 7.
 - **Odluka:** uputa ostaje; kontekst granice u isjecci.txt i model za interpunkciju ne uvodim (0 isječaka ≥ 7 za spasiti; uzorak mali, kandidat ako Markova snimka pokaže drukčije). Usput: kod svih šest agenata „Da bi mladi ostali …” (≥ 7) ide preko dva govora jer u kopiji nema `govornici.py` — to s govornicima hvata M23.4b1. ODLUKE.md.
 - Podaci `tests/fixtures/isjecci_sabor_buka/ocjene_sabor_buka_b3b_*.json` (6 agenata, CC BY-SA 4.0, IZVOR.md).
-- Testovi: `tests/test_granice_isjecaka_m23_4b3b.py` (11: lažna točka prema referenci, uzrok i tekst ruba, prijedlozi bez tema K4 / K8 / K9, s uputom ×2, kontrola, cijeli put ×2 (0 na rubu, 5 / 10), M23.2 usporedba, CLI, licenca i uputa). Lokalno: svi testovi (u PR-u); CI: u PR-u.
+- Testovi: `tests/test_granice_isjecaka_m23_4b3b.py` (11: lažna točka prema referenci, uzrok i tekst ruba, prijedlozi bez tema K4 / K8 / K9, s uputom ×2, kontrola, cijeli put ×2 (0 na rubu, 5 / 10), M23.2 usporedba, CLI, licenca i uputa). Lokalno novi + testovi lažne točke i preko dva govora zeleni (36); cijeli paket: CI Linux + Windows.
 - Za Marka: ništa novo (#300, #292, #270, #253, #157, #81).
-- PR #PRBROJ. Sljedeće: M23.4b3c (Claudeova tema kao tvrda granica isječka).
+- PR #309. Sljedeće: M23.4b3c (Claudeova tema kao tvrda granica isječka).
