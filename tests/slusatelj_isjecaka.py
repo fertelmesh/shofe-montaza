@@ -330,8 +330,10 @@ def uvoz(izvor, mapa):
     else:
         txt = raw.decode("utf-8", errors="replace")
         for m in re.finditer(re.escape(POCETAK) + r"(.*?)" + re.escape(KRAJ), txt, re.S):
-            b64 = "".join(re.findall(r"[A-Za-z0-9+/=]{20,}", m.group(1)))
-            paketi.append(base64.b64decode(b64))
+            # log ima i ispis naredbe (`echo "=== … ==="`, `base64 -w 0 …`) — paket je jedan dugi redak
+            b64 = max(re.findall(r"[A-Za-z0-9+/=]{200,}", m.group(1)), key=len, default="")
+            if b64:
+                paketi.append(base64.b64decode(b64))
     imena = []
     for p in paketi:
         d = json.loads(gzip.decompress(p).decode("utf-8"))

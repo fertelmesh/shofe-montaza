@@ -195,3 +195,55 @@ def test_skupovi_m23_3_imaju_sto_treba(ime):
     s = si.load(F / "titl_m23_3" / ime)
     for c in s["isjecci"].values():
         assert {"od", "do", "referenca", "words", "minuta"} <= set(c)
+
+
+# --- pravo mjerenje (run 50624108453) ---------------------------------------------------------------------------
+
+M = TESTS / "fixtures" / "slusatelj_m24_1"
+PRAVA = {
+    "sabor_buka": (SKUP_BUKA, M / "sabor_buka10_whisper.json"),
+    "sabor_tisina": (SKUP_TISINA, M / "sabor_whisper.json"),
+    "fleurs_buka": (M / "fleurs_buka10_skup.json", M / "fleurs_buka10_whisper.json"),
+}
+
+
+def _z(ime):
+    s, w = PRAVA[ime]
+    return si.zbroj(si.mjeri(si.load(s), si.load(w)))
+
+
+@pytest.mark.parametrize("ime,ocekivano", [
+    # (isječaka, Parakeet krivo, whisper krivo, samo whisper, samo Parakeet, oba krivo)
+    ("sabor_buka", (8, 83, 93, 33, 37, 45)),
+    ("sabor_tisina", (8, 63, 69, 29, 35, 25)),
+    ("fleurs_buka", (10, 115, 123, 34, 43, 71)),
+])
+def test_pravo_mjerenje_brojevi(ime, ocekivano):
+    z = _z(ime)
+    assert (z["isjecaka"], z["parakeet_krivo"], z["whisper_krivo"], z["samo_whisper"], z["samo_parakeet"],
+            z["oba_isto"] + z["oba_razlicito"]) == ocekivano
+
+
+def test_pravo_mjerenje_odluka():
+    """Odluka M24.1: točnih samo kod whispera 3,4–4,1 po isječku (prag ~1) → M24.2; whisper sam je ipak lošiji od
+    Parakeeta (neto < 0) → Parakeet ostaje glavni, whisper samo kao oznaka."""
+    for ime in PRAVA:
+        z = _z(ime)
+        assert z["vrijedi"] and z["samo_whisper_po_isjecku"] >= 3, ime
+        assert z["neto_po_isjecku"] < 0 and z["whisper_krivo"] > z["parakeet_krivo"], ime
+        assert z["isjecaka_s_dobiti"] >= z["isjecaka"] - 1, ime
+    fl = _z("fleurs_buka")
+    # FLEURS (doslovno): s najboljim izborom 11,5 → 8,1 po isječku, a ~7 krivo je kod oba (cilj ≤ 2 ne doseže sam)
+    assert round((fl["parakeet_krivo"] - fl["samo_whisper"]) / fl["isjecaka"], 1) == 8.1
+    assert (fl["oba_isto"] + fl["oba_razlicito"]) / fl["isjecaka"] > 7
+
+
+def test_pravo_mjerenje_vrijeme_i_primjeri():
+    w = si.load(M / "fleurs_buka10_whisper.json")
+    assert all(x["obrada"].get("motor") == "whisper" for x in w.values())
+    assert _z("fleurs_buka")["whisper_s_po_min"] < 40 and _z("sabor_buka")["whisper_s_po_min"] < 60
+    s, ww = PRAVA["sabor_buka"]
+    rez = si.mjeri(si.load(s), si.load(ww))
+    assert any("pseću" in x for x in rez["A2"]["primjeri_whisper"])          # „pseću kućicu”: Parakeet „sjeću kućnice”
+    assert any("esdepea" in x for x in rez["A4"]["primjeri_whisper"])        # SDP
+    assert any("najam" in x for x in rez["A3"]["primjeri_parakeet"])         # whisper ispustio
