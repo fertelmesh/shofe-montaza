@@ -154,6 +154,12 @@ function Instaliraj-Upravitelj {
         $ispis += "msiexec → $kod`n"
         $r.upravitelj_msi = $true
     }
+    # stari „Python Launcher” iz slike runnera (C:\Windows\py.exe) zakloni novi `py` upravitelja; python.org kaže
+    # da ga se makne (Installed Apps → Python Launcher) — Marko ga nema ako prije nije instalirao Python
+    foreach ($f in @("py.exe", "pyw.exe")) {
+        $stari = Join-Path $env:WINDIR $f
+        if (Test-Path $stari) { Rename-Item $stari "$f.m25" -ErrorAction SilentlyContinue; $ispis += "maknut stari $stari`n" }
+    }
     $wa = Join-Path $env:LOCALAPPDATA "Microsoft\WindowsApps"
     $bin = Join-Path $env:LOCALAPPDATA "Python\bin"
     Novi-Path
@@ -209,6 +215,16 @@ foreach ($c in @("python", "py")) {
 $r.python_naredba = $py
 Zapisi
 if (-not $py) { Write-Host "Nema Pythona nakon instalacije"; exit 0 }
+
+# --- 4b) koji paket ne ide na ovaj Python (pip --dry-run po paketu; requirements.txt + teške ovisnosti) ------
+$paketi = [ordered]@{}
+foreach ($pk in @("numpy", "pillow", "opencv-python-headless", "sherpa-onnx", "onnxruntime", "ctranslate2", "av",
+        "tokenizers", "faster-whisper", "onnx-asr")) {
+    $d = Pokreni "pip-$pk" $py @("-m", "pip", "install", "--dry-run", "--quiet", "--disable-pip-version-check", $pk) 600
+    $paketi[$pk] = if ($d.kod -eq 0) { "da" } else { (Zadnji $d.ispis 2) }
+}
+$r.paketi = $paketi
+Zapisi
 
 # --- 5) doctor.py iz instalirane kopije -------------------------------------------------------------------
 $doc = Pokreni "doctor" $py @((Join-Path $dst "scripts\doctor.py")) 600

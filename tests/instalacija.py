@@ -71,7 +71,7 @@ def ishod(r):
     if not ins.get("kopija", True):
         return "kopija"
     nedostaje = " ".join(doc.get("nedostaje") or [])
-    if ins.get("pip_greske") or "whisper" in nedostaje or "govornici" in nedostaje:
+    if pip_greske(r) or "whisper" in nedostaje or "govornici" in nedostaje:
         return "paketi"
     if not uspio(doc):
         return "doctor"
@@ -107,9 +107,19 @@ def _kod(k):
     return "OK" if uspio(k) else f"kod {k.get('kod')}"
 
 
+def pip_greske(r):
+    """Retci pipa „ERROR: …” (ps1 hvata i „…Error:” iz tracebacka doctora — to nije pip)."""
+    return [x for x in korak(r, "instaliraj").get("pip_greske") or [] if x.startswith("ERROR:")]
+
+
+def ne_ide(r):
+    """Paketi koje pip ne može instalirati na ovaj Python (pip install --dry-run po paketu)."""
+    return [k for k, v in (r.get("paketi") or {}).items() if v != "da"]
+
+
 def redak(r):
     ins, doc, w, p = (korak(r, x) for x in ("instaliraj", "doctor", "whisper", "parakeet"))
-    pip = (ins.get("pip_greske") or [""])[0]
+    pip = (pip_greske(r) or [""])[0]
     return {
         "scenarij": r.get("scenarij"),
         "python": r.get("python") or "—",
@@ -121,17 +131,18 @@ def redak(r):
         "ishod": ISHODI[ishod(r)],
         "vidi": sto_marko_vidi(r),
         "pip": pip[:140],
+        "ne_ide": ", ".join(ne_ide(r)) or ("—" if not r.get("paketi") else "svi idu"),
     }
 
 
 def tablica(rez):
     out = ["| Python s python.org | install.ps1 uzeo | INSTALIRAJ.bat | doctor.py | whisper tiny | Parakeet | Ishod | "
-           "Što Marko vidi na kraju |",
-           "|---|---|---|---|---|---|---|---|"]
+           "Što Marko vidi na kraju | Paketi koji ne idu |",
+           "|---|---|---|---|---|---|---|---|---|"]
     for r in rez:
         d = redak(r)
         out.append(f"| {d['scenarij']} | {d['python']} | {d['instaliraj']} | {d['doctor']} | {d['whisper']} | "
-                   f"{d['parakeet']} | **{d['ishod']}** | {d['vidi']} |")
+                   f"{d['parakeet']} | **{d['ishod']}** | {d['vidi']} | {d['ne_ide']} |")
     greske = [(r.get("scenarij"), redak(r)["pip"]) for r in rez if redak(r)["pip"]]
     if greske:
         out += ["", "Prva greška pipa:"] + [f"- {s}: `{g}`" for s, g in greske]
