@@ -13,6 +13,10 @@
   python isjecci.py shofe_projekt render [K1,K3] [--brzo] [--stil podcast] [--kadar 1,10] [--format 16:9] [--ponovo]
                                                       odobreni (ili navedeni) → isjecci/K1_naslov.mp4; isječak
                                                       koji je već gotov i nepromijenjen se preskače (--ponovo: svi)
+  python isjecci.py shofe_projekt slusaj [K1,K3] [--ponovo] [--model large-v3-turbo]
+                                                      M24.2: whisper sluša samo odobrene (ili navedene) isječke
+                                                      epizode → slusatelj_isjecaka.json; oznake [whisper: …] za
+                                                      korak 7 (Parakeet ostaje u tekstu; SHOFE_SLUSATELJ_ISJECAKA=0)
 
 Postupak (isti duh kao Spotifyjevi pregledi epizoda i PodReels, vidi ODLUKE.md):
   1. rečenice → misli (skrati.build_thoughts): pitanje ostaje s odgovorom, rečenica s „A/Ali/To…"
@@ -1434,17 +1438,124 @@ def cmd_render(proj, sn, a):
     return 0
 
 
+# ---------------------------------------------------------------- M24.2: drugi slušatelj na isječcima
+def _zapis_vrijedi(z, c, model):
+    return (bool(z) and not z.get("greska") and z.get("model") == model
+            and [round(float(x), 2) for x in z.get("isjecak") or []] == [round(float(c["od"]), 2),
+                                                                           round(float(c["do"]), 2)])
+
+
+def oznake_isjecaka_edit(proj, words, spremljeno, cs):
+    """Za postojeći edit.json: [(id isječka, odsječak, [blokovi])] za odsječke unutar isječaka s oznakama."""
+    import slusatelj
+    p = Path(proj) / "edit.json"
+    if not p.exists():
+        return None
+    segs = (load_json(p) or {}).get("odsjecci") or []
+    po = slusatelj.po_vremenu(slusatelj.neslaganja_svih_isjecaka(words, spremljeno), words,
+                              [(float(s["od"]), float(s["do"])) for s in segs])
+    ids = {c["id"] for c in cs}
+    out = []
+    for n, bl in sorted(po.items()):
+        bl = [x for x in bl if x["k"] in ids]
+        if bl:
+            out.append((bl[0]["k"], segs[n], bl))
+    return out
+
+
+def cmd_slusaj(proj, sn, a):
+    """Whisper sluša samo raspone odobrenih (ili navedenih) isječaka; riječi → slusatelj_isjecaka.json, oznake
+    `[whisper: „Parakeet” → „whisper”]` u transcript.txt (plan.py) ili ovdje za postojeći edit.json."""
+    import slusatelj
+    import transcribe
+    from common import fmt_time, probe
+    if not slusatelj.isjecci_ukljuceni():
+        print("Drugi slušatelj na isječcima je isključen (SHOFE_SLUSATELJ_ISJECAKA=0) — titl ide samo po Parakeetu.")
+        return 0
+    data = load(proj)
+    if data is None:
+        die(f"nema {DATOTEKA}. Prvo: python isjecci.py {proj} predlozi")
+    try:
+        cs = serija.odaberi_isjecke(data, a.ids or None, find)
+    except serija.Greska as e:
+        raise sadrzaj.Greska(str(e))
+    cs = [c for c in cs if not je_pjesma(c) and c.get("status") != "odbacen"]
+    if not cs:
+        print("Nema isječaka govora za slušanje (pjesme nemaju titlova).")
+        return 0
+    tr = load_json(Path(proj) / "transcript.json")
+    motor = ((tr.get("obrada") or {}).get("motor") or "").lower()
+    if tr.get("drugi") or motor == "whisper":
+        print("Transkript je već whisperov (kratka snimka, reel) — drugi slušatelj je tu Parakeet u transcribe.py; "
+              "slusaj nije potreban.")
+        return 0
+    src = Path(proj) / "source.mp4"
+    if not src.exists():
+        die(f"nema {src}")
+    try:
+        trajanje = float((probe(src).get("format") or {}).get("duration") or 0) or None
+    except Exception:  # noqa: BLE001
+        trajanje = None
+    model = a.model or transcribe.ZADANI_MODEL
+    spremljeno = slusatelj.ucitaj_isjecke(proj) or {}
+    spremljeno.setdefault("isjecci", {})
+    novi = [c for c in cs if a.ponovo or not _zapis_vrijedi(spremljeno["isjecci"].get(c["id"]), c, model)]
+    if novi:
+        rasponi = [slusatelj.raspon_isjecka(c, trajanje=trajanje) for c in novi]
+        zvuka = sum(b - x for x, b in rasponi)
+        print(f"Drugi slušatelj na isječcima: whisper sluša {len(novi)} {isjecaka(len(novi))} "
+              f"({', '.join(c['id'] for c in novi)}; {zvuka:.0f} s zvuka) — Parakeet ostaje u tekstu, whisper daje "
+              f"oznake.", flush=True)
+        try:
+            rez = transcribe.whisper_rasponi(src, rasponi, model_ime=model)
+        except RuntimeError as e:
+            print(f"Upozorenje: {e}. Titl isječaka ide samo po Parakeetu (bez oznaka [whisper: …]).")
+            return 0
+        for c, z in zip(novi, rez):
+            z.update({"isjecak": [round(float(c["od"]), 3), round(float(c["do"]), 3)], "model": model})
+            spremljeno["isjecci"][c["id"]] = z
+            if z.get("greska"):
+                print(f"  {c['id']}: whisper nije uspio ({z['greska'][:100]})")
+            else:
+                print(f"  {c['id']}: {z['do'] - z['od']:.0f} s zvuka za {z['sekundi']:.0f} s, "
+                      f"{len(z['words'])} riječi", flush=True)
+        spremljeno.update({"motor": "whisper", "model": model, "rub": slusatelj.ISJECCI_RUB, "verzija": version()})
+        save_json(Path(proj) / slusatelj.ISJECCI_DATOTEKA, spremljeno)
+        ukupno = sum(z.get("sekundi") or 0 for z in rez)
+        print(f"Whisper na isječcima: {ukupno:.0f} s ukupno ({ukupno / max(1, len(rez)):.0f} s po isječku).")
+    else:
+        print(f"Whisper je već slušao {', '.join(c['id'] for c in cs)} (iste granice) — --ponovo za novo slušanje.")
+    words = sn.words
+    nes = [x for x in slusatelj.neslaganja_svih_isjecaka(words, spremljeno) if x["k"] in {c["id"] for c in cs}]
+    po_k = {}
+    for x in nes:
+        po_k[x["k"]] = po_k.get(x["k"], 0) + 1
+    print("Mjesta gdje je whisper čuo drukčije od Parakeeta: "
+          + ", ".join(f"{c['id']} {po_k.get(c['id'], 0)}" for c in cs))
+    ed = oznake_isjecaka_edit(proj, words, spremljeno, cs)
+    if ed is None:
+        print(f"Sljedeće: python plan.py {proj} --stil podcast — oznake [whisper: …] dođu u transcript.txt uz odsječke "
+              f"isječaka (SKILL.md korak 7).")
+    elif ed:
+        print(f"\nedit.json već postoji — oznake za odsječke isječaka (ispravi \"tekst\" u edit.json, SKILL.md korak 7):")
+        for cid, s, bl in ed:
+            print(f"  {cid}  #{s.get('id')}  {fmt_time(float(s['od']))[:-3]}  {s.get('tekst', '')}"
+                  f"{slusatelj.oznaka(bl, slusatelj.ISJECCI_IME)}")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description="Kandidati za isječke za mreže (isjecci.json)")
     ap.add_argument("projekt")
     ap.add_argument("naredba", nargs="?", default="",
-                    help="predlozi | provjeri | popis | novi | dodaj | pjesma | odobri | odbaci | vrati | render")
+                    help="predlozi | provjeri | popis | novi | dodaj | pjesma | odobri | odbaci | vrati | render | slusaj")
     ap.add_argument("ids", nargs="?", default="", help="za odobri/odbaci/vrati: npr. K1,K3; za pjesma: P1")
     ap.add_argument("--broj", type=int, default=None, help="koliko kandidata (predlozi: 10, novi: 5)")
     ap.add_argument("--min", type=float, default=MIN_S, help="najkraći isječak u sekundama (20)")
     ap.add_argument("--max", type=float, default=MAX_S, help="najdulji isječak u sekundama (60)")
     ap.add_argument("--ponovo", action="store_true",
-                    help="predlozi: sve ispočetka (briše ocjene i odabir); render: i isječke koji su već gotovi")
+                    help="predlozi: sve ispočetka (briše ocjene i odabir); render: i isječke koji su već gotovi; "
+                         "slusaj: whisper sluša ponovno")
     ap.add_argument("--od", help="dodaj: doslovni citat početka; pjesma: vrijeme snimke (12:40)")
     ap.add_argument("--do", help="dodaj: doslovni citat kraja; pjesma: vrijeme snimke (13:25)")
     ap.add_argument("--pojava", type=int, help="dodaj: koja pojava citata (ako ih ima više)")
@@ -1455,6 +1566,7 @@ def main():
     ap.add_argument("--stil", help="render: isti stil za sve isječke u ovom renderu")
     ap.add_argument("--kadar", help="render: samo slike kadrova (sekunde isječka, npr. 1,10)")
     ap.add_argument("--bez-hooka", action="store_true", help="render: dopusti isječke bez hooka")
+    ap.add_argument("--model", default=None, help="slusaj: whisper model (zadano large-v3-turbo, kao reel)")
     ap.add_argument("--format", choices=["9:16", "16:9"], default=None,
                     help="render podcasta: 9:16 iz originalnih kamera (zadano) ili 16:9 iz programa")
     a = ap.parse_args()
@@ -1465,10 +1577,10 @@ def main():
     alias = {"predlozi": "predlozi", "predlozii": "predlozi", "provjeri": "provjeri", "popis": "popis",
              "novi": "novi", "jos": "novi", "dodaj": "dodaj", "odobri": "odobri", "odbaci": "odbaci",
              "vrati": "vrati", "render": "render", "renderiraj": "render", "napravi": "render",
-             "pjesma": "pjesma", "refren": "pjesma"}
+             "pjesma": "pjesma", "refren": "pjesma", "slusaj": "slusaj", "poslusaj": "slusaj"}
     if nar not in alias:
         die(f"nepoznata naredba '{a.naredba}' (predlozi, provjeri, popis, novi, dodaj, pjesma, odobri, odbaci, vrati, "
-            "render)")
+            "render, slusaj)")
     a.naredba = alias[nar]
     if a.min < 5 or a.max <= a.min:
         die("--min mora biti barem 5 s, a --max veći od --min")
@@ -1490,6 +1602,8 @@ def main():
             code = cmd_render(proj, sn, a)
         elif a.naredba == "pjesma":
             code = cmd_pjesma(proj, sn, a)
+        elif a.naredba == "slusaj":
+            code = cmd_slusaj(proj, sn, a)
         else:
             code = cmd_status(proj, sn, a, {"odobri": "odobren", "odbaci": "odbacen", "vrati": "prijedlog"}[a.naredba])
     except sadrzaj.Greska as e:

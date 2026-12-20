@@ -1,4 +1,4 @@
-name: drugi slušatelj na isječcima (M24.1)
+name: drugi slušatelj na isječcima (M24.1, M24.2)
 
 # M24.1: epizoda (≥ 5 min) ide samo Parakeetom, pa Claude u koraku 7 kod isječka nema oznaku drugog motora koju reel
 # ima. Ovdje se mjeri, BEZ Claudea, koliko bi vrijedio whisper samo na rasponima isječaka (±1 s, pravi transcribe.py
@@ -33,6 +33,7 @@ on:
     paths:
       - tests/slusatelj_isjecaka.py
       - .github/workflows/slusatelj_isjecaka.yml
+      - shofe-montaza/scripts/slusatelj.py
 
 concurrency:
   group: slusatelj-isjecaka-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
@@ -121,6 +122,19 @@ jobs:
           python tests/slusatelj_isjecaka.py izvoz skup/skup.json skup/whisper.json --izlaz skup/paket.json.gz
           echo "=== SLUSATELJ POCETAK ==="
           base64 -w 0 skup/paket.json.gz
+          echo
+          echo "=== SLUSATELJ KRAJ ==="
+      # M24.2: isti rasponi kroz proizvod (transcribe.whisper_rasponi, put `isjecci.py slusaj`, model jednom)
+      - name: whisper proizvoda (model jednom) i usporedba s M24.1 putem
+        if: always()
+        run: |
+          python tests/slusatelj_isjecaka.py whisper skup/skup.json "$GOVOR" --izlaz skup/whisper_proizvod.json --proizvod
+          python tests/slusatelj_isjecaka.py usporedi skup/skup.json skup/whisper.json skup/whisper_proizvod.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python tests/slusatelj_isjecaka.py mjeri skup/skup.json skup/whisper_proizvod.json --naslov "$IZVOR, buka $BUKA dB, proizvod" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          python tests/slusatelj_isjecaka.py izvoz skup/skup.json skup/whisper_proizvod.json --izlaz skup/paket_proizvod.json.gz
+          echo "=== SLUSATELJ POCETAK ==="
+          base64 -w 0 skup/paket_proizvod.json.gz
           echo
           echo "=== SLUSATELJ KRAJ ==="
       - name: whisper na istim trenucima bez buke (Sabor)

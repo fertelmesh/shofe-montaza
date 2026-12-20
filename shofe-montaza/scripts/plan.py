@@ -487,6 +487,10 @@ def main():
 
     # M17.3b: drugi slušatelj (Parakeet na istom zvuku, transcript.json "drugi") → gdje ne čuju isto
     po_drugom = slusatelj.po_odsjeccima(slusatelj.neslaganja(words, drugi), groups) if drugi else {}
+    # M24.2: whisper na rasponima isječaka epizode (isjecci.py slusaj) → oznake [whisper: „Parakeet” → „whisper”]
+    sl_isj = slusatelj.ucitaj_isjecke(proj) if not drugi and slusatelj.isjecci_ukljuceni() else None
+    po_isj = (slusatelj.po_vremenu(slusatelj.neslaganja_svih_isjecaka(words, sl_isj), words,
+                                   [(s["od"], s["do"]) for s in segs]) if sl_isj else {})
 
     lines = []
     pending = list(songs)
@@ -504,6 +508,7 @@ def main():
         if unsure:
             line += f"   [nesigurno: {', '.join(unsure)}]"
         line += slusatelj.oznaka(po_drugom.get(n_seg))
+        line += slusatelj.oznaka(po_isj.get(n_seg), slusatelj.ISJECCI_IME)
         line += slusatelj.oznaka_samo_drugi([words[i] for i in g])   # M20.3a: whisper ih nije zapisao
         if s.get("rjecnik"):
             line += f"   [rječnik: {', '.join(x['u'] for x in s['rjecnik'])}]"
@@ -560,6 +565,11 @@ def main():
         n_dr = sum(len(v) for v in po_drugom.values())
         print(f"Drugi slušatelj (Parakeet): {n_dr} {'mjesto' if n_dr % 10 == 1 and n_dr % 100 != 11 else 'mjesta'} "
               f"gdje je čuo drukčije od whispera — [Parakeet: …] u transcript.txt (SKILL.md korak 7)")
+    if sl_isj:
+        n_is = sum(len(v) for v in po_isj.values())
+        ids = ", ".join(sorted((sl_isj.get("isjecci") or {}), key=lambda k: (len(k), k)))
+        print(f"Drugi slušatelj na isječcima ({ids}): {n_is} {'mjesto' if n_is % 10 == 1 and n_is % 100 != 11 else 'mjesta'}"
+              f" gdje je whisper čuo drukčije od Parakeeta — [whisper: …] u transcript.txt (SKILL.md korak 7)")
     if songs:
         print(f"Pjesme ({len(songs)}) idu cijele, bez titlova: {', '.join(n['id'] for n in songs)} (nastupi.py popis)")
     elif (proj / "rezija.json").exists() and not (proj / "nastupi.json").exists():

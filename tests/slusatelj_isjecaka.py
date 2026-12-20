@@ -27,6 +27,9 @@ reference koju nitko ne čuje i dalje se broji kao kriva.
       snimka koju je CI upravo složio = snimka paketa (ista vremena govora i rečenica)
   python tests/slusatelj_isjecaka.py whisper SKUP GOVOR --izlaz whisper.json [--rub 1.0]
       pravi transcribe.py --motor whisper (SHOFE_DRUGI_SLUSATELJ=0) na svakom rasponu ±rub; riječi u vremenu epizode
+  python tests/slusatelj_isjecaka.py whisper SKUP GOVOR --izlaz w.json --proizvod
+      M24.2: isti rasponi kroz transcribe.whisper_rasponi (model jednom, put `isjecci.py slusaj`)
+  python tests/slusatelj_isjecaka.py usporedi SKUP WHISPER_A WHISPER_B     isti tekst? oznake po razredu
   python tests/slusatelj_isjecaka.py mjeri SKUP WHISPER [--md DAT] [--json DAT]
   python tests/slusatelj_isjecaka.py izvoz SKUP WHISPER --izlaz paket.json.gz      (u log CI-ja kao base64)
   python tests/slusatelj_isjecaka.py uvoz LOG_ILI_PAKET --mapa MAPA                → MAPA/<ime>_skup.json, _whisper.json
@@ -175,6 +178,55 @@ def whisper_isjecaka(skup, govor, rub=RUB_S, ispis=print):
         else:
             os.environ["SHOFE_DRUGI_SLUSATELJ"] = stari
     return out
+
+
+def whisper_proizvoda(skup, govor, rub=RUB_S, ispis=print):
+    """M24.2: isti rasponi kroz proizvod (`transcribe.whisper_rasponi`, put `isjecci.py slusaj`: model učitan jednom
+    za sve isječke) → isti oblik kao whisper_isjecaka."""
+    import transcribe
+    govor = Path(govor)
+    trajanje = load(govor / "referenca.json").get("trajanje") if (govor / "referenca.json").exists() else None
+    imena = list(skup["isjecci"])
+    rasponi = [raspon(skup["isjecci"][i], rub, trajanje) for i in imena]
+    t0 = time.perf_counter()
+    rez = transcribe.whisper_rasponi(govor / "govor.wav", rasponi, ispis=ispis)
+    ukupno = round(time.perf_counter() - t0, 1)
+    out = {}
+    for ime, z in zip(imena, rez):
+        ispis(f"== {ime}: {z['od']:.1f}–{z['do']:.1f} s, {len(z['words'])} riječi za {z['sekundi']} s"
+              + (f" (GREŠKA {z['greska']})" if z.get("greska") else ""), flush=True)
+        out[ime] = {"od": z["od"], "do": z["do"], "sekundi": z["sekundi"], "words": z["words"],
+                    "obrada": z.get("obrada") or {}, **({"greska": z["greska"]} if z.get("greska") else {})}
+    ispis(f"Ukupno (s učitavanjem modela): {ukupno} s za {len(imena)} isječaka", flush=True)
+    return out
+
+
+def usporedi_whisper(skup, a, b):
+    """Dva whisperova prolaza na istim rasponima (npr. transcribe.py po isječku / proizvod s modelom jednom) →
+    {isječak: sličnost tokena}, i zbroj: isti isječci, prosjek, sekunde. Plus oznake proizvoda (slusatelj) po
+    razredu kao test_slusatelj_isjecaka_m24_2 (W: whisper u referenci, Parakeet ne; P: obrnuto; O ostalo)."""
+    import slusatelj as sl
+    red = {}
+    for ime in skup["isjecci"]:
+        ta = _tokeni(a.get(ime, {}).get("words") or [])
+        tb = _tokeni(b.get(ime, {}).get("words") or [])
+        red[ime] = round(difflib.SequenceMatcher(None, ta, tb, autojunk=False).ratio(), 3)
+    razredi = {}
+    for ime_w, wh in (("a", a), ("b", b)):
+        r = {"W": 0, "P": 0, "O": 0}
+        for k, c in skup["isjecci"].items():
+            if k not in wh:
+                continue
+            ref = " " + " ".join(mi.jednakovrijedno(c.get("referenca") or "")) + " "
+            for x in sl.neslaganja_isjecka(c["words"], wh[k], float(c["od"]), float(c["do"])):
+                d = " " + " ".join(mi.jednakovrijedno(x["d"])) + " "
+                p = " " + " ".join(mi.jednakovrijedno(x["w"])) + " "
+                r["W" if d in ref and p not in ref else "P" if p in ref and d not in ref else "O"] += 1
+        razredi[ime_w] = r
+    return {"isjecci": red, "isto": sum(v == 1.0 for v in red.values()), "n": len(red),
+            "prosjek": round(sum(red.values()) / max(1, len(red)), 3),
+            "sekundi_a": round(sum(x.get("sekundi") or 0 for x in a.values()), 1),
+            "sekundi_b": round(sum(x.get("sekundi") or 0 for x in b.values()), 1), "oznake": razredi}
 
 
 # --- usporedba ------------------------------------------------------------------------------------------------
@@ -360,6 +412,12 @@ def main(argv=None):
     p.add_argument("govor")
     p.add_argument("--izlaz", required=True)
     p.add_argument("--rub", type=float, default=RUB_S)
+    p.add_argument("--proizvod", action="store_true",
+                   help="M24.2: kroz transcribe.whisper_rasponi (model jednom, put isjecci.py slusaj)")
+    p = sub.add_parser("usporedi")
+    p.add_argument("skup")
+    p.add_argument("a")
+    p.add_argument("b")
     p = sub.add_parser("mjeri")
     p.add_argument("skup")
     p.add_argument("whisper")
@@ -388,7 +446,14 @@ def main(argv=None):
         print(("ista snimka ✅ " if ok else "DRUGA snimka ❌ ") + poruka)
         return 0 if ok else 1
     elif a.cmd == "whisper":
-        save(a.izlaz, whisper_isjecaka(load(a.skup), a.govor, a.rub))
+        fn = whisper_proizvoda if a.proizvod else whisper_isjecaka
+        save(a.izlaz, fn(load(a.skup), a.govor, a.rub))
+    elif a.cmd == "usporedi":
+        r = usporedi_whisper(load(a.skup), load(a.a), load(a.b))
+        print(f"Isti tekst: {r['isto']} / {r['n']} isječaka, prosječna sličnost {r['prosjek']}; whisper "
+              f"{r['sekundi_a']} s (a) / {r['sekundi_b']} s (b)")
+        print(f"Oznake proizvoda (W / P / O): a {r['oznake']['a']}, b {r['oznake']['b']}")
+        print(json.dumps(r["isjecci"], ensure_ascii=False))
     elif a.cmd == "mjeri":
         rez = mjeri(load(a.skup), load(a.whisper))
         md = tablica(rez, a.naslov)
