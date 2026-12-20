@@ -3083,3 +3083,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `tests/test_tema_granica_m23_4b3c.py` (21: granice, privlačenje, rupa, preko_teme, kazna 1 bod, odabir i fallback kratkih tema, provjeri ×2, CLI, pravi paketi s temama iz reference i 7 agenata, preostali unutar agentove teme, upozorenje na Claudeove, SKILL.md); `test_isjecci_buka_m23_1` i `test_lazna_tocka_m23_4b3` na nove brojeve (6 → 7). Lokalno isječci / mjerenje / objava / naredbe_vox / stranica / demo M12–M13 zeleni; cijeli paket: CI Linux + Windows.
 - Za Marka: ništa novo (#300, #292, #270, #253, #157, #81).
 - PR #310. Sljedeće: M23.4b3d (`[čuo samo …]`, vjerojatno preskočiti) pa M23.5 zatvaranje M23 (demo, „Pregled M23”, plan M24).
+
+## 2026-12-20 06:10 — M23.4b3d Kazna za riječi `[čuo samo …]` u ocjeni isječka: ne uvodi se (izmjereno); proizvod isti 0.99.78
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #310 prethodnog kruga već spojen; nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212, #230, #253, #270, #292, #300 bez Markova odgovora.
+- **Gdje se oznaka pojavi:** drugi slušatelj radi samo uz whisper na snimci < 5 min; epizoda iz koje se rade isječci ide Parakeetom → u putu isječaka iz epizode oznake `[čuo samo Parakeet: …]` nema (test: `odaberi_motor` / `slusatelj.treba` za 5, 25, 60 min).
+- **Mjerenje na reelovima** (novi alat `tests/culo_samo.py`, 15 paketa pokušaja M20–M22, tišina / 10 dB / 5 dB / glazba i motor u stankama): riječi samo drugog slušatelja **222 / 242 u izgovorenoj rečenici (92 %), whisperove 93 %**; 34 / 39 stanki leži na ponovljenom pokušaju koji plan.py reže; 2 stanke s glazbom s radija današnji Shofe (RUPA_P) ne uzme. → Kazna bi kaznila točan govor; `isjecci.py` i dalje ne gleda `izvor`. ODLUKE.md.
+- M23.5 podijeljen: a demo isječka iz auta + issue „Pregled M23”, b plan M24.
+- Testovi: `tests/test_culo_samo_m23_4b3d.py` (6: epizoda bez drugog slušatelja, oznaka samo iz `izvor`, mali reel i glazba, pravi paketi 92 / 93 %, CLI, isjecci.py bez kazne). Lokalno cijeli paket (u PR-u); CI Linux + Windows: u PR-u.
+- Za Marka: ništa novo (#300, #292, #270, #253, #157, #81).
+- PR #311. Sljedeće: M23.5a (demo isječka iz auta prije / poslije, „Pregled M23”).
