@@ -1,0 +1,141 @@
+name: drugi slušatelj na isječcima (M24.1)
+
+# M24.1: epizoda (≥ 5 min) ide samo Parakeetom, pa Claude u koraku 7 kod isječka nema oznaku drugog motora koju reel
+# ima. Ovdje se mjeri, BEZ Claudea, koliko bi vrijedio whisper samo na rasponima isječaka (±1 s, pravi transcribe.py
+# --motor whisper kao reel, bez drugog slušatelja): po isječku riječi reference točne samo kod whispera / samo kod
+# Parakeeta / oba krivo (tests/slusatelj_isjecaka.py), i vrijeme whispera po minuti isječka na procesoru runnera.
+#   sabor  — isječci koje su agenti M23.2 ocijenili ≥ 7 (skup M23.3) na istoj snimci kao isjecci.yml (ParlaSpeech-HR
+#            datoteka 60, 25 min, sjeme 5; CC BY-SA 4.0) s bukom auta DEMAND TCAR 10 dB; uz nju (ulaz `tisina`) isti
+#            trenuci bez buke. Zapisnik nije doslovan → pouzdano je „samo whisper” / „samo Parakeet” (motor se slaže
+#            sa zapisnikom).
+#   fleurs — epizoda iz lanca: FLEURS hr test (CC BY 4.0) složen u razgovor dvaju glasova (make_fleurs_razgovor.py,
+#            25 min) + buka auta 10 dB → Parakeet (motor auto, kao kod Marka) → isjecci.py predlozi (bez Claudea);
+#            referenca je doslovna → apsolutni brojevi.
+# Skup i whisperove riječi idu u log (gzip + base64): `python tests/slusatelj_isjecaka.py uvoz LOG --mapa …`.
+# Samo ručno i PR koji mijenja ovo mjerenje.
+
+on:
+  workflow_dispatch:
+    inputs:
+      izvor:
+        description: "oba, sabor ili fleurs"
+        default: "oba"
+      buka:
+        description: "SNR buke auta u govornom pojasu (dB)"
+        default: "10"
+      tisina:
+        description: "sabor: i isti trenuci bez buke (da / ne)"
+        default: "da"
+      minuta:
+        description: "fleurs: minuta razgovora"
+        default: "25"
+  pull_request:
+    paths:
+      - tests/slusatelj_isjecaka.py
+      - .github/workflows/slusatelj_isjecaka.yml
+
+concurrency:
+  group: slusatelj-isjecaka-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  mjeri:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        izvor: ${{ fromJSON(inputs.izvor == 'sabor' && '["sabor"]' || inputs.izvor == 'fleurs' && '["fleurs"]' || '["sabor","fleurs"]') }}
+    env:
+      PYTHONUTF8: "1"
+      HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+      IZVOR: ${{ matrix.izvor }}
+      BUKA: ${{ inputs.buka || '10' }}
+      TISINA: ${{ inputs.tisina || 'da' }}
+      MINUTA: ${{ inputs.minuta || '25' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: echo "SHOFE_MODELI=$RUNNER_TEMP/shofe-modeli" >> "$GITHUB_ENV"
+      - run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
+      - name: Stroj
+        run: echo "Stroj: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | xargs), $(nproc) jezgri" | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: python -m pip install -r requirements-dev.txt -r requirements.txt pyarrow
+      # isti ključevi kao isjecci.yml / demo_m23.yml (ParlaSpeech 60), pokusaji.yml (FLEURS, whisper), buka.yml
+      - uses: actions/cache@v5
+        if: env.IZVOR == 'sabor'
+        with:
+          path: sabor_izvor
+          key: parlaspeech-hr-60-v1
+      - uses: actions/cache@v5
+        if: env.IZVOR == 'fleurs'
+        with:
+          path: fleurs_izvor
+          key: fleurs-hr_hr-test-v1
+      - uses: actions/cache@v5
+        with:
+          path: demand_izvor
+          key: demand-tcar-16k-v1
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/huggingface
+          key: hf-whisper-large-v3-turbo-${{ runner.os }}
+      - uses: actions/cache@v5
+        if: env.IZVOR == 'fleurs'
+        with:
+          path: ${{ runner.temp }}/shofe-modeli/parakeet-tdt-0.6b-v3-fp32
+          key: shofe-parakeet-fp32-v1-${{ runner.os }}
+      - name: DEMAND TCAR (Zenodo, do 4 pokušaja)
+        run: python tests/make_buka_auta.py preuzmi demand_izvor
+      - name: Sabor — ista snimka kao paket M23.1 (i bez buke)
+        if: env.IZVOR == 'sabor'
+        run: |
+          python tests/make_sabor.py govor/sabor --minuta 25 --sjeme 5 --izvor sabor_izvor --datoteka 60
+          python tests/make_buka_auta.py napravi govor/sabor "govor/sabor_buka$BUKA" --snr "$BUKA" --izvor demand_izvor
+          python tests/slusatelj_isjecaka.py provjeri-zvuk "govor/sabor_buka$BUKA" tests/fixtures/isjecci_sabor_buka/paket_sabor_buka10.json.gz
+          python tests/slusatelj_isjecaka.py provjeri-zvuk govor/sabor tests/fixtures/isjecci_sabor/paket_sabor.json.gz
+          mkdir -p skup
+          cp tests/fixtures/isjecci_sabor_buka/titl_m23_3/skup_buka.json skup/skup.json
+          cp tests/fixtures/isjecci_sabor_buka/titl_m23_3/skup_tisina.json skup/skup_tisina.json
+          echo "GOVOR=govor/sabor_buka$BUKA" >> "$GITHUB_ENV"
+      - name: FLEURS — epizoda iz auta → Parakeet → isjecci.py predlozi
+        if: env.IZVOR == 'fleurs'
+        run: |
+          python tests/make_fleurs_razgovor.py govor/fleurs --minuta "$MINUTA" --izvor fleurs_izvor --sjeme 7
+          python tests/slusatelj_isjecaka.py referenca-fleurs govor/fleurs
+          python tests/make_buka_auta.py napravi govor/fleurs "govor/fleurs_buka$BUKA" --snr "$BUKA" --izvor demand_izvor
+          python tests/mjerenje_isjecaka.py mjeri "govor/fleurs_buka$BUKA" "rad/fleurs_buka$BUKA" --motor auto
+          mkdir -p skup
+          python tests/slusatelj_isjecaka.py skup "rad/fleurs_buka$BUKA" --izlaz skup/skup.json
+          echo "GOVOR=govor/fleurs_buka$BUKA" >> "$GITHUB_ENV"
+      - name: whisper na rasponima isječaka (buka)
+        run: python tests/slusatelj_isjecaka.py whisper skup/skup.json "$GOVOR" --izlaz skup/whisper.json
+      - name: Tablica (buka)
+        if: always()
+        run: |
+          python tests/slusatelj_isjecaka.py mjeri skup/skup.json skup/whisper.json --naslov "$IZVOR, buka auta $BUKA dB" \
+            --json skup/mjerenje.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python tests/slusatelj_isjecaka.py izvoz skup/skup.json skup/whisper.json --izlaz skup/paket.json.gz
+          echo "=== SLUSATELJ POCETAK ==="
+          base64 -w 0 skup/paket.json.gz
+          echo
+          echo "=== SLUSATELJ KRAJ ==="
+      - name: whisper na istim trenucima bez buke (Sabor)
+        if: always() && env.IZVOR == 'sabor' && env.TISINA == 'da'
+        run: |
+          python tests/slusatelj_isjecaka.py whisper skup/skup_tisina.json govor/sabor --izlaz skup/whisper_tisina.json
+          python tests/slusatelj_isjecaka.py mjeri skup/skup_tisina.json skup/whisper_tisina.json --naslov "sabor, tišina" \
+            --json skup/mjerenje_tisina.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python tests/slusatelj_isjecaka.py izvoz skup/skup_tisina.json skup/whisper_tisina.json --izlaz skup/paket_tisina.json.gz
+          echo "=== SLUSATELJ POCETAK ==="
+          base64 -w 0 skup/paket_tisina.json.gz
+          echo
+          echo "=== SLUSATELJ KRAJ ==="
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: slusatelj-isjecaka-${{ matrix.izvor }}
+          path: skup/
+          retention-days: 90
