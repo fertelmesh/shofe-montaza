@@ -1,0 +1,97 @@
+name: Prva instalacija na Windowsu (M25.1)
+
+# Što Marko vidi kad prvi put pokrene INSTALIRAJ.bat — za svaki Python koji može imati. Python runnera se sakrije
+# (mapa + registar), instalira se Python scenarija s python.org kao kod Marka, pa INSTALIRAJ.bat (install.ps1 u
+# Windows PowerShellu 5.1) → doctor.py → dimni test whisper tiny i Parakeet iz INSTALIRANE kopije
+# (%USERPROFILE%\.claude\skills\shofe-montaza). Ne testira repozitorij nego ono što Marko dobije.
+# Posao ne pada kad instalacija ne uspije: ishod je podatak. Tablica: sažetak posla `sazetak` i
+# `python tests/instalacija.py uvoz LOG` (redak INSTALACIJA_PAKET u logu).
+
+on:
+  workflow_dispatch:
+  schedule:
+    # svake srijede: nova verzija Pythona ili paketa (onnxruntime za 3.15) promijeni ishod bez ijednog commita
+    - cron: "41 5 * * 3"
+  pull_request:
+    paths:
+      - .github/workflows/instalacija.yml
+      - tests/instalacija_windows.ps1
+      - tests/instalacija.py
+      - shofe-montaza/install.ps1
+      - shofe-montaza/INSTALIRAJ.bat
+      - shofe-montaza/requirements.txt
+      - shofe-montaza/scripts/doctor.py
+
+concurrency:
+  group: instalacija-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: py311, scenarij: "3.11" }
+          - { id: py312, scenarij: "3.12" }
+          - { id: py313, scenarij: "3.13" }
+          - { id: py314, scenarij: "3.14" }
+          - { id: py315, scenarij: "3.15" }
+          - { id: py315_312, scenarij: "3.15+3.12" }
+          - { id: upravitelj, scenarij: "upravitelj" }
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      # ffmpeg i Node unaprijed (install.ps1 bi ih uzeo wingetom; ovdje se mjeri Python i paketi)
+      - name: ffmpeg (Gyan build, kao winget Gyan.FFmpeg)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "ffmpeg"
+          gh release download --repo GyanD/codexffmpeg --pattern "*-essentials_build.zip" --dir $dir
+          $zip = Get-ChildItem $dir -Filter "*-essentials_build.zip" | Select-Object -First 1
+          Expand-Archive $zip.FullName -DestinationPath $dir
+          $bin = Get-ChildItem $dir -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1
+          Add-Content $env:GITHUB_PATH $bin.DirectoryName
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # isti ključ kao isjecci.yml (2,6 GB; bez predmemorije Parakeet skine model s HF-a)
+      - uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/shofe-modeli/parakeet-tdt-0.6b-v3-fp32
+          key: shofe-parakeet-fp32-v1-${{ runner.os }}
+      - name: Instalacija kao kod Marka (${{ matrix.scenarij }})
+        shell: pwsh
+        run: >
+          ./tests/instalacija_windows.ps1 -Scenarij "${{ matrix.scenarij }}"
+          -Izlaz "${{ runner.temp }}/instalacija-${{ matrix.id }}.json"
+          -Modeli "${{ runner.temp }}/shofe-modeli"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: instalacija-${{ matrix.id }}
+          path: ${{ runner.temp }}/instalacija-${{ matrix.id }}.json
+          if-no-files-found: warn
+
+  sazetak:
+    needs: windows
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: instalacija-*
+          path: rezultati
+          merge-multiple: true
+      - name: Tablica
+        env:
+          PYTHONUTF8: "1"
+        run: python tests/instalacija.py sazetak rezultati | tee -a "$GITHUB_STEP_SUMMARY"
