@@ -81,3 +81,80 @@ def test_stari_paket_bez_pk():
         r = M.uvoz(ROOT / "tests/fixtures/isjecci_sabor_buka/paket_sabor_buka10.json.gz", Path(t))[0]
         w = json.loads((r / "projekt" / "transcript.json").read_text(encoding="utf-8"))["words"]
     assert len(w) == 3243 and all("pk" not in x for x in w)
+
+
+# --- pravilo: točka iza prijedloga ili veznika nije kraj rečenice ---------------------------------------------
+
+import sadrzaj  # noqa: E402
+import tocke_buka  # noqa: E402
+
+BUKA = ROOT / "tests/fixtures/isjecci_sabor_buka/paket_sabor_buka10.json.gz"
+TISINA = ROOT / "tests/fixtures/isjecci_sabor/paket_sabor.json.gz"
+
+
+def _w(*toks, stanka=0.1):
+    out, t = [], 0.0
+    for x in toks:
+        out.append({"w": x, "s": round(t, 2), "e": round(t + 0.3, 2)})
+        t += 0.3 + stanka
+    return out
+
+
+def test_lazna_po_rijeci():
+    assert all(sadrzaj.lazna_po_rijeci(x) for x in ("na.", "između.", "Na.", "i.”", "temeljem.", "jer."))
+    assert not any(sadrzaj.lazna_po_rijeci(x) for x in ("na?", "i...", "posao.", "Da.", "je.", "protiv.", "prije.",
+                                                         "iza.", "na"))
+
+
+def test_kraj_recenice_iza_prijedloga(monkeypatch):
+    w = _w("Gubi", "pravo", "na.", "Na", "raspravu", "gospodin", "Borić.", "Hvala.")
+    assert not sadrzaj.kraj_recenice(w, 2)
+    assert sadrzaj.kraj_recenice(w, 6) and sadrzaj.kraj_recenice(w, 7)
+    # i uz dugu stanku: rečenica ne završava s „na"
+    assert not sadrzaj.kraj_recenice(_w("pravo", "na.", "Na", "raspravu.", stanka=1.2), 1)
+    # kraj transkripta je uvijek kraj
+    assert sadrzaj.kraj_recenice(_w("pravo", "na."), 1)
+    monkeypatch.setenv("SHOFE_TOCKA_RIJEC", "0")
+    assert sadrzaj.kraj_recenice(w, 2)
+
+
+def test_granice_isjecka_preko_lazne_tocke():
+    """sentence_bounds ne staje na „između." — isječak ne počinje „Vlade Republike Hrvatske …"."""
+    w = _w("Zakonom", "se", "potvrđuje", "ugovor", "između.", "Vlade", "Republike", "Hrvatske", "i", "Poljske.")
+    assert sadrzaj.sentence_bounds(w, 6, 6) == (0, 9)
+
+
+def test_sabor_u_buci_tri_lazne_manje():
+    """Paket M23.1 (Sabor + buka auta 10 dB): lažnih krajeva rečenice 32 → 29, pravih isto 103; bez tema po
+    pravilima 3 → 4 / 10, s temama 6 / 10; snimka bez buke i VoxPopuli bez promjene."""
+    z = tocke_buka.predlozi(BUKA)["sabor_buka10"]
+    assert z["bez"]["tocke"] == {"tocnih": 103, "laznih": 32}
+    assert z["s_pravilom"]["tocke"] == {"tocnih": 103, "laznih": 29}
+    assert (z["bez"]["bez_tema"]["objavljivo"], z["s_pravilom"]["bez_tema"]["objavljivo"]) == (3, 4)
+    assert (z["bez"]["s_temama"]["objavljivo"], z["s_pravilom"]["s_temama"]["objavljivo"]) == (6, 6)
+    t = tocke_buka.predlozi(TISINA)["sabor"]
+    assert t["bez"]["tocke"] == t["s_pravilom"]["tocke"] == {"tocnih": 90, "laznih": 11}
+    assert [t[k][v]["objavljivo"] for k in ("bez", "s_pravilom") for v in ("bez_tema", "s_temama")] == [4, 9, 4, 9]
+
+
+def test_pk_ne_razdvaja_lazne_od_pravih():
+    """Pravi Parakeet (runovi M23.4b3a): u buci je model siguran u lažnu točku kao u pravu (medijan 0,98 / 0,999);
+    svaki prag pk koji makne više od jedne lažne izgubi barem toliko pravih (i bez buke, i na VoxPopuli) → pravilo
+    po pk nije u proizvodu."""
+    d = json.loads((ROOT / "tests/fixtures/isjecci_sabor_buka/tocke_pk_m23_4b3a.json").read_text(encoding="utf-8"))
+    assert set(d["radovi"]) == {"sabor_buka10", "sabor", "g1"}
+    b = [{"pk": pk, "pauza": pa, "prava": pr} for pk, pa, pr in d["radovi"]["sabor_buka10"]]
+    assert (sum(t["prava"] for t in b), sum(not t["prava"] for t in b)) == (103, 32)
+    r = tocke_buka.razdvajanje(b)
+    assert r["pk_lazne"]["medijan"] >= 0.95 and r["pk_prave"]["medijan"] >= 0.95
+    for ime, tt in d["radovi"].items():
+        r = tocke_buka.razdvajanje([{"pk": pk, "pauza": pa, "prava": pr} for pk, pa, pr in tt])
+        for red in r["pragovi"]:
+            assert red["pravih_izgubljeno"] + 1 >= red["laznih_maknuto"], (ime, red)
+
+
+def test_kraj_recenice_bez_pk_ovisnosti():
+    """Pravilo ne gleda pk: ista riječ s pk ili bez njega daje isti kraj rečenice."""
+    w = _w("Dobar", "dan.", "Kako", "ste?")
+    w2 = [dict(x, pk=0.1) if x["w"].endswith(".") else x for x in w]
+    assert [sadrzaj.kraj_recenice(w, i) for i in range(4)] == [sadrzaj.kraj_recenice(w2, i) for i in range(4)]

@@ -29,3 +29,9 @@ zadano: sherpa-onnx, pyannote segmentation-3.0 MIT, CAM++ VoxCeleb Apache-2.0; f
 segmentaciju sami se upalili) našao na zvuku ove snimke s bukom (`isjecci.yml` ulaz `govornici` samo, run
 50546483197; `tests/govori_isjecaka.py zvuk`). Samo vremena i oznake G1…; dijeli se pod istom licencom (CC BY-SA 4.0)
 i nije dio Shofea. ODLUKE.md 2026-12-19 M23.4b2.
+
+**M23.4b3a (vjerojatnost točke):** `tocke_pk_m23_4b3a.json` — za svaki kraj rečenice koji Shofe vidi u transkriptu
+ove snimke s bukom (`sabor_buka10`), iste snimke bez buke (`sabor`) i VoxPopuli g1 (`g1`, CC0) samo tri broja:
+Parakeetova vjerojatnost točke, stanka iza nje i je li kraj rečenice u referenci (`isjecci.yml`, runovi 50558166651 i
+50558168474, Shofe 0.99.77 grana; `tests/tocke_buka.py pk`). Dijeli se pod istom licencom (CC BY-SA 4.0) i nije dio
+Shofea. ODLUKE.md 2026-12-20 M23.4b3a.
