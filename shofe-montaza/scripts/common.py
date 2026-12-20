@@ -503,6 +503,9 @@ def spoji_nastavke(words):
         if out and je_nastavak(out[-1]["w"], w["w"]) and w["s"] - out[-1]["e"] <= NASTAVAK_STANKA:
             prev = out[-1]
             out[-1] = dict(prev, w=prev["w"] + w["w"], e=max(prev["e"], w["e"]))
+            out[-1].pop("pk", None)                  # M23.4b3a: vjerojatnost točke ide s riječju koja je ima
+            if "pk" in w:
+                out[-1]["pk"] = w["pk"]
             if "p" in prev or "p" in w:
                 out[-1]["p"] = min(prev.get("p", 1.0), w.get("p", 1.0))
             continue
@@ -588,6 +591,7 @@ def makni_lazne_tocke(words, stanka=LAZNA_TOCKA_STANKA):
         a, b = out[k], out[k + 1]
         if b["s"] - a["e"] < stanka and je_lazna_tocka(a["w"], b["w"]):
             out[k] = dict(a, w=bez_tocke(a["w"], b["w"]))
+            out[k].pop("pk", None)                   # M23.4b3a: točke više nema
             n += 1
     return out, n
 
