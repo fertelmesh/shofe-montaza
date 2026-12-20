@@ -99,7 +99,7 @@ def _razredi(ime, **kw):
 
 
 @pytest.mark.parametrize("ime,bez,sa", [
-    ("fleurs_buka", (21, 25, 40), (18, 5, 34)),
+    ("fleurs_buka", (22, 25, 39), (18, 5, 34)),   # M24.3 jednakovrijedno: 06:30 = 6:30
     ("sabor_buka", (14, 25, 25), (11, 9, 17)),
     ("sabor_tisina", (12, 16, 22), (11, 8, 18)),
 ])

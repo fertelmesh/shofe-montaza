@@ -1,0 +1,5143 @@
+{
+ "snimka": "fleurs_buka10",
+ "postavke": {
+  "stil": "suncani",
+  "hook": "",
+  "hook_trajanje": 3.0,
+  "naglasi": [],
+  "boja": null,
+  "velicina_titlova": 1.0,
+  "pozicija_titlova": null,
+  "velika_slova": null,
+  "zoom": null,
+  "boja_slike": null,
+  "glazba": null,
+  "glazba_glasnoca": -20,
+  "brzina": 1.0,
+  "traka_napretka": null,
+  "titlovi": true
+ },
+ "buka": 10.0,
+ "isjecci": {
+  "A1": {
+   "od": 211.162,
+   "do": 234.97,
+   "izrezi": [],
+   "izvor": "isjecci_py:K1",
+   "ocjena": 10,
+   "naslov": "",
+   "id": "A1",
+   "rijeci": [
+    0,
+    52
+   ],
+   "trajanje": 23.81,
+   "minuta": 0.397,
+   "referenca": "Slično tome, ako posjedujete schengensku vizu, ne morate podnijeti zahtjev za izdavanje vize u svakoj zemlji članici Schengena pojedinačno, što štedi vrijeme, novac i smanjuje količinu papirologije. Krajem srednjeg vijeka zapadna je Europa započela razvijati vlastiti stil. Jedno od najvećih otkrića toga doba kao posljedica križarskih ratova bila je upotreba dugmadi na odjeći.",
+   "govori": [
+    7
+   ],
+   "odsjecci": [
+    {
+     "id": 42,
+     "od": 211.162,
+     "do": 216.762,
+     "tekst": "Slično tome, ako posjedujete Sengensku vizu ne morate podnijeti zahtjev za izdavanje vize u",
+     "zadrzi": true
+    },
+    {
+     "id": 43,
+     "od": 216.762,
+     "do": 223.322,
+     "tekst": "svakoj zemlji članici Schengena pojedinačno, što štedi vrijeme, novac i smanjuje količinu papirologije.",
+     "zadrzi": true
+    },
+    {
+     "id": 44,
+     "od": 224.73,
+     "do": 230.49,
+     "tekst": "Krajem srednjeg vijeka, Zapadna je Europa započela razvijati lastiti stil. Jedno od najvećih otkrića",
+     "zadrzi": true
+    },
+    {
+     "id": 45,
+     "od": 230.57,
+     "do": 234.97,
+     "tekst": "toga doba kao posljedica Križarskih ratova bila je upotreba dugmadi na odjeđe.",
+     "zadrzi": true
+    }
+   ],
+   "words": [
+    {
+     "w": "Slično",
+     "s": 211.162,
+     "e": 211.882,
+     "p": 0.98
+    },
+    {
+     "w": "tome,",
+     "s": 211.882,
+     "e": 212.282,
+     "p": 1.0
+    },
+    {
+     "w": "ako",
+     "s": 212.282,
+     "e": 212.522,
+     "p": 1.0
+    },
+    {
+     "w": "posjedujete",
+     "s": 212.522,
+     "e": 213.162,
+     "p": 1.0
+    },
+    {
+     "w": "Sengensku",
+     "s": 213.162,
+     "e": 213.802,
+     "p": 0.83
+    },
+    {
+     "w": "vizu",
+     "s": 213.882,
+     "e": 214.282,
+     "p": 1.0
+    },
+    {
+     "w": "ne",
+     "s": 214.362,
+     "e": 214.522,
+     "p": 1.0
+    },
+    {
+     "w": "morate",
+     "s": 214.522,
+     "e": 214.922,
+     "p": 1.0
+    },
+    {
+     "w": "podnijeti",
+     "s": 214.922,
+     "e": 215.402,
+     "p": 1.0
+    },
+    {
+     "w": "zahtjev",
+     "s": 215.402,
+     "e": 215.802,
+     "p": 1.0
+    },
+    {
+     "w": "za",
+     "s": 215.802,
+     "e": 215.882,
+     "p": 1.0
+    },
+    {
+     "w": "izdavanje",
+     "s": 215.882,
+     "e": 216.362,
+     "p": 1.0
+    },
+    {
+     "w": "vize",
+     "s": 216.362,
+     "e": 216.682,
+     "p": 0.99
+    },
+    {
+     "w": "u",
+     "s": 216.682,
+     "e": 216.762,
+     "p": 1.0
+    },
+    {
+     "w": "svakoj",
+     "s": 216.762,
+     "e": 217.162,
+     "p": 1.0
+    },
+    {
+     "w": "zemlji",
+     "s": 217.162,
+     "e": 217.402,
+     "p": 1.0
+    },
+    {
+     "w": "članici",
+     "s": 217.482,
+     "e": 217.882,
+     "p": 1.0
+    },
+    {
+     "w": "Schengena",
+     "s": 217.882,
+     "e": 218.442,
+     "p": 1.0
+    },
+    {
+     "w": "pojedinačno,",
+     "s": 218.442,
+     "e": 219.322,
+     "p": 1.0
+    },
+    {
+     "w": "što",
+     "s": 219.322,
+     "e": 219.562,
+     "p": 1.0
+    },
+    {
+     "w": "štedi",
+     "s": 219.562,
+     "e": 220.042,
+     "p": 1.0
+    },
+    {
+     "w": "vrijeme,",
+     "s": 220.042,
+     "e": 220.442,
+     "p": 1.0
+    },
+    {
+     "w": "novac",
+     "s": 220.442,
+     "e": 220.922,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 220.922,
+     "e": 221.002,
+     "p": 0.99
+    },
+    {
+     "w": "smanjuje",
+     "s": 221.002,
+     "e": 221.402,
+     "p": 1.0
+    },
+    {
+     "w": "količinu",
+     "s": 221.562,
+     "e": 222.042,
+     "p": 1.0
+    },
+    {
+     "w": "papirologije.",
+     "s": 222.042,
+     "e": 223.322,
+     "p": 1.0,
+     "pk": 1.0
+    },
+    {
+     "w": "Krajem",
+     "s": 224.73,
+     "e": 225.29,
+     "p": 1.0
+    },
+    {
+     "w": "srednjeg",
+     "s": 225.29,
+     "e": 225.69,
+     "p": 1.0
+    },
+    {
+     "w": "vijeka,",
+     "s": 225.77,
+     "e": 226.17,
+     "p": 0.9
+    },
+    {
+     "w": "Zapadna",
+     "s": 226.17,
+     "e": 226.57,
+     "p": 0.99
+    },
+    {
+     "w": "je",
+     "s": 226.57,
+     "e": 226.65,
+     "p": 0.75
+    },
+    {
+     "w": "Europa",
+     "s": 226.65,
+     "e": 227.05,
+     "p": 0.73
+    },
+    {
+     "w": "započela",
+     "s": 227.05,
+     "e": 227.53,
+     "p": 1.0
+    },
+    {
+     "w": "razvijati",
+     "s": 227.61,
+     "e": 228.17,
+     "p": 0.99
+    },
+    {
+     "w": "lastiti",
+     "s": 228.17,
+     "e": 228.57,
+     "p": 0.82
+    },
+    {
+     "w": "stil.",
+     "s": 228.73,
+     "e": 229.13,
+     "p": 0.65,
+     "pk": 1.0
+    },
+    {
+     "w": "Jedno",
+     "s": 229.13,
+     "e": 229.53,
+     "p": 0.91
+    },
+    {
+     "w": "od",
+     "s": 229.53,
+     "e": 229.61,
+     "p": 1.0
+    },
+    {
+     "w": "najvećih",
+     "s": 229.61,
+     "e": 230.09,
+     "p": 1.0
+    },
+    {
+     "w": "otkrića",
+     "s": 230.09,
+     "e": 230.49,
+     "p": 1.0
+    },
+    {
+     "w": "toga",
+     "s": 230.57,
+     "e": 230.73,
+     "p": 0.55
+    },
+    {
+     "w": "doba",
+     "s": 230.81,
+     "e": 231.13,
+     "p": 1.0
+    },
+    {
+     "w": "kao",
+     "s": 231.13,
+     "e": 231.29,
+     "p": 1.0
+    },
+    {
+     "w": "posljedica",
+     "s": 231.29,
+     "e": 231.69,
+     "p": 1.0
+    },
+    {
+     "w": "Križarskih",
+     "s": 231.77,
+     "e": 232.33,
+     "p": 0.96
+    },
+    {
+     "w": "ratova",
+     "s": 232.41,
+     "e": 232.73,
+     "p": 1.0
+    },
+    {
+     "w": "bila",
+     "s": 232.81,
+     "e": 232.97,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 232.97,
+     "e": 233.05,
+     "p": 1.0
+    },
+    {
+     "w": "upotreba",
+     "s": 233.05,
+     "e": 233.53,
+     "p": 1.0
+    },
+    {
+     "w": "dugmadi",
+     "s": 233.53,
+     "e": 233.93,
+     "p": 0.88
+    },
+    {
+     "w": "na",
+     "s": 234.01,
+     "e": 234.17,
+     "p": 1.0
+    },
+    {
+     "w": "odjeđe.",
+     "s": 234.17,
+     "e": 234.97,
+     "p": 0.92,
+     "pk": 0.982
+    }
+   ],
+   "transcript_txt": "   #42  03:31.16-03:36.76  Slično tome, ako posjedujete Sengensku vizu ne morate podnijeti zahtjev za izdavanje vize u\n   #43  03:36.76-03:43.32  svakoj zemlji članici Schengena pojedinačno, što štedi vrijeme, novac i smanjuje količinu papirologije.\n   #44  03:44.73-03:50.49  Krajem srednjeg vijeka, Zapadna je Europa započela razvijati lastiti stil. Jedno od najvećih otkrića\n   #45  03:50.57-03:54.97  toga doba kao posljedica Križarskih ratova bila je upotreba dugmadi na odjeđe.",
+   "titl": "Slično tome, ako posjedujete Sengensku vizu ne morate podnijeti zahtjev za izdavanje vize u svakoj zemlji članici Schengena pojedinačno, što štedi vrijeme, novac i smanjuje količinu papirologije. Krajem srednjeg vijeka, Zapadna je Europa započela razvijati lastiti stil. Jedno od najvećih otkrića toga doba kao posljedica Križarskih ratova bila je upotreba dugmadi na odjeđe.",
+   "oznake": [
+    {
+     "id": 42,
+     "w": "Sengensku",
+     "d": "šengensku",
+     "razred": "W"
+    },
+    {
+     "id": 44,
+     "w": "lastiti stil Jedno",
+     "d": "vlastiti stijel Jedna",
+     "razred": "O"
+    },
+    {
+     "id": 45,
+     "w": "odjeđe",
+     "d": "odjeći",
+     "razred": "W"
+    }
+   ],
+   "transcript_txt_oznake": "   #42  03:31.16-03:36.76  Slično tome, ako posjedujete Sengensku vizu ne morate podnijeti zahtjev za izdavanje vize u   [whisper: „Sengensku” → „šengensku”]\n   #43  03:36.76-03:43.32  svakoj zemlji članici Schengena pojedinačno, što štedi vrijeme, novac i smanjuje količinu papirologije.\n   #44  03:44.73-03:50.49  Krajem srednjeg vijeka, Zapadna je Europa započela razvijati lastiti stil. Jedno od najvećih otkrića   [whisper: „lastiti stil Jedno” → „vlastiti stijel Jedna”]\n   #45  03:50.57-03:54.97  toga doba kao posljedica Križarskih ratova bila je upotreba dugmadi na odjeđe.   [whisper: „odjeđe” → „odjeći”]"
+  },
+  "A2": {
+   "od": 237.514,
+   "do": 279.002,
+   "izrezi": [],
+   "izvor": "isjecci_py:K4",
+   "ocjena": 10,
+   "naslov": "",
+   "id": "A2",
+   "rijeci": [
+    0,
+    71
+   ],
+   "trajanje": 41.49,
+   "minuta": 0.691,
+   "referenca": "Sundarbans je najveći priobalni pojas mangrova na svijetu, a proteže se 80 km (50 milja) od obale sve do Bangladeša i indijskog zaleđa. To se zove kemijski pH. Pokazatelj vam može biti sok crvenog kupusa. Guverner Kalifornije, Arnold Schwarzenegger, potpisao je prijedlog zakona kojim se maloljetnicima zabranjuje prodaja ili iznajmljivanje nasilnih videoigara. Rika tigra nije slična riki na sav glas kakvu ima lav, već više kao niz nerazumljivih, izvikanih riječi.",
+   "govori": [
+    8,
+    9,
+    10
+   ],
+   "odsjecci": [
+    {
+     "id": 46,
+     "od": 237.514,
+     "do": 245.434,
+     "tekst": "Sundarbans je najveći priobalni pojas mangrova na svijetu, a proteže se 80 km 50",
+     "zadrzi": true
+    },
+    {
+     "id": 47,
+     "od": 245.434,
+     "do": 250.394,
+     "tekst": "milja od obale, sve do Bangladesha i indijskog zaleća.",
+     "zadrzi": true
+    },
+    {
+     "id": 48,
+     "od": 251.354,
+     "do": 256.634,
+     "tekst": "To se zove Kemijski Peha. Pokazatelj vam može biti sok crvenog popusa.",
+     "zadrzi": true
+    },
+    {
+     "id": 49,
+     "od": 260.042,
+     "do": 266.682,
+     "tekst": "Guverner Kalifornije Arnold Schwarzenegger potpisao je prijedlog zakona kojim se maloljetnicima zabranjuje prodaje ili",
+     "zadrzi": true
+    },
+    {
+     "id": 50,
+     "od": 266.682,
+     "do": 269.802,
+     "tekst": "iznajmljivanje nasilnih vidjara.",
+     "zadrzi": true
+    },
+    {
+     "id": 51,
+     "od": 271.082,
+     "do": 275.642,
+     "tekst": "Rika Tigra nije slična riki na sav glas kako i na lav, već je",
+     "zadrzi": true
+    },
+    {
+     "id": 52,
+     "od": 275.642,
+     "do": 279.002,
+     "tekst": "više kao niz nerazumljivih zvikanih riječi.",
+     "zadrzi": true
+    }
+   ],
+   "words": [
+    {
+     "w": "Sundarbans",
+     "s": 237.514,
+     "e": 238.394,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 238.634,
+     "e": 238.794,
+     "p": 1.0
+    },
+    {
+     "w": "najveći",
+     "s": 238.794,
+     "e": 239.194,
+     "p": 1.0
+    },
+    {
+     "w": "priobalni",
+     "s": 239.194,
+     "e": 239.914,
+     "p": 1.0
+    },
+    {
+     "w": "pojas",
+     "s": 239.914,
+     "e": 240.314,
+     "p": 1.0
+    },
+    {
+     "w": "mangrova",
+     "s": 240.554,
+     "e": 241.354,
+     "p": 0.99
+    },
+    {
+     "w": "na",
+     "s": 241.354,
+     "e": 241.594,
+     "p": 1.0
+    },
+    {
+     "w": "svijetu,",
+     "s": 241.594,
+     "e": 242.314,
+     "p": 1.0
+    },
+    {
+     "w": "a",
+     "s": 242.314,
+     "e": 242.474,
+     "p": 1.0
+    },
+    {
+     "w": "proteže",
+     "s": 242.474,
+     "e": 243.114,
+     "p": 0.98
+    },
+    {
+     "w": "se",
+     "s": 243.114,
+     "e": 243.434,
+     "p": 1.0
+    },
+    {
+     "w": "80",
+     "s": 243.434,
+     "e": 243.834,
+     "p": 1.0
+    },
+    {
+     "w": "km",
+     "s": 243.834,
+     "e": 244.954,
+     "p": 1.0
+    },
+    {
+     "w": "50",
+     "s": 244.954,
+     "e": 245.434,
+     "p": 1.0
+    },
+    {
+     "w": "milja",
+     "s": 245.434,
+     "e": 245.914,
+     "p": 1.0
+    },
+    {
+     "w": "od",
+     "s": 246.154,
+     "e": 246.394,
+     "p": 1.0
+    },
+    {
+     "w": "obale,",
+     "s": 246.394,
+     "e": 247.034,
+     "p": 0.99
+    },
+    {
+     "w": "sve",
+     "s": 247.034,
+     "e": 247.354,
+     "p": 1.0
+    },
+    {
+     "w": "do",
+     "s": 247.354,
+     "e": 247.514,
+     "p": 1.0
+    },
+    {
+     "w": "Bangladesha",
+     "s": 247.514,
+     "e": 248.314,
+     "p": 0.91
+    },
+    {
+     "w": "i",
+     "s": 248.314,
+     "e": 248.474,
+     "p": 1.0
+    },
+    {
+     "w": "indijskog",
+     "s": 248.474,
+     "e": 249.114,
+     "p": 0.99
+    },
+    {
+     "w": "zaleća.",
+     "s": 249.114,
+     "e": 250.394,
+     "p": 0.9,
+     "pk": 1.0
+    },
+    {
+     "w": "To",
+     "s": 251.354,
+     "e": 251.674,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 251.674,
+     "e": 251.834,
+     "p": 1.0
+    },
+    {
+     "w": "zove",
+     "s": 251.834,
+     "e": 252.154,
+     "p": 1.0
+    },
+    {
+     "w": "Kemijski",
+     "s": 252.314,
+     "e": 252.954,
+     "p": 0.89
+    },
+    {
+     "w": "Peha.",
+     "s": 252.954,
+     "e": 253.514,
+     "p": 0.82,
+     "pk": 0.645
+    },
+    {
+     "w": "Pokazatelj",
+     "s": 253.514,
+     "e": 254.074,
+     "p": 0.85
+    },
+    {
+     "w": "vam",
+     "s": 254.154,
+     "e": 254.234,
+     "p": 0.99
+    },
+    {
+     "w": "može",
+     "s": 254.314,
+     "e": 254.634,
+     "p": 0.99
+    },
+    {
+     "w": "biti",
+     "s": 254.634,
+     "e": 254.874,
+     "p": 1.0
+    },
+    {
+     "w": "sok",
+     "s": 254.874,
+     "e": 255.034,
+     "p": 0.92
+    },
+    {
+     "w": "crvenog",
+     "s": 255.274,
+     "e": 255.754,
+     "p": 0.91
+    },
+    {
+     "w": "popusa.",
+     "s": 255.754,
+     "e": 256.634,
+     "p": 0.75,
+     "pk": 1.0
+    },
+    {
+     "w": "Guverner",
+     "s": 260.042,
+     "e": 260.762,
+     "p": 1.0
+    },
+    {
+     "w": "Kalifornije",
+     "s": 260.762,
+     "e": 261.402,
+     "p": 0.95
+    },
+    {
+     "w": "Arnold",
+     "s": 261.402,
+     "e": 261.882,
+     "p": 1.0
+    },
+    {
+     "w": "Schwarzenegger",
+     "s": 261.882,
+     "e": 262.682,
+     "p": 1.0
+    },
+    {
+     "w": "potpisao",
+     "s": 262.762,
+     "e": 263.162,
+     "p": 0.96
+    },
+    {
+     "w": "je",
+     "s": 263.242,
+     "e": 263.322,
+     "p": 1.0
+    },
+    {
+     "w": "prijedlog",
+     "s": 263.402,
+     "e": 263.722,
+     "p": 1.0
+    },
+    {
+     "w": "zakona",
+     "s": 263.722,
+     "e": 264.122,
+     "p": 1.0
+    },
+    {
+     "w": "kojim",
+     "s": 264.122,
+     "e": 264.362,
+     "p": 0.98
+    },
+    {
+     "w": "se",
+     "s": 264.362,
+     "e": 264.522,
+     "p": 1.0
+    },
+    {
+     "w": "maloljetnicima",
+     "s": 264.522,
+     "e": 265.402,
+     "p": 1.0
+    },
+    {
+     "w": "zabranjuje",
+     "s": 265.402,
+     "e": 266.042,
+     "p": 1.0
+    },
+    {
+     "w": "prodaje",
+     "s": 266.042,
+     "e": 266.522,
+     "p": 0.96
+    },
+    {
+     "w": "ili",
+     "s": 266.522,
+     "e": 266.682,
+     "p": 1.0
+    },
+    {
+     "w": "iznajmljivanje",
+     "s": 266.682,
+     "e": 267.642,
+     "p": 0.91
+    },
+    {
+     "w": "nasilnih",
+     "s": 267.642,
+     "e": 268.202,
+     "p": 0.87
+    },
+    {
+     "w": "vidjara.",
+     "s": 268.442,
+     "e": 269.802,
+     "p": 0.87,
+     "pk": 0.908
+    },
+    {
+     "w": "Rika",
+     "s": 271.082,
+     "e": 271.562,
+     "p": 1.0
+    },
+    {
+     "w": "Tigra",
+     "s": 271.642,
+     "e": 272.282,
+     "p": 1.0
+    },
+    {
+     "w": "nije",
+     "s": 272.282,
+     "e": 272.522,
+     "p": 1.0
+    },
+    {
+     "w": "slična",
+     "s": 272.522,
+     "e": 272.922,
+     "p": 1.0
+    },
+    {
+     "w": "riki",
+     "s": 273.082,
+     "e": 273.482,
+     "p": 1.0
+    },
+    {
+     "w": "na",
+     "s": 273.482,
+     "e": 273.642,
+     "p": 1.0
+    },
+    {
+     "w": "sav",
+     "s": 273.642,
+     "e": 273.802,
+     "p": 0.77
+    },
+    {
+     "w": "glas",
+     "s": 273.962,
+     "e": 274.122,
+     "p": 0.95
+    },
+    {
+     "w": "kako",
+     "s": 274.282,
+     "e": 274.522,
+     "p": 0.99
+    },
+    {
+     "w": "i",
+     "s": 274.522,
+     "e": 274.602,
+     "p": 0.51
+    },
+    {
+     "w": "na",
+     "s": 274.762,
+     "e": 274.922,
+     "p": 1.0
+    },
+    {
+     "w": "lav,",
+     "s": 274.922,
+     "e": 275.242,
+     "p": 0.98
+    },
+    {
+     "w": "već",
+     "s": 275.242,
+     "e": 275.482,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 275.482,
+     "e": 275.642,
+     "p": 1.0
+    },
+    {
+     "w": "više",
+     "s": 275.642,
+     "e": 275.962,
+     "p": 1.0
+    },
+    {
+     "w": "kao",
+     "s": 276.042,
+     "e": 276.282,
+     "p": 1.0
+    },
+    {
+     "w": "niz",
+     "s": 276.282,
+     "e": 276.602,
+     "p": 1.0
+    },
+    {
+     "w": "nerazumljivih",
+     "s": 276.602,
+     "e": 277.322,
+     "p": 1.0
+    },
+    {
+     "w": "zvikanih",
+     "s": 277.562,
+     "e": 278.202,
+     "p": 1.0
+    },
+    {
+     "w": "riječi.",
+     "s": 278.202,
+     "e": 279.002,
+     "p": 1.0,
+     "pk": 1.0
+    }
+   ],
+   "transcript_txt": "   #46  03:57.51-04:05.43  Sundarbans je najveći priobalni pojas mangrova na svijetu, a proteže se 80 km 50\n   #47  04:05.43-04:10.39  milja od obale, sve do Bangladesha i indijskog zaleća.\n   #48  04:11.35-04:16.63  To se zove Kemijski Peha. Pokazatelj vam može biti sok crvenog popusa.\n   #49  04:20.04-04:26.68  Guverner Kalifornije Arnold Schwarzenegger potpisao je prijedlog zakona kojim se maloljetnicima zabranjuje prodaje ili\n   #50  04:26.68-04:29.80  iznajmljivanje nasilnih vidjara.\n   #51  04:31.08-04:35.64  Rika Tigra nije slična riki na sav glas kako i na lav, već je\n   #52  04:35.64-04:39.00  više kao niz nerazumljivih zvikanih riječi.",
+   "titl": "Sundarbans je najveći priobalni pojas mangrova na svijetu, a proteže se 80 km 50 milja od obale, sve do Bangladesha i indijskog zaleća. To se zove Kemijski Peha. Pokazatelj vam može biti sok crvenog popusa. Guverner Kalifornije Arnold Schwarzenegger potpisao je prijedlog zakona kojim se maloljetnicima zabranjuje prodaje ili iznajmljivanje nasilnih vidjara. Rika Tigra nije slična riki na sav glas kako i na lav, već je više kao niz nerazumljivih zvikanih riječi.",
+   "oznake": [
+    {
+     "id": 47,
+     "w": "Bangladesha",
+     "d": "Bangladeša",
+     "razred": "W"
+    },
+    {
+     "id": 47,
+     "w": "zaleća",
+     "d": "zaleđa",
+     "razred": "W"
+    },
+    {
+     "id": 48,
+     "w": "Peha Pokazatelj",
+     "d": "pH pokazate jer",
+     "razred": "O"
+    },
+    {
+     "id": 48,
+     "w": "crvenog popusa",
+     "d": "trvenog pupusa",
+     "razred": "O"
+    },
+    {
+     "id": 49,
+     "w": "potpisao",
+     "d": "podpisao",
+     "razred": "P"
+    },
+    {
+     "id": 50,
+     "w": "iznajmljivanje",
+     "d": "izmjegljanje",
+     "razred": "P"
+    },
+    {
+     "id": 50,
+     "w": "vidjara",
+     "d": "videoigara",
+     "razred": "W"
+    }
+   ],
+   "transcript_txt_oznake": "   #46  03:57.51-04:05.43  Sundarbans je najveći priobalni pojas mangrova na svijetu, a proteže se 80 km 50\n   #47  04:05.43-04:10.39  milja od obale, sve do Bangladesha i indijskog zaleća.   [whisper: „Bangladesha” → „Bangladeša”, „zaleća” → „zaleđa”]\n   #48  04:11.35-04:16.63  To se zove Kemijski Peha. Pokazatelj vam može biti sok crvenog popusa.   [whisper: „Peha Pokazatelj” → „pH pokazate jer”, „crvenog popusa” → „trvenog pupusa”]\n   #49  04:20.04-04:26.68  Guverner Kalifornije Arnold Schwarzenegger potpisao je prijedlog zakona kojim se maloljetnicima zabranjuje prodaje ili   [whisper: „potpisao” → „podpisao”]\n   #50  04:26.68-04:29.80  iznajmljivanje nasilnih vidjara.   [whisper: „iznajmljivanje” → „izmjegljanje”, „vidjara” → „videoigara”]\n   #51  04:31.08-04:35.64  Rika Tigra nije slična riki na sav glas kako i na lav, već je\n   #52  04:35.64-04:39.00  više kao niz nerazumljivih zvikanih riječi."
+  },
+  "A3": {
+   "od": 290.138,
+   "do": 317.498,
+   "izrezi": [],
+   "izvor": "isjecci_py:K10",
+   "ocjena": 10,
+   "naslov": "",
+   "id": "A3",
+   "rijeci": [
+    0,
+    53
+   ],
+   "trajanje": 27.36,
+   "minuta": 0.456,
+   "referenca": "Europa je relativno malen kontinent, ali sastoji se od brojnih neovisnih zemalja. U normalnim okolnostima putovanje kroz više zemalja značilo bi više puta aplicirati za vizu i prolaziti kontrole putovnica. Pojam buba koriste entomolozi u službenom smislu za ovu grupu insekata. Biljke stvaraju kisik koji ljudi udišu i zatim uzimaju ugljikov dioksid koji ljudi izdišu.",
+   "govori": [
+    10,
+    11
+   ],
+   "odsjecci": [
+    {
+     "id": 55,
+     "od": 290.138,
+     "do": 296.378,
+     "tekst": "Europa je relativno malen kontinent, ali sastoji se od brojnih neovisnih zemalja. U normalnim",
+     "zadrzi": true
+    },
+    {
+     "id": 56,
+     "od": 296.378,
+     "do": 302.138,
+     "tekst": "okolnostima putovanje kroz više zemalja značilo bi više puta oblicirati za vizu i prolaziti",
+     "zadrzi": true
+    },
+    {
+     "id": 57,
+     "od": 302.138,
+     "do": 304.058,
+     "tekst": "kontrolu putovnica.",
+     "zadrzi": true
+    },
+    {
+     "id": 58,
+     "od": 305.018,
+     "do": 311.018,
+     "tekst": "Poljam guba koriste entomolazi u službenom smislu za ovu grupu insekta.",
+     "zadrzi": true
+    },
+    {
+     "id": 59,
+     "od": 311.578,
+     "do": 317.498,
+     "tekst": "Vike stvaraju isik koji ljudi uješu, zatim uzimaju ugljik dioksid koji ljudi iznišu.",
+     "zadrzi": true
+    }
+   ],
+   "words": [
+    {
+     "w": "Europa",
+     "s": 290.138,
+     "e": 290.458,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 290.618,
+     "e": 290.778,
+     "p": 1.0
+    },
+    {
+     "w": "relativno",
+     "s": 290.778,
+     "e": 291.338,
+     "p": 1.0
+    },
+    {
+     "w": "malen",
+     "s": 291.338,
+     "e": 291.738,
+     "p": 0.86
+    },
+    {
+     "w": "kontinent,",
+     "s": 291.738,
+     "e": 292.298,
+     "p": 1.0
+    },
+    {
+     "w": "ali",
+     "s": 292.298,
+     "e": 292.538,
+     "p": 1.0
+    },
+    {
+     "w": "sastoji",
+     "s": 292.538,
+     "e": 293.018,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 293.018,
+     "e": 293.178,
+     "p": 1.0
+    },
+    {
+     "w": "od",
+     "s": 293.178,
+     "e": 293.338,
+     "p": 1.0
+    },
+    {
+     "w": "brojnih",
+     "s": 293.338,
+     "e": 293.658,
+     "p": 0.99
+    },
+    {
+     "w": "neovisnih",
+     "s": 293.818,
+     "e": 294.458,
+     "p": 1.0
+    },
+    {
+     "w": "zemalja.",
+     "s": 294.458,
+     "e": 295.498,
+     "p": 1.0,
+     "pk": 1.0
+    },
+    {
+     "w": "U",
+     "s": 295.498,
+     "e": 295.738,
+     "p": 1.0
+    },
+    {
+     "w": "normalnim",
+     "s": 295.738,
+     "e": 296.378,
+     "p": 1.0
+    },
+    {
+     "w": "okolnostima",
+     "s": 296.378,
+     "e": 297.098,
+     "p": 1.0
+    },
+    {
+     "w": "putovanje",
+     "s": 297.098,
+     "e": 297.658,
+     "p": 1.0
+    },
+    {
+     "w": "kroz",
+     "s": 297.658,
+     "e": 297.898,
+     "p": 1.0
+    },
+    {
+     "w": "više",
+     "s": 297.898,
+     "e": 298.218,
+     "p": 1.0
+    },
+    {
+     "w": "zemalja",
+     "s": 298.218,
+     "e": 298.698,
+     "p": 1.0
+    },
+    {
+     "w": "značilo",
+     "s": 298.698,
+     "e": 299.178,
+     "p": 1.0
+    },
+    {
+     "w": "bi",
+     "s": 299.178,
+     "e": 299.338,
+     "p": 1.0
+    },
+    {
+     "w": "više",
+     "s": 299.338,
+     "e": 299.658,
+     "p": 1.0
+    },
+    {
+     "w": "puta",
+     "s": 299.658,
+     "e": 299.978,
+     "p": 1.0
+    },
+    {
+     "w": "oblicirati",
+     "s": 299.978,
+     "e": 300.778,
+     "p": 0.7
+    },
+    {
+     "w": "za",
+     "s": 300.778,
+     "e": 301.018,
+     "p": 1.0
+    },
+    {
+     "w": "vizu",
+     "s": 301.018,
+     "e": 301.418,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 301.418,
+     "e": 301.578,
+     "p": 1.0
+    },
+    {
+     "w": "prolaziti",
+     "s": 301.578,
+     "e": 302.138,
+     "p": 1.0
+    },
+    {
+     "w": "kontrolu",
+     "s": 302.138,
+     "e": 302.618,
+     "p": 1.0
+    },
+    {
+     "w": "putovnica.",
+     "s": 302.618,
+     "e": 304.058,
+     "p": 1.0,
+     "pk": 1.0
+    },
+    {
+     "w": "Poljam",
+     "s": 305.018,
+     "e": 305.738,
+     "p": 0.81
+    },
+    {
+     "w": "guba",
+     "s": 305.738,
+     "e": 306.138,
+     "p": 0.73
+    },
+    {
+     "w": "koriste",
+     "s": 306.298,
+     "e": 306.698,
+     "p": 1.0
+    },
+    {
+     "w": "entomolazi",
+     "s": 306.858,
+     "e": 307.738,
+     "p": 0.9
+    },
+    {
+     "w": "u",
+     "s": 307.738,
+     "e": 307.898,
+     "p": 1.0
+    },
+    {
+     "w": "službenom",
+     "s": 307.898,
+     "e": 308.458,
+     "p": 1.0
+    },
+    {
+     "w": "smislu",
+     "s": 308.458,
+     "e": 308.858,
+     "p": 1.0
+    },
+    {
+     "w": "za",
+     "s": 308.858,
+     "e": 309.018,
+     "p": 1.0
+    },
+    {
+     "w": "ovu",
+     "s": 309.018,
+     "e": 309.258,
+     "p": 1.0
+    },
+    {
+     "w": "grupu",
+     "s": 309.258,
+     "e": 309.658,
+     "p": 1.0
+    },
+    {
+     "w": "insekta.",
+     "s": 309.658,
+     "e": 311.018,
+     "p": 0.94,
+     "pk": 0.998
+    },
+    {
+     "w": "Vike",
+     "s": 311.578,
+     "e": 312.218,
+     "p": 0.92
+    },
+    {
+     "w": "stvaraju",
+     "s": 312.218,
+     "e": 312.618,
+     "p": 1.0
+    },
+    {
+     "w": "isik",
+     "s": 312.778,
+     "e": 313.178,
+     "p": 0.95
+    },
+    {
+     "w": "koji",
+     "s": 313.178,
+     "e": 313.418,
+     "p": 0.96
+    },
+    {
+     "w": "ljudi",
+     "s": 313.418,
+     "e": 313.658,
+     "p": 1.0
+    },
+    {
+     "w": "uješu,",
+     "s": 313.658,
+     "e": 314.218,
+     "p": 0.93
+    },
+    {
+     "w": "zatim",
+     "s": 314.298,
+     "e": 314.618,
+     "p": 1.0
+    },
+    {
+     "w": "uzimaju",
+     "s": 314.618,
+     "e": 315.098,
+     "p": 1.0
+    },
+    {
+     "w": "ugljik",
+     "s": 315.098,
+     "e": 315.578,
+     "p": 0.9
+    },
+    {
+     "w": "dioksid",
+     "s": 315.578,
+     "e": 316.138,
+     "p": 1.0
+    },
+    {
+     "w": "koji",
+     "s": 316.138,
+     "e": 316.298,
+     "p": 1.0
+    },
+    {
+     "w": "ljudi",
+     "s": 316.298,
+     "e": 316.458,
+     "p": 1.0
+    },
+    {
+     "w": "iznišu.",
+     "s": 316.618,
+     "e": 317.498,
+     "p": 0.91,
+     "pk": 1.0
+    }
+   ],
+   "transcript_txt": "   #55  04:50.14-04:56.38  Europa je relativno malen kontinent, ali sastoji se od brojnih neovisnih zemalja. U normalnim\n   #56  04:56.38-05:02.14  okolnostima putovanje kroz više zemalja značilo bi više puta oblicirati za vizu i prolaziti\n   #57  05:02.14-05:04.06  kontrolu putovnica.\n   #58  05:05.02-05:11.02  Poljam guba koriste entomolazi u službenom smislu za ovu grupu insekta.\n   #59  05:11.58-05:17.50  Vike stvaraju isik koji ljudi uješu, zatim uzimaju ugljik dioksid koji ljudi iznišu.",
+   "titl": "Europa je relativno malen kontinent, ali sastoji se od brojnih neovisnih zemalja. U normalnim okolnostima putovanje kroz više zemalja značilo bi više puta oblicirati za vizu i prolaziti kontrolu putovnica. Poljam guba koriste entomolazi u službenom smislu za ovu grupu insekta. Vike stvaraju isik koji ljudi uješu, zatim uzimaju ugljik dioksid koji ljudi iznišu.",
+   "oznake": [
+    {
+     "id": 56,
+     "w": "oblicirati",
+     "d": "ablicirati",
+     "razred": "O"
+    },
+    {
+     "id": 57,
+     "w": "kontrolu putovnica Poljam guba",
+     "d": "kontrole putovnice Pojam buba",
+     "razred": "O"
+    },
+    {
+     "id": 58,
+     "w": "entomolazi",
+     "d": "entomolozir",
+     "razred": "O"
+    },
+    {
+     "id": 58,
+     "w": "insekta Vike",
+     "d": "insecta Bivke",
+     "razred": "O"
+    },
+    {
+     "id": 59,
+     "w": "isik",
+     "d": "kisik",
+     "razred": "W"
+    },
+    {
+     "id": 59,
+     "w": "uješu",
+     "d": "udišu",
+     "razred": "W"
+    },
+    {
+     "id": 59,
+     "w": "ugljik",
+     "d": "glikov",
+     "razred": "O"
+    },
+    {
+     "id": 59,
+     "w": "iznišu",
+     "d": "izdišu",
+     "razred": "W"
+    }
+   ],
+   "transcript_txt_oznake": "   #55  04:50.14-04:56.38  Europa je relativno malen kontinent, ali sastoji se od brojnih neovisnih zemalja. U normalnim\n   #56  04:56.38-05:02.14  okolnostima putovanje kroz više zemalja značilo bi više puta oblicirati za vizu i prolaziti   [whisper: „oblicirati” → „ablicirati”]\n   #57  05:02.14-05:04.06  kontrolu putovnica.   [whisper: „kontrolu putovnica Poljam guba” → „kontrole putovnice Pojam buba”]\n   #58  05:05.02-05:11.02  Poljam guba koriste entomolazi u službenom smislu za ovu grupu insekta.   [whisper: „entomolazi” → „entomolozir”, „insekta Vike” → „insecta Bivke”]\n   #59  05:11.58-05:17.50  Vike stvaraju isik koji ljudi uješu, zatim uzimaju ugljik dioksid koji ljudi iznišu.   [whisper: „isik” → „kisik”, „uješu” → „udišu”, „ugljik” → „glikov”, „iznišu” → „izdišu”]"
+  },
+  "A4": {
+   "od": 561.386,
+   "do": 593.178,
+   "izrezi": [],
+   "izvor": "isjecci_py:K3",
+   "ocjena": 10,
+   "naslov": "",
+   "id": "A4",
+   "rijeci": [
+    0,
+    63
+   ],
+   "trajanje": 31.79,
+   "minuta": 0.53,
+   "referenca": "Ako zimi putujete sjevernim Baltikom, pazite pri odabiru kabine jer prolazak kroz led stvara strašnu buku koja se više čuje u određenim kabinama. Područje okružuje Sahel na sjeveru, odnosno Atlantski ocean na jugu i zapadu. Bio je uključen i u graviranje novčanica za mnoge zemlje, a noviji primjeri njegova rada uključuju portrete premijera na licu novih novčanica od 5 i 100 kanadskih dolara.",
+   "govori": [
+    20
+   ],
+   "odsjecci": [
+    {
+     "id": 104,
+     "od": 561.386,
+     "do": 566.666,
+     "tekst": "Ako zimi putujete s Sjevernim Baltikom, pazite pri odabiru kabine jer prolazak kroz led",
+     "zadrzi": true
+    },
+    {
+     "id": 105,
+     "od": 566.906,
+     "do": 570.986,
+     "tekst": "stvara strašnu buku koja se više čuje u određenom kabinu.",
+     "zadrzi": true
+    },
+    {
+     "id": 106,
+     "od": 573.178,
+     "do": 579.738,
+     "tekst": "Područje okružuje Sahe na sjeveru odnosno Atlantski ocean na jugu i zapadu.",
+     "zadrzi": true
+    },
+    {
+     "id": 107,
+     "od": 580.858,
+     "do": 586.698,
+     "tekst": "Bilo je uključen i u grairanje novčanica za mnoge zemlje, a noviji primjeri njegova",
+     "zadrzi": true
+    },
+    {
+     "id": 108,
+     "od": 586.698,
+     "do": 593.178,
+     "tekst": "rada uključuju portrete premijera na licu novih novčanica od 5 i 100 kanadskih dolara.",
+     "zadrzi": true
+    }
+   ],
+   "words": [
+    {
+     "w": "Ako",
+     "s": 561.386,
+     "e": 561.546,
+     "p": 1.0
+    },
+    {
+     "w": "zimi",
+     "s": 561.706,
+     "e": 562.026,
+     "p": 1.0
+    },
+    {
+     "w": "putujete",
+     "s": 562.106,
+     "e": 562.586,
+     "p": 1.0
+    },
+    {
+     "w": "s",
+     "s": 562.586,
+     "e": 562.666,
+     "p": 1.0
+    },
+    {
+     "w": "Sjevernim",
+     "s": 562.666,
+     "e": 563.146,
+     "p": 0.95
+    },
+    {
+     "w": "Baltikom,",
+     "s": 563.146,
+     "e": 563.786,
+     "p": 1.0
+    },
+    {
+     "w": "pazite",
+     "s": 563.786,
+     "e": 564.266,
+     "p": 1.0
+    },
+    {
+     "w": "pri",
+     "s": 564.266,
+     "e": 564.426,
+     "p": 1.0
+    },
+    {
+     "w": "odabiru",
+     "s": 564.426,
+     "e": 564.986,
+     "p": 1.0
+    },
+    {
+     "w": "kabine",
+     "s": 564.986,
+     "e": 565.466,
+     "p": 1.0
+    },
+    {
+     "w": "jer",
+     "s": 565.466,
+     "e": 565.626,
+     "p": 1.0
+    },
+    {
+     "w": "prolazak",
+     "s": 565.626,
+     "e": 566.186,
+     "p": 0.99
+    },
+    {
+     "w": "kroz",
+     "s": 566.186,
+     "e": 566.506,
+     "p": 1.0
+    },
+    {
+     "w": "led",
+     "s": 566.506,
+     "e": 566.666,
+     "p": 1.0
+    },
+    {
+     "w": "stvara",
+     "s": 566.906,
+     "e": 567.386,
+     "p": 1.0
+    },
+    {
+     "w": "strašnu",
+     "s": 567.386,
+     "e": 567.866,
+     "p": 1.0
+    },
+    {
+     "w": "buku",
+     "s": 567.866,
+     "e": 568.186,
+     "p": 0.96
+    },
+    {
+     "w": "koja",
+     "s": 568.266,
+     "e": 568.586,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 568.586,
+     "e": 568.906,
+     "p": 1.0
+    },
+    {
+     "w": "više",
+     "s": 568.906,
+     "e": 569.226,
+     "p": 1.0
+    },
+    {
+     "w": "čuje",
+     "s": 569.306,
+     "e": 569.706,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 569.706,
+     "e": 569.866,
+     "p": 1.0
+    },
+    {
+     "w": "određenom",
+     "s": 569.866,
+     "e": 570.426,
+     "p": 0.99
+    },
+    {
+     "w": "kabinu.",
+     "s": 570.426,
+     "e": 570.986,
+     "p": 0.97,
+     "pk": 0.968
+    },
+    {
+     "w": "Područje",
+     "s": 573.178,
+     "e": 573.898,
+     "p": 1.0
+    },
+    {
+     "w": "okružuje",
+     "s": 573.898,
+     "e": 574.538,
+     "p": 1.0
+    },
+    {
+     "w": "Sahe",
+     "s": 574.538,
+     "e": 574.938,
+     "p": 1.0
+    },
+    {
+     "w": "na",
+     "s": 575.178,
+     "e": 575.338,
+     "p": 1.0
+    },
+    {
+     "w": "sjeveru",
+     "s": 575.338,
+     "e": 575.898,
+     "p": 0.99
+    },
+    {
+     "w": "odnosno",
+     "s": 575.978,
+     "e": 576.538,
+     "p": 1.0
+    },
+    {
+     "w": "Atlantski",
+     "s": 576.698,
+     "e": 577.418,
+     "p": 1.0
+    },
+    {
+     "w": "ocean",
+     "s": 577.418,
+     "e": 577.818,
+     "p": 1.0
+    },
+    {
+     "w": "na",
+     "s": 577.818,
+     "e": 577.898,
+     "p": 1.0
+    },
+    {
+     "w": "jugu",
+     "s": 577.978,
+     "e": 578.378,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 578.378,
+     "e": 578.538,
+     "p": 1.0
+    },
+    {
+     "w": "zapadu.",
+     "s": 578.538,
+     "e": 579.738,
+     "p": 0.84,
+     "pk": 1.0
+    },
+    {
+     "w": "Bilo",
+     "s": 580.858,
+     "e": 581.338,
+     "p": 0.86
+    },
+    {
+     "w": "je",
+     "s": 581.338,
+     "e": 581.498,
+     "p": 1.0
+    },
+    {
+     "w": "uključen",
+     "s": 581.498,
+     "e": 582.138,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 582.138,
+     "e": 582.298,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 582.298,
+     "e": 582.458,
+     "p": 1.0
+    },
+    {
+     "w": "grairanje",
+     "s": 582.458,
+     "e": 583.098,
+     "p": 0.76
+    },
+    {
+     "w": "novčanica",
+     "s": 583.258,
+     "e": 583.978,
+     "p": 0.99
+    },
+    {
+     "w": "za",
+     "s": 583.978,
+     "e": 584.138,
+     "p": 1.0
+    },
+    {
+     "w": "mnoge",
+     "s": 584.138,
+     "e": 584.538,
+     "p": 1.0
+    },
+    {
+     "w": "zemlje,",
+     "s": 584.538,
+     "e": 585.178,
+     "p": 1.0
+    },
+    {
+     "w": "a",
+     "s": 585.178,
+     "e": 585.338,
+     "p": 1.0
+    },
+    {
+     "w": "noviji",
+     "s": 585.338,
+     "e": 585.738,
+     "p": 0.98
+    },
+    {
+     "w": "primjeri",
+     "s": 585.738,
+     "e": 586.218,
+     "p": 1.0
+    },
+    {
+     "w": "njegova",
+     "s": 586.218,
+     "e": 586.698,
+     "p": 1.0
+    },
+    {
+     "w": "rada",
+     "s": 586.698,
+     "e": 587.018,
+     "p": 1.0
+    },
+    {
+     "w": "uključuju",
+     "s": 587.018,
+     "e": 587.498,
+     "p": 1.0
+    },
+    {
+     "w": "portrete",
+     "s": 587.578,
+     "e": 588.218,
+     "p": 1.0
+    },
+    {
+     "w": "premijera",
+     "s": 588.218,
+     "e": 589.098,
+     "p": 1.0
+    },
+    {
+     "w": "na",
+     "s": 589.098,
+     "e": 589.338,
+     "p": 1.0
+    },
+    {
+     "w": "licu",
+     "s": 589.338,
+     "e": 589.658,
+     "p": 1.0
+    },
+    {
+     "w": "novih",
+     "s": 589.818,
+     "e": 590.058,
+     "p": 0.82
+    },
+    {
+     "w": "novčanica",
+     "s": 590.138,
+     "e": 590.778,
+     "p": 0.99
+    },
+    {
+     "w": "od",
+     "s": 590.778,
+     "e": 591.018,
+     "p": 1.0
+    },
+    {
+     "w": "5",
+     "s": 591.018,
+     "e": 591.178,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 591.178,
+     "e": 591.418,
+     "p": 1.0
+    },
+    {
+     "w": "100",
+     "s": 591.418,
+     "e": 591.578,
+     "p": 1.0
+    },
+    {
+     "w": "kanadskih",
+     "s": 591.578,
+     "e": 592.058,
+     "p": 1.0
+    },
+    {
+     "w": "dolara.",
+     "s": 592.218,
+     "e": 593.178,
+     "p": 0.99,
+     "pk": 0.991
+    }
+   ],
+   "transcript_txt": "   #104 09:21.39-09:26.67  Ako zimi putujete s Sjevernim Baltikom, pazite pri odabiru kabine jer prolazak kroz led\n   #105 09:26.91-09:30.99  stvara strašnu buku koja se više čuje u određenom kabinu.\n   #106 09:33.18-09:39.74  Područje okružuje Sahe na sjeveru odnosno Atlantski ocean na jugu i zapadu.\n   #107 09:40.86-09:46.70  Bilo je uključen i u grairanje novčanica za mnoge zemlje, a noviji primjeri njegova\n   #108 09:46.70-09:53.18  rada uključuju portrete premijera na licu novih novčanica od 5 i 100 kanadskih dolara.",
+   "titl": "Ako zimi putujete s Sjevernim Baltikom, pazite pri odabiru kabine jer prolazak kroz led stvara strašnu buku koja se više čuje u određenom kabinu. Područje okružuje Sahe na sjeveru odnosno Atlantski ocean na jugu i zapadu. Bilo je uključen i u grairanje novčanica za mnoge zemlje, a noviji primjeri njegova rada uključuju portrete premijera na licu novih novčanica od 5 i 100 kanadskih dolara.",
+   "oznake": [
+    {
+     "id": 107,
+     "w": "Bilo",
+     "d": "Bio",
+     "razred": "W"
+    },
+    {
+     "id": 107,
+     "w": "u grairanje",
+     "d": "ugraviranjem",
+     "razred": "O"
+    }
+   ],
+   "transcript_txt_oznake": "   #104 09:21.39-09:26.67  Ako zimi putujete s Sjevernim Baltikom, pazite pri odabiru kabine jer prolazak kroz led\n   #105 09:26.91-09:30.99  stvara strašnu buku koja se više čuje u određenom kabinu.\n   #106 09:33.18-09:39.74  Područje okružuje Sahe na sjeveru odnosno Atlantski ocean na jugu i zapadu.\n   #107 09:40.86-09:46.70  Bilo je uključen i u grairanje novčanica za mnoge zemlje, a noviji primjeri njegova   [whisper: „Bilo” → „Bio”, „u grairanje” → „ugraviranjem”]\n   #108 09:46.70-09:53.18  rada uključuju portrete premijera na licu novih novčanica od 5 i 100 kanadskih dolara."
+  },
+  "A5": {
+   "od": 825.802,
+   "do": 861.626,
+   "izrezi": [],
+   "izvor": "isjecci_py:K7",
+   "ocjena": 10,
+   "naslov": "",
+   "id": "A5",
+   "rijeci": [
+    0,
+    68
+   ],
+   "trajanje": 35.82,
+   "minuta": 0.597,
+   "referenca": "Nitko sa sigurnošću ne zna tko je napisao ovaj veliki dokument na pergamentu (dimenzija 29¾ sa 24½ inča), no poznato je da je ubrzo nakon izrade smotan u svrhu skladištenja. Naknadno je premješten u bolnicu Addenbrooke u Cambridgeu. \"Premda je to često netočan stereotip, najbolji način za snalaženje u Parizu je lijepo ponašanje, odnosno ponašati se kao netko tko je \"\"bien élevé\"\" (dobro odgojen). To će značajno olakšati boravak.\"",
+   "govori": [
+    27
+   ],
+   "odsjecci": [
+    {
+     "id": 153,
+     "od": 825.802,
+     "do": 831.402,
+     "tekst": "Nitko sa sigurnošću ne zna tko je napisao ovaj veliki dokument na pergamentu. Dimenzija",
+     "zadrzi": true
+    },
+    {
+     "id": 154,
+     "od": 831.402,
+     "do": 832.602,
+     "tekst": "29 i 4",
+     "zadrzi": true
+    },
+    {
+     "id": 155,
+     "od": 833.082,
+     "do": 839.402,
+     "tekst": "sa 24,5 inča, no poznato je da je ubrzo nakon izrade smotanu svrhe skladišnjenja.",
+     "zadrzi": true
+    },
+    {
+     "id": 156,
+     "od": 842.026,
+     "do": 847.226,
+     "tekst": "Nakrajno je premješten u bolnicu Adenbrook u Cambriću.",
+     "zadrzi": true
+    },
+    {
+     "id": 157,
+     "od": 848.026,
+     "do": 853.306,
+     "tekst": "Premda je to često netočan stereotip, najbolji način za snalaženje u parizu je lijepo",
+     "zadrzi": true
+    },
+    {
+     "id": 158,
+     "od": 853.306,
+     "do": 856.426,
+     "tekst": "ponašanje, odnosno ponašati se kao netko tko",
+     "zadrzi": true
+    },
+    {
+     "id": 159,
+     "od": 856.746,
+     "do": 861.626,
+     "tekst": "pijene eleve. Dobro odgojen, to će značajno olakšati boravak.",
+     "zadrzi": true
+    }
+   ],
+   "words": [
+    {
+     "w": "Nitko",
+     "s": 825.802,
+     "e": 826.362,
+     "p": 1.0
+    },
+    {
+     "w": "sa",
+     "s": 826.442,
+     "e": 826.682,
+     "p": 1.0
+    },
+    {
+     "w": "sigurnošću",
+     "s": 826.682,
+     "e": 827.162,
+     "p": 1.0
+    },
+    {
+     "w": "ne",
+     "s": 827.242,
+     "e": 827.402,
+     "p": 1.0
+    },
+    {
+     "w": "zna",
+     "s": 827.402,
+     "e": 827.562,
+     "p": 1.0
+    },
+    {
+     "w": "tko",
+     "s": 827.562,
+     "e": 827.802,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 827.802,
+     "e": 827.962,
+     "p": 1.0
+    },
+    {
+     "w": "napisao",
+     "s": 827.962,
+     "e": 828.442,
+     "p": 1.0
+    },
+    {
+     "w": "ovaj",
+     "s": 828.442,
+     "e": 828.682,
+     "p": 1.0
+    },
+    {
+     "w": "veliki",
+     "s": 828.682,
+     "e": 829.082,
+     "p": 1.0
+    },
+    {
+     "w": "dokument",
+     "s": 829.082,
+     "e": 829.482,
+     "p": 1.0
+    },
+    {
+     "w": "na",
+     "s": 829.482,
+     "e": 829.722,
+     "p": 1.0
+    },
+    {
+     "w": "pergamentu.",
+     "s": 829.722,
+     "e": 830.602,
+     "p": 1.0,
+     "pk": 1.0
+    },
+    {
+     "w": "Dimenzija",
+     "s": 830.602,
+     "e": 831.402,
+     "p": 1.0
+    },
+    {
+     "w": "29",
+     "s": 831.402,
+     "e": 831.962,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 831.962,
+     "e": 832.362,
+     "p": 0.86
+    },
+    {
+     "w": "4",
+     "s": 832.442,
+     "e": 832.602,
+     "p": 1.0
+    },
+    {
+     "w": "sa",
+     "s": 833.082,
+     "e": 833.402,
+     "p": 1.0
+    },
+    {
+     "w": "24,5",
+     "s": 833.402,
+     "e": 834.442,
+     "p": 1.0
+    },
+    {
+     "w": "inča,",
+     "s": 834.682,
+     "e": 835.322,
+     "p": 0.9
+    },
+    {
+     "w": "no",
+     "s": 835.322,
+     "e": 835.482,
+     "p": 1.0
+    },
+    {
+     "w": "poznato",
+     "s": 835.482,
+     "e": 835.962,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 835.962,
+     "e": 836.042,
+     "p": 1.0
+    },
+    {
+     "w": "da",
+     "s": 836.042,
+     "e": 836.202,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 836.202,
+     "e": 836.282,
+     "p": 1.0
+    },
+    {
+     "w": "ubrzo",
+     "s": 836.282,
+     "e": 836.682,
+     "p": 1.0
+    },
+    {
+     "w": "nakon",
+     "s": 836.682,
+     "e": 836.922,
+     "p": 1.0
+    },
+    {
+     "w": "izrade",
+     "s": 837.002,
+     "e": 837.402,
+     "p": 0.9
+    },
+    {
+     "w": "smotanu",
+     "s": 837.402,
+     "e": 837.802,
+     "p": 0.99
+    },
+    {
+     "w": "svrhe",
+     "s": 837.962,
+     "e": 838.362,
+     "p": 1.0
+    },
+    {
+     "w": "skladišnjenja.",
+     "s": 838.362,
+     "e": 839.402,
+     "p": 0.98,
+     "pk": 1.0
+    },
+    {
+     "w": "Nakrajno",
+     "s": 842.026,
+     "e": 842.666,
+     "p": 0.81
+    },
+    {
+     "w": "je",
+     "s": 842.826,
+     "e": 842.906,
+     "p": 1.0
+    },
+    {
+     "w": "premješten",
+     "s": 842.906,
+     "e": 843.306,
+     "p": 0.97
+    },
+    {
+     "w": "u",
+     "s": 843.466,
+     "e": 843.546,
+     "p": 1.0
+    },
+    {
+     "w": "bolnicu",
+     "s": 843.546,
+     "e": 844.346,
+     "p": 0.98
+    },
+    {
+     "w": "Adenbrook",
+     "s": 844.346,
+     "e": 845.146,
+     "p": 0.76
+    },
+    {
+     "w": "u",
+     "s": 845.306,
+     "e": 845.386,
+     "p": 1.0
+    },
+    {
+     "w": "Cambriću.",
+     "s": 845.386,
+     "e": 847.226,
+     "p": 0.75,
+     "pk": 0.543
+    },
+    {
+     "w": "Premda",
+     "s": 848.026,
+     "e": 848.426,
+     "p": 0.99
+    },
+    {
+     "w": "je",
+     "s": 848.586,
+     "e": 848.746,
+     "p": 1.0
+    },
+    {
+     "w": "to",
+     "s": 848.746,
+     "e": 848.906,
+     "p": 1.0
+    },
+    {
+     "w": "često",
+     "s": 848.906,
+     "e": 849.306,
+     "p": 1.0
+    },
+    {
+     "w": "netočan",
+     "s": 849.306,
+     "e": 850.026,
+     "p": 1.0
+    },
+    {
+     "w": "stereotip,",
+     "s": 850.026,
+     "e": 850.746,
+     "p": 0.99
+    },
+    {
+     "w": "najbolji",
+     "s": 850.746,
+     "e": 851.226,
+     "p": 1.0
+    },
+    {
+     "w": "način",
+     "s": 851.226,
+     "e": 851.546,
+     "p": 1.0
+    },
+    {
+     "w": "za",
+     "s": 851.546,
+     "e": 851.706,
+     "p": 1.0
+    },
+    {
+     "w": "snalaženje",
+     "s": 851.706,
+     "e": 852.346,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 852.346,
+     "e": 852.426,
+     "p": 1.0
+    },
+    {
+     "w": "parizu",
+     "s": 852.426,
+     "e": 852.906,
+     "p": 0.98
+    },
+    {
+     "w": "je",
+     "s": 852.906,
+     "e": 852.986,
+     "p": 1.0
+    },
+    {
+     "w": "lijepo",
+     "s": 852.986,
+     "e": 853.306,
+     "p": 1.0
+    },
+    {
+     "w": "ponašanje,",
+     "s": 853.306,
+     "e": 854.026,
+     "p": 1.0
+    },
+    {
+     "w": "odnosno",
+     "s": 854.026,
+     "e": 854.266,
+     "p": 0.99
+    },
+    {
+     "w": "ponašati",
+     "s": 854.426,
+     "e": 855.066,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 855.066,
+     "e": 855.306,
+     "p": 1.0
+    },
+    {
+     "w": "kao",
+     "s": 855.306,
+     "e": 855.626,
+     "p": 1.0
+    },
+    {
+     "w": "netko",
+     "s": 855.626,
+     "e": 856.186,
+     "p": 0.97
+    },
+    {
+     "w": "tko",
+     "s": 856.186,
+     "e": 856.426,
+     "p": 0.78
+    },
+    {
+     "w": "pijene",
+     "s": 856.746,
+     "e": 857.226,
+     "p": 0.97
+    },
+    {
+     "w": "eleve.",
+     "s": 857.386,
+     "e": 858.266,
+     "p": 0.91,
+     "pk": 0.795
+    },
+    {
+     "w": "Dobro",
+     "s": 858.266,
+     "e": 858.666,
+     "p": 1.0
+    },
+    {
+     "w": "odgojen,",
+     "s": 858.666,
+     "e": 859.226,
+     "p": 0.98
+    },
+    {
+     "w": "to",
+     "s": 859.226,
+     "e": 859.466,
+     "p": 1.0
+    },
+    {
+     "w": "će",
+     "s": 859.466,
+     "e": 859.626,
+     "p": 1.0
+    },
+    {
+     "w": "značajno",
+     "s": 859.626,
+     "e": 860.106,
+     "p": 1.0
+    },
+    {
+     "w": "olakšati",
+     "s": 860.106,
+     "e": 860.746,
+     "p": 1.0
+    },
+    {
+     "w": "boravak.",
+     "s": 860.746,
+     "e": 861.626,
+     "p": 1.0,
+     "pk": 1.0
+    }
+   ],
+   "transcript_txt": "   #153 13:45.80-13:51.40  Nitko sa sigurnošću ne zna tko je napisao ovaj veliki dokument na pergamentu. Dimenzija\n   #154 13:51.40-13:52.60  29 i 4\n   #155 13:53.08-13:59.40  sa 24,5 inča, no poznato je da je ubrzo nakon izrade smotanu svrhe skladišnjenja.\n   #156 14:02.03-14:07.23  Nakrajno je premješten u bolnicu Adenbrook u Cambriću.\n   #157 14:08.03-14:13.31  Premda je to često netočan stereotip, najbolji način za snalaženje u parizu je lijepo\n   #158 14:13.31-14:16.43  ponašanje, odnosno ponašati se kao netko tko\n   #159 14:16.75-14:21.63  pijene eleve. Dobro odgojen, to će značajno olakšati boravak.",
+   "titl": "Nitko sa sigurnošću ne zna tko je napisao ovaj veliki dokument na pergamentu. Dimenzija 29 i 4 sa 24,5 inča, no poznato je da je ubrzo nakon izrade smotanu svrhe skladišnjenja. Nakrajno je premješten u bolnicu Adenbrook u Cambriću. Premda je to često netočan stereotip, najbolji način za snalaženje u parizu je lijepo ponašanje, odnosno ponašati se kao netko tko pijene eleve. Dobro odgojen, to će značajno olakšati boravak.",
+   "oznake": [
+    {
+     "id": 155,
+     "w": "izrade smotanu",
+     "d": "izradi smutano",
+     "razred": "O"
+    },
+    {
+     "id": 156,
+     "w": "Nakrajno",
+     "d": "Nakredno",
+     "razred": "O"
+    },
+    {
+     "id": 156,
+     "w": "Cambriću",
+     "d": "Cambridgeu",
+     "razred": "W"
+    },
+    {
+     "id": 158,
+     "w": "tko",
+     "d": "tko je",
+     "razred": "O"
+    }
+   ],
+   "transcript_txt_oznake": "   #153 13:45.80-13:51.40  Nitko sa sigurnošću ne zna tko je napisao ovaj veliki dokument na pergamentu. Dimenzija\n   #154 13:51.40-13:52.60  29 i 4\n   #155 13:53.08-13:59.40  sa 24,5 inča, no poznato je da je ubrzo nakon izrade smotanu svrhe skladišnjenja.   [whisper: „izrade smotanu” → „izradi smutano”]\n   #156 14:02.03-14:07.23  Nakrajno je premješten u bolnicu Adenbrook u Cambriću.   [whisper: „Nakrajno” → „Nakredno”, „Cambriću” → „Cambridgeu”]\n   #157 14:08.03-14:13.31  Premda je to često netočan stereotip, najbolji način za snalaženje u parizu je lijepo\n   #158 14:13.31-14:16.43  ponašanje, odnosno ponašati se kao netko tko   [whisper: „tko” → „tko je”]\n   #159 14:16.75-14:21.63  pijene eleve. Dobro odgojen, to će značajno olakšati boravak."
+  },
+  "A6": {
+   "od": 907.434,
+   "do": 932.954,
+   "izrezi": [],
+   "izvor": "isjecci_py:K2",
+   "ocjena": 10,
+   "naslov": "",
+   "id": "A6",
+   "rijeci": [
+    0,
+    50
+   ],
+   "trajanje": 25.52,
+   "minuta": 0.425,
+   "referenca": "\"Visoravan Giza ili \"\"Nekropola u Gizi\"\" u egipatskoj Dolini mrtvih sadrži nekoliko piramida (od kojih je Velika piramida najveća), nekoliko malih grobnica, nekoliko hramova i Veliku sfingu.\" \"Raspravu je potaknuo spor oko trošenja sredstava za pomoć i obnovu nakon uragana Katrine, koji su neki fiskalni konzervativci duhovito nazvali \"\"Bushevim sporazumom za New Orleans\"\".",
+   "govori": [
+    29
+   ],
+   "odsjecci": [
+    {
+     "id": 167,
+     "od": 907.434,
+     "do": 914.554,
+     "tekst": "Visoravna giza ili nepokonna u giz u Egipatskoj dolini mrtvih sadrži nekoliko piramida, od",
+     "zadrzi": true
+    },
+    {
+     "id": 168,
+     "od": 914.554,
+     "do": 917.194,
+     "tekst": "kojih je velika piramida najveća, nekoliko",
+     "zadrzi": true
+    },
+    {
+     "id": 169,
+     "od": 917.594,
+     "do": 921.674,
+     "tekst": "malih grobnica, nekoliko hramova i veliku svingu.",
+     "zadrzi": true
+    },
+    {
+     "id": 170,
+     "od": 922.634,
+     "do": 926.554,
+     "tekst": "Raspravu je potaknuo sporok otrošenja sredstava za pomoć i obnovu nakon",
+     "zadrzi": true
+    },
+    {
+     "id": 171,
+     "od": 927.114,
+     "do": 932.954,
+     "tekst": "katrinak koji su neki fiskalni konzervativci dukovito nazvali buševnim sporazumom za New Orlans.",
+     "zadrzi": true
+    }
+   ],
+   "words": [
+    {
+     "w": "Visoravna",
+     "s": 907.434,
+     "e": 908.474,
+     "p": 0.99
+    },
+    {
+     "w": "giza",
+     "s": 908.474,
+     "e": 909.114,
+     "p": 0.98
+    },
+    {
+     "w": "ili",
+     "s": 909.114,
+     "e": 909.434,
+     "p": 1.0
+    },
+    {
+     "w": "nepokonna",
+     "s": 909.514,
+     "e": 910.394,
+     "p": 0.96
+    },
+    {
+     "w": "u",
+     "s": 910.394,
+     "e": 910.474,
+     "p": 0.87
+    },
+    {
+     "w": "giz",
+     "s": 910.474,
+     "e": 910.794,
+     "p": 0.79
+    },
+    {
+     "w": "u",
+     "s": 911.034,
+     "e": 911.194,
+     "p": 1.0
+    },
+    {
+     "w": "Egipatskoj",
+     "s": 911.194,
+     "e": 911.834,
+     "p": 0.96
+    },
+    {
+     "w": "dolini",
+     "s": 911.834,
+     "e": 912.234,
+     "p": 0.98
+    },
+    {
+     "w": "mrtvih",
+     "s": 912.234,
+     "e": 912.794,
+     "p": 0.98
+    },
+    {
+     "w": "sadrži",
+     "s": 912.794,
+     "e": 913.274,
+     "p": 1.0
+    },
+    {
+     "w": "nekoliko",
+     "s": 913.274,
+     "e": 913.514,
+     "p": 1.0
+    },
+    {
+     "w": "piramida,",
+     "s": 913.754,
+     "e": 914.394,
+     "p": 0.93
+    },
+    {
+     "w": "od",
+     "s": 914.394,
+     "e": 914.554,
+     "p": 1.0
+    },
+    {
+     "w": "kojih",
+     "s": 914.554,
+     "e": 914.874,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 914.874,
+     "e": 915.034,
+     "p": 1.0
+    },
+    {
+     "w": "velika",
+     "s": 915.034,
+     "e": 915.354,
+     "p": 1.0
+    },
+    {
+     "w": "piramida",
+     "s": 915.354,
+     "e": 915.994,
+     "p": 1.0
+    },
+    {
+     "w": "najveća,",
+     "s": 915.994,
+     "e": 916.954,
+     "p": 0.94
+    },
+    {
+     "w": "nekoliko",
+     "s": 916.954,
+     "e": 917.194,
+     "p": 1.0
+    },
+    {
+     "w": "malih",
+     "s": 917.594,
+     "e": 917.994,
+     "p": 1.0
+    },
+    {
+     "w": "grobnica,",
+     "s": 917.994,
+     "e": 918.714,
+     "p": 1.0
+    },
+    {
+     "w": "nekoliko",
+     "s": 918.714,
+     "e": 919.034,
+     "p": 1.0
+    },
+    {
+     "w": "hramova",
+     "s": 919.194,
+     "e": 919.834,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 919.834,
+     "e": 919.914,
+     "p": 1.0
+    },
+    {
+     "w": "veliku",
+     "s": 919.914,
+     "e": 920.554,
+     "p": 0.99
+    },
+    {
+     "w": "svingu.",
+     "s": 920.554,
+     "e": 921.674,
+     "p": 0.89,
+     "pk": 0.86
+    },
+    {
+     "w": "Raspravu",
+     "s": 922.634,
+     "e": 923.274,
+     "p": 0.99
+    },
+    {
+     "w": "je",
+     "s": 923.274,
+     "e": 923.434,
+     "p": 1.0
+    },
+    {
+     "w": "potaknuo",
+     "s": 923.434,
+     "e": 923.994,
+     "p": 1.0
+    },
+    {
+     "w": "sporok",
+     "s": 923.994,
+     "e": 924.314,
+     "p": 0.97
+    },
+    {
+     "w": "otrošenja",
+     "s": 924.314,
+     "e": 924.954,
+     "p": 0.64
+    },
+    {
+     "w": "sredstava",
+     "s": 924.954,
+     "e": 925.514,
+     "p": 1.0
+    },
+    {
+     "w": "za",
+     "s": 925.514,
+     "e": 925.594,
+     "p": 1.0
+    },
+    {
+     "w": "pomoć",
+     "s": 925.594,
+     "e": 925.914,
+     "p": 0.95
+    },
+    {
+     "w": "i",
+     "s": 925.914,
+     "e": 925.994,
+     "p": 0.9
+    },
+    {
+     "w": "obnovu",
+     "s": 925.994,
+     "e": 926.394,
+     "p": 1.0
+    },
+    {
+     "w": "nakon",
+     "s": 926.394,
+     "e": 926.554,
+     "p": 0.86
+    },
+    {
+     "w": "katrinak",
+     "s": 927.114,
+     "e": 927.594,
+     "p": 0.76
+    },
+    {
+     "w": "koji",
+     "s": 927.754,
+     "e": 927.994,
+     "p": 1.0
+    },
+    {
+     "w": "su",
+     "s": 927.994,
+     "e": 928.154,
+     "p": 1.0
+    },
+    {
+     "w": "neki",
+     "s": 928.154,
+     "e": 928.394,
+     "p": 1.0
+    },
+    {
+     "w": "fiskalni",
+     "s": 928.394,
+     "e": 928.874,
+     "p": 0.99
+    },
+    {
+     "w": "konzervativci",
+     "s": 928.874,
+     "e": 929.594,
+     "p": 1.0
+    },
+    {
+     "w": "dukovito",
+     "s": 929.594,
+     "e": 929.994,
+     "p": 0.76
+    },
+    {
+     "w": "nazvali",
+     "s": 930.074,
+     "e": 930.474,
+     "p": 1.0
+    },
+    {
+     "w": "buševnim",
+     "s": 930.474,
+     "e": 930.954,
+     "p": 0.96
+    },
+    {
+     "w": "sporazumom",
+     "s": 931.034,
+     "e": 931.674,
+     "p": 1.0
+    },
+    {
+     "w": "za",
+     "s": 931.674,
+     "e": 931.834,
+     "p": 1.0
+    },
+    {
+     "w": "New",
+     "s": 931.834,
+     "e": 931.914,
+     "p": 0.95
+    },
+    {
+     "w": "Orlans.",
+     "s": 932.074,
+     "e": 932.954,
+     "p": 0.74,
+     "pk": 1.0
+    }
+   ],
+   "transcript_txt": "   #167 15:07.43-15:14.55  Visoravna giza ili nepokonna u giz u Egipatskoj dolini mrtvih sadrži nekoliko piramida, od\n   #168 15:14.55-15:17.19  kojih je velika piramida najveća, nekoliko\n   #169 15:17.59-15:21.67  malih grobnica, nekoliko hramova i veliku svingu.\n   #170 15:22.63-15:26.55  Raspravu je potaknuo sporok otrošenja sredstava za pomoć i obnovu nakon\n   #171 15:27.11-15:32.95  katrinak koji su neki fiskalni konzervativci dukovito nazvali buševnim sporazumom za New Orlans.",
+   "titl": "Visoravna giza ili nepokonna u giz u Egipatskoj dolini mrtvih sadrži nekoliko piramida, od kojih je velika piramida najveća, nekoliko malih grobnica, nekoliko hramova i veliku svingu. Raspravu je potaknuo sporok otrošenja sredstava za pomoć i obnovu nakon katrinak koji su neki fiskalni konzervativci dukovito nazvali buševnim sporazumom za New Orlans.",
+   "oznake": [
+    {
+     "id": 167,
+     "w": "nepokonna",
+     "d": "nepoklona",
+     "razred": "O"
+    },
+    {
+     "id": 167,
+     "w": "giz",
+     "d": "gizi",
+     "razred": "W"
+    },
+    {
+     "id": 169,
+     "w": "svingu Raspravu",
+     "d": "sviju Raspravo",
+     "razred": "O"
+    },
+    {
+     "id": 170,
+     "w": "sporok otrošenja",
+     "d": "sporo kod oševna",
+     "razred": "O"
+    },
+    {
+     "id": 170,
+     "w": "nakon katrinak",
+     "d": "na ponuraga na Katrine",
+     "razred": "O"
+    },
+    {
+     "id": 171,
+     "w": "dukovito",
+     "d": "dopovite",
+     "razred": "O"
+    },
+    {
+     "id": 171,
+     "w": "buševnim",
+     "d": "buševom",
+     "razred": "O"
+    },
+    {
+     "id": 171,
+     "w": "New Orlans",
+     "d": "nju onlic",
+     "razred": "O"
+    }
+   ],
+   "transcript_txt_oznake": "   #167 15:07.43-15:14.55  Visoravna giza ili nepokonna u giz u Egipatskoj dolini mrtvih sadrži nekoliko piramida, od   [whisper: „nepokonna” → „nepoklona”, „giz” → „gizi”]\n   #168 15:14.55-15:17.19  kojih je velika piramida najveća, nekoliko\n   #169 15:17.59-15:21.67  malih grobnica, nekoliko hramova i veliku svingu.   [whisper: „svingu Raspravu” → „sviju Raspravo”]\n   #170 15:22.63-15:26.55  Raspravu je potaknuo sporok otrošenja sredstava za pomoć i obnovu nakon   [whisper: „sporok otrošenja” → „sporo kod oševna”, „nakon katrinak” → „na ponuraga na Katrine”]\n   #171 15:27.11-15:32.95  katrinak koji su neki fiskalni konzervativci dukovito nazvali buševnim sporazumom za New Orlans.   [whisper: „dukovito” → „dopovite”, „buševnim” → „buševom”, „New Orlans” → „nju onlic”]"
+  },
+  "A7": {
+   "od": 1007.546,
+   "do": 1035.546,
+   "izrezi": [],
+   "izvor": "isjecci_py:K8",
+   "ocjena": 10,
+   "naslov": "",
+   "id": "A7",
+   "rijeci": [
+    0,
+    61
+   ],
+   "trajanje": 28.0,
+   "minuta": 0.467,
+   "referenca": "Pravila otkazivanja se razlikuju, ali od kraja ožujka većina pravila otkazivanja zbog koronavirusa nisu produljena do srpnja 2020., kada su se Olimpijske igre trebale održati. Prva među 78 preporuka je ona da bi novu diplomatsku inicijativu trebalo preuzeti do kraja ove godine kako bi se osigurale iračke granice zbog neprijateljskih intervencija i da bi se ponovo uspostavili diplomatski odnosi sa susjedima.",
+   "govori": [
+    32,
+    33
+   ],
+   "odsjecci": [
+    {
+     "id": 185,
+     "od": 1007.546,
+     "do": 1014.426,
+     "tekst": "Pravila otkazivanja se razlikuju, ali od kraja ožujka, većina pravila otkazivanja zbog korona virusa",
+     "zadrzi": true
+    },
+    {
+     "id": 186,
+     "od": 1014.426,
+     "do": 1017.466,
+     "tekst": "nisu produljena do setnja 2020.",
+     "zadrzi": true
+    },
+    {
+     "id": 187,
+     "od": 1017.786,
+     "do": 1020.826,
+     "tekst": "kada su se Olimpijske igre trebale držati.",
+     "zadrzi": true
+    },
+    {
+     "id": 188,
+     "od": 1022.026,
+     "do": 1027.226,
+     "tekst": "Prva među 78 preporuka je ono da bi novu diplomatsku inicijativu trebalo preuzeti do",
+     "zadrzi": true
+    },
+    {
+     "id": 189,
+     "od": 1027.226,
+     "do": 1032.266,
+     "tekst": "kraja ove godine kako bi se osigurale iračke granice zbog prijateljskih intervencija i da",
+     "zadrzi": true
+    },
+    {
+     "id": 190,
+     "od": 1032.266,
+     "do": 1035.546,
+     "tekst": "bi se ponovno uspostavile diplomatski odnose sa susjedima.",
+     "zadrzi": true
+    }
+   ],
+   "words": [
+    {
+     "w": "Pravila",
+     "s": 1007.546,
+     "e": 1008.186,
+     "p": 1.0
+    },
+    {
+     "w": "otkazivanja",
+     "s": 1008.186,
+     "e": 1008.906,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 1008.906,
+     "e": 1009.066,
+     "p": 1.0
+    },
+    {
+     "w": "razlikuju,",
+     "s": 1009.066,
+     "e": 1009.786,
+     "p": 1.0
+    },
+    {
+     "w": "ali",
+     "s": 1009.786,
+     "e": 1010.026,
+     "p": 1.0
+    },
+    {
+     "w": "od",
+     "s": 1010.026,
+     "e": 1010.186,
+     "p": 1.0
+    },
+    {
+     "w": "kraja",
+     "s": 1010.186,
+     "e": 1010.506,
+     "p": 1.0
+    },
+    {
+     "w": "ožujka,",
+     "s": 1010.506,
+     "e": 1011.226,
+     "p": 1.0
+    },
+    {
+     "w": "većina",
+     "s": 1011.226,
+     "e": 1011.706,
+     "p": 1.0
+    },
+    {
+     "w": "pravila",
+     "s": 1011.706,
+     "e": 1012.106,
+     "p": 1.0
+    },
+    {
+     "w": "otkazivanja",
+     "s": 1012.106,
+     "e": 1012.986,
+     "p": 1.0
+    },
+    {
+     "w": "zbog",
+     "s": 1012.986,
+     "e": 1013.306,
+     "p": 1.0
+    },
+    {
+     "w": "korona",
+     "s": 1013.306,
+     "e": 1013.786,
+     "p": 1.0
+    },
+    {
+     "w": "virusa",
+     "s": 1013.866,
+     "e": 1014.426,
+     "p": 1.0
+    },
+    {
+     "w": "nisu",
+     "s": 1014.426,
+     "e": 1014.826,
+     "p": 1.0
+    },
+    {
+     "w": "produljena",
+     "s": 1014.826,
+     "e": 1015.386,
+     "p": 0.99
+    },
+    {
+     "w": "do",
+     "s": 1015.466,
+     "e": 1015.626,
+     "p": 1.0
+    },
+    {
+     "w": "setnja",
+     "s": 1015.626,
+     "e": 1016.186,
+     "p": 0.71
+    },
+    {
+     "w": "2020.",
+     "s": 1016.186,
+     "e": 1017.466,
+     "p": 1.0,
+     "pk": 0.99
+    },
+    {
+     "w": "kada",
+     "s": 1017.786,
+     "e": 1018.106,
+     "p": 0.98
+    },
+    {
+     "w": "su",
+     "s": 1018.106,
+     "e": 1018.266,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 1018.266,
+     "e": 1018.426,
+     "p": 1.0
+    },
+    {
+     "w": "Olimpijske",
+     "s": 1018.426,
+     "e": 1018.986,
+     "p": 1.0
+    },
+    {
+     "w": "igre",
+     "s": 1018.986,
+     "e": 1019.306,
+     "p": 1.0
+    },
+    {
+     "w": "trebale",
+     "s": 1019.306,
+     "e": 1019.706,
+     "p": 1.0
+    },
+    {
+     "w": "držati.",
+     "s": 1019.866,
+     "e": 1020.826,
+     "p": 1.0,
+     "pk": 0.997
+    },
+    {
+     "w": "Prva",
+     "s": 1022.026,
+     "e": 1022.506,
+     "p": 0.94
+    },
+    {
+     "w": "među",
+     "s": 1022.506,
+     "e": 1022.986,
+     "p": 1.0
+    },
+    {
+     "w": "78",
+     "s": 1022.986,
+     "e": 1023.626,
+     "p": 1.0
+    },
+    {
+     "w": "preporuka",
+     "s": 1023.626,
+     "e": 1024.186,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 1024.186,
+     "e": 1024.266,
+     "p": 1.0
+    },
+    {
+     "w": "ono",
+     "s": 1024.266,
+     "e": 1024.586,
+     "p": 0.9
+    },
+    {
+     "w": "da",
+     "s": 1024.586,
+     "e": 1024.666,
+     "p": 1.0
+    },
+    {
+     "w": "bi",
+     "s": 1024.666,
+     "e": 1024.746,
+     "p": 1.0
+    },
+    {
+     "w": "novu",
+     "s": 1024.746,
+     "e": 1024.986,
+     "p": 1.0
+    },
+    {
+     "w": "diplomatsku",
+     "s": 1024.986,
+     "e": 1025.626,
+     "p": 1.0
+    },
+    {
+     "w": "inicijativu",
+     "s": 1025.626,
+     "e": 1026.186,
+     "p": 0.98
+    },
+    {
+     "w": "trebalo",
+     "s": 1026.186,
+     "e": 1026.586,
+     "p": 1.0
+    },
+    {
+     "w": "preuzeti",
+     "s": 1026.586,
+     "e": 1027.066,
+     "p": 1.0
+    },
+    {
+     "w": "do",
+     "s": 1027.066,
+     "e": 1027.226,
+     "p": 1.0
+    },
+    {
+     "w": "kraja",
+     "s": 1027.226,
+     "e": 1027.546,
+     "p": 1.0
+    },
+    {
+     "w": "ove",
+     "s": 1027.546,
+     "e": 1027.786,
+     "p": 1.0
+    },
+    {
+     "w": "godine",
+     "s": 1027.786,
+     "e": 1028.266,
+     "p": 1.0
+    },
+    {
+     "w": "kako",
+     "s": 1028.266,
+     "e": 1028.506,
+     "p": 1.0
+    },
+    {
+     "w": "bi",
+     "s": 1028.506,
+     "e": 1028.666,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 1028.666,
+     "e": 1028.826,
+     "p": 1.0
+    },
+    {
+     "w": "osigurale",
+     "s": 1028.826,
+     "e": 1029.386,
+     "p": 1.0
+    },
+    {
+     "w": "iračke",
+     "s": 1029.386,
+     "e": 1029.946,
+     "p": 1.0
+    },
+    {
+     "w": "granice",
+     "s": 1029.946,
+     "e": 1030.266,
+     "p": 1.0
+    },
+    {
+     "w": "zbog",
+     "s": 1030.266,
+     "e": 1030.506,
+     "p": 1.0
+    },
+    {
+     "w": "prijateljskih",
+     "s": 1030.666,
+     "e": 1031.226,
+     "p": 1.0
+    },
+    {
+     "w": "intervencija",
+     "s": 1031.386,
+     "e": 1031.946,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 1031.946,
+     "e": 1032.106,
+     "p": 1.0
+    },
+    {
+     "w": "da",
+     "s": 1032.106,
+     "e": 1032.266,
+     "p": 1.0
+    },
+    {
+     "w": "bi",
+     "s": 1032.266,
+     "e": 1032.346,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 1032.346,
+     "e": 1032.506,
+     "p": 1.0
+    },
+    {
+     "w": "ponovno",
+     "s": 1032.506,
+     "e": 1032.906,
+     "p": 1.0
+    },
+    {
+     "w": "uspostavile",
+     "s": 1032.906,
+     "e": 1033.546,
+     "p": 0.98
+    },
+    {
+     "w": "diplomatski",
+     "s": 1033.546,
+     "e": 1034.186,
+     "p": 0.86
+    },
+    {
+     "w": "odnose",
+     "s": 1034.186,
+     "e": 1034.586,
+     "p": 0.98
+    },
+    {
+     "w": "sa",
+     "s": 1034.586,
+     "e": 1034.746,
+     "p": 1.0
+    },
+    {
+     "w": "susjedima.",
+     "s": 1034.746,
+     "e": 1035.546,
+     "p": 0.92,
+     "pk": 0.993
+    }
+   ],
+   "transcript_txt": "   #185 16:47.55-16:54.43  Pravila otkazivanja se razlikuju, ali od kraja ožujka, većina pravila otkazivanja zbog korona virusa\n   #186 16:54.43-16:57.47  nisu produljena do setnja 2020.\n   #187 16:57.79-17:00.83  kada su se Olimpijske igre trebale držati.\n   #188 17:02.03-17:07.23  Prva među 78 preporuka je ono da bi novu diplomatsku inicijativu trebalo preuzeti do\n   #189 17:07.23-17:12.27  kraja ove godine kako bi se osigurale iračke granice zbog prijateljskih intervencija i da\n   #190 17:12.27-17:15.55  bi se ponovno uspostavile diplomatski odnose sa susjedima.",
+   "titl": "Pravila otkazivanja se razlikuju, ali od kraja ožujka, većina pravila otkazivanja zbog korona virusa nisu produljena do setnja 2020. kada su se Olimpijske igre trebale držati. Prva među 78 preporuka je ono da bi novu diplomatsku inicijativu trebalo preuzeti do kraja ove godine kako bi se osigurale iračke granice zbog prijateljskih intervencija i da bi se ponovno uspostavile diplomatski odnose sa susjedima.",
+   "oznake": [
+    {
+     "id": 186,
+     "w": "setnja",
+     "d": "srpnja",
+     "razred": "W"
+    },
+    {
+     "id": 188,
+     "w": "ono",
+     "d": "ona",
+     "razred": "W"
+    },
+    {
+     "id": 190,
+     "w": "uspostavile diplomatski",
+     "d": "postavili diplomatske",
+     "razred": "O"
+    }
+   ],
+   "transcript_txt_oznake": "   #185 16:47.55-16:54.43  Pravila otkazivanja se razlikuju, ali od kraja ožujka, većina pravila otkazivanja zbog korona virusa\n   #186 16:54.43-16:57.47  nisu produljena do setnja 2020.   [whisper: „setnja” → „srpnja”]\n   #187 16:57.79-17:00.83  kada su se Olimpijske igre trebale držati.\n   #188 17:02.03-17:07.23  Prva među 78 preporuka je ono da bi novu diplomatsku inicijativu trebalo preuzeti do   [whisper: „ono” → „ona”]\n   #189 17:07.23-17:12.27  kraja ove godine kako bi se osigurale iračke granice zbog prijateljskih intervencija i da\n   #190 17:12.27-17:15.55  bi se ponovno uspostavile diplomatski odnose sa susjedima.   [whisper: „uspostavile diplomatski” → „postavili diplomatske”]"
+  },
+  "A8": {
+   "od": 1096.79,
+   "do": 1146.938,
+   "izrezi": [],
+   "izvor": "isjecci_py:K9",
+   "ocjena": 10,
+   "naslov": "",
+   "id": "A8",
+   "rijeci": [
+    0,
+    87
+   ],
+   "trajanje": 50.15,
+   "minuta": 0.836,
+   "referenca": "\"Sve imenice, ali i zamjenica \"\"Sie\"\" koja znači \"\"Vi\"\", uvijek počinju velikim slovom, čak i u sredini rečenice.\" Promiješajte zajedno dva suha praha, a zatim ih čistim mokrim šakama stisnite u lopticu. Primjena videozapisa omogućila je važna otkrića u tumačenju mikroizražaja, pokreta lica koji traju nekoliko milisekundi. Redovne najave u metrou su na katalonskom, no neplanirane smetnje najavljuju se putem automatskog sustava na više jezika, uključujući španjolski, engleski, francuski, arapski i japanski. Legure su u osnovi mješavine dvaju ili više metala. Ne zaboravite da periodička tablica sadrži brojne elemente.",
+   "govori": [
+    35,
+    36
+   ],
+   "odsjecci": [
+    {
+     "id": 202,
+     "od": 1096.79,
+     "do": 1102.65,
+     "tekst": "Sve imenice, ali i zamjenice si, koja znači vi, uvijek počinimo velikim slovom, čak",
+     "zadrzi": true
+    },
+    {
+     "id": 203,
+     "od": 1102.65,
+     "do": 1103.89,
+     "tekst": "i sredini rečenice.",
+     "zadrzi": true
+    },
+    {
+     "id": 204,
+     "od": 1105.93,
+     "do": 1111.17,
+     "tekst": "Promješajte zajedno dva suha praha, zatim ih čistim moknim šakama stisnite u lopticu.",
+     "zadrzi": true
+    },
+    {
+     "id": 205,
+     "od": 1114.666,
+     "do": 1121.226,
+     "tekst": "Primjena videozapisa omogućila je važna otkrića u tumačenju mikroizražaja pokreta lica koji traju nekoliko",
+     "zadrzi": true
+    },
+    {
+     "id": 206,
+     "od": 1121.466,
+     "do": 1122.346,
+     "tekst": "milusekundi.",
+     "zadrzi": true
+    },
+    {
+     "id": 207,
+     "od": 1124.538,
+     "do": 1130.698,
+     "tekst": "Redovne najave u metro su na katalogskom. No ne planirane smetnje najavljuju se putem",
+     "zadrzi": true
+    },
+    {
+     "id": 208,
+     "od": 1130.698,
+     "do": 1137.418,
+     "tekst": "automatskog sustava na više jezika, uključujući španjolski, engleski, francuski, arabski i japanski.",
+     "zadrzi": true
+    },
+    {
+     "id": 209,
+     "od": 1139.018,
+     "do": 1145.098,
+     "tekst": "Legure su u osnovi mješabine dvaju ili više metala. Ne zaboravite da periodička tablica",
+     "zadrzi": true
+    },
+    {
+     "id": 210,
+     "od": 1145.098,
+     "do": 1146.938,
+     "tekst": "sadrži brojne elemente.",
+     "zadrzi": true
+    }
+   ],
+   "words": [
+    {
+     "w": "Sve",
+     "s": 1096.79,
+     "e": 1097.39,
+     "p": 0.94
+    },
+    {
+     "w": "imenice,",
+     "s": 1097.39,
+     "e": 1097.93,
+     "p": 0.96
+    },
+    {
+     "w": "ali",
+     "s": 1097.99,
+     "e": 1098.11,
+     "p": 0.99
+    },
+    {
+     "w": "i",
+     "s": 1098.11,
+     "e": 1098.25,
+     "p": 0.99
+    },
+    {
+     "w": "zamjenice",
+     "s": 1098.25,
+     "e": 1098.77,
+     "p": 0.95
+    },
+    {
+     "w": "si,",
+     "s": 1098.77,
+     "e": 1099.05,
+     "p": 0.85
+    },
+    {
+     "w": "koja",
+     "s": 1099.23,
+     "e": 1099.47,
+     "p": 1.0
+    },
+    {
+     "w": "znači",
+     "s": 1099.47,
+     "e": 1099.83,
+     "p": 1.0
+    },
+    {
+     "w": "vi,",
+     "s": 1099.83,
+     "e": 1100.07,
+     "p": 0.99
+    },
+    {
+     "w": "uvijek",
+     "s": 1100.31,
+     "e": 1100.95,
+     "p": 0.99
+    },
+    {
+     "w": "počinimo",
+     "s": 1100.95,
+     "e": 1101.49,
+     "p": 0.77
+    },
+    {
+     "w": "velikim",
+     "s": 1101.49,
+     "e": 1102.01,
+     "p": 0.99
+    },
+    {
+     "w": "slovom,",
+     "s": 1102.01,
+     "e": 1102.35,
+     "p": 0.98
+    },
+    {
+     "w": "čak",
+     "s": 1102.41,
+     "e": 1102.65,
+     "p": 0.91
+    },
+    {
+     "w": "i",
+     "s": 1102.65,
+     "e": 1102.71,
+     "p": 0.99
+    },
+    {
+     "w": "sredini",
+     "s": 1102.71,
+     "e": 1103.13,
+     "p": 0.95
+    },
+    {
+     "w": "rečenice.",
+     "s": 1103.13,
+     "e": 1103.89,
+     "p": 1.0
+    },
+    {
+     "w": "Promješajte",
+     "s": 1105.93,
+     "e": 1106.65,
+     "p": 0.99
+    },
+    {
+     "w": "zajedno",
+     "s": 1106.65,
+     "e": 1107.05,
+     "p": 1.0
+    },
+    {
+     "w": "dva",
+     "s": 1107.05,
+     "e": 1107.25,
+     "p": 0.99
+    },
+    {
+     "w": "suha",
+     "s": 1107.25,
+     "e": 1107.63,
+     "p": 0.89
+    },
+    {
+     "w": "praha,",
+     "s": 1107.63,
+     "e": 1108.07,
+     "p": 0.96
+    },
+    {
+     "w": "zatim",
+     "s": 1108.15,
+     "e": 1108.55,
+     "p": 0.67
+    },
+    {
+     "w": "ih",
+     "s": 1108.55,
+     "e": 1108.67,
+     "p": 0.99
+    },
+    {
+     "w": "čistim",
+     "s": 1108.67,
+     "e": 1109.09,
+     "p": 0.99
+    },
+    {
+     "w": "moknim",
+     "s": 1109.09,
+     "e": 1109.39,
+     "p": 0.93
+    },
+    {
+     "w": "šakama",
+     "s": 1109.39,
+     "e": 1109.89,
+     "p": 0.99
+    },
+    {
+     "w": "stisnite",
+     "s": 1109.89,
+     "e": 1110.39,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 1110.39,
+     "e": 1110.57,
+     "p": 1.0
+    },
+    {
+     "w": "lopticu.",
+     "s": 1110.57,
+     "e": 1111.17,
+     "p": 0.95
+    },
+    {
+     "w": "Primjena",
+     "s": 1114.666,
+     "e": 1115.146,
+     "p": 0.99
+    },
+    {
+     "w": "videozapisa",
+     "s": 1115.306,
+     "e": 1116.266,
+     "p": 1.0
+    },
+    {
+     "w": "omogućila",
+     "s": 1116.266,
+     "e": 1116.826,
+     "p": 0.94
+    },
+    {
+     "w": "je",
+     "s": 1116.826,
+     "e": 1116.906,
+     "p": 1.0
+    },
+    {
+     "w": "važna",
+     "s": 1116.906,
+     "e": 1117.226,
+     "p": 1.0
+    },
+    {
+     "w": "otkrića",
+     "s": 1117.226,
+     "e": 1117.626,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 1117.786,
+     "e": 1117.866,
+     "p": 1.0
+    },
+    {
+     "w": "tumačenju",
+     "s": 1117.866,
+     "e": 1118.506,
+     "p": 1.0
+    },
+    {
+     "w": "mikroizražaja",
+     "s": 1118.506,
+     "e": 1119.386,
+     "p": 1.0
+    },
+    {
+     "w": "pokreta",
+     "s": 1119.546,
+     "e": 1119.946,
+     "p": 0.99
+    },
+    {
+     "w": "lica",
+     "s": 1120.106,
+     "e": 1120.426,
+     "p": 1.0
+    },
+    {
+     "w": "koji",
+     "s": 1120.426,
+     "e": 1120.666,
+     "p": 1.0
+    },
+    {
+     "w": "traju",
+     "s": 1120.666,
+     "e": 1120.986,
+     "p": 0.99
+    },
+    {
+     "w": "nekoliko",
+     "s": 1120.986,
+     "e": 1121.226,
+     "p": 1.0
+    },
+    {
+     "w": "milusekundi.",
+     "s": 1121.466,
+     "e": 1122.346,
+     "p": 0.88,
+     "pk": 1.0
+    },
+    {
+     "w": "Redovne",
+     "s": 1124.538,
+     "e": 1125.338,
+     "p": 1.0
+    },
+    {
+     "w": "najave",
+     "s": 1125.338,
+     "e": 1125.658,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 1125.818,
+     "e": 1125.978,
+     "p": 1.0
+    },
+    {
+     "w": "metro",
+     "s": 1125.978,
+     "e": 1126.298,
+     "p": 0.85
+    },
+    {
+     "w": "su",
+     "s": 1126.538,
+     "e": 1126.698,
+     "p": 1.0
+    },
+    {
+     "w": "na",
+     "s": 1126.698,
+     "e": 1126.858,
+     "p": 1.0
+    },
+    {
+     "w": "katalogskom.",
+     "s": 1126.858,
+     "e": 1127.738,
+     "p": 0.91,
+     "pk": 0.603
+    },
+    {
+     "w": "No",
+     "s": 1127.738,
+     "e": 1127.818,
+     "p": 0.93
+    },
+    {
+     "w": "ne",
+     "s": 1128.058,
+     "e": 1128.218,
+     "p": 0.89
+    },
+    {
+     "w": "planirane",
+     "s": 1128.218,
+     "e": 1128.778,
+     "p": 0.79
+    },
+    {
+     "w": "smetnje",
+     "s": 1128.858,
+     "e": 1129.338,
+     "p": 1.0
+    },
+    {
+     "w": "najavljuju",
+     "s": 1129.418,
+     "e": 1130.138,
+     "p": 0.99
+    },
+    {
+     "w": "se",
+     "s": 1130.138,
+     "e": 1130.298,
+     "p": 1.0
+    },
+    {
+     "w": "putem",
+     "s": 1130.298,
+     "e": 1130.698,
+     "p": 1.0
+    },
+    {
+     "w": "automatskog",
+     "s": 1130.698,
+     "e": 1131.258,
+     "p": 1.0
+    },
+    {
+     "w": "sustava",
+     "s": 1131.258,
+     "e": 1131.658,
+     "p": 1.0
+    },
+    {
+     "w": "na",
+     "s": 1131.738,
+     "e": 1131.898,
+     "p": 1.0
+    },
+    {
+     "w": "više",
+     "s": 1131.898,
+     "e": 1132.218,
+     "p": 1.0
+    },
+    {
+     "w": "jezika,",
+     "s": 1132.298,
+     "e": 1132.858,
+     "p": 1.0
+    },
+    {
+     "w": "uključujući",
+     "s": 1132.858,
+     "e": 1133.418,
+     "p": 0.98
+    },
+    {
+     "w": "španjolski,",
+     "s": 1133.578,
+     "e": 1134.298,
+     "p": 1.0
+    },
+    {
+     "w": "engleski,",
+     "s": 1134.298,
+     "e": 1134.938,
+     "p": 0.9
+    },
+    {
+     "w": "francuski,",
+     "s": 1134.938,
+     "e": 1135.578,
+     "p": 1.0
+    },
+    {
+     "w": "arabski",
+     "s": 1135.578,
+     "e": 1136.138,
+     "p": 0.93
+    },
+    {
+     "w": "i",
+     "s": 1136.138,
+     "e": 1136.298,
+     "p": 1.0
+    },
+    {
+     "w": "japanski.",
+     "s": 1136.298,
+     "e": 1137.418,
+     "p": 0.99,
+     "pk": 0.995
+    },
+    {
+     "w": "Legure",
+     "s": 1139.018,
+     "e": 1139.658,
+     "p": 1.0
+    },
+    {
+     "w": "su",
+     "s": 1139.818,
+     "e": 1139.978,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 1139.978,
+     "e": 1140.138,
+     "p": 1.0
+    },
+    {
+     "w": "osnovi",
+     "s": 1140.138,
+     "e": 1140.538,
+     "p": 1.0
+    },
+    {
+     "w": "mješabine",
+     "s": 1140.538,
+     "e": 1141.178,
+     "p": 0.88
+    },
+    {
+     "w": "dvaju",
+     "s": 1141.178,
+     "e": 1141.578,
+     "p": 1.0
+    },
+    {
+     "w": "ili",
+     "s": 1141.578,
+     "e": 1141.738,
+     "p": 1.0
+    },
+    {
+     "w": "više",
+     "s": 1141.738,
+     "e": 1142.058,
+     "p": 1.0
+    },
+    {
+     "w": "metala.",
+     "s": 1142.058,
+     "e": 1142.858,
+     "p": 1.0,
+     "pk": 1.0
+    },
+    {
+     "w": "Ne",
+     "s": 1142.858,
+     "e": 1143.018,
+     "p": 1.0
+    },
+    {
+     "w": "zaboravite",
+     "s": 1143.018,
+     "e": 1143.738,
+     "p": 1.0
+    },
+    {
+     "w": "da",
+     "s": 1143.738,
+     "e": 1143.898,
+     "p": 1.0
+    },
+    {
+     "w": "periodička",
+     "s": 1143.898,
+     "e": 1144.538,
+     "p": 0.99
+    },
+    {
+     "w": "tablica",
+     "s": 1144.538,
+     "e": 1145.098,
+     "p": 1.0
+    },
+    {
+     "w": "sadrži",
+     "s": 1145.098,
+     "e": 1145.578,
+     "p": 1.0
+    },
+    {
+     "w": "brojne",
+     "s": 1145.578,
+     "e": 1146.058,
+     "p": 1.0
+    },
+    {
+     "w": "elemente.",
+     "s": 1146.058,
+     "e": 1146.938,
+     "p": 1.0,
+     "pk": 1.0
+    }
+   ],
+   "transcript_txt": "   #202 18:16.79-18:22.65  Sve imenice, ali i zamjenice si, koja znači vi, uvijek počinimo velikim slovom, čak\n   #203 18:22.65-18:23.89  i sredini rečenice.\n   #204 18:25.93-18:31.17  Promješajte zajedno dva suha praha, zatim ih čistim moknim šakama stisnite u lopticu.\n   #205 18:34.67-18:41.23  Primjena videozapisa omogućila je važna otkrića u tumačenju mikroizražaja pokreta lica koji traju nekoliko\n   #206 18:41.47-18:42.35  milusekundi.\n   #207 18:44.54-18:50.70  Redovne najave u metro su na katalogskom. No ne planirane smetnje najavljuju se putem\n   #208 18:50.70-18:57.42  automatskog sustava na više jezika, uključujući španjolski, engleski, francuski, arabski i japanski.\n   #209 18:59.02-19:05.10  Legure su u osnovi mješabine dvaju ili više metala. Ne zaboravite da periodička tablica\n   #210 19:05.10-19:06.94  sadrži brojne elemente.",
+   "titl": "Sve imenice, ali i zamjenice si, koja znači vi, uvijek počinimo velikim slovom, čak i sredini rečenice. Promješajte zajedno dva suha praha, zatim ih čistim moknim šakama stisnite u lopticu. Primjena videozapisa omogućila je važna otkrića u tumačenju mikroizražaja pokreta lica koji traju nekoliko milusekundi. Redovne najave u metro su na katalogskom. No ne planirane smetnje najavljuju se putem automatskog sustava na više jezika, uključujući španjolski, engleski, francuski, arabski i japanski. Legure su u osnovi mješabine dvaju ili više metala. Ne zaboravite da periodička tablica sadrži brojne elemente.",
+   "oznake": [
+    {
+     "id": 202,
+     "w": "počinimo",
+     "d": "počinju",
+     "razred": "W"
+    },
+    {
+     "id": 204,
+     "w": "suha",
+     "d": "sluha",
+     "razred": "P"
+    },
+    {
+     "id": 206,
+     "w": "milusekundi",
+     "d": "milosekunde",
+     "razred": "O"
+    },
+    {
+     "id": 207,
+     "w": "metro su",
+     "d": "metroušu",
+     "razred": "O"
+    },
+    {
+     "id": 207,
+     "w": "katalogskom No ne planirane",
+     "d": "katalonskom na neplanirane",
+     "razred": "O"
+    },
+    {
+     "id": 208,
+     "w": "arabski",
+     "d": "arapski",
+     "razred": "W"
+    },
+    {
+     "id": 209,
+     "w": "mješabine",
+     "d": "mješavine",
+     "razred": "W"
+    }
+   ],
+   "transcript_txt_oznake": "   #202 18:16.79-18:22.65  Sve imenice, ali i zamjenice si, koja znači vi, uvijek počinimo velikim slovom, čak   [whisper: „počinimo” → „počinju”]\n   #203 18:22.65-18:23.89  i sredini rečenice.\n   #204 18:25.93-18:31.17  Promješajte zajedno dva suha praha, zatim ih čistim moknim šakama stisnite u lopticu.   [whisper: „suha” → „sluha”]\n   #205 18:34.67-18:41.23  Primjena videozapisa omogućila je važna otkrića u tumačenju mikroizražaja pokreta lica koji traju nekoliko\n   #206 18:41.47-18:42.35  milusekundi.   [whisper: „milusekundi” → „milosekunde”]\n   #207 18:44.54-18:50.70  Redovne najave u metro su na katalogskom. No ne planirane smetnje najavljuju se putem   [whisper: „metro su” → „metroušu”, „katalogskom No ne planirane” → „katalonskom na neplanirane”]\n   #208 18:50.70-18:57.42  automatskog sustava na više jezika, uključujući španjolski, engleski, francuski, arabski i japanski.   [whisper: „arabski” → „arapski”]\n   #209 18:59.02-19:05.10  Legure su u osnovi mješabine dvaju ili više metala. Ne zaboravite da periodička tablica   [whisper: „mješabine” → „mješavine”]\n   #210 19:05.10-19:06.94  sadrži brojne elemente."
+  },
+  "A9": {
+   "od": 1304.074,
+   "do": 1342.33,
+   "izrezi": [],
+   "izvor": "isjecci_py:K5",
+   "ocjena": 10,
+   "naslov": "",
+   "id": "A9",
+   "rijeci": [
+    0,
+    67
+   ],
+   "trajanje": 38.26,
+   "minuta": 0.638,
+   "referenca": "Autobusi cijeli dan polaze s međugradske autobusne stanice (preko rijeke), ali većina, pogotovo oni koji kreću na istok i u Jakar/Bumthang, kreće u razdoblju između 06:30 i 07:30. Naposljetku, mnoge male mačke (uključujući kućne mačke) jedu puno mnogobrojniji mali plijen, poput insekata, glodavaca, guštera i ptica. U svojim počecima emisija se emitirala isključivo na dugovječnoj internetskoj radijskoj postaji TogiNet Radio, web-mjestu posvećenom razgovornim radijskim emisijama.",
+   "govori": [
+    42,
+    43,
+    44
+   ],
+   "odsjecci": [
+    {
+     "id": 238,
+     "od": 1304.074,
+     "do": 1311.194,
+     "tekst": "Autobusi cijeli dan polaze s međugradske autobusne stanice preko rijeke, ali većina, pogotovo oni",
+     "zadrzi": true
+    },
+    {
+     "id": 239,
+     "od": 1311.194,
+     "do": 1316.714,
+     "tekst": "koji kreću na istok i u jakar buntang kreću u razdoblje između 630 i",
+     "zadrzi": true
+    },
+    {
+     "id": 240,
+     "od": 1316.714,
+     "do": 1318.234,
+     "tekst": "7,30.",
+     "zadrzi": true
+    },
+    {
+     "id": 241,
+     "od": 1318.874,
+     "do": 1325.514,
+     "tekst": "Naposljetku mnoge male mačke, uključujući kućne mačke, jedu puno mnogo brojni mali prijen poput",
+     "zadrzi": true
+    },
+    {
+     "id": 242,
+     "od": 1325.514,
+     "do": 1328.314,
+     "tekst": "insekata, glodavaca, buštera i ptica.",
+     "zadrzi": true
+    },
+    {
+     "id": 243,
+     "od": 1329.53,
+     "do": 1337.85,
+     "tekst": "U svojim počecima, emisija se emitirala isključivo na dugovičnoj internetskoj radijskoj postaji TogiNet radio,",
+     "zadrzi": true
+    },
+    {
+     "id": 244,
+     "od": 1337.85,
+     "do": 1342.33,
+     "tekst": "web mjesto posvećenom razgovornim radijskim emisijama.",
+     "zadrzi": true
+    }
+   ],
+   "words": [
+    {
+     "w": "Autobusi",
+     "s": 1304.074,
+     "e": 1304.794,
+     "p": 1.0
+    },
+    {
+     "w": "cijeli",
+     "s": 1304.954,
+     "e": 1305.114,
+     "p": 1.0
+    },
+    {
+     "w": "dan",
+     "s": 1305.194,
+     "e": 1305.434,
+     "p": 1.0
+    },
+    {
+     "w": "polaze",
+     "s": 1305.434,
+     "e": 1305.914,
+     "p": 1.0
+    },
+    {
+     "w": "s",
+     "s": 1305.914,
+     "e": 1306.074,
+     "p": 1.0
+    },
+    {
+     "w": "međugradske",
+     "s": 1306.074,
+     "e": 1306.714,
+     "p": 0.99
+    },
+    {
+     "w": "autobusne",
+     "s": 1306.714,
+     "e": 1307.354,
+     "p": 1.0
+    },
+    {
+     "w": "stanice",
+     "s": 1307.354,
+     "e": 1307.994,
+     "p": 1.0
+    },
+    {
+     "w": "preko",
+     "s": 1308.234,
+     "e": 1308.714,
+     "p": 1.0
+    },
+    {
+     "w": "rijeke,",
+     "s": 1308.714,
+     "e": 1309.594,
+     "p": 0.93
+    },
+    {
+     "w": "ali",
+     "s": 1309.594,
+     "e": 1309.914,
+     "p": 1.0
+    },
+    {
+     "w": "većina,",
+     "s": 1309.914,
+     "e": 1310.474,
+     "p": 1.0
+    },
+    {
+     "w": "pogotovo",
+     "s": 1310.474,
+     "e": 1310.954,
+     "p": 1.0
+    },
+    {
+     "w": "oni",
+     "s": 1310.954,
+     "e": 1311.194,
+     "p": 0.72
+    },
+    {
+     "w": "koji",
+     "s": 1311.194,
+     "e": 1311.434,
+     "p": 1.0
+    },
+    {
+     "w": "kreću",
+     "s": 1311.434,
+     "e": 1311.834,
+     "p": 1.0
+    },
+    {
+     "w": "na",
+     "s": 1311.834,
+     "e": 1311.914,
+     "p": 1.0
+    },
+    {
+     "w": "istok",
+     "s": 1311.914,
+     "e": 1312.394,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 1312.394,
+     "e": 1312.554,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 1312.554,
+     "e": 1312.714,
+     "p": 1.0
+    },
+    {
+     "w": "jakar",
+     "s": 1312.714,
+     "e": 1313.274,
+     "p": 1.0
+    },
+    {
+     "w": "buntang",
+     "s": 1313.274,
+     "e": 1313.994,
+     "p": 0.88
+    },
+    {
+     "w": "kreću",
+     "s": 1313.994,
+     "e": 1314.554,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 1314.554,
+     "e": 1314.634,
+     "p": 1.0
+    },
+    {
+     "w": "razdoblje",
+     "s": 1314.634,
+     "e": 1315.114,
+     "p": 0.98
+    },
+    {
+     "w": "između",
+     "s": 1315.194,
+     "e": 1315.674,
+     "p": 1.0
+    },
+    {
+     "w": "630",
+     "s": 1315.674,
+     "e": 1316.394,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 1316.394,
+     "e": 1316.714,
+     "p": 1.0
+    },
+    {
+     "w": "7,30.",
+     "s": 1316.714,
+     "e": 1318.234,
+     "p": 0.99,
+     "pk": 1.0
+    },
+    {
+     "w": "Naposljetku",
+     "s": 1318.874,
+     "e": 1319.834,
+     "p": 1.0
+    },
+    {
+     "w": "mnoge",
+     "s": 1319.994,
+     "e": 1320.394,
+     "p": 1.0
+    },
+    {
+     "w": "male",
+     "s": 1320.394,
+     "e": 1320.714,
+     "p": 1.0
+    },
+    {
+     "w": "mačke,",
+     "s": 1320.714,
+     "e": 1321.274,
+     "p": 1.0
+    },
+    {
+     "w": "uključujući",
+     "s": 1321.274,
+     "e": 1321.994,
+     "p": 1.0
+    },
+    {
+     "w": "kućne",
+     "s": 1321.994,
+     "e": 1322.394,
+     "p": 1.0
+    },
+    {
+     "w": "mačke,",
+     "s": 1322.474,
+     "e": 1323.034,
+     "p": 1.0
+    },
+    {
+     "w": "jedu",
+     "s": 1323.034,
+     "e": 1323.434,
+     "p": 1.0
+    },
+    {
+     "w": "puno",
+     "s": 1323.434,
+     "e": 1323.754,
+     "p": 1.0
+    },
+    {
+     "w": "mnogo",
+     "s": 1323.754,
+     "e": 1323.994,
+     "p": 0.87
+    },
+    {
+     "w": "brojni",
+     "s": 1323.994,
+     "e": 1324.314,
+     "p": 0.98
+    },
+    {
+     "w": "mali",
+     "s": 1324.394,
+     "e": 1324.634,
+     "p": 1.0
+    },
+    {
+     "w": "prijen",
+     "s": 1324.714,
+     "e": 1324.954,
+     "p": 0.98
+    },
+    {
+     "w": "poput",
+     "s": 1325.114,
+     "e": 1325.514,
+     "p": 1.0
+    },
+    {
+     "w": "insekata,",
+     "s": 1325.514,
+     "e": 1326.154,
+     "p": 0.86
+    },
+    {
+     "w": "glodavaca,",
+     "s": 1326.154,
+     "e": 1326.874,
+     "p": 0.97
+    },
+    {
+     "w": "buštera",
+     "s": 1326.874,
+     "e": 1327.434,
+     "p": 0.82
+    },
+    {
+     "w": "i",
+     "s": 1327.434,
+     "e": 1327.594,
+     "p": 1.0
+    },
+    {
+     "w": "ptica.",
+     "s": 1327.594,
+     "e": 1328.314,
+     "p": 0.95,
+     "pk": 1.0
+    },
+    {
+     "w": "U",
+     "s": 1329.53,
+     "e": 1329.69,
+     "p": 1.0
+    },
+    {
+     "w": "svojim",
+     "s": 1329.69,
+     "e": 1330.09,
+     "p": 1.0
+    },
+    {
+     "w": "počecima,",
+     "s": 1330.09,
+     "e": 1330.97,
+     "p": 0.95
+    },
+    {
+     "w": "emisija",
+     "s": 1330.97,
+     "e": 1331.53,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 1331.53,
+     "e": 1331.69,
+     "p": 0.99
+    },
+    {
+     "w": "emitirala",
+     "s": 1331.69,
+     "e": 1332.33,
+     "p": 1.0
+    },
+    {
+     "w": "isključivo",
+     "s": 1332.33,
+     "e": 1332.97,
+     "p": 1.0
+    },
+    {
+     "w": "na",
+     "s": 1332.97,
+     "e": 1333.05,
+     "p": 1.0
+    },
+    {
+     "w": "dugovičnoj",
+     "s": 1333.05,
+     "e": 1333.77,
+     "p": 0.96
+    },
+    {
+     "w": "internetskoj",
+     "s": 1333.85,
+     "e": 1334.33,
+     "p": 0.98
+    },
+    {
+     "w": "radijskoj",
+     "s": 1334.49,
+     "e": 1335.05,
+     "p": 1.0
+    },
+    {
+     "w": "postaji",
+     "s": 1335.21,
+     "e": 1335.69,
+     "p": 0.95
+    },
+    {
+     "w": "TogiNet",
+     "s": 1335.85,
+     "e": 1336.81,
+     "p": 1.0
+    },
+    {
+     "w": "radio,",
+     "s": 1336.81,
+     "e": 1337.85,
+     "p": 0.96
+    },
+    {
+     "w": "web",
+     "s": 1337.85,
+     "e": 1338.09,
+     "p": 1.0
+    },
+    {
+     "w": "mjesto",
+     "s": 1338.25,
+     "e": 1338.57,
+     "p": 0.77
+    },
+    {
+     "w": "posvećenom",
+     "s": 1338.73,
+     "e": 1339.69,
+     "p": 0.99
+    },
+    {
+     "w": "razgovornim",
+     "s": 1339.69,
+     "e": 1340.49,
+     "p": 0.94
+    },
+    {
+     "w": "radijskim",
+     "s": 1340.49,
+     "e": 1341.05,
+     "p": 1.0
+    },
+    {
+     "w": "emisijama.",
+     "s": 1341.05,
+     "e": 1342.33,
+     "p": 1.0,
+     "pk": 0.991
+    }
+   ],
+   "transcript_txt": "   #238 21:44.07-21:51.19  Autobusi cijeli dan polaze s međugradske autobusne stanice preko rijeke, ali većina, pogotovo oni\n   #239 21:51.19-21:56.71  koji kreću na istok i u jakar buntang kreću u razdoblje između 630 i\n   #240 21:56.71-21:58.23  7,30.\n   #241 21:58.87-22:05.51  Naposljetku mnoge male mačke, uključujući kućne mačke, jedu puno mnogo brojni mali prijen poput\n   #242 22:05.51-22:08.31  insekata, glodavaca, buštera i ptica.\n   #243 22:09.53-22:17.85  U svojim počecima, emisija se emitirala isključivo na dugovičnoj internetskoj radijskoj postaji TogiNet radio,\n   #244 22:17.85-22:22.33  web mjesto posvećenom razgovornim radijskim emisijama.",
+   "titl": "Autobusi cijeli dan polaze s međugradske autobusne stanice preko rijeke, ali većina, pogotovo oni koji kreću na istok i u jakar buntang kreću u razdoblje između 630 i 7,30. Naposljetku mnoge male mačke, uključujući kućne mačke, jedu puno mnogo brojni mali prijen poput insekata, glodavaca, buštera i ptica. U svojim počecima, emisija se emitirala isključivo na dugovičnoj internetskoj radijskoj postaji TogiNet radio, web mjesto posvećenom razgovornim radijskim emisijama.",
+   "oznake": [
+    {
+     "id": 239,
+     "w": "buntang",
+     "d": "Puntang",
+     "razred": "O"
+    },
+    {
+     "id": 241,
+     "w": "mnogo brojni",
+     "d": "mnogobrojni",
+     "razred": "O"
+    },
+    {
+     "id": 241,
+     "w": "prijen poput insekata",
+     "d": "tren pomutinsekata",
+     "razred": "O"
+    },
+    {
+     "id": 242,
+     "w": "buštera",
+     "d": "guštera",
+     "razred": "W"
+    },
+    {
+     "id": 242,
+     "w": "ptica",
+     "d": "pizza",
+     "razred": "P"
+    },
+    {
+     "id": 243,
+     "w": "počecima",
+     "d": "početcima",
+     "razred": "P"
+    },
+    {
+     "id": 243,
+     "w": "dugovičnoj",
+     "d": "dugovečnoj",
+     "razred": "O"
+    },
+    {
+     "id": 244,
+     "w": "mjesto",
+     "d": "mjestu",
+     "razred": "W"
+    }
+   ],
+   "transcript_txt_oznake": "   #238 21:44.07-21:51.19  Autobusi cijeli dan polaze s međugradske autobusne stanice preko rijeke, ali većina, pogotovo oni\n   #239 21:51.19-21:56.71  koji kreću na istok i u jakar buntang kreću u razdoblje između 630 i   [whisper: „buntang” → „Puntang”]\n   #240 21:56.71-21:58.23  7,30.\n   #241 21:58.87-22:05.51  Naposljetku mnoge male mačke, uključujući kućne mačke, jedu puno mnogo brojni mali prijen poput   [whisper: „mnogo brojni” → „mnogobrojni”, „prijen poput insekata” → „tren pomutinsekata”]\n   #242 22:05.51-22:08.31  insekata, glodavaca, buštera i ptica.   [whisper: „buštera” → „guštera”, „ptica” → „pizza”]\n   #243 22:09.53-22:17.85  U svojim počecima, emisija se emitirala isključivo na dugovičnoj internetskoj radijskoj postaji TogiNet radio,   [whisper: „počecima” → „početcima”, „dugovičnoj” → „dugovečnoj”]\n   #244 22:17.85-22:22.33  web mjesto posvećenom razgovornim radijskim emisijama.   [whisper: „mjesto” → „mjestu”]"
+  },
+  "A10": {
+   "od": 1396.602,
+   "do": 1437.01,
+   "izrezi": [],
+   "izvor": "isjecci_py:K6",
+   "ocjena": 10,
+   "naslov": "",
+   "id": "A10",
+   "rijeci": [
+    0,
+    87
+   ],
+   "trajanje": 40.41,
+   "minuta": 0.673,
+   "referenca": "Budući da perje dinosaura nema dobro razvijen stručak pera koji se naziva rachis, ali ima druge značajke perja isperci I. i II. reda istraživači su zaključili da je stručak vjerojatno nastao kasnije u evoluciji u odnosu ne te druge značajke. Navodno je imao 20-ak godina. Bieber je izjavio: „Iako nisam bio prisutan niti izravno uključen u ovu tragičnu nesreću, u mislima sam s obitelji žrtve i molim za njih.” Grad također predstavlja polazište za uspon na vulkan Nyiragongo te neke od najjeftinijih opcija trekinga s planinskim gorilama u Africi.",
+   "govori": [
+    46,
+    47
+   ],
+   "odsjecci": [
+    {
+     "id": 255,
+     "od": 1396.602,
+     "do": 1402.842,
+     "tekst": "Budući da pijed dinosaura nema dobro razvijen stručak Pera, koji se naziva Rahis, ali",
+     "zadrzi": true
+    },
+    {
+     "id": 256,
+     "od": 1402.842,
+     "do": 1409.482,
+     "tekst": "ima druge značajke perja, isprci Prvog i drugog reda. Istraživači su zaključili da je",
+     "zadrzi": true
+    },
+    {
+     "id": 257,
+     "od": 1409.482,
+     "do": 1415.482,
+     "tekst": "stručak vjerojatno nastao kasnije u evoluciji i odnosu ne te druge značajke.",
+     "zadrzi": true
+    },
+    {
+     "id": 258,
+     "od": 1416.57,
+     "do": 1422.49,
+     "tekst": "Navodno je imao 20-ta godina, Viber je izjavio, iako nisam bio prisutan, niti izravno",
+     "zadrzi": true
+    },
+    {
+     "id": 259,
+     "od": 1422.49,
+     "do": 1424.31,
+     "tekst": "uključen u ovu tragičnu nesreću,",
+     "zadrzi": true
+    },
+    {
+     "id": 260,
+     "od": 1424.81,
+     "do": 1427.57,
+     "tekst": "umislima sam s obitelji žrtve i molim za njih.",
+     "zadrzi": true
+    },
+    {
+     "id": 261,
+     "od": 1428.93,
+     "do": 1434.55,
+     "tekst": "Grad također predstavlja polazišću za usporna luka Njeraka u Govo, te neke od najacinijih",
+     "zadrzi": true
+    },
+    {
+     "id": 262,
+     "od": 1434.55,
+     "do": 1437.01,
+     "tekst": "opcija tehnika spanijskih gorilama u Afriji.",
+     "zadrzi": true
+    }
+   ],
+   "words": [
+    {
+     "w": "Budući",
+     "s": 1396.602,
+     "e": 1397.002,
+     "p": 1.0
+    },
+    {
+     "w": "da",
+     "s": 1397.082,
+     "e": 1397.242,
+     "p": 1.0
+    },
+    {
+     "w": "pijed",
+     "s": 1397.242,
+     "e": 1397.562,
+     "p": 0.57
+    },
+    {
+     "w": "dinosaura",
+     "s": 1397.562,
+     "e": 1398.282,
+     "p": 1.0
+    },
+    {
+     "w": "nema",
+     "s": 1398.282,
+     "e": 1398.522,
+     "p": 1.0
+    },
+    {
+     "w": "dobro",
+     "s": 1398.522,
+     "e": 1398.682,
+     "p": 1.0
+    },
+    {
+     "w": "razvijen",
+     "s": 1398.842,
+     "e": 1399.402,
+     "p": 1.0
+    },
+    {
+     "w": "stručak",
+     "s": 1399.402,
+     "e": 1399.962,
+     "p": 0.99
+    },
+    {
+     "w": "Pera,",
+     "s": 1399.962,
+     "e": 1400.682,
+     "p": 0.9
+    },
+    {
+     "w": "koji",
+     "s": 1400.682,
+     "e": 1400.922,
+     "p": 1.0
+    },
+    {
+     "w": "se",
+     "s": 1400.922,
+     "e": 1401.082,
+     "p": 1.0
+    },
+    {
+     "w": "naziva",
+     "s": 1401.082,
+     "e": 1401.322,
+     "p": 1.0
+    },
+    {
+     "w": "Rahis,",
+     "s": 1401.562,
+     "e": 1402.602,
+     "p": 0.74
+    },
+    {
+     "w": "ali",
+     "s": 1402.602,
+     "e": 1402.842,
+     "p": 1.0
+    },
+    {
+     "w": "ima",
+     "s": 1402.842,
+     "e": 1403.082,
+     "p": 1.0
+    },
+    {
+     "w": "druge",
+     "s": 1403.082,
+     "e": 1403.402,
+     "p": 1.0
+    },
+    {
+     "w": "značajke",
+     "s": 1403.402,
+     "e": 1404.042,
+     "p": 1.0
+    },
+    {
+     "w": "perja,",
+     "s": 1404.042,
+     "e": 1405.082,
+     "p": 0.84
+    },
+    {
+     "w": "isprci",
+     "s": 1405.082,
+     "e": 1405.882,
+     "p": 0.99
+    },
+    {
+     "w": "Prvog",
+     "s": 1405.962,
+     "e": 1406.362,
+     "p": 0.82
+    },
+    {
+     "w": "i",
+     "s": 1406.362,
+     "e": 1406.522,
+     "p": 1.0
+    },
+    {
+     "w": "drugog",
+     "s": 1406.522,
+     "e": 1407.002,
+     "p": 0.99
+    },
+    {
+     "w": "reda.",
+     "s": 1407.002,
+     "e": 1407.642,
+     "p": 1.0,
+     "pk": 1.0
+    },
+    {
+     "w": "Istraživači",
+     "s": 1407.642,
+     "e": 1408.522,
+     "p": 1.0
+    },
+    {
+     "w": "su",
+     "s": 1408.522,
+     "e": 1408.682,
+     "p": 1.0
+    },
+    {
+     "w": "zaključili",
+     "s": 1408.682,
+     "e": 1409.242,
+     "p": 1.0
+    },
+    {
+     "w": "da",
+     "s": 1409.242,
+     "e": 1409.322,
+     "p": 1.0
+    },
+    {
+     "w": "je",
+     "s": 1409.322,
+     "e": 1409.482,
+     "p": 1.0
+    },
+    {
+     "w": "stručak",
+     "s": 1409.482,
+     "e": 1409.962,
+     "p": 1.0
+    },
+    {
+     "w": "vjerojatno",
+     "s": 1409.962,
+     "e": 1410.442,
+     "p": 1.0
+    },
+    {
+     "w": "nastao",
+     "s": 1410.442,
+     "e": 1410.922,
+     "p": 1.0
+    },
+    {
+     "w": "kasnije",
+     "s": 1410.922,
+     "e": 1411.482,
+     "p": 1.0
+    },
+    {
+     "w": "u",
+     "s": 1411.482,
+     "e": 1411.642,
+     "p": 1.0
+    },
+    {
+     "w": "evoluciji",
+     "s": 1411.642,
+     "e": 1412.202,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 1412.202,
+     "e": 1412.362,
+     "p": 1.0
+    },
+    {
+     "w": "odnosu",
+     "s": 1412.522,
+     "e": 1413.322,
+     "p": 1.0
+    },
+    {
+     "w": "ne",
+     "s": 1413.322,
+     "e": 1413.642,
+     "p": 1.0
+    },
+    {
+     "w": "te",
+     "s": 1413.642,
+     "e": 1413.962,
+     "p": 1.0
+    },
+    {
+     "w": "druge",
+     "s": 1414.042,
+     "e": 1414.442,
+     "p": 1.0
+    },
+    {
+     "w": "značajke.",
+     "s": 1414.442,
+     "e": 1415.482,
+     "p": 1.0,
+     "pk": 1.0
+    },
+    {
+     "w": "Navodno",
+     "s": 1416.57,
+     "e": 1417.27,
+     "p": 0.9
+    },
+    {
+     "w": "je",
+     "s": 1417.27,
+     "e": 1417.39,
+     "p": 0.87
+    },
+    {
+     "w": "imao",
+     "s": 1417.39,
+     "e": 1417.57,
+     "p": 0.91
+    },
+    {
+     "w": "20-ta",
+     "s": 1417.57,
+     "e": 1418.23,
+     "p": 0.68
+    },
+    {
+     "w": "godina,",
+     "s": 1418.23,
+     "e": 1418.67,
+     "p": 0.94
+    },
+    {
+     "w": "Viber",
+     "s": 1418.97,
+     "e": 1419.25,
+     "p": 0.87
+    },
+    {
+     "w": "je",
+     "s": 1419.25,
+     "e": 1419.35,
+     "p": 0.97
+    },
+    {
+     "w": "izjavio,",
+     "s": 1419.35,
+     "e": 1419.93,
+     "p": 0.99
+    },
+    {
+     "w": "iako",
+     "s": 1420.13,
+     "e": 1420.65,
+     "p": 0.88
+    },
+    {
+     "w": "nisam",
+     "s": 1420.65,
+     "e": 1421.01,
+     "p": 1.0
+    },
+    {
+     "w": "bio",
+     "s": 1421.01,
+     "e": 1421.17,
+     "p": 1.0
+    },
+    {
+     "w": "prisutan,",
+     "s": 1421.17,
+     "e": 1421.77,
+     "p": 1.0
+    },
+    {
+     "w": "niti",
+     "s": 1421.89,
+     "e": 1422.05,
+     "p": 0.97
+    },
+    {
+     "w": "izravno",
+     "s": 1422.05,
+     "e": 1422.49,
+     "p": 0.95
+    },
+    {
+     "w": "uključen",
+     "s": 1422.49,
+     "e": 1422.93,
+     "p": 0.85
+    },
+    {
+     "w": "u",
+     "s": 1422.93,
+     "e": 1423.01,
+     "p": 0.92
+    },
+    {
+     "w": "ovu",
+     "s": 1423.01,
+     "e": 1423.19,
+     "p": 0.99
+    },
+    {
+     "w": "tragičnu",
+     "s": 1423.19,
+     "e": 1423.69,
+     "p": 0.99
+    },
+    {
+     "w": "nesreću,",
+     "s": 1423.69,
+     "e": 1424.31,
+     "p": 1.0
+    },
+    {
+     "w": "umislima",
+     "s": 1424.81,
+     "e": 1425.35,
+     "p": 0.71
+    },
+    {
+     "w": "sam",
+     "s": 1425.35,
+     "e": 1425.49,
+     "p": 0.44
+    },
+    {
+     "w": "s",
+     "s": 1425.49,
+     "e": 1425.63,
+     "p": 0.41
+    },
+    {
+     "w": "obitelji",
+     "s": 1425.63,
+     "e": 1426.07,
+     "p": 0.9
+    },
+    {
+     "w": "žrtve",
+     "s": 1426.07,
+     "e": 1426.57,
+     "p": 1.0
+    },
+    {
+     "w": "i",
+     "s": 1426.57,
+     "e": 1426.81,
+     "p": 0.98
+    },
+    {
+     "w": "molim",
+     "s": 1426.81,
+     "e": 1427.15,
+     "p": 0.91
+    },
+    {
+     "w": "za",
+     "s": 1427.15,
+     "e": 1427.25,
+     "p": 0.97
+    },
+    {
+     "w": "njih.",
+     "s": 1427.25,
+     "e": 1427.57,
+     "p": 0.94
+    },
+    {
+     "w": "Grad",
+     "s": 1428.93,
+     "e": 1429.47,
+     "p": 0.81
+    },
+    {
+     "w": "također",
+     "s": 1429.47,
+     "e": 1429.95,
+     "p": 0.95
+    },
+    {
+     "w": "predstavlja",
+     "s": 1429.95,
+     "e": 1430.49,
+     "p": 0.93
+    },
+    {
+     "w": "polazišću",
+     "s": 1430.49,
+     "e": 1431.07,
+     "p": 0.55
+    },
+    {
+     "w": "za",
+     "s": 1431.07,
+     "e": 1431.25,
+     "p": 0.57
+    },
+    {
+     "w": "usporna",
+     "s": 1431.25,
+     "e": 1431.67,
+     "p": 0.7
+    },
+    {
+     "w": "luka",
+     "s": 1431.67,
+     "e": 1431.99,
+     "p": 0.89
+    },
+    {
+     "w": "Njeraka",
+     "s": 1431.99,
+     "e": 1432.53,
+     "p": 0.6
+    },
+    {
+     "w": "u",
+     "s": 1432.53,
+     "e": 1432.73,
+     "p": 0.89
+    },
+    {
+     "w": "Govo,",
+     "s": 1432.73,
+     "e": 1433.15,
+     "p": 0.42
+    },
+    {
+     "w": "te",
+     "s": 1433.27,
+     "e": 1433.61,
+     "p": 0.84
+    },
+    {
+     "w": "neke",
+     "s": 1433.61,
+     "e": 1433.87,
+     "p": 0.96
+    },
+    {
+     "w": "od",
+     "s": 1433.87,
+     "e": 1433.99,
+     "p": 0.99
+    },
+    {
+     "w": "najacinijih",
+     "s": 1433.99,
+     "e": 1434.55,
+     "p": 0.76
+    },
+    {
+     "w": "opcija",
+     "s": 1434.55,
+     "e": 1434.89,
+     "p": 0.97
+    },
+    {
+     "w": "tehnika",
+     "s": 1434.89,
+     "e": 1435.37,
+     "p": 0.7
+    },
+    {
+     "w": "spanijskih",
+     "s": 1435.37,
+     "e": 1436.01,
+     "p": 0.79
+    },
+    {
+     "w": "gorilama",
+     "s": 1436.01,
+     "e": 1436.43,
+     "p": 0.88
+    },
+    {
+     "w": "u",
+     "s": 1436.43,
+     "e": 1436.61,
+     "p": 1.0
+    },
+    {
+     "w": "Afriji.",
+     "s": 1436.61,
+     "e": 1437.01,
+     "p": 0.79
+    }
+   ],
+   "transcript_txt": "   #255 23:16.60-23:22.84  Budući da pijed dinosaura nema dobro razvijen stručak Pera, koji se naziva Rahis, ali\n   #256 23:22.84-23:29.48  ima druge značajke perja, isprci Prvog i drugog reda. Istraživači su zaključili da je\n   #257 23:29.48-23:35.48  stručak vjerojatno nastao kasnije u evoluciji i odnosu ne te druge značajke.\n   #258 23:36.57-23:42.49  Navodno je imao 20-ta godina, Viber je izjavio, iako nisam bio prisutan, niti izravno\n   #259 23:42.49-23:44.31  uključen u ovu tragičnu nesreću,\n   #260 23:44.81-23:47.57  umislima sam s obitelji žrtve i molim za njih.   [nesigurno: sam, s]\n   #261 23:48.93-23:54.55  Grad također predstavlja polazišću za usporna luka Njeraka u Govo, te neke od najacinijih   [nesigurno: Govo,]\n   #262 23:54.55-23:57.01  opcija tehnika spanijskih gorilama u Afriji.",
+   "titl": "Budući da pijed dinosaura nema dobro razvijen stručak Pera, koji se naziva Rahis, ali ima druge značajke perja, isprci Prvog i drugog reda. Istraživači su zaključili da je stručak vjerojatno nastao kasnije u evoluciji i odnosu ne te druge značajke. Navodno je imao 20-ta godina, Viber je izjavio, iako nisam bio prisutan, niti izravno uključen u ovu tragičnu nesreću, umislima sam s obitelji žrtve i molim za njih. Grad također predstavlja polazišću za usporna luka Njeraka u Govo, te neke od najacinijih opcija tehnika spanijskih gorilama u Afriji.",
+   "oznake": [
+    {
+     "id": 255,
+     "w": "pijed",
+     "d": "perija",
+     "razred": "O"
+    },
+    {
+     "id": 260,
+     "w": "umislima sam",
+     "d": "umislio masak",
+     "razred": "O"
+    },
+    {
+     "id": 261,
+     "w": "polazišću",
+     "d": "polazištva",
+     "razred": "O"
+    },
+    {
+     "id": 261,
+     "w": "usporna",
+     "d": "uspodna",
+     "razred": "O"
+    },
+    {
+     "id": 261,
+     "w": "Njeraka",
+     "d": "Njeraga",
+     "razred": "O"
+    },
+    {
+     "id": 261,
+     "w": "Govo",
+     "d": "Kogor",
+     "razred": "O"
+    },
+    {
+     "id": 262,
+     "w": "Afriji",
+     "d": "Afrije",
+     "razred": "O"
+    }
+   ],
+   "transcript_txt_oznake": "   #255 23:16.60-23:22.84  Budući da pijed dinosaura nema dobro razvijen stručak Pera, koji se naziva Rahis, ali   [whisper: „pijed” → „perija”]\n   #256 23:22.84-23:29.48  ima druge značajke perja, isprci Prvog i drugog reda. Istraživači su zaključili da je\n   #257 23:29.48-23:35.48  stručak vjerojatno nastao kasnije u evoluciji i odnosu ne te druge značajke.\n   #258 23:36.57-23:42.49  Navodno je imao 20-ta godina, Viber je izjavio, iako nisam bio prisutan, niti izravno\n   #259 23:42.49-23:44.31  uključen u ovu tragičnu nesreću,\n   #260 23:44.81-23:47.57  umislima sam s obitelji žrtve i molim za njih.   [nesigurno: sam, s]   [whisper: „umislima sam” → „umislio masak”]\n   #261 23:48.93-23:54.55  Grad također predstavlja polazišću za usporna luka Njeraka u Govo, te neke od najacinijih   [nesigurno: Govo,]   [whisper: „polazišću” → „polazištva”, „usporna” → „uspodna”, „Njeraka” → „Njeraga”, „Govo” → „Kogor”]\n   #262 23:54.55-23:57.01  opcija tehnika spanijskih gorilama u Afriji.   [whisper: „Afriji” → „Afrije”]"
+  }
+ }
+}
