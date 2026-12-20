@@ -216,7 +216,8 @@ def _z(ime):
     # (isječaka, Parakeet krivo, whisper krivo, samo whisper, samo Parakeet, oba krivo)
     ("sabor_buka", (8, 83, 93, 33, 37, 45)),
     ("sabor_tisina", (8, 63, 69, 29, 35, 25)),
-    ("fleurs_buka", (10, 115, 123, 34, 43, 71)),
+    # M24.3: „06:30” = „6:30”, „29 i 3/4” = „29,75” (jednakovrijedno) → whisper krivo 123 → 121
+    ("fleurs_buka", (10, 115, 121, 36, 43, 69)),
 ])
 def test_pravo_mjerenje_brojevi(ime, ocekivano):
     z = _z(ime)
@@ -233,9 +234,9 @@ def test_pravo_mjerenje_odluka():
         assert z["neto_po_isjecku"] < 0 and z["whisper_krivo"] > z["parakeet_krivo"], ime
         assert z["isjecaka_s_dobiti"] >= z["isjecaka"] - 1, ime
     fl = _z("fleurs_buka")
-    # FLEURS (doslovno): s najboljim izborom 11,5 → 8,1 po isječku, a ~7 krivo je kod oba (cilj ≤ 2 ne doseže sam)
-    assert round((fl["parakeet_krivo"] - fl["samo_whisper"]) / fl["isjecaka"], 1) == 8.1
-    assert (fl["oba_isto"] + fl["oba_razlicito"]) / fl["isjecaka"] > 7
+    # FLEURS (doslovno): s najboljim izborom 11,5 → 8,1 po isječku (M24.3 jednakovrijedno: 7,9), a ~7 krivo je kod oba (cilj ≤ 2 ne doseže sam)
+    assert round((fl["parakeet_krivo"] - fl["samo_whisper"]) / fl["isjecaka"], 1) == 7.9
+    assert (fl["oba_isto"] + fl["oba_razlicito"]) / fl["isjecaka"] > 6.5   # M24.3 jednakovrijedno: 7,1 → 6,9
 
 
 def test_pravo_mjerenje_vrijeme_i_primjeri():

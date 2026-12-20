@@ -399,6 +399,8 @@ def jednakovrijedno(tekst):
         t = rx.sub(zamjena, t)
     for rx, zamjena in _KRATICE_FRAZE:
         t = rx.sub(zamjena, t)
+    t = re.sub(r"(\d) (?:i )?([13])/4(?!\d)", lambda m: m.group(1) + ("¼" if m.group(2) == "1" else "¾"), t)  # M24.3
+    t = re.sub(r"(?<![\d,.])0(\d)(?=[:.]\d\d\b)", r"\1", t)  # M24.3: „06:30" = „6:30"
     t = re.sub(r"(\d)\s?([¼½¾])", r"\1\2", t)
     t = re.sub(r"(?<!\d)([¼½¾])", r"0\1", t)
     t = t.replace("¼", ",25").replace("½", ",5").replace("¾", ",75")
