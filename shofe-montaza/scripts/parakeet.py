@@ -60,6 +60,7 @@ SPOJI_RAZMAK = 2.0     # s: komadi govora bliži od toga idu u isti dio (ako sta
 RUB = 0.15             # s zvuka prije i poslije govora u dijelu
 SKUPINA = 1            # dijelova u jednom pozivu: na procesoru 1 je najbrže i troši najmanje RAM-a
                        # (2 vCPU, 3,4 min: 1 → 20 s / 1,1 GB, 2 → 21 s / 1,3 GB, 4 → 23 s, 8 → 27 s / 2,5 GB)
+ZATVARANJE_PK = "\"'”“»)"   # navodnik / zagrada iza točke („kraj.“) ne mijenja kraj rečenice
 OKVIR = 0.08           # s: korak kodera (8 × 10 ms); trajanje tokena kad ga sherpa ne javi
 DEK_NITI = None        # niti dekodera fp32 (None = kao koder); M20.1c1 mjeri 1
 CJEVOVOD = False       # koder sljedećeg dijela uz dekodiranje ovog (M20.1c1 mjeri)
@@ -239,10 +240,16 @@ def rijeci_iz_tokena(tokens, pocetci, trajanja=None, log_vjer=None, pomak=0.0):
     novu riječ; interpunkcija bez razmaka ide uz prethodnu riječ (kao „riječ," u whisperu). Brojka odmah iza
     slova ipak počinje novu riječ: Parakeet zna napisati „završio je11" umjesto „je 11" (M7.5b3)."""
     words, cur, lp = [], None, []
+    zadnji = [None]           # vjerojatnost zadnjeg tokena riječi (za „pk")
 
     def zatvori():
         if cur and cur["w"]:
             cur["p"] = round(math.exp(sum(lp) / len(lp)), 2) if lp else None
+            # M23.4b3a: vjerojatnost tokena kojim riječ završava rečenicu („." / „?" / „!") — u buci auta Parakeet
+            # češće stavi točku usred rečenice (M23.1: 11 → 37); `pk` je mjera koliko je model bio siguran u nju.
+            z = cur["w"].rstrip(ZATVARANJE_PK)[-1:]
+            if zadnji[0] is not None and z and z in ".?!":
+                cur["pk"] = round(zadnji[0], 3)
             words.append(cur)
 
     for i, tok in enumerate(tokens):
@@ -256,11 +263,15 @@ def rijeci_iz_tokena(tokens, pocetci, trajanja=None, log_vjer=None, pomak=0.0):
         if cur is None or (novi and txt):
             zatvori()
             cur, lp = {"w": txt, "s": round(pomak + t, 3), "e": round(pomak + kraj, 3)}, []
+            zadnji[0] = None
         else:
             cur["w"] += txt
             cur["e"] = round(pomak + kraj, 3)
         if log_vjer is not None and i < len(log_vjer):
             lp.append(float(log_vjer[i]))
+            z = txt.strip(ZATVARANJE_PK)[-1:]
+            if z and z in ".?!":
+                zadnji[0] = math.exp(float(log_vjer[i]))
     zatvori()
     return words
 

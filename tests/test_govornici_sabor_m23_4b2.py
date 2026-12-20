@@ -162,9 +162,9 @@ def test_pravi_prijedlozi(pravi):
     # tišina: bez 5 preko / 4 po pravilima → pravi govornici 1 / 8 (savršeni 0 / 9)
     assert (pt["bez_govornika"]["preko"], pt["iz_zvuka"]["preko"], pt["iz_reference"]["preko"]) == (5, 1, 0)
     assert (pt["bez_govornika"]["objavljivo"], pt["iz_zvuka"]["objavljivo"], pt["iz_reference"]["objavljivo"]) == (4, 8, 9)
-    # buka: 4 / 3 → 2 / 5 (savršeni 0 / 7)
-    assert (pb["bez_govornika"]["preko"], pb["iz_zvuka"]["preko"], pb["iz_reference"]["preko"]) == (4, 2, 0)
-    assert (pb["bez_govornika"]["objavljivo"], pb["iz_zvuka"]["objavljivo"], pb["iz_reference"]["objavljivo"]) == (3, 5, 7)
+    # buka: 4 / 3 → 2 / 5 (savršeni 0 / 7); od 0.99.77 (M23.4b3a: „Gubi pravo na." nije kraj rečenice) 3 / 4 → 1 / 6
+    assert (pb["bez_govornika"]["preko"], pb["iz_zvuka"]["preko"], pb["iz_reference"]["preko"]) == (3, 1, 0)
+    assert (pb["bez_govornika"]["objavljivo"], pb["iz_zvuka"]["objavljivo"], pb["iz_reference"]["objavljivo"]) == (4, 6, 7)
 
 
 def test_pravi_preostali_preko_na_spojenom_glasu(pravi):

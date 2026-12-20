@@ -304,9 +304,10 @@ def test_lazne_tocke_u_buci(usporedba):
 
 
 def test_pravila_u_buci_prema_tisini(usporedba):
-    """Bez tema 4 → 3 / 10, s temama iz reference 9 → 6 / 10 (cilj ≥ 5 i dalje, ali s 3 manje)."""
+    """Bez tema 4 → 3 / 10, s temama iz reference 9 → 6 / 10 (cilj ≥ 5 i dalje, ali s 3 manje). Od 0.99.77
+    (M23.4b3a: točka iza prijedloga ili veznika nije kraj rečenice) bez tema u buci 4 / 10."""
     V = usporedba["varijante"]
-    assert (V["bez_tema"]["tisina"]["objavljivo"], V["bez_tema"]["buka"]["objavljivo"]) == (4, 3)
+    assert (V["bez_tema"]["tisina"]["objavljivo"], V["bez_tema"]["buka"]["objavljivo"]) == (4, 4)
     assert (V["s_temama"]["tisina"]["objavljivo"], V["s_temama"]["buka"]["objavljivo"]) == (9, 6)
     s = V["s_temama"]["buka"]["po_pravilu"]
     assert (s["pocetak"], s["kraj"], s["teme"]) == (2, 1, 1)

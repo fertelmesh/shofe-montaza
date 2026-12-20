@@ -409,7 +409,8 @@ def izvoz(radovi, izlaz):
         tr = json.loads(t.read_text(encoding="utf-8"))
         d = {"referenca": json.loads((r / "referenca.json").read_text(encoding="utf-8")),
              "language": tr.get("language"), "obrada": {"motor": (tr.get("obrada") or {}).get("motor")},
-             "words": [[w["w"], w["s"], w["e"], w.get("p", 1.0)] for w in tr.get("words") or []]}
+             "words": [[w["w"], w["s"], w["e"], w.get("p", 1.0)] + ([w["pk"]] if "pk" in w else [])
+                       for w in tr.get("words") or []]}   # M23.4b3a: 5. stupac = vjerojatnost točke (Parakeet)
         an = r / "projekt" / "analiza.json"
         if an.exists():
             a = json.loads(an.read_text(encoding="utf-8"))
@@ -426,7 +427,8 @@ def uvoz(paket, rad):
         r = Path(rad) / ime
         (r / "projekt").mkdir(parents=True, exist_ok=True)
         (r / "referenca.json").write_text(json.dumps(d["referenca"], ensure_ascii=False), encoding="utf-8")
-        words = [{"w": w, "s": s, "e": e, "p": p} for w, s, e, p in d["words"]]
+        words = [{"w": x[0], "s": x[1], "e": x[2], "p": x[3], **({"pk": x[4]} if len(x) > 4 else {})}
+                 for x in d["words"]]
         (r / "projekt" / "transcript.json").write_text(
             json.dumps({"language": d.get("language"), "words": words, "obrada": d.get("obrada") or {}},
                        ensure_ascii=False), encoding="utf-8")

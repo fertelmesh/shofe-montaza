@@ -12,11 +12,21 @@ izbacio), uzme se ta — `prednost` (riječi u videu; kod `dodaj` riječi koje N
 najbliži kraj iza početka koji je u videu, da pokušaj s istim krajem ne „ukrade" kraj.
 """
 import difflib
+import os
 import re
 
 FOLD = str.maketrans({"č": "c", "ć": "c", "š": "s", "ž": "z"})
 SENT_END = re.compile(r"[.!?…]+[\"'”“»]*$")
 KRAJ_STANKA = 0.5      # točka iza koje je ovolika stanka je kraj rečenice i kad sljedeća riječ počne malim slovom
+# M23.4b3a: u buci auta Parakeet češće stavi točku usred rečenice (Sabor 10 dB: 11 → 32 lažnih) i siguran je u nju
+# kao u pravu (medijan vjerojatnosti točke 0,98 / 0,999), pa se lažna ne vidi po modelu. Ali rečenica ne završava
+# prijedlogom ni veznikom („ugovor između. Vlade …", „Gubi pravo na. Na raspravu"): takva točka nije kraj rečenice.
+# Samo riječi koje ne mogu biti prilog ni odgovor („protiv", „prije", „iza", „oko", „da", „je" ostaju vani).
+NE_ZAVRSAVA = frozenset((
+    "na", "u", "za", "od", "do", "sa", "iz", "o", "po", "pri", "k", "ka", "kroz", "bez", "nad", "pod", "pred",
+    "medju", "izmedju", "prema", "unatoc", "uz", "zbog", "radi", "temeljem", "tijekom", "umjesto", "putem",
+    "i", "a", "ali", "ili", "te", "niti", "nego", "jer", "kao", "odnosno", "dakle",
+))
 
 
 class Greska(ValueError):
@@ -251,10 +261,21 @@ def kraj_recenice(words, i):
         return False
     if i + 1 >= len(words):
         return True
+    if lazna_po_rijeci(words[i]["w"]):
+        return False
     if words[i + 1]["s"] - words[i]["e"] >= KRAJ_STANKA:
         return True
     nxt = words[i + 1]["w"].lstrip("\"'“”„«»([—–-…. ")
     return not (nxt[:1].isalpha() and nxt[:1].islower())
+
+
+def lazna_po_rijeci(tok):
+    """True ako `tok` završava točkom („na.", „između.", „i.") a riječ je prijedlog ili veznik — rečenica tu ne
+    završava (M23.4b3a). „?" / „!" / „..." ostaju kraj (upitnik ili prekinuta misao). SHOFE_TOCKA_RIJEC=0 isključi."""
+    t = str(tok).rstrip("\"'”“»)")
+    if not t.endswith(".") or t.endswith("..") or os.environ.get("SHOFE_TOCKA_RIJEC", "").strip() in ("0", "ne"):
+        return False
+    return fold(t) in NE_ZAVRSAVA
 
 
 def sentence_bounds(words, a, b):
