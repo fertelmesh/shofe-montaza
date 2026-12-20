@@ -2216,6 +2216,72 @@ def drugi_slusatelj(a, audio, trajanje, niti, ispis=print, okolina=None, ucitaj=
                       for w in words]}
 
 
+def _izrezi_zvuk(src, a, b, dst):
+    """Raspon [a, b] s izvorne snimke → mono 16 kHz WAV (ulaz za ucitaj_za_prepoznavanje kao kod reela)."""
+    r = subprocess.run([ffmpeg(), "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{a:.3f}",
+                        "-t", f"{max(0.05, b - a):.3f}", "-i", str(src), "-map", "0:a:0", "-ac", "1",
+                        "-ar", str(SAMPLE_RATE), str(dst)], capture_output=True)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.decode("utf-8", "replace").strip()[-200:] or "ffmpeg")
+
+
+def whisper_rasponi(src, rasponi, model_ime=None, jezik="hr", device="auto", prompt=None, ispis=print,
+                    ucitaj_model=None, obradi=None):
+    """M24.2: whisper (put reela: priprema zvuka i put u buci, VAD, popravak rupa, skriveni govor, izmišljotine
+    M10.8, imena iz rječnika, ocisti_bez_trajanja; bez drugog slušatelja) samo na rasponima [(od, do)] duge snimke.
+    Model se učita JEDNOM za sve raspone. → [{"od", "do", "sekundi", "words" (vrijeme snimke), "obrada"}] istim
+    redom; raspon koji ne uspije ima "greska" i prazne riječi. Model se ne može učitati → RuntimeError."""
+    import tempfile
+    from types import SimpleNamespace
+    a = SimpleNamespace(motor="whisper", model=model_ime or ZADANI_MODEL, jezik=jezik, device=device, prompt=prompt,
+                        bez_pripreme=False, bez_rjecnika=False)
+    if ucitaj_model is None:
+        cpu = procesor.podaci()
+        procesor.postavi("auto", cpu)        # prije prvog uvoza ctranslate2 (kao main)
+    niti = broj_niti()
+    t0 = time.perf_counter()
+    try:
+        model, dev = (ucitaj_model or load_model)(a.model, device, niti)
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(f"whisper {a.model} se ne može učitati: {str(e)[:200]}") from e
+    ucitavanje = round(time.perf_counter() - t0, 1)
+    ispis(f"Whisper {a.model} učitan ({ucitavanje:.0f} s) — sluša {len(rasponi)} "
+          f"{'raspon' if len(rasponi) == 1 else 'raspona'}.", flush=True)
+    upit = upit_glavni(a, model)
+    out = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for k, (od, do) in enumerate(rasponi):
+            t1 = time.perf_counter()
+            zapis = {"od": round(float(od), 3), "do": round(float(do), 3), "words": []}
+            try:
+                wav = Path(tmp) / f"raspon_{k:02d}.wav"
+                _izrezi_zvuk(src, float(od), float(do), wav)
+                audio, priprema = ucitaj_za_prepoznavanje(a, wav)
+                opcije = dict(language=None if jezik == "auto" else jezik, word_timestamps=True,
+                              vad_filter=vad_ukljucen(),
+                              vad_parameters={"min_silence_duration_ms": 300, **vad_prag_opcije()},
+                              condition_on_previous_text=False, initial_prompt=upit, beam_size=5)
+                govor = govor_vad(audio)
+                words, *_ = (obradi or obradi_dio)(model, audio, "serijski", 1, opcije, None, 0.0, govor, True,
+                                                   True)
+                ob = {"motor": "whisper", "model": a.model, "uredaj": dev}
+                if upit_nacin() != "svi":
+                    words, ob["rjecnik"] = imena_iz_rjecnika(a, words)
+                words = ocisti_bez_trajanja(words, ob, ispis=ispis)
+                if priprema and priprema.get("u_buci"):
+                    ob["u_buci"] = {k2: v for k2, v in priprema["u_buci"].items() if k2 in ("model", "mijes", "ulaz")}
+                zapis["words"] = [{"w": w["w"], "s": round(w["s"] + od, 3), "e": round(w["e"] + od, 3),
+                                   **({"p": w["p"]} if "p" in w else {})} for w in words]
+                zapis["obrada"] = ob
+            except Exception as e:  # noqa: BLE001  (jedan raspon ne smije srušiti ostale)
+                zapis["greska"] = str(e)[:200] or type(e).__name__
+            zapis["sekundi"] = round(time.perf_counter() - t1, 1)
+            out.append(zapis)
+    if ucitaj_model is None:
+        vrati_vad()
+    return out
+
+
 def rupe_drugog_slusatelja(words, drugi, obrada, ispis=print, okolina=None):
     """M20.3a: stanke whispera (≥ 1 s) u kojima je drugi slušatelj čuo barem 2 riječi → te riječi uđu u transkript
     ("izvor": "parakeet"); zapis u `obrada.drugi_rupe`. U buci auta whisper tako ispusti ponovni početak, a VAD

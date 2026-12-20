@@ -457,3 +457,107 @@ def zamijeni_izmisljotine(words, drugi, **kw):
         zadnji = i1 + 1
     out += ws[zadnji:]
     return out, {"izmisljotina": len(nadjene), "rijeci": broj, "popis": popis}
+
+
+# --- M24.2: drugi slušatelj na isječcima iz epizode (whisper samo na rasponima odabranih isječaka) ----------------
+# Epizoda (≥ 5 min) ide Parakeetom bez drugog slušatelja (`treba` → „duga”): whisper na cijeloj epizodi je ~3×
+# dulji. M24.1 (tests/slusatelj_isjecaka.py, bez Claudea): whisper na rasponu isječka ±1 s točno čuje 3,4–4,1
+# riječi po isječku koje Parakeet ne čuje (Sabor u buci / tišini, FLEURS epizoda iz auta), ali sam nije bolji od
+# Parakeeta (4,3–4,6 riječi samo Parakeet) → Parakeet ostaje u tekstu, whisper je samo oznaka
+# `[whisper: „Parakeet” → „whisper”]` (isto poravnanje `neslaganja` kao reel, obrnute uloge).
+# `isjecci.py <projekt> slusaj` sprema riječi u ISJECCI_DATOTEKA; plan.py i `slusaj` iz njih pišu oznake.
+ISJECCI_DATOTEKA = "slusatelj_isjecaka.json"
+ISJECCI_RUB = 1.0         # whisper sluša isječak ± toliko (riječ na rubu treba kontekst; M24.1)
+ISJECCI_IME = "whisper"
+# Sigurnost (M24.2, paketi M24.1): blok u kojem je Parakeet siguran u svaku svoju riječ (p ≥ 0,98) gotovo je uvijek
+# Parakeetov točan tekst — od 66 blokova gdje je referenci bliži Parakeet 44 su takvi, od 47 gdje je bliži whisper
+# samo 7 (FLEURS epizoda iz auta, Sabor u buci i u tišini). Takav blok nije oznaka: s njim bi Claude češće
+# „ispravio” točnu riječ nego pogrešnu. Riječi bez sigurnosti (stariji transkripti) prolaze.
+ISJECCI_PK_SIGURAN = 0.98
+
+
+def isjecci_ukljuceni(okolina=None):
+    """SHOFE_SLUSATELJ_ISJECAKA=0 isključi drugog slušatelja na isječcima (slusaj ne radi ništa, plan.py ne piše
+    oznake iz već spremljenih riječi)."""
+    v = (os.environ.get("SHOFE_SLUSATELJ_ISJECAKA", "") if okolina is None else okolina).strip().lower()
+    return v not in ("0", "ne")
+
+
+def raspon_isjecka(c, rub=ISJECCI_RUB, trajanje=None):
+    """Isječak {od, do} → (a, b) koji whisper sluša (± rub, unutar snimke)."""
+    a = max(0.0, float(c["od"]) - rub)
+    b = float(c["do"]) + rub
+    if trajanje:
+        b = min(b, float(trajanje))
+    return round(a, 3), round(b, 3)
+
+
+def neslaganja_isjecka(words, zapis, od, do, pk_siguran=ISJECCI_PK_SIGURAN, sigurni=None):
+    """Parakeetove riječi epizode (`words`) prema whisperovim (`zapis["words"]`, isti zvuk ± rub) u isječku
+    [od, do] → [{"i": indeksi u words, "w": Parakeet, "d": whisper}]. Poravnava se cijeli raspon koji je whisper
+    slušao (rub daje kontekst), a ostaje samo blok čija je prva Parakeetova riječ (po sredini) u [od, do].
+    Ne bilježi se blok u kojem whisper piše YouTube izmišljotinu („Hvala što pratite”, M22.1) — bez svog drugog
+    slušatelja whisper je tu ne zna sam ispraviti. Ni blok u kojem Parakeet ima sigurnost ≥ `pk_siguran` za svaku
+    riječ (None = bez uvjeta); takvi idu u `sigurni` (lista), ako je zadana."""
+    a, b = float(zapis.get("od", od)), float(zapis.get("do", do))
+    wh = [w for w in zapis.get("words") or [] if a - 1e-6 <= (w["s"] + w["e"]) / 2 <= b + 1e-6]
+    idx = [i for i, w in enumerate(words) if a - 1e-6 <= (w["s"] + w["e"]) / 2 <= b + 1e-6]
+    if not wh or not idx:
+        return []
+    pk = [words[i] for i in idx]
+    out = []
+    for x in neslaganja(pk, wh):
+        prvi = pk[x["i"][0]]
+        if not (od - 1e-6 <= (prvi["s"] + prvi["e"]) / 2 <= do + 1e-6):
+            continue
+        if ima_frazu(tokeni(x["d"])) and not ima_frazu(tokeni(x["w"])):
+            continue
+        x = {**x, "i": [idx[k] for k in x["i"]]}
+        ps = [words[i].get("p") for i in x["i"]]
+        if pk_siguran is not None and ps and all(q is not None and q >= pk_siguran for q in ps):
+            if sigurni is not None:
+                sigurni.append(x)
+            continue
+        out.append(x)
+    return out
+
+
+def ucitaj_isjecke(proj):
+    """ISJECCI_DATOTEKA projekta (dict) ili None."""
+    import json
+    from pathlib import Path
+    p = Path(proj) / ISJECCI_DATOTEKA
+    if not p.exists():
+        return None
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def neslaganja_svih_isjecaka(words, spremljeno, **kw):
+    """Svi spremljeni isječci → popis blokova (bez dvostrukih kad se isječci preklapaju), svaki s "k" = id isječka."""
+    out, vidjeno = [], set()
+    for cid, z in sorted(((spremljeno or {}).get("isjecci") or {}).items(), key=lambda kv: kv[1].get("od", 0)):
+        if z.get("greska") or not z.get("words"):
+            continue
+        for x in neslaganja_isjecka(words, z, z["isjecak"][0], z["isjecak"][1], **kw):
+            kljuc = tuple(x["i"])
+            if kljuc in vidjeno:
+                continue
+            vidjeno.add(kljuc)
+            out.append({**x, "k": cid})
+    return out
+
+
+def po_vremenu(nes, words, odsjecci):
+    """Blokovi → {redni broj odsječka: [blokovi]} po vremenu prve Parakeetove riječi (odsjecci = [(od, do)]; isto
+    radi za skupine plan.py i za odsječke postojećeg edit.json, i kad je Claude već ispravio tekst)."""
+    out = {}
+    for x in nes:
+        w = words[x["i"][0]]
+        m = (w["s"] + w["e"]) / 2
+        n = next((k for k, (a, b) in enumerate(odsjecci) if a - 0.05 <= m <= b + 0.05), None)
+        if n is not None:
+            out.setdefault(n, []).append(x)
+    return out
