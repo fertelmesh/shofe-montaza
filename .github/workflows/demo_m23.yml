@@ -1,0 +1,50 @@
+name: demo M23 (isječci iz epizode iz auta, prije i sada)
+
+# M23.5a: demo pregleda M23 pokazuje prijedloge isječaka iz epizode iz auta prije M23 (Shofe 0.99.74) i sada —
+# transkript i govornici su već u repozitoriju (tests/fixtures/isjecci_sabor_buka, runovi 50485913093 i
+# 50546483197), nedostaje ZVUK: ista snimka kao isjecci.yml (izvor sabor, datoteka 60, 25 min, sjeme 5;
+# ParlaSpeech-HR 2.0, CC BY-SA 4.0) s bukom auta DEMAND TCAR (CC BY 4.0) na 10 dB — deterministički isti zvuk.
+# ParlaSpeech i DEMAND iz agentova okruženja nisu dostupni, log jest: `make_demo_m23.py zvuk` izreže tri prozora u
+# Opus i ispiše ih kao base64. Lokalno: `python tests/make_demo_m23.py uvoz LOG` → tests/fixtures/demo_m23/, pa
+# `python tests/make_demo_m23.py`. Samo Linux, bez modela. Ručno i PR koji mijenja ovo.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/demo_m23.yml
+
+concurrency:
+  group: demo-m23-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  zvuk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt -r requirements.txt pyarrow
+      # isti ključevi kao isjecci.yml (ParlaSpeech datoteka 60) i buka.yml (DEMAND TCAR)
+      - uses: actions/cache@v5
+        with:
+          path: sabor_izvor
+          key: parlaspeech-hr-60-v1
+      - uses: actions/cache@v5
+        with:
+          path: demand_izvor
+          key: demand-tcar-16k-v1
+      - name: Snimka od govora u Saboru (kao isjecci.yml) i buka auta 10 dB
+        run: |
+          python tests/make_sabor.py govor/sabor --minuta 25 --sjeme 5 --izvor sabor_izvor --datoteka 60
+          python tests/make_buka_auta.py preuzmi demand_izvor
+          python tests/make_buka_auta.py napravi govor/sabor govor/sabor_buka10 --snr 10 --izvor demand_izvor
+      - name: Prozori zvuka demoa → Opus + vremena govora → base64 u log
+        run: python tests/make_demo_m23.py zvuk govor/sabor_buka10 --izlaz demo_zvuk
