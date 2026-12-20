@@ -1,0 +1,56 @@
+name: demo M24 (titl isječka iz epizode iz auta)
+
+# M24.4a: demo pregleda M24 pokazuje titl dvaju isječaka iz epizode iz auta — samo Parakeet i nakon Claudea s
+# oznakama `[whisper: …]`. Riječi, oznake i Claudeovi ispravci su već u repozitoriju (tests/fixtures/titl_m24_3),
+# nedostaje ZVUK: ista epizoda kao slusatelj_isjecaka.yml (FLEURS hr test, CC BY 4.0, make_fleurs_razgovor.py
+# 25 min, sjeme 7) s bukom auta DEMAND TCAR (CC BY 4.0) na 10 dB — deterministički isti zvuk. FLEURS i DEMAND iz
+# agentova okruženja nisu dostupni, log jest: `make_demo_m24.py zvuk` izreže dva prozora u Opus i ispiše ih kao
+# base64. Lokalno: `python tests/make_demo_m24.py uvoz LOG` → tests/fixtures/demo_m24/, pa
+# `python tests/make_demo_m24.py`. Samo Linux, bez modela. Ručno i PR koji mijenja ovo.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/demo_m24.yml
+
+concurrency:
+  group: demo-m24-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  zvuk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt -r requirements.txt pyarrow
+      # isti ključevi kao slusatelj_isjecaka.yml (FLEURS) i buka.yml (DEMAND TCAR)
+      - uses: actions/cache@v5
+        with:
+          path: fleurs_izvor
+          key: fleurs-hr_hr-test-v1
+      - uses: actions/cache@v5
+        with:
+          path: demand_izvor
+          key: demand-tcar-16k-v1
+      - name: Epizoda iz lanca (kao slusatelj_isjecaka.yml) i buka auta 10 dB
+        run: |
+          python tests/make_fleurs_razgovor.py govor/fleurs --minuta 25 --izvor fleurs_izvor --sjeme 7
+          python tests/slusatelj_isjecaka.py referenca-fleurs govor/fleurs
+          python tests/make_buka_auta.py preuzmi demand_izvor
+          python tests/make_buka_auta.py napravi govor/fleurs govor/fleurs_buka10 --snr 10 --izvor demand_izvor
+      - name: Zvuk primjera → Opus + rečenice reference → base64 u log
+        run: python tests/make_demo_m24.py zvuk govor/fleurs_buka10 --izlaz demo_zvuk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-m24-zvuk
+          path: demo_zvuk/
+          retention-days: 30
