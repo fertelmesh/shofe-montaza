@@ -99,7 +99,7 @@ def mjeri(putovi):
     redovi = []
     for put in putovi:
         d = ucitaj(put)
-        r = {"ime": str(Path(put).relative_to(PAKETI)) if PAKETI in Path(put).parents else Path(put).name,
+        r = {"ime": Path(put).relative_to(PAKETI).as_posix() if PAKETI in Path(put).parents else Path(put).name,
              "rupe": [], "whisper": 0, "whisper_ok": 0}
         for ime, reel in d.items():
             for z in rupe(reel):
