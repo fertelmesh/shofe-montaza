@@ -3091,4 +3091,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - M23.5 podijeljen: a demo isječka iz auta + issue „Pregled M23”, b plan M24.
 - Testovi: `tests/test_culo_samo_m23_4b3d.py` (6: epizoda bez drugog slušatelja, oznaka samo iz `izvor`, mali reel i glazba, pravi paketi 92 / 93 %, CLI, isjecci.py bez kazne). Lokalno cijeli paket (u PR-u); CI Linux + Windows: u PR-u.
 - Za Marka: ništa novo (#300, #292, #270, #253, #157, #81).
-- PR #PR. Sljedeće: M23.5a (demo isječka iz auta prije / poslije, „Pregled M23”).
+- PR #311. Sljedeće: M23.5a (demo isječka iz auta prije / poslije, „Pregled M23”).
