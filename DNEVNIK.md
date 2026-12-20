@@ -3110,4 +3110,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - ROADMAP: M24.1 mjerenje bez Claudea (prag: < ~1 točna riječ samo kod whispera po isječku → zatvoriti), M24.2 drugi slušatelj na isječcima u proizvodu, M24.3 četiri Opus agenta s oznakama / bez, M24.4 zatvaranje.
 - Proizvod isti (0.99.78). Testovi: `tests/test_plan_m24.py` (3: buka nije ušla u naslove / hookove, epizoda bez drugog slušatelja, plan zapisan). Lokalno zeleni; CI Linux + Windows: u PR-u.
 - Za Marka: ništa novo (#313, #300, #292, #270, #253, #157, #81).
-- PR #PR. Sljedeće: M24.1 (whisper na rasponima isječaka, bez Claudea).
+- PR #314. Sljedeće: M24.1 (whisper na rasponima isječaka, bez Claudea).
