@@ -3128,4 +3128,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Mjerni alat: `tests/slusatelj_isjecaka.py whisper --proizvod` (isti rasponi kroz `whisper_rasponi`) i `usporedi` (isti tekst, vrijeme, oznake po razredu); `slusatelj_isjecaka.yml` ih pokreće uz M24.1 put (u ovom PR-u).
 - Testovi: `tests/test_slusatelj_isjecaka_m24_2.py` (12: raspon, rub / izmišljotina / sigurnost, više isječaka bez dvaput, prekidač, pravi paketi ×3 s brojkama W / P / O, whisper_rasponi s modelom jednom i greškom raspona, bez modela, slusaj + plan.py + edit.json + isključeno, reel i bez modela, SKILL.md / README). Lokalno novi i srodni testovi zeleni; cijeli paket: CI Linux + Windows.
 - Za Marka: ništa novo (#313, #300, #292, #270, #253, #157, #81).
-- PR #PR. Sljedeće: M24.3 (četiri Opus agenta: titl isječka nakon Claudea s oznakama i bez).
+- PR #316. Sljedeće: M24.3 (četiri Opus agenta: titl isječka nakon Claudea s oznakama i bez).
