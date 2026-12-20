@@ -126,12 +126,13 @@ def test_granice_isjecka_preko_lazne_tocke():
 
 def test_sabor_u_buci_tri_lazne_manje():
     """Paket M23.1 (Sabor + buka auta 10 dB): lažnih krajeva rečenice 32 → 29, pravih isto 103; bez tema po
-    pravilima 3 → 4 / 10, s temama 6 / 10; snimka bez buke i VoxPopuli bez promjene."""
+    pravilima 3 → 4 / 10, s temama 6 / 10 (od 0.99.78, tema kao tvrda granica M23.4b3c: 7 / 10 s pravilom i bez);
+    snimka bez buke i VoxPopuli bez promjene."""
     z = tocke_buka.predlozi(BUKA)["sabor_buka10"]
     assert z["bez"]["tocke"] == {"tocnih": 103, "laznih": 32}
     assert z["s_pravilom"]["tocke"] == {"tocnih": 103, "laznih": 29}
     assert (z["bez"]["bez_tema"]["objavljivo"], z["s_pravilom"]["bez_tema"]["objavljivo"]) == (3, 4)
-    assert (z["bez"]["s_temama"]["objavljivo"], z["s_pravilom"]["s_temama"]["objavljivo"]) == (6, 6)
+    assert (z["bez"]["s_temama"]["objavljivo"], z["s_pravilom"]["s_temama"]["objavljivo"]) == (7, 7)
     t = tocke_buka.predlozi(TISINA)["sabor"]
     assert t["bez"]["tocke"] == t["s_pravilom"]["tocke"] == {"tocnih": 90, "laznih": 11}
     assert [t[k][v]["objavljivo"] for k in ("bez", "s_pravilom") for v in ("bez_tema", "s_temama")] == [4, 9, 4, 9]
