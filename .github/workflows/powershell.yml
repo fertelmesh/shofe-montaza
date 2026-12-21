@@ -1,0 +1,43 @@
+name: Naredbe iz uputa u PowerShellu (M26.4)
+
+# Claude Code na Windowsu bez Gita (Git for Windows više nije obavezan) pokreće naredbe alatom PowerShell — na
+# Windowsu 10 / 11 bez dodatne instalacije to je Windows PowerShell 5.1. Upute Shofea pisane su kao za bash.
+# Posao izvadi svaku naredbu iz SKILL.md i upute/*.md i usporedi argumente koje skripta dobije u bashu,
+# Windows PowerShellu 5.1 i PowerShellu 7 (tests/powershell_proba.py; skripte se ne izvršavaju, samo odjek argv).
+# Mjerenje, ne pada zbog razlika; sažetak u logu i u Summaryju, JSON kao artefakt.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/powershell.yml
+      - tests/powershell_proba.py
+      - shofe-montaza/SKILL.md
+      - shofe-montaza/upute/**
+
+concurrency:
+  group: powershell-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Mjerenje
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          python tests/powershell_proba.py mjeri --out powershell_proba.json > sazetak.txt
+          Get-Content sazetak.txt -Encoding utf8
+          "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Get-Content sazetak.txt -Encoding utf8 | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: powershell-proba
+          path: powershell_proba.json
