@@ -23,6 +23,7 @@ import re
 import subprocess
 from pathlib import Path
 
+import python_izbor  # noqa: F401  (prvo: zapisani Python, M25.2)
 import numpy as np
 
 import common

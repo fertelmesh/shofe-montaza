@@ -28,6 +28,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import python_izbor  # noqa: F401  (prvo: zapisani Python, M25.2)
 import numpy as np
 
 from common import (die, ffmpeg, ffmpeg_major, fmt_time, load_json, od_pocetka, probe, save_json, spoji_tekst,

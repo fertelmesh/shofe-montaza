@@ -28,6 +28,7 @@ import subprocess
 import unicodedata
 from pathlib import Path
 
+import python_izbor  # noqa: F401  (prvo: zapisani Python, M25.2)
 import numpy as np
 
 from common import STYLES_DIR, die, ffmpeg, load_json, save_json

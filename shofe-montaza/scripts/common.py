@@ -10,6 +10,8 @@ import sys
 import time
 from pathlib import Path
 
+import python_izbor  # noqa: F401  (prvo: zapisani Python, M25.2)
+
 _UCITAN = time.time()        # kad je common učitan (rezerva kad se početak procesa ne da pročitati)
 
 SKILL_DIR = Path(__file__).resolve().parent.parent

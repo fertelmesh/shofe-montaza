@@ -1,8 +1,9 @@
-"""M25.1: tablica prve instalacije na Windowsu (instalacija.yml → tests/instalacija_windows.ps1).
+"""M25.1 / M25.2: tablica prve instalacije na Windowsu (instalacija.yml → tests/instalacija_windows.ps1).
 
   python tests/instalacija.py sazetak MAPA                 JSON-i poslova → tablica (+ redak INSTALACIJA_PAKET za uvoz)
   python tests/instalacija.py uvoz LOG --izlaz REZ.json    log posla `sazetak` (ili paket) → jedan JSON svih scenarija
   python tests/instalacija.py tablica REZ.json             tablica iz spremljenog rezultata
+  `sazetak --trazi-sve` izlazi s 1 kad neki scenarij ne radi (M25.2: CI crven kad Marko ne bi mogao instalirati)
 
 Svaki scenarij (Python s python.org kakav Marko može imati) ima korake: python (instalacija Pythona),
 instaliraj (INSTALIRAJ.bat), doctor (doctor.py iz instalirane kopije), whisper i parakeet (dimni test na klip2.mp4).
@@ -18,7 +19,7 @@ from pathlib import Path
 
 OZNAKA = "INSTALACIJA_PAKET"
 # redoslijed scenarija u tablici
-REDOSLIJED = ["3.11", "3.12", "3.13", "3.14", "3.15", "3.15+3.12", "upravitelj"]
+REDOSLIJED = ["3.11", "3.12", "3.13", "3.14", "3.15", "3.15+3.12", "upravitelj", "nema"]
 # klip2.mp4: „Drugi korak, skinite filter i operite ga mlakom vodom. To je to, vidimo se u Sunčanom putu!” (16 riječi)
 MIN_RIJECI = 5
 
@@ -117,6 +118,28 @@ def ne_ide(r):
     return [k for k, v in (r.get("paketi") or {}).items() if v != "da"]
 
 
+def _podrzani():
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "shofe-montaza" / "scripts"))
+    import python_izbor
+    return python_izbor.PODRZANI
+
+
+def novi_podrzani(rez):
+    """Verzije `pythona` s PATH-a koje Shofe još ne podržava, a pip za njih nađe sve pakete."""
+    out = set()
+    for r in rez:
+        v = ".".join((r.get("python_pathu") or "").split(".")[:2])
+        if v and r.get("paketi") and not ne_ide(r) and tuple(map(int, v.split("."))) not in _podrzani():
+            out.add(v)
+    return sorted(out)
+
+
+def ne_rade(rez):
+    """Scenariji koji ne rade ili kojima nedostaje rezultat (posao pao prije JSON-a)."""
+    po = {r.get("scenarij"): r for r in rez}
+    return [s for s in REDOSLIJED if s not in po or ishod(po[s]) != "radi"]
+
+
 def redak(r):
     ins, doc, w, p = (korak(r, x) for x in ("instaliraj", "doctor", "whisper", "parakeet"))
     pip = (pip_greske(r) or [""])[0]
@@ -174,6 +197,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("sazetak")
     p.add_argument("mapa")
+    p.add_argument("--trazi-sve", action="store_true", help="izlazni kod 1 kad neki scenarij ne radi ili nedostaje")
     p = sub.add_parser("uvoz")
     p.add_argument("izvor")
     p.add_argument("--izlaz", required=True)
@@ -185,6 +209,12 @@ def main(argv=None):
         print(f"## Prva instalacija na Windowsu ({len(rez)} scenarija)\n")
         print(tablica(rez))
         print(f"\n{OZNAKA} {paket(rez)}", file=sys.stderr)
+        for v in novi_podrzani(rez):
+            print(f"::notice::Python {v} sada ima kotače za sve pakete: dodaj ga u PODRZANI (python_izbor.py, install.ps1)")
+        lose = ne_rade(rez)
+        if a.trazi_sve and lose:
+            print(f"::error::prva instalacija ne radi: {', '.join(lose)}")
+            sys.exit(1)
     elif a.cmd == "uvoz":
         rez = sorted(uvoz(a.izvor), key=_kljuc)
         Path(a.izlaz).parent.mkdir(parents=True, exist_ok=True)

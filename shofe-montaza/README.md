@@ -12,9 +12,9 @@ Sve radi na tvom računalu: transkripcija je besplatna i bez interneta (nakon pr
 
 Treba ti Claude desktop s plaćenim planom (Pro je dovoljan) i Code dio aplikacije.
 
-**Python 3.15 zasad ne radi** (jedan paket za transkripciju, onnxruntime, još nema verziju za 3.15). Shofe radi s Pythonom 3.11–3.14. Ako si Python instalirao s python.org nakon 9. listopada 2026., vjerojatno imaš 3.15 — instalacija tada završi crvenim „Nešto nedostaje” i ponovno pokretanje ne pomaže. Uskoro će INSTALIRAJ.bat sam uzeti podržanu verziju. Dotad: deinstaliraj Python 3.15 (Postavke → Aplikacije), instaliraj Python 3.14 s python.org (stari „Windows installer (64-bit)”, kvačica „Add python.exe to PATH”) i opet pokreni INSTALIRAJ.bat.
+**Koji Python?** Ne moraš birati. Shofe radi s Pythonom 3.11–3.14, a INSTALIRAJ.bat sam nađe takav ili instalira 3.14 (0.99.80). Ako već imaš Python 3.15 (python.org ga nudi od listopada 2026.), može ostati: jedan paket za transkripciju za njega još ne postoji, pa Shofe uz njega dobije svoj 3.14 i sam ga koristi. Ako ti je instalacija prije završavala crvenim „Nešto nedostaje”, samo opet pokreni novi INSTALIRAJ.bat.
 
-**Nova verzija Shofea:** raspakiraj novu mapu i opet dvoklik na **INSTALIRAJ.bat** — prepisat će stari skill i nadograditi pakete. Koju verziju imaš piše u prvom retku provjere (ili reci Claudeu „koja je verzija Shofea"). Ako na kraju instalacije piše crveno „Nešto nedostaje", zatvori prozor i pokreni INSTALIRAJ.bat još jednom.
+**Nova verzija Shofea:** raspakiraj novu mapu i opet dvoklik na **INSTALIRAJ.bat** — prepisat će stari skill i nadograditi pakete. Koju verziju imaš piše u prvom retku provjere (ili reci Claudeu „koja je verzija Shofea"). Ako na kraju instalacije piše crveno „Nešto nedostaje", zatvori prozor i pokreni INSTALIRAJ.bat još jednom. Ako opet piše isto, slikaj prozor i pošalji sliku Claudeu.
 
 ## Korištenje
 

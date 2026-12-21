@@ -7,7 +7,8 @@ description: Shofe Video Editor - edits raw talking-head phone clips into finish
 
 You film, Claude edits. Everything runs locally with Python + ffmpeg; transcription is free and offline (faster-whisper).
 Talk to the user in Croatian. Scripts live in `scripts/` next to this file (the skill's base directory, called `<skill>` below).
-On Windows use forward slashes and quote every path: `python "<skill>/scripts/render.py" "C:/Users/.../shofe_projekt"`. If `python` is not found, try `py -3`.
+On Windows use forward slashes and quote every path: `python "<skill>/scripts/render.py" "C:/Users/.../shofe_projekt"`.
+**Which Python** (M25.2): Shofe's packages live in one specific Python (64-bit 3.11–3.14; 3.15 has no onnxruntime yet). `install.ps1` picks or installs it and writes its full path to `<skill>/python.txt`. Read that file once per session: if `python` in your shell is not that interpreter (or is missing), use the path from the file instead of `python` in every command: `"C:/Users/.../python.exe" "<skill>/scripts/render.py" …`. Scripts started with another Python re-run themselves with the recorded one, so plain `python` also works when it exists. No `python.txt` and no working `python`, or doctor says `[!!] python: … nema sve pakete`: run `powershell -NoProfile -ExecutionPolicy Bypass -File "<skill>/install.ps1"` (finds or installs a supported Python next to the existing one, then all packages; `doctor.py --popravi` does the same). Never pip-install packages into an unsupported Python and never ask the user to uninstall theirs.
 
 ## First edit of a video
 

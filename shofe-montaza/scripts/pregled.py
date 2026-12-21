@@ -18,6 +18,7 @@ import sys
 import webbrowser
 from pathlib import Path
 
+import python_izbor  # noqa: F401  (prvo: zapisani Python, M25.2)
 import numpy as np
 
 from common import die, load_json, version

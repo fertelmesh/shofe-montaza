@@ -1,7 +1,8 @@
 """Provjera i popravak okruženja.
 
   python doctor.py            provjeri sve
-  python doctor.py --popravi  instaliraj što nedostaje (ffmpeg preko wingeta, Python pakete iz requirements.txt)
+  python doctor.py --popravi  instaliraj što nedostaje (ffmpeg preko wingeta, Python pakete iz requirements.txt;
+                              na Windowsu s nepodržanim Pythonom, npr. 3.15: install.ps1, koji uzme podržani)
   python doctor.py --verzija  samo ispiši verziju Shofea
   python doctor.py --brzina [snimka ili projekt] [--model small] [--uzorak 120]
                               izmjeri koliko brzo ovo računalo radi kartu videa i procijeni epizodu od 60 min
@@ -12,11 +13,13 @@
                               (priprema; montaža ga još ne koristi)
 """
 import argparse
+import importlib
 import os
 import subprocess
 import sys
 
-from common import FONTS_DIR, REQUIREMENTS, STYLES_DIR, find_tool, ffmpeg_major, version
+import python_izbor
+from common import FONTS_DIR, REQUIREMENTS, SKILL_DIR, STYLES_DIR, find_tool, ffmpeg_major, version
 
 OK, BAD = "[OK]", "[!!]"
 PREUZIMANJA = ("poluglas", "canary")
@@ -105,6 +108,31 @@ def check_pillow():
         return False, "Pillow nije instaliran (treba za naslovne sličice)"
 
 
+def check_python(paketi):
+    """M25.2: nepodržani Python je greška samo kad paketi stvarno ne rade (novi Python jednom dobije sve pakete)."""
+    v = sys.version.split()[0]
+    if python_izbor.podrzan():
+        return True, f"Python {v}"
+    if paketi:
+        return True, f"Python {v} (nije među provjerenima {python_izbor.raspon()}, ali paketi rade)"
+    return False, (f"Python {v} nema sve pakete za transkripciju — Shofe radi s 64-bitnim Pythonom "
+                   f"{python_izbor.raspon()}; ovaj može ostati, Shofe uz njega treba svoj")
+
+
+def stanje_modula(ime):
+    """stanje() modula koji pri uvozu traži numpy: kad paketi nedostaju, redak umjesto tracebacka."""
+    try:
+        return importlib.import_module(ime).stanje()
+    except ImportError as ex:
+        return False, f"provjera čeka Python pakete (nema: {ex.name or ex})"
+
+
+def pokreni_install():
+    """install.ps1 iz instalirane kopije: nađe ili instalira podržani Python i u njega sve pakete. → izlazni kod."""
+    return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                           str(SKILL_DIR / "install.ps1")]).returncode
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--popravi", action="store_true")
@@ -130,11 +158,12 @@ def main():
             sys.exit(1)
         return
 
+    whisper, sherpa = check_whisper(), check_sherpa()
     checks = {
-        "python": (sys.version_info >= (3, 9), f"Python {sys.version.split()[0]}"),
+        "python": check_python(whisper[0] and sherpa[0]),
         "ffmpeg": check_ffmpeg(),
-        "whisper": check_whisper(),
-        "govornici": check_sherpa(),
+        "whisper": whisper,
+        "govornici": sherpa,
         "lica": check_opencv(),
         "slike": check_pillow(),
         "fontovi": (len(list(FONTS_DIR.glob("*.ttf"))) >= 3, f"{len(list(FONTS_DIR.glob('*.ttf')))} fontova"),
@@ -149,18 +178,22 @@ def main():
     pk_ok, pk_msg = check_onnx_asr()
     print(f"{OK if pk_ok else '[--]'} parakeet: {pk_msg}")
     # model za izdvajanje osobe (tekst iza osobe): skine se sam pri prvom efektu
-    import osoba
-    o_ok, o_msg = osoba.stanje()
+    o_ok, o_msg = stanje_modula("osoba")
     print(f"{OK if o_ok else '[--]'} osoba: {o_msg}")
     # veliki model poluglasa (M17.2d2d): samo po želji, mali model radi i bez njega
-    import poluglas_bert
-    pb_ok, pb_msg = poluglas_bert.stanje()
+    pb_ok, pb_msg = stanje_modula("poluglas_bert")
     print(f"{OK if pb_ok else '[--]'} poluglas: {pb_msg}")
     # Canary-1B-v2 int8 (M21.2c1): treći slušatelj za titl iz auta, samo po želji
-    import canary
-    c_ok, c_msg = canary.stanje()
+    c_ok, c_msg = stanje_modula("canary")
     print(f"{OK if c_ok else '[--]'} canary: {c_msg}")
 
+    if a.popravi and not checks["python"][0]:
+        # pip u ovaj Python ne može instalirati sve pakete, koliko god puta pokušao
+        if os.name == "nt":
+            print("\nTražim podržani Python i instaliram pakete u njega (install.ps1)...")
+            sys.exit(pokreni_install())
+        print(f"\nInstaliraj Python {python_izbor.raspon()} i pokreni doctor.py --popravi njime.")
+        sys.exit(1)
     if a.popravi:
         if not (checks["whisper"][0] and checks["govornici"][0] and checks["lica"][0] and checks["slike"][0]
                 and pk_ok):
@@ -173,10 +206,16 @@ def main():
             except grafika.Greska as ex:
                 print(f"HyperFrames nije instaliran: {ex}")
         if not o_ok:
+            importlib.invalidate_caches()       # numpy je možda upravo instaliran
             try:
-                print(f"\nModel osobe: {osoba.ensure_model()}")
-            except osoba.Greska as ex:
-                print(f"Model osobe nije skinut: {ex}")
+                import osoba
+            except ImportError:
+                print("\nModel osobe nije skinut: Python paketi još nedostaju.")
+            else:
+                try:
+                    print(f"\nModel osobe: {osoba.ensure_model()}")
+                except osoba.Greska as ex:
+                    print(f"Model osobe nije skinut: {ex}")
         if not checks["ffmpeg"][0]:
             if os.name == "nt":
                 print("\nInstaliram ffmpeg preko wingeta...")
@@ -190,6 +229,11 @@ def main():
         sys.exit(subprocess.run([sys.executable, __file__]).returncode)
 
     bad = [k for k, (ok, _) in checks.items() if not ok]
+    if "python" in bad:
+        kako = ("Pokreni: python doctor.py --popravi (ili opet INSTALIRAJ.bat) — Shofe sam nađe ili instalira "
+                "podržani Python." if os.name == "nt" else f"Instaliraj Python {python_izbor.raspon()}.")
+        print(f"\nNedostaje: {', '.join(bad)}. {kako}")
+        sys.exit(1)
     if bad:
         print(f"\nNedostaje: {', '.join(bad)}. Pokreni: python doctor.py --popravi")
         sys.exit(1)
