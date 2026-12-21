@@ -1,0 +1,18 @@
+Naredbi iz uputa: 175
+
+ps51 (PowerShell 5.1.26100.34029): drukčije nego bash 3 / 175
+    2  nestali navodnici unutar argumenta (JSON, HTML)
+       upute/grafika.md: efekti.py projekt dodaj grafika 0:12-0:15 --html grafika/cijena.html [--varijable '{"broj": "200", "jedinica":
+         bash → ['projekt', 'dodaj', 'grafika', '0:12-0:15', '--html', 'grafika/cijena.html', '--varijable', '{"broj": "200", "jedinica": "eura"}']
+         ps51 → ['projekt', 'dodaj', 'grafika', '0:12-0:15', '--html', 'grafika/cijena.html', '--varijable', '{broj: 200, jedinica: eura}']
+       upute/osoba.md: efekti.py dodaj recenica 0:01-0:04 --varijable '{"tekst": "…", "polozaj": "gore"}' --iza
+         bash → ['dodaj', 'recenica', '0:01-0:04', '--varijable', '{"tekst": "x", "polozaj": "gore"}', '--iza']
+         ps51 → ['dodaj', 'recenica', '0:01-0:04', '--varijable', '{tekst: x, polozaj: gore}', '--iza']
+    1  drugo
+       upute/grafika.md: efekti.py projekt dodaj brojac 0:12-0:15 --varijable '{"broj": "350", "jedinica": "eura", "opis": "uštede godi
+         bash → ['projekt', 'dodaj', 'brojac', '0:12-0:15', '--varijable', '{"broj": "350", "jedinica": "eura", "opis": "uštede godišnje"}']
+         ps51 → ['projekt', 'dodaj', 'brojac', '0:12-0:15', '--varijable', '{broj: 350, jedinica: eura, opis: uštede', 'godišnje}']
+
+ps7 (PowerShell 7.6.11): drukčije nego bash 0 / 175
+
+(GitHub Actions windows-latest, run 50912520701, 2026-12-21; shofe 0.99.89; Python 3.12)

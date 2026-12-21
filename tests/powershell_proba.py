@@ -69,6 +69,33 @@ def naredbe():
     return out
 
 
+# Argumenti kakve Claude sam napiše (citat iz transkripta, poruka korisniku, prazan argument iz uputa) — nisu
+# doslovno u uputama, ali oblik jest (`--od "…"`, `naredbe.py gotovo N3 "…"`, `--potpis ""`, `--serija ""`).
+DODATNO = [
+    ("upute/naredbe.md", 'uredi.py shofe_projekt makni --od "Prvo, koliko košta" --do "tristo eura."'),
+    ("upute/naredbe.md", 'uredi.py shofe_projekt makni --od "kaže „eee” pa" --do "kraj."'),
+    ("upute/stranica.md", 'naredbe.py gotovo N3 "Izrezao sam „eee” i pauze; nova verzija je reel_v2.mp4."'),
+    ("upute/ispravci.md", 'titlovi.py shofe_projekt --hook "“Klima u 2 koraka”"'),
+    ("upute/objava.md", 'objava.py serija "SF klima" --potpis ""'),
+    ("upute/objava.md", 'objava.py shofe_projekt --serija ""'),
+    ("upute/objava.md", 'objava.py serija "SF klima" --hashtagovi "#sfklima,#kutina"'),
+    ("upute/naredbe.md", 'uredi.py shofe_projekt trazi "200 $ mjesečno"'),
+    ("upute/naredbe.md", 'uredi.py shofe_projekt trazi "Marko\'s reel"'),
+    ("upute/uvoz.md", 'prepare.py "C:/Users/Marko/Videos/Reel (1)/klip 1.mp4" --out "C:/Users/Marko/Videos/Reel (1)/shofe_projekt"'),
+    ("upute/grafika.md", 'efekti.py projekt dodaj brojac 0:12-0:15 --na "350 eura"'),
+]
+
+
+def dodatno():
+    out = []
+    for dat, t in DODATNO:
+        pm = POCETAK.match(t)
+        args = t[pm.end():].strip()
+        out.append({"datoteka": dat, "naredba": t, "skripta": pm.group(2), "argumenti": args,
+                    "posix": shlex.split(args), "dodatno": True})
+    return out
+
+
 def _ps(exe, py, odjek, args, izlaz):
     cmd = f"& '{py}' '{odjek}' {args}"
     enc = base64.b64encode(cmd.encode("utf-16-le")).decode()
@@ -104,7 +131,7 @@ def mjeri():
                 v = subprocess.run([exe, "-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"],
                                    capture_output=True, text=True).stdout.strip()
                 out["ljuske"][ime] = {"exe": exe, "verzija": v}
-        for n in naredbe():
+        for n in naredbe() + dodatno():
             red = dict(n)
             for ime, exe in ljuske:
                 if exe:
@@ -114,9 +141,10 @@ def mjeri():
 
 
 def sazetak(d):
-    redovi = [f"Naredbi iz uputa: {len(d['naredbe'])}"]
+    upute = [n for n in d["naredbe"] if not n.get("dodatno")]
+    redovi = [f"Naredbi iz uputa: {len(upute)}"]
     for ime, lj in d["ljuske"].items():
-        krive = [n for n in d["naredbe"] if n.get(ime) != n["posix"]]
+        krive = [n for n in upute if n.get(ime) != n["posix"]]
         po = {}
         for n in krive:
             po.setdefault(razlog(n["posix"], n.get(ime)), []).append(n)
@@ -127,6 +155,14 @@ def sazetak(d):
                 redovi.append(f"       {n['datoteka']}: {n['naredba'][:110]}")
                 redovi.append(f"         bash → {n['posix']}")
                 redovi.append(f"         {ime} → {n.get(ime)}")
+    dod = [n for n in d["naredbe"] if n.get("dodatno")]
+    if dod:
+        redovi.append(f"\nArgumenti kakve Claude sam napiše: {len(dod)}")
+        for n in dod:
+            redovi.append(f"  {n['naredba']}\n         bash → {n['posix']}")
+            for ime in d["ljuske"]:
+                ok = "isto" if n.get(ime) == n["posix"] else n.get(ime)
+                redovi.append(f"         {ime} → {ok}")
     return "\n".join(redovi)
 
 
@@ -135,6 +171,8 @@ def main(argv):
         for n in naredbe():
             print(f"{n['datoteka']}: {n['naredba']}\n    → {n['posix']}")
         print(len(naredbe()))
+        for n in dodatno():
+            print(f"(dodatno) {n['naredba']}\n    → {n['posix']}")
     elif argv[0] == "mjeri":
         d = mjeri()
         if "--out" in argv:
