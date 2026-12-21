@@ -3232,3 +3232,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Nije mjereno: pravi laptop i Windows 10 / 11 kućno izdanje.
 - **Za Marka:** issue #327. Jedan reel iz auta i tri kratka odgovora; stari pregledi su ondje poredani po važnosti.
 - PR #328. Sljedeće: M25.4c (plan M26).
+
+## 2026-12-21 14:10 — M25.4c Plan M26 i M26.1: Claude prepoznaje Shofe po cijelom opisu, a u dugom razgovoru zna kako dalje (0.99.85)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #328 prethodnog kruga već spojen; nema otvorenog PR-a agenta (#36 je Markov). Issues #7–#327 bez Markova odgovora.
+- **Nađeno:** upute po kojima Claude radi (`SKILL.md`) narasle su na 97 000 tokena. Kad se dugačak razgovor sažme, Claude Code zadrži samo prvih 5000, a to je kraj usred prvog koraka od deset. Opis po kojem Claude prepozna da treba uzeti Shofe bio je odrezan prije podcasta, efekata i stranice.
+- **Odluka: M26 = skratiti i podijeliti upute** (ODLUKE.md, ROADMAP M26.2–M26.4).
+- **Proizvod 0.99.85:** opis 5428 → 984 znaka; na početku SKILL.md redoslijed svih koraka i uputa da se korak ponovno pročita ako ga više nema u razgovoru. README: `/shofe-montaza` ako Claude ne krene sam.
+- **Rezultat:** od 48 zahtjeva za Shofe prepoznato 41 i 42 (stari opis) → 47 i 48 (novi), krivo nijednom od 12. Zahtjeve je pisao agent i novi je opis jednom dopunjen po njima; prva inačica imala je 44 i 48. Ponašanje nakon pravog sažimanja nije isprobano, ide u M26.3.
+- Testovi: `tests/test_opis_skilla_m26_1.py`, alat `tests/okidaci.py`. CI Linux + Windows: u PR-u.
+- Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
+- PR #PR. Sljedeće: M26.2a (poglavlja iz SKILL.md u zasebne datoteke).

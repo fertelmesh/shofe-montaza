@@ -2,6 +2,44 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-21 — M25.4c / M26.1: plan M26 = upute koje Claude stvarno može držati; opis skilla 5428 → 984 znaka (0.99.85)
+- **Pitanje:** što je nakon M25 najveća rupa koju se može zatvoriti bez Marka?
+- **„Gotovo kad” nakon M25** (gdje se ništa nije promijenilo, vrijedi tablica M24.4b, 2026-12-20):
+
+| Dio | Stanje bez Marka | Što fali |
+|---|---|---|
+| 1 Uvoz · 5 Efekti · 6 Podcast · 8 Tekstovi · 10 DaVinci | izmjereno, bez nove poluge | Markove snimke i pregled |
+| 2 Analiza | karta 60 min ≤ 20 min; govornik u buci 81 % (blokirano M18.4b1c) | snimka iz auta s gostom |
+| 3 Naredbe | 556 / 564; pokušaji 50 / 50 | Markov reel |
+| 4 Titl | tišina 1,8–1,9 / min; reel iz auta 3,3–3,7 / min (demo M25: 6 na 60 s, cilj ≤ 2) | ostatak ne čuje nijedan motor; Markov glas i rječnik |
+| 7 Isječci | 5 / 10 kod agenata | Markov ukus |
+| Instalacija | svih 8 scenarija na Windowsu radi, prvi reel gotov | pravi laptop |
+| **Upute Claudeu (SKILL.md)** | **nikad izmjereno** | **→ M26** |
+
+- **Mjerenje SKILL.md (0.99.84):**
+
+| | Shofe | granica / preporuka |
+|---|---|---|
+| tijelo | 97 426 tokena (broj koji javi Claude Codeov Read), 549 redaka, najdulji redak 30 922 znaka | < 500 redaka |
+| nakon sažimanja razgovora ostaje | prvih 5000 tokena ≈ 12 000 znakova: kraj usred koraka 1 „Check setup”; koraci 2–10 i sve naredbe nestanu | 5000 tokena po skillu |
+| opis | 5428 znakova | 1024 (Skills API), 1536 u popisu (Claude Code) |
+| opis koji pročita YAML | 1591 znak: `"uvijek dodaj #sfklima"` nije u navodnicima, pa je sve iza ` #` komentar | cijeli opis |
+
+  Zašto je to važno: svako „montiraj ovo” prvo potroši ~97 000 tokena (gotovo pola prozora od 200 000), a dugačak posao (epizoda) najlakše dođe do sažimanja. Dosadašnja mjerenja s agentima to nisu vidjela, jer je svaki dobio kratak zadatak u novom razgovoru ili samo isječak uputa.
+- **M26.1, opis:** jedan opis u navodnicima, 984 znaka, po jedna riječ za svaku skupinu mogućnosti umjesto ~250 primjera. `tests/okidaci.py`: 60 zahtjeva (48 za Shofe, 12 za druge skillove ili nijedan), popis od 9 skillova, odluka samo iz opisa:
+
+| | Haiku | Opus | krivo uzet |
+|---|---|---|---|
+| stari opis (kako ga popis odreže) | 41 / 48 | 42 / 48 | 0 / 12 |
+| novi, prva inačica | 44 / 48 | 48 / 48 | 0 / 12 |
+| novi, konačni | 47 / 48 | 48 / 48 | 0 / 12 |
+
+  **Ograničenja:** konačni opis dopunjen je nakon što su se vidjeli promašaji prve inačice na istim zahtjevima, pa je zadnji redak malo prejak; pošteno poboljšanje je drugi redak. Zahtjeve je napisao agent, ne Marko. Po jedan agent po modelu i opisu, svi zahtjevi odjednom. Agenti u ovom repozitoriju imaju u kontekstu i CLAUDE.md, koji Shofe spominje.
+- **M26.1, početak SKILL.md:** redoslijed 10 koraka i uputa „ako korak više ne vidiš, pročitaj ga ponovno” stoje u prvih 5000 tokena. Privremena zaštita dok M26.2 ne skrati datoteku; pravo sažimanje nije isprobano (M26.3).
+- **Alternative za M26:** (a) dalje na titlu ili govorniku: obje poluge iscrpljene bez pravog zvuka; (b) više skillova umjesto jednoga (reel, podcast, isječci, efekti): svaki bi trošio mjesto u popisu, a skripte i pravila su zajednički, pa datoteke na zahtjev daju isto uz jedno ime; (c) samo podići granicu (`skillListingMaxDescChars`): to je postavka na Markovu računalu i ne rješava ni YAML ni sažimanje; (d) čekati Marka: CLAUDE.md to ne dopušta.
+- **Rizik M26.2:** svaka rečenica u SKILL.md nastala je iz nekog mjerenja; zato se najprije seli doslovno (M26.2a), krati posebno (M26.2b) i mjeri prije i poslije (M26.3).
+- **Nove ovisnosti:** nema. Izvori: https://code.claude.com/docs/en/skills (sažimanje: prvih 5000 tokena; opis odrezan na 1536 znakova; < 500 redaka), https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices (opis ≤ 1024 znaka, datoteke jednu razinu duboko, sadržaj na vrhu dugih datoteka).
+
 ## 2026-12-21 — M25.4b: demo M25 je Shofeov izlaz sa svježeg Windowsa, a stari pregledi idu u jedan popis
 - **Odluka:** demo ne montira ništa sam: `prvo_pokretanje.yml` ispiše gotov `reel_v2.mp4` (540×960) u log, a `make_demo_m25.py` ga pusti cijelog uz karticu s vremenima. Vremena su s GitHubova računala i to na kartici piše.
 - **Claudeov korak 7 u CI-ju:** Claudea ondje nema, pa su odluke (hook, naglasi, 7 ispravaka) spremljene u `tests/fixtures/demo_m25/claude.json`. Napisane su iz transkripta runa 50748503830, prije nego što je agent vidio referencu. Nakon runa 50777957795, kad je referenca već bila vidljiva, dodan je samo drugi zapis istog mjesta („s nožnjaka” / „s nožnog paru”, whisper na drugom procesoru); odluka „snažne kave” je od prije. Četiri previda (subtropska, liješnjake, orašnjaste, prikrivenih) nisu naknadno ispravljena, nego ih demo pokazuje.
