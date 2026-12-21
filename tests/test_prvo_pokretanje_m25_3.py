@@ -32,6 +32,12 @@ class HF(http.server.BaseHTTPRequestHandler):
         s = self.server
         rng = self.headers.get("Range")
         s.pozivi.append((self.path, rng))
+        if s.odbij and s.odbij[0][0] in self.path:      # HTTP 429 s ovim zaglavljem
+            self.send_response(429)
+            for k, v in s.odbij.pop(0)[1].items():
+                self.send_header(k, v)
+            self.end_headers()
+            return
         if self.path.startswith("/api/models/"):
             if "/revision/nema" in self.path:
                 self.send_response(404)
@@ -69,6 +75,7 @@ class HF(http.server.BaseHTTPRequestHandler):
 def hf(monkeypatch):
     s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), HF)
     s.pozivi, s.prekini, s.range, s.api, s.suma = [], [], True, None, None
+    s.odbij = []
     threading.Thread(target=s.serve_forever, daemon=True).start()
     s.url = f"http://127.0.0.1:{s.server_address[1]}"
     monkeypatch.setenv("HF_ENDPOINT", s.url)
@@ -105,6 +112,18 @@ def test_prekid_veze_nastavlja_u_istom_pokretanju(hf, tmp_path, poruke):
     assert (tmp_path / "model.bin").read_bytes() == MODEL
     assert [r for x, r in hf.pozivi if x.startswith("/cdn/")] == [None, "bytes=1048576-", "bytes=2097152-"]
     assert sum("Veza je pukla" in x for x in p) == 2
+
+
+def test_429_ceka_koliko_huggingface_trazi(hf, tmp_path, poruke):
+    """Previše zahtjeva s iste adrese (CI 21. 12. 2026.): čeka se koliko piše u zaglavlju, a ne odustaje za 9 s."""
+    p, ispis = poruke
+    cekao = []
+    hf.odbij = [("/api/", {"RateLimit": '"api";r=0;t=55'}), ("/api/", {"Retry-After": "7"}),
+                ("/resolve/", {"RateLimit": '"resolvers";r=0;t=9000'}), ("/resolve/", {})]
+    skidanje.skini(REPO, None, tmp_path, ["model.bin"], ispis=ispis, spavaj=cekao.append)
+    assert (tmp_path / "model.bin").read_bytes() == MODEL
+    assert cekao == [56, 8, 301, 61]
+    assert sum("HTTP 429" in x for x in p) == 4 and not any("Veza je pukla" in x for x in p)
 
 
 def test_ubijen_proces_nastavlja_u_sljedecem(hf, tmp_path, poruke):

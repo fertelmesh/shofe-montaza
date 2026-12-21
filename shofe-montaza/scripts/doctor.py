@@ -3,6 +3,7 @@
   python doctor.py            provjeri sve
   python doctor.py --popravi  instaliraj što nedostaje (ffmpeg preko wingeta, Python pakete iz requirements.txt;
                               na Windowsu s nepodržanim Pythonom, npr. 3.15: install.ps1, koji uzme podržani)
+  Izlazni kod: 0 = sve radi, 1 = nešto nedostaje, 3 = Windows (Smart App Control) blokira dijelove (blokada.py)
   python doctor.py --verzija  samo ispiši verziju Shofea
   python doctor.py --brzina [snimka ili projekt] [--model small] [--uzorak 120]
                               izmjeri koliko brzo ovo računalo radi kartu videa i procijeni epizodu od 60 min
@@ -21,6 +22,7 @@ import os
 import subprocess
 import sys
 
+import blokada
 import python_izbor
 from common import FONTS_DIR, REQUIREMENTS, SKILL_DIR, STYLES_DIR, find_tool, ffmpeg_major, version
 
@@ -57,10 +59,25 @@ def preuzmi(sto, ispis=print):
     return 1
 
 
+BLOKIRANO = "Windows ga ne pušta (Smart App Control)"
+
+
+def nema_ili_blokiran(ime, ex, poruka):
+    """M25.4a: ImportError je i kad Windows blokira DLL paketa koji JEST instaliran."""
+    return False, f"{ime}: {BLOKIRANO}" if blokada.je_blokada(ex) else poruka
+
+
 def check_ffmpeg():
     p = find_tool("ffmpeg")
     if not p or not find_tool("ffprobe"):
         return False, "ffmpeg/ffprobe nije pronađen"
+    try:
+        return _check_ffmpeg(p)
+    except OSError as ex:
+        return nema_ili_blokiran("ffmpeg", ex, f"ffmpeg se ne da pokrenuti: {ex}")
+
+
+def _check_ffmpeg(p):
     out = subprocess.run([p, "-hide_banner", "-filters"], capture_output=True, text=True).stdout
     enc = subprocess.run([p, "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
     missing = [f for f in ("subtitles", "loudnorm", "sidechaincompress", "afftdn", "zscale") if f" {f} " not in out]
@@ -75,43 +92,46 @@ def check_whisper():
     try:
         import faster_whisper
         return True, f"faster-whisper {faster_whisper.__version__}"
-    except ImportError:
-        return False, "faster-whisper nije instaliran"
+    except (ImportError, OSError) as ex:
+        return nema_ili_blokiran("faster-whisper", ex, "faster-whisper nije instaliran")
 
 
 def check_sherpa():
     try:
         import sherpa_onnx
         return True, f"sherpa-onnx {getattr(sherpa_onnx, '__version__', '?')} (prepoznavanje govornika)"
-    except ImportError:
-        return False, "sherpa-onnx nije instaliran (treba za prepoznavanje govornika)"
+    except (ImportError, OSError) as ex:
+        return nema_ili_blokiran("sherpa-onnx", ex, "sherpa-onnx nije instaliran (treba za prepoznavanje govornika)")
 
 
 def check_onnx_asr():
     """Nije nužno: samo za `transcribe.py --motor parakeet` u punoj preciznosti (M7.5b4, pokus)."""
     try:
+        import numpy  # noqa: F401 — prije onnxruntimea: on bez numpyja ispiše cijeli traceback i proguta pravi razlog
         import onnx_asr  # noqa: F401
         from importlib.metadata import version as _v
         return True, f"onnx-asr {_v('onnx-asr')} (Parakeet fp32, pokus)"
-    except Exception:  # noqa: BLE001
-        return False, "onnx-asr nije instaliran (samo za pokus --motor parakeet) — whisper radi i bez toga"
+    except Exception as ex:  # noqa: BLE001
+        return nema_ili_blokiran("onnx-asr", ex, "onnx-asr nije instaliran (samo za pokus --motor parakeet) — whisper radi i bez toga")
 
 
 def check_opencv():
     try:
+        import numpy  # noqa: F401 — prije OpenCV-a: on bez numpyja ispiše „pip install numpy”
         import cv2
         ok = hasattr(cv2, "FaceDetectorYN")
         return ok, f"OpenCV {cv2.__version__} (lica: kadar prati govornika)" + ("" if ok else " — prestar, treba 4.8+")
-    except ImportError:
-        return False, "OpenCV nije instaliran (treba za kadar koji prati govornika)"
+    except (ImportError, OSError) as ex:
+        return nema_ili_blokiran("OpenCV", ex, "OpenCV nije instaliran (treba za kadar koji prati govornika)")
 
 
 def check_pillow():
     try:
         import PIL
+        import PIL.Image  # noqa: F401 — učita DLL; sam `import PIL` uspije i kad ga Windows blokira
         return True, f"Pillow {PIL.__version__} (naslovne sličice)"
-    except ImportError:
-        return False, "Pillow nije instaliran (treba za naslovne sličice)"
+    except (ImportError, OSError) as ex:
+        return nema_ili_blokiran("Pillow", ex, "Pillow nije instaliran (treba za naslovne sličice)")
 
 
 def check_python(paketi):
@@ -129,7 +149,9 @@ def stanje_modula(ime):
     """stanje() modula koji pri uvozu traži numpy: kad paketi nedostaju, redak umjesto tracebacka."""
     try:
         return importlib.import_module(ime).stanje()
-    except ImportError as ex:
+    except (ImportError, OSError) as ex:
+        if blokada.je_blokada(ex):
+            return False, f"provjera ne može: Python pakete {BLOKIRANO.replace('ga ', '')}"
         return False, f"provjera čeka Python pakete (nema: {ex.name or ex})"
 
 
@@ -166,7 +188,8 @@ def main():
 
     whisper, sherpa = check_whisper(), check_sherpa()
     checks = {
-        "python": check_python(whisper[0] and sherpa[0]),
+        # blokiran paket je instaliran: verzija Pythona nije razlog
+        "python": check_python((whisper[0] or BLOKIRANO in whisper[1]) and (sherpa[0] or BLOKIRANO in sherpa[1])),
         "ffmpeg": check_ffmpeg(),
         "whisper": whisper,
         "govornici": sherpa,
@@ -179,7 +202,10 @@ def main():
         print(f"{OK if ok else BAD} {k}: {msg}")
     # HTML grafika (HyperFrames + Node.js) nije nužna za montažu: bez nje video izađe bez grafike
     import grafika
-    g_ok, g_msg = grafika.stanje()
+    try:
+        g_ok, g_msg = grafika.stanje()
+    except OSError as ex:
+        g_ok, g_msg = nema_ili_blokiran("grafika", ex, f"provjera nije uspjela: {ex}")
     print(f"{OK if g_ok else '[--]'} grafika: {g_msg}" + ("" if g_ok else " — montaža radi i bez toga"))
     pk_ok, pk_msg = check_onnx_asr()
     print(f"{OK if pk_ok else '[--]'} parakeet: {pk_msg}")
@@ -195,6 +221,16 @@ def main():
     # Canary-1B-v2 int8 (M21.2c1): treći slušatelj za titl iz auta, samo po želji
     c_ok, c_msg = stanje_modula("canary")
     print(f"{OK if c_ok else '[--]'} canary: {c_msg}")
+
+    # M25.4a: Smart App Control. Uključen, ali ništa nije blokirao → samo napomena; blokirao → jedina pomoć je odluka
+    # korisnika, pa ni --popravi ne pokreće pip (instalirano je, samo se ne smije učitati)
+    sac = blokada.stanje()
+    if sac in ("uključen", "proba"):
+        print(f"[--] Smart App Control: {sac}" + (" — Windows zna blokirati nepotpisane dijelove Shofea" if sac == "uključen"
+                                                 else " (zasad ništa ne blokira, ali Windows ga može sam uključiti)"))
+    if any(BLOKIRANO in msg for _ok, msg in checks.values()):
+        print(f"\n{blokada.UPUTA}")
+        sys.exit(blokada.IZLAZ)
 
     if a.popravi and not checks["python"][0]:
         # pip u ovaj Python ne može instalirati sve pakete, koliko god puta pokušao

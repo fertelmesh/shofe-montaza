@@ -6,15 +6,27 @@ Sve radi na tvom računalu: transkripcija je besplatna i bez interneta (nakon pr
 
 ## Instalacija (Windows, jednom)
 
-1. Raspakiraj mapu bilo gdje.
-2. Dvoklik na **INSTALIRAJ.bat**. Instalira Python (ako ga nema), ffmpeg i transkripciju, i kopira skill u `%USERPROFILE%\.claude\skills\shofe-montaza`.
+**Jednim retkom (preporučeno):** Start → upiši `PowerShell` → otvori **Windows PowerShell**, zalijepi ovo i pritisni Enter:
+
+```
+irm https://raw.githubusercontent.com/fertelmesh/shofe-montaza/main/instaliraj.ps1 | iex
+```
+
+Skine najnoviji Shofe, instalira Python (ako ga nema), ffmpeg i transkripciju i kopira skill u `%USERPROFILE%\.claude\skills\shofe-montaza`. Traje nekoliko minuta. Kad na kraju piše zeleno „Gotovo”, zatvori i ponovno otvori Claude desktop.
+
+**Ili iz ZIP-a:**
+
+1. Skini [ZIP](https://github.com/fertelmesh/shofe-montaza/archive/refs/heads/main.zip). Desni klik na njega → **Svojstva** (Properties) → pri dnu označi **Deblokiraj** (Unblock) → U redu. Bez toga Windows zna zaustaviti INSTALIRAJ.bat jer je „s interneta”.
+2. Desni klik → **Izdvoji sve** (Extract All), pa u mapi `shofe-montaza` dvoklik na **INSTALIRAJ.bat**.
 3. Zatvori i ponovno otvori Claude desktop.
 
 Treba ti Claude desktop s plaćenim planom (Pro je dovoljan) i Code dio aplikacije.
 
 **Koji Python?** Ne moraš birati. Shofe radi s Pythonom 3.11–3.14, a INSTALIRAJ.bat sam nađe takav ili instalira 3.14 (0.99.80). Ako već imaš Python 3.15 (python.org ga nudi od listopada 2026.), može ostati: jedan paket za transkripciju za njega još ne postoji, pa Shofe uz njega dobije svoj 3.14 i sam ga koristi. Ako ti je instalacija prije završavala crvenim „Nešto nedostaje”, samo opet pokreni novi INSTALIRAJ.bat.
 
-**Nova verzija Shofea:** raspakiraj novu mapu i opet dvoklik na **INSTALIRAJ.bat** — prepisat će stari skill i nadograditi pakete. Koju verziju imaš piše u prvom retku provjere (ili reci Claudeu „koja je verzija Shofea"). Ako na kraju instalacije piše crveno „Nešto nedostaje", zatvori prozor i pokreni INSTALIRAJ.bat još jednom. Ako opet piše isto, slikaj prozor i pošalji sliku Claudeu.
+**Nova verzija Shofea:** isti redak u PowerShellu (ili novi ZIP i opet dvoklik na **INSTALIRAJ.bat**) — prepisat će stari skill i nadograditi pakete. Koju verziju imaš piše u prvom retku provjere (ili reci Claudeu „koja je verzija Shofea"). Ako na kraju instalacije piše crveno „Nešto nedostaje", zatvori prozor i pokreni instalaciju još jednom. Ako opet piše isto, slikaj prozor i pošalji sliku Claudeu.
+
+**Piše „Windows ga ne pušta (Smart App Control)”?** Na nekim računalima s Windowsom 11 uključena je zaštita Smart App Control: ne pušta programe bez digitalnog potpisa ako ih Microsoft ne poznaje. ffmpeg i većina dijelova za transkripciju nemaju potpis, pa ih zna zaustaviti (0.99.83 to prepozna i kaže; prije je pisalo da „nisu instalirani”). Pojedini program se ne može dopustiti, pa Shofe na takvom računalu radi tek kad tu zaštitu isključiš: Start → upiši `Windows Security` → App & browser control → Smart App Control settings → Off, pa opet pokreni instalaciju. To je tvoja odluka, jer zaštita prestaje raditi za cijelo računalo; antivirus (Microsoft Defender) ostaje. Ponovno se može uključiti samo na novijem, ažuriranom Windowsu 11.
 
 ## Korištenje
 

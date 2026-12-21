@@ -2,6 +2,27 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-21 — M25.4a: Smart App Control se prepozna i objasni, ne zaobilazi; instalacija jednim retkom umjesto preuzetog .bat-a (0.99.83)
+- **Problem (nađen dok sam provjeravao korake za „Pregled M25”):** (1) Smart App Control u Windowsu 11 provjerava svaki program i DLL: nepotpisan smije samo ako ga Microsoftov oblak poznaje, a pojedini program se ne može dopustiti. (2) Datoteke „s interneta” (ZIP iz preglednika) nose oznaku; .bat s tom oznakom Smart App Control blokira bez gumba „svejedno pokreni”, a bez njega se zna javiti upozorenje.
+- **Mjerenje (`sac.yml`, windows-latest, run 50742617203, Python 3.12.10 i 3.14.11):** pravilo iz Windowsova predloška SmartAppControl.xml, uključeno. Isti ishod za oba Pythona:
+
+| Dio | nepotpisanih datoteka | bez pravila | s pravilom |
+|---|---|---|---|
+| Python (python.org), Node.js | program potpisan | radi | radi |
+| numpy | 19 / 19 | radi | blokirano |
+| PyAV + ctranslate2 + tokenizers (whisper) | 28 / 28, 2 / 4, 1 / 1 | radi | blokirano |
+| sherpa-onnx (govornici) | 4 / 4 | radi | blokirano |
+| Pillow, OpenCV | 8 / 8, 2 / 2 | radi | blokirano (OpenCV zbog numpyja) |
+| onnxruntime | 0 / 3 | radi | ne radi (treba numpy) |
+| ffmpeg (Gyan) | 3 / 3 | radi | blokirano |
+| Chrome za HTML grafiku | 5 / 5 | radi | blokirano |
+
+  **Ograničenje:** kontrola (7-Zip, vrlo raširen nepotpisan program) također je blokirana, pa oblak ugleda na runneru očito ne odgovara. Tablica zato kaže što *može* biti blokirano, ne što će Marko vidjeti; raširene verzije paketa oblak može poznavati. Slučajevi s pravih računala postoje (Anki, MetaTrader, ST Edge AI — izvori). Ne znamo ni je li na Markovu laptopu Smart App Control uključen.
+- **Prije (0.99.82):** doctor.py uz pravilo pada tracebackom na ffmpegu, a za pakete bi javio „nije instaliran” → `--popravi` i ponovna instalacija u krug.
+- **Odluka:** `scripts/blokada.py` prepozna grešku 4551 po kodu ili po poruci koju za nju daje sam Windows (na hrvatskom Windowsu nije engleska); doctor.py kaže „Windows ga ne pušta”, ispiše što učiniti i izađe s 3, bez ponovne instalacije; install.ps1 to pročita. Isključivanje je Markova odluka i njegov klik — ni Shofe ni Claude ga ne diraju (SKILL.md), a uputa kaže što se time gubi i da povratak nije uvijek moguć. Instalacija: `irm …/instaliraj.ps1 | iex` (isti obrazac kao službeni instalater Claude Codea): nema oznake „s interneta”, nema raspakiravanja, isti redak je i nadogradnja. ZIP ostaje kao drugi put, s korakom „Deblokiraj”.
+- **Alternative:** (a) potpisati Shofeove datoteke — ne pomaže, blokirani su tuđi paketi, a certifikat se plaća; (b) potpisane inačice: onnxruntime ih ima, numpy, PyAV i ffmpeg nemaju; (c) GitHub izdanje s malim ZIP-om — i dalje nosi oznaku preglednika, a traži još jednu automatizaciju; (d) isključiti zaštitu iz skripte — ne: sigurnosna odluka nije Shofeova.
+- **Nove ovisnosti:** nema. Izvori: https://textslashplain.com/2026/04/28/smart-app-control/ (što blokira, popis nastavaka, ponovno uključivanje od 25H2), https://learn.microsoft.com/windows/apps/develop/smart-app-control/overview, https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/test-your-app-with-smart-app-control (vrijednosti u registru, događaj 3077), https://forums.ankiweb.net/t/anki-26-09-3-crashes-on-windows-11-smart-app-control-blocks-pyd-files/74155, https://www.mql5.com/en/forum/521343, https://code.claude.com/docs/en/setup.md (instalacija jednim retkom; Git nije nužan, bez njega Claude koristi PowerShell).
+
 ## 2026-12-21 — M25.3b: preduga riječ se prepisuje samo kad u tom dijelu ima govora za još riječi (0.99.82)
 - **Problem:** riječ dulja od 1,5 s ima dva uzroka: (a) whisper je u nju „progutao” ponovljeni početak (M10.1b) ili (b) samo ju je razvukao preko stanke. U slučaju (b) nema što biti skriveno, a prepisivanje kratkog dijela bez konteksta točnu riječ zamijeni krivom („Policijski” → „Politys 15”).
 - **Mjerenje (0.99.81, pokusaji.yml, runovi 50726391457, 50726393510, 50726395698, 50726398147; sjeme 11 / 23 / 37 / 51; 27 reelova u tišini i isti u buci auta 5 / 10 dB):** svaka zamjena ocijenjena brojem krivih riječi s novim riječima i sa starom na istom mjestu. 226 zamjena: 196 pomaže, 23 kvare, 7 isto. Višak govora = govor po VAD-u bez ruba − (0,16 s + 0,05 s po slovu, formula iz poluglas.py):

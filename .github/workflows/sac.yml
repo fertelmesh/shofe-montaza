@@ -1,0 +1,65 @@
+name: Smart App Control i Shofe (M25.4a)
+
+# Na novom Windowsu 11 zna biti uključen Smart App Control: ne pušta nepotpisane programe i DLL-ove koje Microsoftov
+# oblak ne poznaje, a tako su složeni ffmpeg i većina Python paketa. Runner nema Smart App Control (Windows Server),
+# ali ima isto pravilo kao predložak (SmartAppControl.xml, App Control for Business). Posao instalira Shofe kao Marko
+# (jedan redak, instaliraj.ps1), uključi to pravilo i pokrene svaki dio koji Shofe treba. Mjerenje: tests/sac_windows.ps1,
+# tablica u sažetku. Pada kad se pravilo ne da uključiti ili kad doctor.py / install.ps1 blokadu ne objasne.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/sac.yml
+      - tests/sac_windows.ps1
+      - instaliraj.ps1
+      - shofe-montaza/install.ps1
+      - shofe-montaza/scripts/blokada.py
+      - shofe-montaza/scripts/doctor.py
+
+concurrency:
+  group: sac-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.14"]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: ffmpeg (Gyan build, kao winget Gyan.FFmpeg)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "ffmpeg"
+          gh release download --repo GyanD/codexffmpeg --pattern "*-full_build.zip" --dir $dir
+          $zip = Get-ChildItem $dir -Filter "*-full_build.zip" | Select-Object -First 1
+          Expand-Archive $zip.FullName -DestinationPath $dir
+          $bin = Get-ChildItem $dir -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1
+          Add-Content $env:GITHUB_PATH $bin.DirectoryName
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # jedan redak iz README-a u Windows PowerShellu 5.1; na PR-u s grane PR-a
+      - name: irm …/instaliraj.ps1 | iex
+        shell: cmd
+        env:
+          SHOFE_GRANA: ${{ github.head_ref || github.ref_name }}
+        run: powershell -NoProfile -Command "irm https://raw.githubusercontent.com/${{ github.repository }}/%SHOFE_GRANA%/instaliraj.ps1 | iex; exit $LASTEXITCODE"
+      - name: Pravilo Smart App Controla i svaki dio Shofea
+        shell: pwsh
+        run: ./tests/sac_windows.ps1 -Izlaz "${{ runner.temp }}/sac-${{ matrix.python }}.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sac-${{ matrix.python }}
+          path: ${{ runner.temp }}/sac-${{ matrix.python }}.json
+          if-no-files-found: warn
