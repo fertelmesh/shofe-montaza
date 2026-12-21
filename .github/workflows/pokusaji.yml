@@ -86,6 +86,7 @@ on:
       - shofe-montaza/models/poluglas.npz
       - tests/make_pokusaji.py
       - tests/mjerenje_pokusaja.py
+      - tests/mjerenje_skrivenog.py
       - shofe-montaza/scripts/uredi.py
       - shofe-montaza/scripts/sadrzaj.py
       - tests/mjerenje_naredbi.py
@@ -178,6 +179,10 @@ jobs:
       - name: Tablica
         if: always()
         run: python tests/mjerenje_pokusaja.py tablica rad/* --json rad/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
+      # M25.3b: svaka zamjena preduge riječi — pomaže ili kvari (krive riječi prije / poslije)
+      - name: Preduge riječi (zamjene)
+        if: always()
+        run: python tests/mjerenje_skrivenog.py tablica rad/*/ | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Riječi iz rječnika (upit)
         if: always()
         run: python tests/mjerenje_upita.py rad rad/* --json rad/upit.json | tee -a "$GITHUB_STEP_SUMMARY"
@@ -204,6 +209,7 @@ jobs:
         run: |
           echo "## Buka auta $BUKA dB (DEMAND TCAR, isti reelovi)${U_STANKAMA:+, u dugim stankama još: $U_STANKAMA}" | tee -a "$GITHUB_STEP_SUMMARY"
           python tests/mjerenje_pokusaja.py tablica rad_buka/* --json rad_buka/tablica.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python tests/mjerenje_skrivenog.py tablica rad_buka/*/ | tee -a "$GITHUB_STEP_SUMMARY"
           python tests/mjerenje_ispravka.py pripremi rad_buka/*/ --izlaz titl_buka.json
           python tests/mjerenje_ispravka.py ocijeni titl_buka.json | tee -a "$GITHUB_STEP_SUMMARY"
           python tests/mjerenje_pokusaja.py izvoz rad_buka/* --izlaz rad_buka/paket.json.gz

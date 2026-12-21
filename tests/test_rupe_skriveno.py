@@ -22,6 +22,11 @@ OPCIJE = {"language": "hr", "word_timestamps": True, "vad_filter": True, "vad_pa
           "condition_on_previous_text": False, "initial_prompt": None, "beam_size": 5}
 
 
+def _bez_popisa(stat):
+    """Brojke popravka bez popisa odluka (M25.3b)."""
+    return {k: v for k, v in stat.items() if k != "popis"}
+
+
 def _w(w, s, e, p=0.9):
     return {"w": w, "s": s, "e": e, "p": p}
 
@@ -97,7 +102,7 @@ def test_bez_zamjene_nema_drugog_popravka():
     m = _Model([[("Izložba", 1.0, 15.0)]])
     words, *_, skr = transcribe.obradi_dio(_Lazni(m), AUDIO, "serijski", 1, OPCIJE, None, 0.0, GOVOR,
                                            popravak=True, skriveno=True)
-    assert len(m.pozivi) == 1 and skr == {"dugih": 1, "zamijenjeno": 0, "rijeci": 0}
+    assert len(m.pozivi) == 1 and _bez_popisa(skr) == {"dugih": 1, "zamijenjeno": 0, "rijeci": 0}
     assert [w["w"] for w in words] == [w["w"] for w in PRIJE]
 
 
@@ -143,7 +148,7 @@ def test_susjedne_duge_bez_dvostrukih_rijeci():
     out, stat = transcribe.popravi_skriveno(m, AUDIO, rijeci, OPCIJE, **TIHO)
     assert len(m.pozivi) == 1
     assert abs(m.pozivi[0][0] - (130.2 - 117.6 + 0.5)) < 0.05
-    assert stat == {"dugih": 2, "zamijenjeno": 2, "rijeci": 5}
+    assert _bez_popisa(stat) == {"dugih": 2, "zamijenjeno": 2, "rijeci": 5}
     assert [w["w"] for w in out] == ["minuta.", "Profesorica", "Pamela", "Ferguson", "sa", "sveučilišta", "u"]
 
 
@@ -190,4 +195,4 @@ def test_samo_u_dijelovima():
     m = _Model([[("c", 0.3, 0.6), ("d", 1.0, 1.4)]])
     out, st = transcribe.popravi_skriveno(m, np.zeros(6 * 16000, np.float32), rijeci, OPCIJE, samo=[(2.4, 6.0)],
                                           **TIHO)
-    assert st == {"dugih": 1, "zamijenjeno": 1, "rijeci": 2} and [w["w"] for w in out] == ["a", "b", "c", "d"]
+    assert _bez_popisa(st) == {"dugih": 1, "zamijenjeno": 1, "rijeci": 2} and [w["w"] for w in out] == ["a", "b", "c", "d"]
