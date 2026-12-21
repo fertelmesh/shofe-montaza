@@ -8,7 +8,7 @@ In this file: HTML graphics
 
 Cards, numbers, lists, a phone, anything animated that ffmpeg cannot draw: **you write it as HTML**, HyperFrames (HeyGen, Apache-2.0, local headless Chrome) renders just that part of the video frame by frame, and Shofe lays it back into the finished video. The rest of the video is untouched; the sound is only copied.
 
-- Setup once: `python "<skill>/scripts/grafika.py" provjera` → `[OK] HyperFrames 0.9.104, Node.js 22`. If not: Node.js 22+ (`winget install OpenJS.NodeJS.LTS`), then `grafika.py instaliraj` (installs the pinned HyperFrames into `%LOCALAPPDATA%/Shofe/hyperframes` and downloads its Chrome once, ~150 MB; `install.ps1` and `doctor.py --popravi` do it too). No telemetry, no account, no cloud. Without it render still works and says `grafika nije u videu: …`. `grafika.py proba` renders a test card (`grafika_proba.mp4`) — use it to check the setup.
+- Setup once: `python "<skill>/scripts/grafika.py" provjera` → `[OK] HyperFrames 0.9.104, Node.js 22`. If not: Node.js 22+ (`winget install OpenJS.NodeJS.LTS`), then `grafika.py instaliraj` (installs the pinned HyperFrames into `%LOCALAPPDATA%/Shofe/hyperframes` and downloads its Chrome once, ~150 MB; `install.ps1` does it too, `doctor.py --popravi` does not). No telemetry, no account, no cloud. Without it render still works and says `grafika nije u videu: …`. `grafika.py proba` renders a test card (`grafika_proba.mp4`) — use it to check the setup.
 - **Ready-made templates first** (M5.5) — `python "<skill>/scripts/grafika.py" predlosci` lists them with their variables and an example; use one whenever it fits, write your own HTML only for what none covers:
   | template | when | variables (* = required) |
   |---|---|---|

@@ -62,6 +62,15 @@ def granice(cuts):
     return [(k, cuts[k - 1]["b"], cuts[k]["a"], cuts[k]["o"]) for k in range(1, len(cuts))]
 
 
+SPOJ_TOL = 0.15               # s: rez je na spoju dvaju klipova i kad je kadar uz njega malo odmaknut (rezanje)
+
+
+def na_spoju(od, do, klipovi):
+    """Je li rez (kraj kadra A u `od`, početak B u `do`, vrijeme snimke) spoj dvaju klipova korisnika, a ne rez
+    unutar istog klipa. klipovi = project.json `clips` (podcast ih nema: tamo je sve jedna snimka)."""
+    return any(od - SPOJ_TOL <= float(c["start"]) <= do + SPOJ_TOL for c in (klipovi or [])[1:])
+
+
 def nadji_rez(od, do, cuts):
     """Indeks kadra B (k) za rez s krajem A = od i početkom B = do, ili None. Prvo oba vremena, pa jedno."""
     gr = granice(cuts)

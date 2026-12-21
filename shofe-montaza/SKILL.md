@@ -41,7 +41,7 @@ You film, Claude edits. Everything runs locally and free with Python + ffmpeg. T
 
 "Montiraj ovo", "napravi reel": do all steps in this order, without asking in between unless a step says so. `shofe_projekt` = the path of the project folder.
 
-1. **Setup**, once per session: `python "<skill>/scripts/doctor.py"`. `[!!]` → run it with `--popravi` (it also downloads the optional parts, ~200 MB). Exit code 3 or "Windows ga ne pušta" → `upute/instalacija.md`, change nothing yourself. If the `modeli` line says more than ~100 MB are still to come, tell the user the size and that it happens once.
+1. **Setup**, once per session: `python "<skill>/scripts/doctor.py"`. `[!!]` → run it with `--popravi` (installs only what is missing). Exit code 3 or "Windows ga ne pušta" → `upute/instalacija.md`, change nothing yourself. If the `modeli` line says more than ~100 MB are still to come, tell the user the size and that it happens once.
 2. **Prepare**: `python "<skill>/scripts/prepare.py" <clips or folder> --out "<folder with the clips>/shofe_projekt" [--format 9:16|16:9|1:1|4:5]`. Default 9:16; "YouTube" / "dugi video" → 16:9. Clips are joined in the given order (a folder: by name); ask only if the order is not obvious. Several cameras or a separate recorder → `upute/podcast.md` instead.
 3. **Transcribe**: `python "<skill>/scripts/transcribe.py" shofe_projekt`, no options for Croatian. Recording ≥ 5 min or first download → in the background, tell the user the remaining time. A line you don't understand → `upute/transkripcija.md`.
 4. **Speakers**, only if more than one person talks: `python "<skill>/scripts/govornici.py" shofe_projekt [--broj N]`, then name them with `--imena "G1=Marko,G2=Ivan"`; Read `upute/govornici.md`.

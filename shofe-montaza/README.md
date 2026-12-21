@@ -258,7 +258,7 @@ Nije previše: najviše jedan zum na ~8 sekundi (barem 3 s razmaka), jedan prije
 - `pretapanje`, `crno` (kroz crno), `bljesak` (kroz bijelo), `prolaz` (zum kroz rez), `pikseli`
 - trajanje po želji: `iris na 0:12, sporije` (0,2–1,5 s)
 
-Prijelaz ne produljuje i ne skraćuje video: pola je na kraju jednog kadra, pola na početku drugog, a sličice koje fale uzme iz snimke odmah uz rez (kao DaVinci). Zato titlovi, glazba i zvuk ostaju na istim mjestima, a govor na rezu ostaje čisti rez. Jedan do tri prijelaza po reelu su dovoljni — na svakom rezu izgledaju jeftino.
+Prijelaz ne produljuje i ne skraćuje video: pola je na kraju jednog kadra, pola na početku drugog, a sličice koje fale uzme iz snimke odmah uz rez (kao DaVinci). Zato titlovi, glazba i zvuk ostaju na istim mjestima, a govor na rezu ostaje čisti rez. Jedan do tri prijelaza po reelu su dovoljni — na svakom rezu izgledaju jeftino. Kad je mjesta samo za jedan, Shofe radije uzme spoj dvaju tvojih klipova nego rez unutar istog klipa, a kad zum i prijelaz dođu preblizu jedan drugom, Claude dobije upozorenje i razmakne ih (0.99.88).
 
 Svaki prijelaz Shofe pripremi zasebno i zapamti ga, pa sljedeći render (npr. nakon „povećaj titlove") ne radi nepromijenjene prijelaze ponovno. Prijelazi više ne troše dodatnu memoriju: reel 1080×1920 sa 16 prijelaza treba oko 0,5 GB RAM-a, kao i bez njih (prije 2,7 GB).
 
@@ -627,6 +627,8 @@ Imaš li svoj intro ili outro video, reci `moj intro je C:\…\intro.mp4, zapamt
 | **obris** | Hook kad je Udarno preglasno: šuplja slova, izgovorena riječ se ispuni crveno |
 | **rukopis** | Osobni reelovi, Sunčano AJMO!: rukom pisana, malo nakrivljena slova |
 | **skok** | Energični savjeti i popisi: riječi iskaču jedna po jedna i ostaju |
+
+**Naglašene riječi** (0.99.88): ključne riječi koje Claude istakne (npr. „200”) ostaju u svojoj boji i dok ih izgovaraš. Prije su baš u tom trenutku izgledale kao svaka druga riječ (Sunčani, Obris, Skok, Kutija), a u stilu Neon bile su ružičasta mrlja koja se nije mogla pročitati; sad su bijele s ružičastim sjajem.
 
 **Galerija stilova.** Reci Claudeu „pokaži sve stilove" (ili „koji stil da uzmem"): Shofe uzme jedan komad tvog videa (3–4 sekunde) i pokaže ga u svih 12 stilova, jedan za drugim, s brojem i imenom stila gore u kadru. Dobiješ `stilovi.mp4` i `stilovi.png` (sve na jednoj slici). Odgovori brojem: „uzmi 7" i video se napravi u tom stilu. Traje oko minute; tvoj video se ne mijenja. Samo neke: „pokaži neon i kutiju".
 
