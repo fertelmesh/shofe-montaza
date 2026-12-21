@@ -9,8 +9,8 @@ Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na
 
 | | prije | sada |
 |---|---|---|
-| SKILL.md, učita se uvijek | 237200 znakova, ~97 000 tokena | 89 500 znakova, ~36 000 tokena |
-| poglavlje, učita se kad treba | — | 3900–21 200 znakova, ~1600–8600 tokena |
+| SKILL.md, učita se uvijek | 237200 znakova, ~97 000 tokena | 89 500 znakova, ~37 000 tokena |
+| poglavlje, učita se kad treba | — | 3900–21 200 znakova, ~1600–8700 tokena |
 
 - **Nađe li Claude pravu datoteku?** Agent je dobio samo početak SKILL.md i 48 zahtjeva iz M26.1; očekivane datoteke zapisane su prije odgovora (`tests/fixtures/upute_m26_2/`):
 

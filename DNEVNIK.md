@@ -3243,10 +3243,10 @@ Jedan unos po krugu, najnoviji na dnu.
 - Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
 - PR #329. Sljedeće: M26.2a (poglavlja iz SKILL.md u zasebne datoteke).
 
-## 2026-12-21 14:30 — M26.2a Upute Claudeu podijeljene: SKILL.md s ~97 000 na ~36 000 tokena, ostalo u 13 datoteka koje čita kad zatrebaju (0.99.86)
+## 2026-12-21 14:30 — M26.2a Upute Claudeu podijeljene: SKILL.md s ~97 000 na ~37 000 tokena, ostalo u 13 datoteka koje čita kad zatrebaju (0.99.86)
 - Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #329 prethodnog kruga već spojen; nema otvorenog PR-a agenta (#36 je Markov). Issues #7–#327 bez Markova odgovora.
 - **Proizvod 0.99.86:** `shofe-montaza/upute/` (izmjene, naredbe, isjecci, objava, podcast, pjesme, efekti, grafika, osoba, stilovi, titlovi, stranica, davinci) — tekst doslovno isti, promijenjene samo poveznice. Na početku SKILL.md tablica „što korisnik želi → koju datoteku pročitati”; ostaje i nakon sažimanja razgovora. `install.ps1` pri nadogradnji zamijeni staru mapu uputa. Tokeni su procjena iz omjera M26.1.
 - **Rezultat:** iz početka SKILL.md agent nađe pravu datoteku za 48 / 48 (Opus) i 46 / 48 (Haiku) zahtjeva; nakon dopune dvaju redaka Haiku 47 / 48. Kratka proba: agent s cijelim skillom i 12 Markovih naredbi sam je otvorio pravo poglavlje i pogodio 11 / 12 (promašaj je poznata dvosmislena naredba iz M16). Prava usporedba prije / poslije je M26.3. ODLUKE.md.
 - Testovi: `tests/test_upute_m26_2a.py` (tablica i poveznice vode na postojeće datoteke, nijedno poglavlje nije izgubljeno, početak stane u granicu sažimanja), zajednički `tests/upute_skilla.py`; 17 testova i 2 mjerna alata više ne ovise o tome gdje poglavlje stoji. Lokalno 1706 zelenih, 32 preskočena (testovi koji čitaju upute i dokumente); cijeli paket: CI Linux + Windows u PR-u.
 - Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
-- PR #PRBROJ. Sljedeće: M26.2b („First edit” na ≤ 5000 tokena za cijeli SKILL.md).
+- PR #330. Sljedeće: M26.2b („First edit” na ≤ 5000 tokena za cijeli SKILL.md).
