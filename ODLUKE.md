@@ -2,6 +2,22 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-21 — M25.3b: preduga riječ se prepisuje samo kad u tom dijelu ima govora za još riječi (0.99.82)
+- **Problem:** riječ dulja od 1,5 s ima dva uzroka: (a) whisper je u nju „progutao” ponovljeni početak (M10.1b) ili (b) samo ju je razvukao preko stanke. U slučaju (b) nema što biti skriveno, a prepisivanje kratkog dijela bez konteksta točnu riječ zamijeni krivom („Policijski” → „Politys 15”).
+- **Mjerenje (0.99.81, pokusaji.yml, runovi 50726391457, 50726393510, 50726395698, 50726398147; sjeme 11 / 23 / 37 / 51; 27 reelova u tišini i isti u buci auta 5 / 10 dB):** svaka zamjena ocijenjena brojem krivih riječi s novim riječima i sa starom na istom mjestu. 226 zamjena: 196 pomaže, 23 kvare, 7 isto. Višak govora = govor po VAD-u bez ruba − (0,16 s + 0,05 s po slovu, formula iz poluglas.py):
+
+| Višak govora | zamjena | pomaže | kvari | isto |
+|---|---|---|---|---|
+| < 0,9 s | 14 | 1 („Hvala što pratite kanal.”, izmišljeno) | 13 | 0 |
+| ≥ 0,9 s, razlomljena ista riječ | 1 | 0 | 1 | 0 |
+| ≥ 0,9 s, ostalo | 211 | 195 | 9 | 7 |
+
+  Između 0,78 i 1,10 s nema nijedne zamjene, pa je prag u praznini. Biran je na prva tri pokretanja; na četvrtom odbija 4 zamjene i sve četiri kvare.
+- **Odluka:** ispod praga se whisper i ne zove; riječ ostaje kako je prvi put čuta (s kontekstom), a vrijeme joj se suzi na govor ±0,2 s, da stanka ne ostane u videu kao „riječ”. Govor na samom početku dijela iza kraja rečenice pripada prethodnoj riječi; ostalo ide ovoj, pa nijedan komad govora ne ostane bez riječi. Prva inačica (najdulji komad govora) bila je kriva: „Sve” je pomaknula na rep prethodne rečenice, a iza „emisiju” ostavila 1 s govora bez riječi. Kad VAD nije dostupan, radi kao prije. Ista slova u dijelovima („super ve slalomu”) → stara riječ.
+- **Poslije (sjeme 11, isti procesor EPYC 9V74, run 50734613309):** zamjene koje kvare 3 → 0 u tišini i 3 → 0 u buci; krivih riječi 346 → 341 i 502 → 497; pokušaja izbačeno isto (55 / 56 i 54 / 56), krivo izbačenih misli 0. Sjeme 51 (run 50734615821) išlo je na drugom procesoru pa brojke nisu izravno usporedive (krivih 409 → 417 u tišini, 582 → 575 u buci); pokušaja izbačeno 57 / 60 (isto) i 53 → 57 / 60, zamjene koje kvare 1 → 1 i 4 → 0. `prvo_pokretanje.yml` (run 50734618439, Windows): „Policijski inspektor Čandra …”, a stanka ispred opet se reže.
+- **Alternative:** (a) sigurnost nove riječi (avg_logprob) — ne razdvaja: „sa konverzativca” −0,45, a dobre zamjene idu i ispod −0,8; (b) „stara riječ mora ostati među novima” — odbilo bi i dobre zamjene u kojima je stara bila kriva; (c) odbiti svaku poznatu izmišljotinu — u tišini gore (383 → 389 krivih), jer popravak izmišljotina (M10.8) iz istog dijela zna izvući pravu rečenicu → M25.3c; (d) `hallucination_silence_threshold` faster-whispera — odbačen već u M10.8, mijenja glavni prijepis, a ne ovaj korak.
+- **Nove ovisnosti:** nema. Izvori: vlastito mjerenje (gore); https://pypi.org/project/stable-ts/ (isti pristup: vremena riječi prilagođena tišini).
+
 ## 2026-12-21 — M25.3: Shofe sam skida whisper i Parakeet s HuggingFacea (HTTP Range), jer huggingface_hub prekinuto skidanje baci i kreće od nule (0.99.81)
 - **Problem (nađen mjerenjem prvog pokretanja):** prvi reel skida 1,6 GB. Naredba koju Claude pokrene ima rok, a na 50 Mbit/s skidanje traje ~5 min. `huggingface_hub` 2.8 svako skidanje piše u svoju privremenu datoteku i pri prekidu je obriše (ubijen proces je ostavi kao smeće), pa svako ponavljanje kreće od nule — moguća petlja bez kraja. Shofeova poruka „ponovno pokretanje nastavlja gdje je stalo” (Parakeet) više nije bila točna. Uz to: whisper bez interneta = traceback od 60 redaka, bez najave veličine i tijeka, bez provjere diska.
 - **Odluka:** `scripts/skidanje.py` (samo standardna biblioteka): popis datoteka, veličina i sha256 iz HuggingFace API-ja, svaka datoteka preko `.dio` s HTTP Rangeom, do 6 pokušaja bez napretka, provjera sume prije pravog imena, brava (drugi proces čeka), tijek svakih 10 % / 30 s s procjenom. `scripts/modeli.py`: whisper se traži u mapi modela Shofea → u predmemoriji HuggingFacea (tko ga već ima, ne skida ponovno) → skida se u `%LOCALAPPDATA%\Shofe\modeli\whisper-large-v3-turbo`. Parakeet isto. Kad HuggingFace odgovori nečim nepoznatim, rezerva je i dalje huggingface_hub.
