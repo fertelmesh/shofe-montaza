@@ -8,7 +8,7 @@ description: 'Shofe Video Editor - cuts and finishes the user''s own recordings 
 You film, Claude edits. Everything runs locally and free with Python + ffmpeg. Talk to the user in Croatian. Scripts live in `scripts/` next to this file (`<skill>` below = this skill's base directory). On Windows use forward slashes and quote every path: `python "<skill>/scripts/render.py" "C:/Users/.../shofe_projekt"`. If `python` is missing or is not the interpreter named in `<skill>/python.txt`, use the path from that file.
 
 - **This file is the route, not the detail.** Before the first command of a kind, Read the whole file the table names; in "First edit", the files a step tells you to Read (once per conversation, **again if the conversation was summarized since**). An ordinary reel needs only `upute/ispravci.md` and `upute/efekti.md`. Never guess a command, a flag or a field name from this file or from memory. A request that needs two chapters = read both.
-- **Never continue an edit from memory.** What is already done is in the project folder: `transcript.json` → step 3 done, `edit.json` → 6, `verzije/` and `reel_vN.mp4` → 9.
+- **Never continue an edit from memory.** What is already done is in the project folder: `transcript.json` → step 3 done, `kadar.json` → 4b, `edit.json` → 6 (with a `hook` → 7, with `efekti` → 7b), `verzije/` and `reel_vN.mp4` → 9.
 - Never delete or change the user's original clips; all work happens in the project folder.
 - A long command (first download, episode) runs in the background; if it is interrupted, the same command continues where it stopped. A line with `[--]` is information, `[!!]` is a problem.
 

@@ -1091,13 +1091,20 @@ def cmd_pokazi(proj, words, edit, pj, eid):
         if x["s"] > 0.3:
             pts.insert(0, x["s"] - 0.2)
     times = [to_final(edit, words, pj, {"s": t, "e": t})[0] for t in pts]
-    res = render.render(proj, edit, kadar=",".join(f"{t:.3f}" for t in times), ispis=False)
-    pngs = res["slike"]
-    out = proj / f"efekt_{x['id']}.png"
-    if len(pngs) > 1 and (proj / "kadrovi.png").exists():
-        (proj / "kadrovi.png").replace(out)
-    else:
-        Path(pngs[0]).replace(out)
+    kadrovi, prije = proj / "kadrovi.png", proj / "_kadrovi_prije.png"   # M26.3: pregled iz `render.py --kadar` ostaje
+    if kadrovi.exists():
+        kadrovi.replace(prije)
+    try:
+        res = render.render(proj, edit, kadar=",".join(f"{t:.3f}" for t in times), ispis=False)
+        pngs = res["slike"]
+        out = proj / f"efekt_{x['id']}.png"
+        if len(pngs) > 1 and kadrovi.exists():
+            kadrovi.replace(out)
+        else:
+            Path(pngs[0]).replace(out)
+    finally:
+        if prije.exists():
+            prije.replace(kadrovi)
     print(f"Efekt {x['id']} ({x['tip']}): {out}  (slike u {', '.join(fmt_time(t) for t in times)})")
 
 

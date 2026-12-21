@@ -941,6 +941,15 @@ def trajanje_s_izrezima(c):
     return round(float(c["trajanje"]) - izbaceno, 1)
 
 
+def prva_u_videu(words, a, b, c):
+    """Prva riječ isječka koju gledatelj čuje: početne riječi čija je sredina u `izrezi` ne broje se."""
+    iz = [(float(x["od"]), float(x["do"])) for x in c.get("izrezi") or [] if "od" in x and "do" in x]
+    k = a
+    while k < b and any(p <= (words[k]["s"] + words[k]["e"]) / 2 <= q for p, q in iz):
+        k += 1
+    return k
+
+
 def pozdrav_na_pocetku(words, a, b):
     """Rečenica počinje pozdravom/obraćanjem do zareza, a sadržaj ide iza („Hvala lijepa gospodine
     predsjedavajući, osnovna ideja…") → indeks zadnje riječi pozdrava ili None. Granice idu po cijelim
@@ -963,9 +972,15 @@ def upozorenja_pocetka(sn, c):
     if a is None or b is None or not 0 <= a <= b < len(w):
         return []
     up = []
-    if sn.nastavlja(a):
-        up.append(f"{c['id']}: počinje s „{w[a]['w']}“ — rečenica nastavlja prethodnu, gledatelj ne zna na što se "
-                  f"odnosi; pomakni početak (dodaj --od … --umjesto {c['id']}) ili spusti ocjenu")
+    p = prva_u_videu(w, a, b, c)   # M26.3: „No, kad se dogodi …“ s izrezanim „No,“ više ne počinje veznikom
+    if sn.nastavlja(a) and (p == a or fold(w[p]["w"]) in sk.VEZNICI):
+        izrez = ""
+        if p == a < b and fold(w[a]["w"]) in sk.VEZNICI and w[a]["w"].endswith(",") and kraj_recenice(w, a - 1):
+            od, do = round(w[a]["s"] - 0.05, 2), round((w[a]["e"] + w[a + 1]["s"]) / 2, 2)
+            izrez = (f"; ako rečenica stoji i bez te riječi, makni je izrezom: \"izrezi\": "
+                     f"[{{\"od\": {od}, \"do\": {do}}}]")
+        up.append(f"{c['id']}: počinje s „{w[p]['w']}“ — rečenica nastavlja prethodnu, gledatelj ne zna na što se "
+                  f"odnosi; pomakni početak (dodaj --od … --umjesto {c['id']}) ili spusti ocjenu{izrez}")
     k = pozdrav_na_pocetku(w, a, b)
     if k is not None:
         od, do = round(w[a]["s"] - 0.05, 2), round((w[k]["e"] + w[k + 1]["s"]) / 2, 2)
@@ -1053,7 +1068,9 @@ def tekst_popisa(data, cijeli=True):
         ocs = f"{oc:g}/10" if isinstance(oc, (int, float)) else "—/10"
         stat = {"odobren": "  ✓ ODOBREN", "odbacen": "  ✗ odbačen"}.get(c.get("status"), "")
         gov = f"  [{', '.join(c['govornici'])}]" if c.get("govornici") else ""
-        L.append(f"{c['id']:>4}  {fmt(c['od'])}–{fmt(c['do'])}  {c['trajanje']:4.0f} s  Claude {ocs}  "
+        d = trajanje_s_izrezima(c)
+        bez = f" (bez izreza {c['trajanje']:.0f} s)" if d < c["trajanje"] - 0.5 else ""
+        L.append(f"{c['id']:>4}  {fmt(c['od'])}–{fmt(c['do'])}  {d:4.0f} s{bez}  Claude {ocs}  "
                  f"Shofe {c['heuristika']['ocjena']:.1f}{gov}{stat}")
         if c.get("naslov"):
             L.append(f"      naslov: {c['naslov']}")

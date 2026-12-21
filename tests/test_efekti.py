@@ -200,7 +200,10 @@ def test_cijeli_put(projekt):
 
 
 def test_slike_efekta_i_izmjene(projekt):
+    (projekt / "kadrovi.png").write_bytes(b"pregled")   # M26.3: slika iz `render.py --kadar` ostaje nakon `pokazi`
     out = run("efekti.py", projekt, "pokazi", "E3").stdout
+    assert (projekt / "kadrovi.png").read_bytes() == b"pregled"
+    (projekt / "kadrovi.png").unlink()
     assert (projekt / "efekt_E3.png").stat().st_size > 10_000 and "zamrzni" in out
     # rez prije efekta: efekt ostaje na istim riječima (vrijeme izvornog videa)
     before = run("efekti.py", projekt, "popis").stdout

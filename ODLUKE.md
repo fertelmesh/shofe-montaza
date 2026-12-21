@@ -2,6 +2,41 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-21 — M26.3: podijeljene upute ostaju — točnost podjednaka, tokena manje; dvije rupe popravljene (0.99.89)
+- **Pitanje:** radi li Claude s podijeljenim uputama (0.99.86–0.99.88) jednako dobro kao sa starim SKILL.md (0.99.85)? Podjela ostaje samo ako nije lošije.
+- **Postav** (`tests/mjerenje_uputa.py`): isti tekst zadatka i iste skripte, različite samo upute; po dva zasebna agenta. Najprije 16 agenata Opus. Kod naredbi i „nakon sažimanja” svi su imali sve točno, pa ta dva zadatka ne bi pokazala razliku; zato su ponovljena sa slabijim modelom (Haiku, još 8 agenata).
+
+| Zadatak | stare upute | nove upute |
+|---|---|---|
+| 19 naredbi (svaka k-ta iz M16), Opus | 19 i 19 | 19 i 19 |
+| isto, Haiku | 18 i 16 | 18 i 17 |
+| titl 10 isječaka iz auta (M24.3), krivih riječi nakon Claudea (prije njega 114) | 13 i 13 | 12 i 15 |
+| isječci iz 26 min govora: za objavu od 10 (cilj 5) | 8 i 7 | 5 i 8 |
+| nakon sažimanja (dva projekta, 12 provjera), Opus | 12 i 12 | 12 i 12 |
+| isto, Haiku | 11 i 11 (nijedan efekt) | 11 i 11 (`sunčanom putu` malim slovom) |
+
+| Najveći kontekst (tokena, uklj. ~43 000 okruženja) | stare upute | nove upute |
+|---|---|---|
+| naredbe, Opus / Haiku | 215 000–223 000 / 272 000–284 000 | 138 000–143 000 / 171 000–179 000 |
+| titl | 167 000–169 000 | 88 000–89 000 |
+| isječci | 203 000–208 000 | 115 000–124 000 |
+| nakon sažimanja, Opus / Haiku | 110 000–115 000 / 121 000–146 000 | 103 000–110 000 / 111 000–113 000 |
+
+- **Odluka: podjela ostaje.** Nijedan zadatak ne pokazuje jasno lošiji rezultat, a s cijelim skillom u razgovoru štedi oko 70 000–110 000 tokena. Sa starim uputama su naredbe i isječci prešli 200 000, pa bi se u prozoru te veličine razgovor sažeo usred posla.
+- **Što ovo ne dokazuje:**
+  - Po dva agenta vide samo veliku razliku. Kod isječaka su nove upute u prosjeku niže (6,5 prema 7,5), a jedan agent je na samom cilju (5). Tekst poglavlja o isječcima isti je osim poveznica (upute za kartu videa su skraćene u 0.99.87), a isti je skup s Opusom uz ranije inačice davao 3–6, pa to čitam kao raspon među agentima, ne kao učinak podjele. Nije dokazano.
+  - **Pretpostavka iz M26.1 da se nakon sažimanja gubi put nije potvrđena za 0.99.85:** kratki popis koraka dodan u M26.1 bio je dovoljan, agenti su ostalo našli Grepom. Za 0.99.84 i starije nije mjereno. Dobit podjele je u tokenima, ne u točnosti.
+  - Sažimanje je oponašano (odrezan SKILL.md + sažetak), a klipovi su probni, bez lica.
+  - Titl je ovdje bolji nego u M24.3 (1,2–1,5 prema 1,9–3,1 po isječku) i sa starim uputama. Uzrok nije istražen; FLEURS su rečenice s Wikipedije, pa ih model može i poznavati. Za Markov govor taj broj ne vrijedi.
+- **Rupe koje je mjerenje našlo i 0.99.89 zatvara:**
+  - **Imena.** Uz stare upute Haiku je usput pročitao poglavlje o rječniku, uz nove nije, pa je „Sunčani put” ostao malim slovom. Sad `ispravci.md` traži da se prije ispravaka pročita `rjecnik.txt`. To je jedina stvarna šteta od podjele koju sam našao.
+  - **Naslov koji više ne stoji.** Kad se izreže drugi korak, hook „Klima čista u 2 koraka” je lažan. Upute to nisu spominjale ni prije ni poslije; oba Haikua s novim uputama su ga ostavila. `uredi.py` sad nakon svake izmjene podsjeti na hook i na naglašene riječi kojih više nema.
+  - Provjera na istom zadatku: dva nova Haikua s 0.99.89 imaju 12 / 12 i sami su promijenili hook. Rupa je zatvorena na zadatku na kojem je nađena; na drugom nije provjereno.
+  - Manje: `isjecci.py` više ne upozorava na „No,” koji je već izrezan i u popisu piše trajanje bez izrezanog; `efekti.py pokazi` više ne briše `kadrovi.png`; upute kažu što kad je video već kraći od traženog, zarez na kraju titla nakon reza, oznaka `[whisper: …]`, opis samo za traženu mrežu, po čemu se vidi da su koraci 4b, 7 i 7b gotovi.
+- **Promjena ocjene nakon rezultata:** provjera „pogledao kadrove” isprva je tražila samo `kadrovi.png`, a tu je datoteku `efekti.py pokazi` obrisao agentu koji je kadrove gledao. Sad broji i `kadar_*.png`. Jedan agent (nove upute, Haiku) zato ima 11 umjesto 10.
+- **Alternative:** (a) više agenata po uvjetu: razlika od jednog isječka tražila bi desetke agenata; (b) ravnati se samo po Opusu: ne bi pokazao nijednu rupu; (c) rječnik upisati u SKILL.md: stajao bi u svakom razgovoru, a treba samo pri ispravku.
+- **Nove ovisnosti:** nema. Izvori: vlastito mjerenje (`tests/fixtures/upute_m26_3/`); na webu u ovom krugu nije traženo.
+
 ## 2026-12-21 — M26.2c: četiri nalaza probe u kodu (0.99.88)
 - **Naglašena riječ (`naglasi`) ostaje u boji naglaska i dok se izgovara.** Slike svih 12 stilova prije, za vrijeme i nakon izgovora riječi „200”:
 
