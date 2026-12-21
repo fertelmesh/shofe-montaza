@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "shofe-montaza" / "scripts"))
 
 import mjerenje_naslova as N  # noqa: E402
 import mjerenje_isjecaka as MI  # noqa: E402
+import upute_skilla  # noqa: E402
 
 FIX = TESTS / "fixtures" / "isjecci"
 STARI = sorted(p for p in FIX.glob("ocjene_*.json") if not p.name.startswith("ocjene_m13c_"))
@@ -128,7 +129,7 @@ def test_novi_bez_poznatih_gresaka():
 
 
 def test_pravila_u_skillu():
-    s = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
+    s = upute_skilla.sve()
     dio = s.split("**Title and hook say only what the clip says.**")[1].split("4. `python")[0]
     for x in ("opposite", "condition", "own subject", "word for word", "Before `provjeri`", "fragment"):
         assert x in dio, x

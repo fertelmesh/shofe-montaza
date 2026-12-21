@@ -19,6 +19,7 @@ sys.path.insert(0, str(TESTS))
 
 import isjecci  # noqa: E402
 import mjerenje_isjecaka as mi  # noqa: E402
+import upute_skilla  # noqa: E402
 
 FIX = TESTS / "fixtures"
 TISINA = FIX / "isjecci_sabor" / "paket_sabor.json.gz"
@@ -268,7 +269,7 @@ def test_upozorenje_na_claudeove_isjecke(radovi):
 # --- upute --------------------------------------------------------------------------------------------------------
 
 def test_skill_md():
-    s = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
+    s = upute_skilla.sve()
     assert "hard bounds for clips" in s and "M23.4b3c" in s
     assert "prelazi u drugu temu" in s and "iz teme" in s
     r = (ROOT / "shofe-montaza" / "README.md").read_text(encoding="utf-8")

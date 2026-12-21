@@ -17,6 +17,7 @@ SCRIPTS = ROOT / "shofe-montaza" / "scripts"
 sys.path[:0] = [str(SCRIPTS), str(ROOT / "tests")]
 import modeli  # noqa: E402
 import skidanje  # noqa: E402
+import upute_skilla
 
 REPO = "mobiuslabsgmbh/faster-whisper-large-v3-turbo"
 MODEL = os.urandom(3 << 20)
@@ -339,7 +340,7 @@ def test_workflow_prazna_predmemorija_i_upute():
     w = (ROOT / ".github" / "workflows" / "prvo_pokretanje.yml").read_text(encoding="utf-8")
     assert "actions/cache" not in w.split("  windows:")[1].split("  sazetak:")[0].replace("nema actions/cache", "")
     assert "INSTALIRAJ.bat" in w and "--trazi-sve" in w and all(s in w for s in pp.SCENARIJI)
-    skill = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
+    skill = upute_skilla.sve()
     assert "--preuzmi sve" in skill and "in the background" in skill and "continue from the last byte" in skill
     readme = (ROOT / "shofe-montaza" / "README.md").read_text(encoding="utf-8")
     assert "Prvi put: što se skida" in readme and "--preuzmi sve" in readme

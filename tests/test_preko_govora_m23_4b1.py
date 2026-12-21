@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import isjecci  # noqa: E402
 import govori_isjecaka as G  # noqa: E402
+import upute_skilla  # noqa: E402
 
 FIX = Path(__file__).resolve().parent / "fixtures"
 TISINA = FIX / "isjecci_sabor" / "paket_sabor.json.gz"
@@ -190,5 +191,5 @@ def test_sabor_claudeovi_isjecci(mjerenje):
 
 
 def test_skill_md():
-    s = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
+    s = upute_skilla.sve()
     assert "[G2]" in s and "prelazi s govora" in s

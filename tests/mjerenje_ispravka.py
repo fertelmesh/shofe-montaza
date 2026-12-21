@@ -49,9 +49,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "shofe-montaza" / "scripts"))
 
 import mjerenje_transkripcije as mt  # noqa: E402
+import upute_skilla  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-SKILL = ROOT / "shofe-montaza" / "SKILL.md"
 CILJ = 2  # SPEC modul 4: najviše 2 ispravka po reelu
 
 # greške oblika koje normalizirani WER ne vidi, a u titlu se vide
@@ -137,7 +137,7 @@ def pripremi(radovi):
 def korak7(skill=None):
     """Upute za ispravak titla iz SKILL.md (redak „Fix misheard words …" i njegove podtočke, M11.1b) —
     doslovno, kao kod Marka. Vraća retke bez zajedničkog uvlačenja (podtočke ostaju uvučene)."""
-    lines = (skill or SKILL).read_text(encoding="utf-8").splitlines()
+    lines = upute_skilla.sve(skill or upute_skilla.SKILL).splitlines()
     for i, line in enumerate(lines):
         if "Fix misheard words" in line:
             uvuceno = len(line) - len(line.lstrip())

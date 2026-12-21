@@ -2,6 +2,30 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-21 — M26.2a: poglavlja SKILL.md u 13 datoteka na zahtjev, tablica s putokazom na početku (0.99.86)
+- **Odluka:** sve iza „First edit” preseljeno je doslovno u `shofe-montaza/upute/`: izmjene, naredbe, isjecci, objava, podcast, pjesme, efekti, grafika, osoba, stilovi, titlovi, stranica, davinci. Promijenjene su samo unutarnje poveznice (36 redaka: „see Effects” → `upute/efekti.md`). „First edit” i „Troubleshooting” ostaju; krati ih M26.2b.
+- **Tablica stoji na početku, ne iza „First edit”** kako je bilo planirano: nakon sažimanja razgovora ostaje samo prvih 5000 tokena, a uvod + tablica imaju 5600 znakova (~2300 tokena), pa prežive.
+- **Veličina** (tokeni procijenjeni omjerom iz M26.1, 97 426 tokena na 237200 znakova; nisu ponovno brojeni):
+
+| | prije | sada |
+|---|---|---|
+| SKILL.md, učita se uvijek | 237200 znakova, ~97 000 tokena | 89 500 znakova, ~37 000 tokena |
+| poglavlje, učita se kad treba | — | 3900–21 200 znakova, ~1600–8700 tokena |
+
+- **Nađe li Claude pravu datoteku?** Agent je dobio samo početak SKILL.md i 48 zahtjeva iz M26.1; očekivane datoteke zapisane su prije odgovora (`tests/fixtures/upute_m26_2/`):
+
+| | prava datoteka | krivo |
+|---|---|---|
+| Opus, prva inačica tablice | 48 / 48 | — |
+| Haiku, prva inačica | 46 / 48 | „pokaži mi koje sve titlove imaš”, „spoji ova dva klipa u jedan” |
+| Haiku, nakon dopune dvaju redaka | 47 / 48 | „napravi mi reel od ove snimke” (uzeo isječke) |
+
+  Zadnji redak je dopunjen po promašajima na istim zahtjevima, pa je pošten broj drugi redak.
+- **Kratka proba pravog rada:** agent (Opus) s cijelim skillom i 12 naredbi iz M16 (svaka treća) sam je otvorio `naredbe.md` i `izmjene.md` i pogodio 11 / 12. Promašaj je „makni ono „ovo nije zbogom“”: izrezao je samo te riječi, a referenca traži cijelu misao; istu dvosmislenu naredbu promašivali su i agenti sa starim uputama (M16.1). Bez usporedbe sa starim uputama na istih 12 to nije dokaz da je jednako dobro; usporedba prije / poslije je M26.3.
+- **install.ps1** pri nadogradnji najprije obriše staru mapu `upute\` u instaliranom skillu (samo Shofeove datoteke), da preimenovano poglavlje ne ostane uz novo. CI na Windowsu to provjerava s podmetnutom starom datotekom.
+- **Alternative:** (a) poglavlja po skripti (32 datoteke) — za jedan zahtjev bi trebalo više čitanja; (b) jedna velika `REFERENCE.md` — Read vrati najviše 25 000 tokena odjednom, pa bi se opet čitalo u komadima; (c) odmah i kratiti — ne bi se znalo je li razlika u M26.3 zbog podjele ili zbog izbačenog teksta.
+- **Nove ovisnosti:** nema. Izvori: https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices (datoteke jednu razinu duboko, sadržaj na vrhu), https://code.claude.com/docs/en/skills (sažimanje) — oba pročitana u M26.1.
+
 ## 2026-12-21 — M25.4c / M26.1: plan M26 = upute koje Claude stvarno može držati; opis skilla 5428 → 984 znaka (0.99.85)
 - **Pitanje:** što je nakon M25 najveća rupa koju se može zatvoriti bez Marka?
 - **„Gotovo kad” nakon M25** (gdje se ništa nije promijenilo, vrijedi tablica M24.4b, 2026-12-20):

@@ -15,6 +15,7 @@ sys.path.insert(0, str(SKILL / "scripts"))
 
 import blokada  # noqa: E402
 import doctor  # noqa: E402
+import upute_skilla  # noqa: E402
 
 FIX = ROOT / "tests" / "fixtures" / "sac_m25_4a" / "rezultat.json"
 HR = "Pravilnik kontrole aplikacija blokirao je ovu datoteku"      # Windows ispiše na jeziku sustava
@@ -129,7 +130,7 @@ def test_uputa_posteno():
     """Isključivanje zaštite je Markova odluka: piše što gubi i da povratak nije uvijek moguć."""
     u = blokada.UPUTA
     assert "tvoja odluka" in u and "cijelo računalo" in u and "Ponovno uključivanje" in u
-    s = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    s = upute_skilla.sve()
     assert "WinError 4551" in s and "turn the protection off yourself" in s
 
 

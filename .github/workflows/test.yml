@@ -151,7 +151,16 @@ jobs:
       # prava instalacija kao kod Marka (INSTALIRAJ.bat → install.ps1 u Windows PowerShellu 5.1)
       - name: install.ps1 (Windows)
         if: runner.os == 'Windows'
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File shofe-montaza/install.ps1
+        run: |
+          $skill = Join-Path $env:USERPROFILE ".claude\skills\shofe-montaza"
+          # nadogradnja: poglavlje uputa iz stare inačice ne smije ostati (M26.2a), korisnikova python.txt smije
+          New-Item -ItemType Directory -Force (Join-Path $skill "upute") | Out-Null
+          Set-Content (Join-Path $skill "upute\staro.md") "staro"
+          powershell -NoProfile -ExecutionPolicy Bypass -File shofe-montaza/install.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ima = (Get-ChildItem (Join-Path $skill "upute")).Name -join " "
+          $treba = (Get-ChildItem shofe-montaza/upute).Name -join " "
+          if ($ima -ne $treba) { Write-Host "upute: ima $ima, treba $treba"; exit 1 }
       - run: python -m pip list
       - name: doctor.py (sve što Marko treba)
         env:

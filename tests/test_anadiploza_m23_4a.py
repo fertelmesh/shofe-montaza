@@ -18,6 +18,7 @@ sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(HERE))
 
 import plan  # noqa: E402
+import upute_skilla  # noqa: E402
 
 FIX = HERE / "fixtures"
 SABOR = FIX / "isjecci_sabor" / "paket_sabor.json.gz"
@@ -184,5 +185,5 @@ def test_plan_py_sabor_odsjecak_ostaje(tmp_path):
 
 
 def test_skill_md():
-    t = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
+    t = upute_skilla.sve()
     assert "M23.4a" in t and "najmu stana" in t

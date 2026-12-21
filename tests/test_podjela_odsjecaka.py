@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "shofe-montaza" / "scripts"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 import govornici as G  # noqa: E402
+import upute_skilla  # noqa: E402
 
 FIX = ROOT / "tests" / "fixtures"
 
@@ -250,7 +251,7 @@ def test_pravi_model_upad_u_buci(monkeypatch):
 
 
 def test_skill_i_mjerenje():
-    skill = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
+    skill = upute_skilla.sve()
     assert "SHOFE_GOVORNICI_PODJELA" in skill
     mj = (ROOT / "tests" / "mjerenje_govornika.py").read_text(encoding="utf-8")
     assert 'gr["podjela"]' in mj

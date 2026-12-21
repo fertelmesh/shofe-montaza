@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 import govornici  # noqa: E402
 import mjerenje_grupiranja as mgr  # noqa: E402
+import upute_skilla  # noqa: E402
 
 
 def _razgovor(sum_, seed=0, n=120, dim=32, m=4, slicni=2.0, traj=(1.2, 6.0)):
@@ -120,7 +121,7 @@ def test_mjerenje_savrsene_skupine_i_nacin(tmp_path):
 def test_workflow_skill_i_diarize():
     wf = (ROOT / ".github" / "workflows" / "grupiranje.yml").read_text(encoding="utf-8")
     assert "zadano,refine_pouzdanost" in wf and """'["vox"]'""" in wf
-    skill = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
+    skill = upute_skilla.sve()
     assert "SHOFE_GOVORNICI_REFINE" in skill
     src = (ROOT / "shofe-montaza" / "scripts" / "govornici.py").read_text(encoding="utf-8")
     assert "embs=embs, info=info)" in src.split("def diarize")[1].split("\ndef ")[0]

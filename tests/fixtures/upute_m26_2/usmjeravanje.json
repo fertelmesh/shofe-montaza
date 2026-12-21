@@ -1,0 +1,259 @@
+{
+ "opis": "M26.2a: u kojoj je datoteci odgovor na zahtjev iz okidaci_m26/zahtjevi.json (isti brojevi). „SKILL” = sam SKILL.md. Napisano prije nego što su agenti odgovarali. „ili” = odgovor stoji i ondje.",
+ "zahtjevi": [
+  {
+   "broj": 1,
+   "tekst": "skini sve što treba da mogu raditi bez interneta",
+   "treba": "SKILL"
+  },
+  {
+   "broj": 2,
+   "tekst": "stavi natpis iza mene",
+   "treba": "osoba"
+  },
+  {
+   "broj": 3,
+   "tekst": "izbaci onaj dio o cijeni klime",
+   "treba": "naredbe"
+  },
+  {
+   "broj": 4,
+   "tekst": "rub oko mene treperi, možeš provjeriti?",
+   "treba": "osoba"
+  },
+  {
+   "broj": 5,
+   "tekst": "treba mi mp3 epizode za spotify",
+   "treba": "podcast"
+  },
+  {
+   "broj": 6,
+   "tekst": "koliko brzo Shofe radi na mom laptopu?",
+   "treba": "SKILL"
+  },
+  {
+   "broj": 7,
+   "tekst": "prijelaz između prvog i drugog kadra neka ide kroz crno",
+   "treba": "efekti"
+  },
+  {
+   "broj": 8,
+   "tekst": "pjesma je puno glasnija od razgovora",
+   "treba": "pjesme"
+  },
+  {
+   "broj": 9,
+   "tekst": "zvuk je loš, čuje se motor",
+   "treba": "SKILL",
+   "ili": [
+    "izmjene",
+    "podcast"
+   ]
+  },
+  {
+   "broj": 10,
+   "tekst": "vrati na ono prije zadnje promjene",
+   "treba": "naredbe"
+  },
+  {
+   "broj": 11,
+   "tekst": "napiši brojku 40 % veliku na ekranu dok to govorim",
+   "treba": "grafika",
+   "ili": [
+    "efekti"
+   ]
+  },
+  {
+   "broj": 12,
+   "tekst": "predugo je, neka bude minuta",
+   "treba": "naredbe"
+  },
+  {
+   "broj": 13,
+   "tekst": "sviđa mi se ovaj reel s interneta, napravi moj u istom stilu",
+   "treba": "stilovi"
+  },
+  {
+   "broj": 15,
+   "tekst": "stavi špicu na početak epizode",
+   "treba": "podcast"
+  },
+  {
+   "broj": 16,
+   "tekst": "tko koliko govori u snimci?",
+   "treba": "SKILL"
+  },
+  {
+   "broj": 17,
+   "tekst": "zumiraj kad kažem najvažnije",
+   "treba": "efekti",
+   "ili": [
+    "izmjene",
+    "stilovi"
+   ]
+  },
+  {
+   "broj": 18,
+   "tekst": "kamo da kliknem da to otvorim u DaVinciju?",
+   "treba": "davinci"
+  },
+  {
+   "broj": 19,
+   "tekst": "kamera neka bude na onome tko govori",
+   "treba": "podcast",
+   "ili": [
+    "SKILL"
+   ]
+  },
+  {
+   "broj": 21,
+   "tekst": "složi poglavlja za opis na youtubeu",
+   "treba": "podcast"
+  },
+  {
+   "broj": 22,
+   "tekst": "neka kadar prati mene kad se mičem, iz vodoravnog u okomito",
+   "treba": "SKILL"
+  },
+  {
+   "broj": 24,
+   "tekst": "zamuti sobu iza mene",
+   "treba": "osoba"
+  },
+  {
+   "broj": 25,
+   "tekst": "montiraj ovo",
+   "treba": "SKILL"
+  },
+  {
+   "broj": 26,
+   "tekst": "u sredini svira bend, nemoj im rezati pjesmu",
+   "treba": "pjesme"
+  },
+  {
+   "broj": 27,
+   "tekst": "titlovi su premali, i neka budu žuti",
+   "treba": "izmjene"
+  },
+  {
+   "broj": 28,
+   "tekst": "nađi mi pet dobrih dijelova iz epizode za tiktok",
+   "treba": "isjecci"
+  },
+  {
+   "broj": 29,
+   "tekst": "otvori shofe",
+   "treba": "stranica"
+  },
+  {
+   "broj": 30,
+   "tekst": "stavi zvuk kad iskoči naslov",
+   "treba": "efekti"
+  },
+  {
+   "broj": 35,
+   "tekst": "stavi engleske titlove",
+   "treba": "titlovi"
+  },
+  {
+   "broj": 36,
+   "tekst": "treba mi sličica za youtube",
+   "treba": "objava"
+  },
+  {
+   "broj": 37,
+   "tekst": "napravi mi reel od ove snimke za SF klimu",
+   "treba": "SKILL"
+  },
+  {
+   "broj": 39,
+   "tekst": "zamrzni sliku kad se pojavi Ivan i napiši tko je",
+   "treba": "efekti"
+  },
+  {
+   "broj": 40,
+   "tekst": "imam tri kamere i diktafon iz auta, složi epizodu",
+   "treba": "podcast"
+  },
+  {
+   "broj": 42,
+   "tekst": "koja je razlika između verzije 1 i 3?",
+   "treba": "naredbe"
+  },
+  {
+   "broj": 43,
+   "tekst": "uvijek krivo piše Kutina, zapamti kako se piše",
+   "treba": "titlovi"
+  },
+  {
+   "broj": 44,
+   "tekst": "pokaži mi koje sve titlove imaš",
+   "treba": "stilovi"
+  },
+  {
+   "broj": 45,
+   "tekst": "pogledaj što sam ti napisao na stranici",
+   "treba": "stranica"
+  },
+  {
+   "broj": 46,
+   "tekst": "boje su nekako mrtve, popravi",
+   "treba": "izmjene"
+  },
+  {
+   "broj": 47,
+   "tekst": "makni eee i pauze",
+   "treba": "SKILL"
+  },
+  {
+   "broj": 48,
+   "tekst": "hoću biti dvaput u kadru",
+   "treba": "osoba"
+  },
+  {
+   "broj": 51,
+   "tekst": "trebam srt za youtube",
+   "treba": "titlovi"
+  },
+  {
+   "broj": 52,
+   "tekst": "od 0:40 do 0:52 pričam gluposti, izbaci to",
+   "treba": "naredbe"
+  },
+  {
+   "broj": 53,
+   "tekst": "što se sve priča u ovom videu i kad?",
+   "treba": "SKILL"
+  },
+  {
+   "broj": 54,
+   "tekst": "pokaži mi sve moje projekte na onoj stranici",
+   "treba": "stranica"
+  },
+  {
+   "broj": 55,
+   "tekst": "neka izgleda kao stara VHS kazeta",
+   "treba": "efekti"
+  },
+  {
+   "broj": 56,
+   "tekst": "napiši opis i hashtagove za ovaj reel na instagramu",
+   "treba": "objava"
+  },
+  {
+   "broj": 57,
+   "tekst": "stavi tihu glazbu ispod govora",
+   "treba": "izmjene"
+  },
+  {
+   "broj": 58,
+   "tekst": "prva dva isječka mogu, treći baci",
+   "treba": "isjecci"
+  },
+  {
+   "broj": 60,
+   "tekst": "spoji ova dva klipa u jedan",
+   "treba": "SKILL"
+  }
+ ]
+}

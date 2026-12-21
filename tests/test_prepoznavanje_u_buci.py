@@ -8,6 +8,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "shofe-montaza" / "scripts"))
 import transcribe  # noqa: E402
+import upute_skilla  # noqa: E402
 
 SR = transcribe.SAMPLE_RATE
 BUKA = {"filtar_hz": transcribe.FILTAR_HZ, "pojacano_db": 0.0, "tutnjava_db": 28.0}
@@ -293,7 +294,7 @@ def test_buka_varijante_m21_1b():
 
 
 def test_skill_i_readme():
-    s = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
+    s = upute_skilla.sve()
     r = (ROOT / "shofe-montaza" / "README.md").read_text(encoding="utf-8")
     assert "SHOFE_PREPOZNAVANJE_BUKA" in s and "SHOFE_PREPOZNAVANJE_BUKA" in r
     assert "Parakeet prepoznaje zvuk s oduzetom stalnom bukom" in s and "Parakeet sluša očišćen zvuk" in r
