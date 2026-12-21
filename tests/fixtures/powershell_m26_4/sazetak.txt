@@ -1,0 +1,64 @@
+Naredbi iz uputa: 175
+
+ps51 (PowerShell 5.1.26100.34029): drukčije nego bash 3 / 175
+    2  nestali navodnici unutar argumenta (JSON, HTML)
+       upute/grafika.md: efekti.py projekt dodaj grafika 0:12-0:15 --html grafika/cijena.html [--varijable '{"broj": "200", "jedinica":
+         bash → ['projekt', 'dodaj', 'grafika', '0:12-0:15', '--html', 'grafika/cijena.html', '--varijable', '{"broj": "200", "jedinica": "eura"}']
+         ps51 → ['projekt', 'dodaj', 'grafika', '0:12-0:15', '--html', 'grafika/cijena.html', '--varijable', '{broj: 200, jedinica: eura}']
+       upute/osoba.md: efekti.py dodaj recenica 0:01-0:04 --varijable '{"tekst": "…", "polozaj": "gore"}' --iza
+         bash → ['dodaj', 'recenica', '0:01-0:04', '--varijable', '{"tekst": "x", "polozaj": "gore"}', '--iza']
+         ps51 → ['dodaj', 'recenica', '0:01-0:04', '--varijable', '{tekst: x, polozaj: gore}', '--iza']
+    1  drugo
+       upute/grafika.md: efekti.py projekt dodaj brojac 0:12-0:15 --varijable '{"broj": "350", "jedinica": "eura", "opis": "uštede godi
+         bash → ['projekt', 'dodaj', 'brojac', '0:12-0:15', '--varijable', '{"broj": "350", "jedinica": "eura", "opis": "uštede godišnje"}']
+         ps51 → ['projekt', 'dodaj', 'brojac', '0:12-0:15', '--varijable', '{broj: 350, jedinica: eura, opis: uštede', 'godišnje}']
+
+ps7 (PowerShell 7.6.11): drukčije nego bash 0 / 175
+
+Argumenti kakve Claude sam napiše: 11
+  uredi.py shofe_projekt makni --od "Prvo, koliko košta" --do "tristo eura."
+         bash → ['shofe_projekt', 'makni', '--od', 'Prvo, koliko košta', '--do', 'tristo eura.']
+         ps51 → isto
+         ps7 → isto
+  uredi.py shofe_projekt makni --od "kaže „eee” pa" --do "kraj."
+         bash → ['shofe_projekt', 'makni', '--od', 'kaže „eee” pa', '--do', 'kraj.']
+         ps51 → ['shofe_projekt', 'makni', '--od', 'kaže ', 'eee pa', '--do', 'kraj.']
+         ps7 → ['shofe_projekt', 'makni', '--od', 'kaže ', 'eee pa', '--do', 'kraj.']
+  naredbe.py gotovo N3 "Izrezao sam „eee” i pauze; nova verzija je reel_v2.mp4."
+         bash → ['gotovo', 'N3', 'Izrezao sam „eee” i pauze; nova verzija je reel_v2.mp4.']
+         ps51 → ['gotovo', 'N3', 'Izrezao sam ', 'eee i pauze; nova verzija je reel_v2.mp4.']
+         ps7 → ['gotovo', 'N3', 'Izrezao sam ', 'eee i pauze; nova verzija je reel_v2.mp4.']
+  titlovi.py shofe_projekt --hook "“Klima u 2 koraka”"
+         bash → ['shofe_projekt', '--hook', '“Klima u 2 koraka”']
+         ps51 → ['shofe_projekt', '--hook', 'Klima', 'u', '2', 'koraka']
+         ps7 → ['shofe_projekt', '--hook', '', 'Klima', 'u', '2', 'koraka']
+  objava.py serija "SF klima" --potpis ""
+         bash → ['serija', 'SF klima', '--potpis', '']
+         ps51 → ['serija', 'SF klima', '--potpis']
+         ps7 → isto
+  objava.py shofe_projekt --serija ""
+         bash → ['shofe_projekt', '--serija', '']
+         ps51 → ['shofe_projekt', '--serija']
+         ps7 → isto
+  objava.py serija "SF klima" --hashtagovi "#sfklima,#kutina"
+         bash → ['serija', 'SF klima', '--hashtagovi', '#sfklima,#kutina']
+         ps51 → isto
+         ps7 → isto
+  uredi.py shofe_projekt trazi "200 $ mjesečno"
+         bash → ['shofe_projekt', 'trazi', '200 $ mjesečno']
+         ps51 → isto
+         ps7 → isto
+  uredi.py shofe_projekt trazi "Marko's reel"
+         bash → ['shofe_projekt', 'trazi', "Marko's reel"]
+         ps51 → isto
+         ps7 → isto
+  prepare.py "C:/Users/Marko/Videos/Reel (1)/klip 1.mp4" --out "C:/Users/Marko/Videos/Reel (1)/shofe_projekt"
+         bash → ['C:/Users/Marko/Videos/Reel (1)/klip 1.mp4', '--out', 'C:/Users/Marko/Videos/Reel (1)/shofe_projekt']
+         ps51 → isto
+         ps7 → isto
+  efekti.py projekt dodaj brojac 0:12-0:15 --na "350 eura"
+         bash → ['projekt', 'dodaj', 'brojac', '0:12-0:15', '--na', '350 eura']
+         ps51 → isto
+         ps7 → isto
+(GitHub Actions windows-latest, run 50913178850, 2026-12-21; Shofe 0.99.89; Python 3.12)
+(nazivnik u izvornom logu pisao je 186 jer je brojao i 11 dodatnih; razlike su brojane samo među 175 iz uputa)
