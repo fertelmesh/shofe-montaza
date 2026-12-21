@@ -3279,3 +3279,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `tests/test_upute_mjerenje_m26_3.py` (13), dopunjen `tests/test_efekti.py`. Lokalno 873 zelena, 13 preskočenih (testovi koji čitaju upute i dokumente, efekti, naredbe); cijeli paket: CI Linux + Windows u PR-u.
 - Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
 - PR #333. Sljedeće: M26.4 (zatvaranje M26, plan M27).
+
+## 2026-12-21 23:20 — M26.4 Zatvaranje M26 i plan M27: Claude na Windowsu bez Gita radi u PowerShellu, a upute su pisane za bash
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #333 prethodnog kruga već spojen; nema otvorenog PR-a agenta (#36 je Markov). Issues #7–#327 bez Markova odgovora.
+- **Pregled M26:** novog dema ni issuea nema, video je isti kao u M25. U #327 komentar: istom instalacijom dobiva se i M26.
+- **Nađeno:** Claude Code na Windowsu više ne traži Git; bez njega naredbe pokreće u PowerShellu, a Windows 10 / 11 imaju samo 5.1. Marku Git nismo tražili, pa će Claude kod njega najvjerojatnije raditi u PowerShellu 5.1. Sva dosadašnja mjerenja s agentima išla su u bashu.
+- **Mjerenje** (`tests/powershell_proba.py`, novi `powershell.yml` na Windowsu): od 175 naredbi iz uputa PowerShell 5.1 drukčije razdvoji 3 (grafika s `--varijable '{"broj": …}'`), PowerShell 7 nijednu. Od 11 argumenata kakve Claude piše sam: tekst s hrvatskim navodnicima „…” raspadne se u **oba** PowerShella, prazan argument (`--potpis ""`) izgubi 5.1. Zarez, hrvatska slova, `$`, zagrade i razmaci u putu rade.
+- **Plan M27** (ROADMAP, ODLUKE.md): M27.1 naredbe iste u svim ljuskama, M27.2 proba „montiraj ovo” kao u PowerShellu 5.1, M27.3 epizoda po uputama agentom, M27.4 zatvaranje.
+- Proizvod nije mijenjan (0.99.89). Testovi: `tests/test_plan_m27.py` (4; dio uživo samo na Windowsu u CI-ju). Lokalno 3 zelena, 1 preskočen; cijeli paket: CI Linux + Windows u PR-u.
+- Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
+- PR #334. Sljedeće: M27.1.

@@ -148,7 +148,7 @@ def sazetak(d):
         po = {}
         for n in krive:
             po.setdefault(razlog(n["posix"], n.get(ime)), []).append(n)
-        redovi.append(f"\n{ime} (PowerShell {lj['verzija']}): drukčije nego bash {len(krive)} / {len(d['naredbe'])}")
+        redovi.append(f"\n{ime} (PowerShell {lj['verzija']}): drukčije nego bash {len(krive)} / {len(upute)}")
         for r, ns in sorted(po.items(), key=lambda x: -len(x[1])):
             redovi.append(f"  {len(ns):3d}  {r}")
             for n in ns[:40]:

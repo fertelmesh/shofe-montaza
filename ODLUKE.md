@@ -2,6 +2,27 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-21 — M26.4: zatvaranje M26 bez novog pregleda; plan M27 = Claude na Markovu Windowsu radi u PowerShellu, a upute su pisane za bash
+- **Pregled M26:** nema što gledati. M26 je promijenio upute koje čita Claude (SKILL.md ~97 000 → ~3600 tokena, 20 datoteka na zahtjev) i četiri sitnice u kodu; video izgleda isto kao u M25. Zato nema novog dema ni issuea, samo komentar u #327 (instalacijom iz #327 dobiva se i M26).
+- **„Gotovo kad” nakon M26:** sve kao u tablici M25.4c (2026-12-21), osim retka „Upute Claudeu”: izmjereno (M26.3), točnost podjednaka, 70 000–110 000 tokena manje. Svi ostali retci čekaju Markov laptop ili snimke.
+- **Pitanje za M27:** što još nije izmjereno, a stoji između Marka i prvog reela? M25 je provjerio Python, pakete i modele na svježem Windowsu, M26 upute. **Ljuska u kojoj Claude pokreće naredbe nije provjerena nikad:** svako mjerenje s agentima (M16, M26) teklo je na Linuxu u bashu.
+- **Što kaže dokumentacija (provjereno ovaj krug):** Claude Code na Windowsu više ne traži Git for Windows. „Without Git for Windows, Claude Code runs shell commands via the PowerShell tool”; na Windowsu uzme `pwsh.exe` (PowerShell 7) ako postoji, inače `powershell.exe` (Windows PowerShell 5.1). Windows 10 / 11 dolaze samo s 5.1. README i #327 Marku ne traže Git, a install.ps1 ga ne instalira → **na Markovu laptopu Claude najvjerojatnije radi u Windows PowerShellu 5.1**. S Gitom bi radio u Git Bashu, a PowerShell je i tada uključen.
+- **Mjerenje** (`tests/powershell_proba.py`, `powershell.yml`, windows-latest, run 50913178850): svaka naredba iz SKILL.md i `upute/*.md` (175), skripta zamijenjena odjekom `sys.argv`; uspoređeni argumenti koje dobije u bashu (`shlex`), u PowerShellu 5.1.26100 i 7.6.11. Uz to 11 argumenata kakve Claude piše sam (citat za `--od`, poruka za `naredbe.py gotovo`, prazan argument iz uputa, `$`, apostrof, put sa zagradama i razmakom):
+
+| | PowerShell 5.1 | PowerShell 7.6 |
+|---|---|---|
+| 175 naredbi iz uputa, drukčije nego bash | **3** (sve `--varijable '{"broj": "350", …}'`) | 0 |
+| JSON u jednostrukim navodnicima | `{broj: 350, jedinica: eura}` — navodnici nestanu; s razmakom u vrijednosti i dva argumenta | ispravno |
+| hrvatski navodnici unutar "…" (`--od "kaže „eee” pa"`) | **raspadne se**: `kaže ` + `eee pa` | **raspadne se** isto |
+| cijeli tekst u “…” (`"“Klima u 2 koraka”"`) | 4 argumenta | 5 (prvi prazan) |
+| prazan argument (`--potpis ""`, `--serija ""` iz `objava.md`) | **nestane** | ispravno |
+| zarez (`--kadar 1,5,12`), hrvatska slova, `$`, apostrof, `(1)` i razmaci u putu | ispravno | ispravno |
+
+  PowerShell „…”, “…” i ”…“ smatra običnim navodnicima (u 7 jednako kao u 5.1), a u hrvatskom tekstu Claude ih piše redovito. Greška je većinom glasna (argparse javi „unrecognized arguments”, efekti.py „nije JSON”), ali poruka efekti.py nudi upravo oblik koji u 5.1 ne radi, pa Claude može ostati u petlji; `naredbe.py gotovo` uzima sve riječi (`nargs="*"`) i tiho izgubi navodnike. Ishod na Windowsu s pravim Claudeom nije mjeren (Claude Code na CI-ju nema prijave).
+- **Plan M27 (ROADMAP):** M27.1 naredbe jednake u bashu, PowerShellu 5.1 i 7: `--varijable` i drugi JSON / tekst bez navodnika unutar argumenta (oblik `kljuc=vrijednost` ili datoteka), skripte prepoznaju oblik koji PowerShell 5.1 preda, upute za tekst s hrvatskim navodnicima, prazan argument → riječ (`--bez-potpisa`); `powershell.yml` 0 razlika u oba i za dodatne argumente; doctor.py kaže u kojoj ljusci Claude radi. M27.2 proba agentom „montiraj ovo” s odjekom PowerShellova razdvajanja (Linux: `pwsh` u CI-ju ili pravila iz M27.1 kao omotač) — došao li do reela bez ručnog popravka naredbe. M27.3 epizoda po uputama agentom (tri izvora iz auta → 16:9 + MP3 + poglavlja; M26.3 nije imao podcast). M27.4 zatvaranje.
+- **Alternative:** (a) **tražiti od Marka da instalira Git** (Bash): jedan korak više u #327 i i dalje bi PowerShell bio uključen pa bi Claude ponekad birao njega; ostaje kao savjet, ne kao uvjet. (b) **`shell: powershell` u SKILL.md**: vrijedi samo za `!`naredbe u samom skillu, ne za ono što Claude piše. (c) **PowerShell 7 u install.ps1** (winget Microsoft.PowerShell, MIT): rješava JSON i prazan argument, ali ne hrvatske navodnike, i +~100 MB; kandidat uz M27.1. (d) **dalje na titlu, isječcima, epizodi bez ove provjere:** svaki od tih koraka na Markovu laptopu ide kroz istu ljusku.
+- **Nove ovisnosti:** nema. Izvori: [Claude Code — Advanced setup, Set up on Windows](https://code.claude.com/docs/en/setup), [Tools reference — PowerShell tool](https://code.claude.com/docs/en/tools-reference) (2026-12-21); vlastito mjerenje `tests/fixtures/powershell_m26_4/sazetak.txt`.
+
 ## 2026-12-21 — M26.3: podijeljene upute ostaju — točnost podjednaka, tokena manje; dvije rupe popravljene (0.99.89)
 - **Pitanje:** radi li Claude s podijeljenim uputama (0.99.86–0.99.88) jednako dobro kao sa starim SKILL.md (0.99.85)? Podjela ostaje samo ako nije lošije.
 - **Postav** (`tests/mjerenje_uputa.py`): isti tekst zadatka i iste skripte, različite samo upute; po dva zasebna agenta. Najprije 16 agenata Opus. Kod naredbi i „nakon sažimanja” svi su imali sve točno, pa ta dva zadatka ne bi pokazala razliku; zato su ponovljena sa slabijim modelom (Haiku, još 8 agenata).
