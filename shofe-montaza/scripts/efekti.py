@@ -91,6 +91,7 @@ TRZAJ_T = 0.10             # s do punog zuma (trzaj)
 PAD_T = 0.45               # s od zuma do kadra (pad)
 BLJESAK_T = 0.18           # s bijelog bljeska kod zamrzni
 ZUM_MAX = 2.0
+DODIR = 0.3                # s: zum i prijelaz bliže od ovoga smetaju jedan drugom (dodir_prijelaza)
 KLON_KASNI = 1.0           # s (isto kao osoba.KLON_KASNI; ovdje samo za poruku)
 
 
@@ -496,12 +497,45 @@ def cmd_popis(proj, words, edit, pj):
         if z and zvukovi.ukljuceni(edit, resolve_style(edit)):
             extra.append(f"zvuk: {Path(str(z)).name}")
         print(f"  {x['id']:<4} {fmt_time(a)}-{fmt_time(b)}  {x['tip']:<8} {', '.join(extra)}")
+    ispisi_dodir(proj, edit, words, pj, fx)
     for n in notes:
         print(f"  ! {n}")
 
 
 def overlap(a, b):
     return min(a[1], b[1]) - max(a[0], b[0]) > 1e-3
+
+
+def dodir_prijelaza(fx, samo=None):
+    """M26.2c: parovi (zum, prijelaz) koji se preklapaju ili dodiruju (< DODIR s) → [(zum, prijelaz, (od, do) | None)];
+    zadnje = dio na koji zum treba skratiti, None = prekratak je i za to. Prijelaz se slaže prije efekta kamere, pa
+    zum koji tu počne ili stane skoči usred prijelaza. samo = id: parovi tog efekta."""
+    out = []
+    for z in (x for x in fx if TIPOVI[x["tip"]]["skupina"] == "kamera"):
+        for p in prijelaz_fx(fx):
+            if samo and samo not in (z["id"], p["id"]):
+                continue
+            if max(p["s"] - z["e"], z["s"] - p["e"]) >= DODIR - 1e-6:
+                continue
+            dio = max((z["s"], p["s"] - DODIR), (p["e"] + DODIR, z["e"]), key=lambda d: d[1] - d[0])
+            out.append((z, p, dio if dio[1] - dio[0] >= TIPOVI[z["tip"]]["min"] else None))
+    return out
+
+
+def ispisi_dodir(proj, edit, words, pj, fx, samo=None):
+    """Upozorenje (ne greška) za svaki takav par, s vremenima sljedećeg rendera."""
+    for z, p, dio in dodir_prijelaza(fx, samo):
+        kako = ("se preklapaju" if overlap((z["s"], z["e"]), (p["s"], p["e"])) else "se dodiruju") \
+            + ": zum skoči usred prijelaza ili tik uz njega"
+        if z["s"] <= p["s"] - DODIR and z["e"] >= p["e"] + DODIR:      # ide preko cijelog prijelaza: ne skoči
+            kako = "se preklapaju: zum u novom kadru i dalje cilja lice iz starog"
+        savjet = "makni jedno od to dvoje"
+        if dio:
+            a, b = to_final(edit, words, pj, {"s": dio[0], "e": dio[1]})
+            savjet = (f"skrati {z['id']} (python efekti.py {proj.name} dodaj {z['tip']} {fmt_time(a)}-{fmt_time(b)} "
+                      f"--trenutno --zamijeni) ili makni jedno od to dvoje")
+        print(f"  ! {z['id']} ({z['tip']}) i prijelaz {p['id']} ({p['tip']}) {kako}. "
+              f"Bolje: {savjet}")
 
 
 def cmd_dodaj(proj, words, edit, pj, a):
@@ -636,8 +670,10 @@ def cmd_dodaj(proj, words, edit, pj, a):
         fxs = edit2["efekti"]
     fxs.append(new)
     fxs.sort(key=lambda e: float(e["od"]))
+    fx_svi, _ = plan(edit2, cuts, pj["fps"], total)
     if a.proba:
         print(f"(proba) dodao bih {new['id']} {tip}: {opis}")
+        ispisi_dodir(proj, edit2, words, pj, fx_svi, new["id"])
         return
     uredi.save_history(proj, f"efekt {tip} {opis}")
     save_json(proj / "edit.json", edit2)
@@ -653,6 +689,7 @@ def cmd_dodaj(proj, words, edit, pj, a):
     if tip == "klon":
         lice_txt = f" ({klon_opis(edit2, words, pj, x)})"
     print(f"Dodan {new['id']}: {tip}{lice_txt}, {fmt_time(fa)}-{fmt_time(fb)} ({d:.1f} s) u sljedećem renderu.")
+    ispisi_dodir(proj, edit2, words, pj, fx_svi, new["id"])
     print(f"Provjeri slike: python efekti.py {proj.name} pokazi {new['id']}")
 
 
@@ -865,7 +902,8 @@ def cmd_rezovi(proj, words, edit, pj, a):
     print(f"Rezovi ({label}); prijelaz: python efekti.py {proj.name} dodaj iris R1   (ili vrijeme 0:12)")
     for k, t in rz:
         x = have.get(k)
-        extra = f"   [{x['id']} {x['tip']}]" if x else ""
+        extra = "   [spoj klipova]" if prijelazi.na_spoju(cuts[k - 1]["b"], cuts[k]["a"], pj.get("clips")) else ""
+        extra += f"   [{x['id']} {x['tip']}]" if x else ""
         print(f"  R{k:<3} {fmt_time(t)}  {rez_opis(words, cuts, k)}{extra}")
 
 
@@ -953,8 +991,10 @@ def dodaj_prijelaz(proj, words, edit, ref, label, pj, tip, a):
         fxs = edit2["efekti"]
     fxs.append(new)
     fxs.sort(key=lambda e: float(e["od"]))
+    fx_svi, _ = plan(edit2, cur_cuts, pj["fps"], total)
     if a.proba:
         print(f"(proba) dodao bih {new['id']} {tip}: {opis}")
+        ispisi_dodir(proj, edit2, words, pj, fx_svi, new["id"])
         return
     uredi.save_history(proj, f"prijelaz {tip} {opis}")
     save_json(proj / "edit.json", edit2)
@@ -964,6 +1004,7 @@ def dodaj_prijelaz(proj, words, edit, ref, label, pj, tip, a):
     lice_txt = " oko lica" if params.get("lice") else ""
     print(f"Dodan {new['id']}: prijelaz {tip}{lice_txt} na rezu {fmt_time((fa + fb) / 2)} "
           f"({x['p']['trajanje']:.2f} s, {fmt_time(fa)}-{fmt_time(fb)}) u sljedećem renderu.")
+    ispisi_dodir(proj, edit2, words, pj, fx_svi, new["id"])
     print(f"Provjeri slike: python efekti.py {proj.name} pokazi {new['id']}")
 
 

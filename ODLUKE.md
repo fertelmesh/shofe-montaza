@@ -2,6 +2,24 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-21 — M26.2c: četiri nalaza probe u kodu (0.99.88)
+- **Naglašena riječ (`naglasi`) ostaje u boji naglaska i dok se izgovara.** Slike svih 12 stilova prije, za vrijeme i nakon izgovora riječi „200”:
+
+| Stil | Dok se izgovara, prije | Sada |
+|---|---|---|
+| suncani, obris, skok | boja trenutne riječi, ista kao svaka druga | boja naglaska; da je na redu, vidi se po veličini ili skoku (u stilu obris samo po tome što se prethodna riječ isprazni) |
+| kutija | ljubičasta kutija kao svaka druga | kutija u boji naglaska, slova tamna ili svijetla, što ima veći kontrast (`render.boje_kutije`) |
+| neon | dobro, ali prije i poslije izgovora ružičasta mrlja: slova i obrub iste boje | uvijek bijela s ružičastim sjajem |
+| podcast, rukopis, udarno, cisto, kino, elegantno, pisaci | dobro | isto |
+
+  U stilovima podcast i rukopis naglasak i trenutna riječ imaju istu boju po dizajnu (naglašena ostane obojena i nakon izgovora); treća boja nije dodana. Kad korisnik zada jednu `boja`, obje su iste i ništa se ne mijenja.
+- Gotova pravila drugih alata za taj sudar nisam našao: Captions ima „Emphasize” s vlastitom bojom, ali ne piše što se zbiva dok se riječ izgovara, a Remotionov primjer ima samo boju trenutne riječi. Odluka je po slikama: naglasak koji nestane baš kad se riječ čuje ne služi ničemu.
+- **Zum uz prijelaz: upozorenje, ne zabrana ni tiho skraćivanje.** Prijelaz se slaže prije efekta kamere, pa zum koji stane usred prijelaza skoči (viđeno na slikama: trzaj i zamah na istom rezu). `dodaj`, `popis` i `predlozi primijeni` jave par koji se preklapa ili je bliže od 0,3 s i ispišu naredbu sa skraćenim zumom. 0,3 s je procjena; `predlozi` i dalje sam drži 1 s. Alternative: (a) samo skratiti — efekt bi bio drugdje nego što je Claude tražio, a da ne zna; (b) greška — zum preko cijelog prijelaza ponekad je namjeran.
+- **Spoj dvaju klipova +2 boda** pred rezom unutar istog klipa: „Drugi korak” unutar klipa (7) gubi od nove teme na spoju (6 + 2). Spoj bez ikakvog znaka u tekstu nije prijedlog, samo je na popisu `Spojevi klipova`: dva klipa često su isti kadar snimljen dvaput, a to Shofe iz teksta ne zna. Podcast nema klipova, pa se tamo ništa ne mijenja.
+- **`doctor.py --popravi` radi samo ono što treba:** paket koji fali ili je prestar za `requirements.txt` instalira, paket koji postoji a ne učitava se instalira ponovno, ostale ne dira. Prije je jedan paket koji fali pokrenuo `pip install --upgrade -r requirements.txt` (nadogradnja svih), HyperFrames (~150 MB) i model osobe (26 MB). Usput popravljeno: `govornici.py` za stari sherpa-onnx šalje na `--popravi`, a ta naredba dosad nije radila ništa jer se paket učitava. HTML grafiku i dalje instalira `install.ps1`, model osobe skine se sam. Alternativa `pip install -r` bez `--upgrade`: uz `opencv-python` bi dodao i `opencv-python-headless` (isti modul `cv2` iz dva paketa).
+- **Nove ovisnosti:** nema.
+- Izvori: https://pip.pypa.io/en/latest/development/architecture/upgrade-options/ , https://captions.ai/help/guides/engagement/highlight-keywords , https://www.remotion.dev/elements/captions/word-highlight-captions.md
+
 ## 2026-12-21 — M26.2b: SKILL.md je samo put (10 koraka + tablica), pojedinosti prve montaže u 7 datoteka (0.99.87)
 - **Odluka:** u SKILL.md ostaje ono bez čega se korak ne može napraviti: naredba, kad se korak preskače, što Claude sam odlučuje i koju datoteku tada čita. Sve ostalo iz „First edit” i „Troubleshooting” je u `upute/`: `instalacija`, `uvoz`, `transkripcija`, `govornici`, `karta`, `pauze`, `ispravci`.
 - **Veličina** (tokeni procijenjeni omjerom iz M26.1, 2,43 znaka po tokenu; nisu ponovno brojeni):

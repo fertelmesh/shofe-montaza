@@ -3259,3 +3259,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `tests/test_upute_m26_2a.py` (SKILL.md stane u granicu sažimanja, bez varijabli i povijesti inačica, svaka stara opcija i dalje opisana, svaka varijabla iz uputa postoji u kodu). Lokalno 697 zelenih, 6 preskočenih (testovi koji čitaju upute i dokumente); cijeli paket: CI Linux + Windows u PR-u.
 - Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
 - PR #331. Sljedeće: M26.2c (nalazi probe u kodu), pa M26.3 (mjerenje prije i poslije).
+
+## 2026-12-21 18:30 — M26.2c Četiri nalaza probe u kodu: naglašena riječ, zum uz prijelaz, spoj klipova, `--popravi` (0.99.88)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #331 prethodnog kruga već spojen; nema otvorenog PR-a agenta (#36 je Markov). Issues #7–#327 bez Markova odgovora.
+- **Titl:** naglašena riječ ostaje u svojoj boji i dok se izgovara (Sunčani, Obris, Skok, Kutija). Na slikama svih 12 stilova našlo se i gore: u stilu Neon naglašena se riječ nije mogla pročitati (ružičasta slova na ružičastom obrubu); sad je bijela sa sjajem.
+- **Efekti:** `dodaj`, `popis` i `predlozi primijeni` upozore kad se zum i prijelaz preklapaju ili su bliže od 0,3 s i ispišu naredbu koja ih razmakne. Kad je mjesta za jedan prijelaz, prednost ima spoj dvaju klipova; `rezovi` i prijedlog pokazuju gdje su spojevi.
+- **`doctor.py --popravi`:** instalira samo pakete koji fale, prestari su ili se ne učitavaju; ispravne ne nadograđuje i ne skida neobavezno (~180 MB).
+- SKILL.md, upute (`efekti`, `instalacija`, `grafika`, `ispravci`), README, ODLUKE.md.
+- Testovi: `tests/test_nalazi_probe_m26_2c.py` (18). Lokalno 133 zelena u testovima efekata, stilova, uzorka, isječaka i doctora te 862 zelena, 23 preskočena u testovima koji čitaju upute i dokumente; cijeli paket: CI Linux + Windows u PR-u.
+- Nije provjereno: pravi pip na Windowsu s jednim paketom koji fali (test gleda koju bi naredbu pokrenuo).
+- Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
+- PR #332. Sljedeće: M26.3 (mjerenje uputa prije i poslije).

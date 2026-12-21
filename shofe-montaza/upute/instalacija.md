@@ -6,7 +6,7 @@ In this file: Setup check · Which Python · Blocked by Windows · Updating Shof
 
 ## Setup check
 
-`python "<skill>/scripts/doctor.py"` once per session. `[OK]` fine, `[--]` optional or not downloaded yet (**not an error**), `[!!]` must be fixed: run it with `--popravi`. That also updates the Python packages and downloads the optional parts (HTML graphics ~150 MB, person model 26 MB): tell the user it takes a few minutes. If ffmpeg was just installed, tell the user to restart Claude. The first line shows the Shofe version (`doctor.py --verzija` prints only that): tell it to the user when they ask which version they have or report a bug. Python packages come from `<skill>/requirements.txt`.
+`python "<skill>/scripts/doctor.py"` once per session. `[OK]` fine, `[--]` optional or not downloaded yet (**not an error**), `[!!]` must be fixed: run it with `--popravi`. It installs only what is missing, too old or does not load (ffmpeg, single Python packages); packages that work stay as they are, and optional parts are not downloaded: HTML graphics (~150 MB) with `grafika.py instaliraj` when the user wants them, the person model (26 MB) by itself at the first effect that needs it. If ffmpeg was just installed, tell the user to restart Claude. The first line shows the Shofe version (`doctor.py --verzija` prints only that): tell it to the user when they ask which version they have or report a bug. Python packages come from `<skill>/requirements.txt`.
 
 ## Which Python
 

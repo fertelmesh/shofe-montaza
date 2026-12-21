@@ -1,8 +1,9 @@
 """Provjera i popravak okruženja.
 
   python doctor.py            provjeri sve
-  python doctor.py --popravi  instaliraj što nedostaje (ffmpeg preko wingeta, Python pakete iz requirements.txt;
-                              na Windowsu s nepodržanim Pythonom, npr. 3.15: install.ps1, koji uzme podržani)
+  python doctor.py --popravi  instaliraj samo ono što nedostaje ili ne radi (ffmpeg preko wingeta, Python pakete iz
+                              requirements.txt); ispravne pakete ne dira i ne skida neobavezne dijelove;
+                              na Windowsu s nepodržanim Pythonom, npr. 3.15: install.ps1, koji uzme podržani
   Izlazni kod: 0 = sve radi, 1 = nešto nedostaje, 3 = Windows (Smart App Control) blokira dijelove (blokada.py)
   python doctor.py --verzija  samo ispiši verziju Shofea
   python doctor.py --brzina [snimka ili projekt] [--model small] [--uzorak 120]
@@ -19,6 +20,7 @@
 import argparse
 import importlib
 import os
+import re
 import subprocess
 import sys
 
@@ -155,6 +157,46 @@ def stanje_modula(ime):
         return False, f"provjera čeka Python pakete (nema: {ex.name or ex})"
 
 
+def _brojevi(v):
+    return [int(x) for x in re.findall(r"\d+", re.match(r"[\d.]*", v).group())]
+
+
+def zadovoljava(v, uvjet):
+    """Zadovoljava li verzija v uvjet iz requirements.txt (samo >= i <, npr. „>=1.13.6,<3”)."""
+    for op, granica in re.findall(r"(>=|<)\s*([\d.]+)", uvjet):
+        a, b = _brojevi(v), _brojevi(granica)
+        n = max(len(a), len(b))
+        a, b = a + [0] * (n - len(a)), b + [0] * (n - len(b))
+        if (a < b) if op == ">=" else (a >= b):
+            return False
+    return True
+
+
+def paketi_za_popravak(radi):
+    """M26.2c: što pip stvarno mora napraviti → (instaliraj, ponovno) kao retci iz requirements.txt.
+    radi = {ime paketa: učitava li se}. Paket koji radi i odgovara uvjetu se ne dira (prije je jedan paket koji
+    fali nadogradio sve ostale); instaliran, a ne učitava se → instalira se ponovno."""
+    from importlib.metadata import PackageNotFoundError
+    from importlib.metadata import version as verzija_paketa
+    novi, ponovno = [], []
+    for redak in REQUIREMENTS.read_text(encoding="utf-8").splitlines():
+        redak = redak.split("#")[0].strip()
+        if not redak:
+            continue
+        ime = re.match(r"[A-Za-z0-9_.-]+", redak).group()
+        try:
+            v = verzija_paketa(ime)
+        except PackageNotFoundError:
+            if not radi.get(ime, False):       # radi i bez zapisa: npr. cv2 iz paketa opencv-python
+                novi.append(redak)
+            continue
+        if not zadovoljava(v, redak[len(ime):]):
+            novi.append(redak)
+        elif not radi.get(ime, True):
+            ponovno.append(redak)
+    return novi, ponovno
+
+
 def pokreni_install():
     """install.ps1 iz instalirane kopije: nađe ili instalira podržani Python i u njega sve pakete. → izlazni kod."""
     return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
@@ -240,27 +282,19 @@ def main():
         print(f"\nInstaliraj Python {python_izbor.raspon()} i pokreni doctor.py --popravi njime.")
         sys.exit(1)
     if a.popravi:
-        if not (checks["whisper"][0] and checks["govornici"][0] and checks["lica"][0] and checks["slike"][0]
-                and pk_ok):
-            print("\nInstaliram Python pakete...")
-            subprocess.run([sys.executable, "-m", "pip", "install", "--upgrade", "-r", str(REQUIREMENTS)])
-        if not g_ok and grafika.node()[1] and grafika.node()[1] >= grafika.NODE_MIN:
-            print("\nInstaliram HyperFrames (HTML grafika)...")
-            try:
-                print(grafika.instaliraj())
-            except grafika.Greska as ex:
-                print(f"HyperFrames nije instaliran: {ex}")
-        if not o_ok:
-            importlib.invalidate_caches()       # numpy je možda upravo instaliran
-            try:
-                import osoba
-            except ImportError:
-                print("\nModel osobe nije skinut: Python paketi još nedostaju.")
-            else:
-                try:
-                    print(f"\nModel osobe: {osoba.ensure_model()}")
-                except osoba.Greska as ex:
-                    print(f"Model osobe nije skinut: {ex}")
+        # neobavezno se ne skida: model osobe dođe sam pri prvom efektu, a za HTML grafiku redak gore kaže naredbu
+        novi, ponovno = paketi_za_popravak({
+            "faster-whisper": checks["whisper"][0], "sherpa-onnx": checks["govornici"][0],
+            "opencv-python-headless": checks["lica"][0], "pillow": checks["slike"][0], "onnx-asr": pk_ok})
+        if novi:
+            print(f"\nInstaliram Python pakete: {', '.join(novi)}", flush=True)
+            subprocess.run([sys.executable, "-m", "pip", "install", *novi])
+        if ponovno:
+            print(f"\nPonovno instaliram Python pakete (instalirani su, ali se ne učitavaju): {', '.join(ponovno)}",
+                  flush=True)
+            subprocess.run([sys.executable, "-m", "pip", "install", "--force-reinstall", *ponovno])
+        if not novi and not ponovno:
+            print("\nPython paketi su u redu, ne diram ih.")
         if not checks["ffmpeg"][0]:
             if os.name == "nt":
                 print("\nInstaliram ffmpeg preko wingeta...")

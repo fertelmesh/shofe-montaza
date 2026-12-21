@@ -639,6 +639,29 @@ def pisaci_tekst(ch, start, T, acc_c, txt_c):
     return "".join(out)
 
 
+def _svjetlina(boja):
+    """Relativna svjetlina boje #RRGGBB (WCAG), 0 = crna, 1 = bijela."""
+    k = [int(boja.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    k = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in k]
+    return 0.2126 * k[0] + 0.7152 * k[1] + 0.0722 * k[2]
+
+
+def _kontrast(a, b):
+    x, y = sorted((_svjetlina(a), _svjetlina(b)))
+    return (y + 0.05) / (x + 0.05)
+
+
+def boje_kutije(st, naglasena):
+    """(boja kutije, boja slova na njoj). Naglašena riječ i dok se izgovara ostaje u svojoj boji (M26.2c): kutija je
+    u boji naglaska, a slova svijetla ili tamna, ono što se na toj boji bolje čita."""
+    slova = st.get("boja_teksta_kutije", st["boja_teksta"])
+    kutija = st["boja_isticanja"]
+    if naglasena and st["boja_naglaska"] != kutija:
+        kutija = st["boja_naglaska"]
+        slova = max((slova, "#111111"), key=lambda b: _kontrast(b, kutija))
+    return kutija, slova
+
+
 def kutija_dogadaji(ch, start, end, y, st, W, H, fs, mv, align, spacing, T, naglasak):
     """Kutija: svaka riječ komada je zaseban događaj na izmjerenom mjestu (širina kao u libassu), a iza trenutne
     riječi je nacrtana zaobljena kutija iste širine. Ne oslanja se na to kako libass crta BorderStyle 3 (novije
@@ -662,15 +685,15 @@ def kutija_dogadaji(ch, start, end, y, st, W, H, fs, mv, align, spacing, T, nagl
     bh = round(fs * k * 0.82 + pad)
     r = round(min(bh, min(bw)) * 0.22)
     sc = f"\\fscx{round(k * 100)}\\fscy{round(k * 100)}" if k < 0.999 else ""
-    na_kutiji = ass_color(st.get("boja_teksta_kutije", st["boja_teksta"]))
     ev = []
     for j, w in enumerate(ch):
+        boja_kutije, na_kutiji = map(ass_color, boje_kutije(st, w["hl"]))
         s = start if j == 0 else w["s"]
         e = max((ch[j + 1]["s"] if j + 1 < len(ch) else end), s + 0.05)
         a, b = bw[j], bh
         put = (f"m {r} 0 l {a - r} 0 b {a} 0 {a} 0 {a} {r} l {a} {b - r} b {a} {b} {a} {b} {a - r} {b} "
                f"l {r} {b} b 0 {b} 0 {b} 0 {b - r} l 0 {r} b 0 0 0 0 {r} 0")
-        ev.append((0, s, e, "CapBox", f"{{\\an5\\pos({xs[j]},{y})\\1c{ass_color(st['boja_isticanja'])}\\p1}}{put}{{\\p0}}"))
+        ev.append((0, s, e, "CapBox", f"{{\\an5\\pos({xs[j]},{y})\\1c{boja_kutije}\\p1}}{put}{{\\p0}}"))
         for i, x_ in enumerate(ch):
             pos = f"\\an5\\pos({xs[i]},{y}){sc}"
             if i == j:
@@ -810,8 +833,12 @@ def write_ass(path, ws, st, edit, W, H, total, spoj=(), fx=(), lica=None, prepre
     def T(w):
         return esc(w["t"].upper() if up else w["t"])
 
+    # neon: istaknuta riječ ostaje bijela, svijetle obrub i sjaj (slova u boji sjaja stopila bi se s njim u mrlju)
+    acc_slova = txt_c if st.get("sjaj") else acc_c
+    acc_puni = puni.replace(hl_c, acc_c)
+
     def naglasak(x):
-        return f"{{\\c{acc_c}{puni.replace(hl_c, acc_c)}{kurziv}}}{T(x)}{{\\r}}"
+        return f"{{\\c{acc_slova}{acc_puni}{kurziv}}}{T(x)}{{\\r}}"
 
     hook = (edit.get("hook") or "").strip()
     hd = min(float(edit.get("hook_trajanje") or 3.0), total) if hook else 0.0
@@ -860,7 +887,7 @@ def write_ass(path, ws, st, edit, W, H, total, spoj=(), fx=(), lica=None, prepre
                     for k, x in enumerate(ch):
                         if mode == "skok":
                             if k == j:
-                                parts.append(f"{{\\c{hl_c}\\alpha&H80&\\fscy35\\t(0,60,\\alpha&H00&)"
+                                parts.append(f"{{\\c{acc_c if x['hl'] else hl_c}\\alpha&H80&\\fscy35\\t(0,60,\\alpha&H00&)"
                                              f"\\t(0,80,\\fscy{int(pop * 100) + 14})\\t(80,170,\\fscy100)}}{T(x)}{{\\r}}")
                             elif k > j:
                                 parts.append(f"{{\\alpha&HFF&}}{T(x)}{{\\r}}")
@@ -868,9 +895,11 @@ def write_ass(path, ws, st, edit, W, H, total, spoj=(), fx=(), lica=None, prepre
                                 parts.append(naglasak(x) if x["hl"] else T(x))
                         elif k == j:
                             p = int(pop * 100)
-                            # neon: istaknuta riječ ostaje bijela, svijetli obrub i sjaj u boji isticanja
-                            boja = f"\\c{txt_c}" if st.get("sjaj") else f"\\c{hl_c}"
-                            parts.append(f"{{{boja}{puni}\\fscx{p}\\fscy{p}}}{T(x)}{{\\r}}")
+                            # naglašena riječ i dok se izgovara ostaje u boji naglaska (M26.2c): inače je baš u tom
+                            # trenutku ista kao svaka druga; da se izgovara, vidi se po veličini (pop)
+                            boja = f"\\c{acc_slova}{acc_puni}" if x["hl"] else (
+                                f"\\c{txt_c if st.get('sjaj') else hl_c}{puni}")
+                            parts.append(f"{{{boja}\\fscx{p}\\fscy{p}}}{T(x)}{{\\r}}")
                         elif k > j and reveal:
                             parts.append(f"{{\\alpha&HFF&}}{T(x)}{{\\r}}")
                         elif x["hl"]:

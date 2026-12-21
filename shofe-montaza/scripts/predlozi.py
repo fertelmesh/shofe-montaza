@@ -15,6 +15,7 @@ Pravila (iz teksta, hrvatski):
   prošlost („nekad“, „sjećam se“, „prije 20 godina“) → film kroz rečenicu
   nabrajanje („prvo“, „drugi korak“, „na kraju“) na rezu → rolete / vrata / klizanje
   nova tema (teme iz analiza.json, „a sad“, „idemo dalje“) na rezu → zamah (energično) ili pretapanje (mirno)
+  od prijelaza prednost ima rez na spoju dvaju klipova pred rezom unutar istog klipa
   trenuci iz analiza.json: hook → trzaj, poanta/citat/emocija/savjet → guranje, smijeh → pad
 Gustoća (iz vodiča za kratke videe: 2–3 „prekida“ na 15–30 s, ne svakih pola sekunde): kamera najviše
 1 na ~8 s i 3 s razmaka, prijelaz najviše 1 na ~20 s, boja (film/retro) 1 + 1 na 2 min; ista vrsta zuma ne
@@ -37,6 +38,9 @@ KAMERA_RAZMAK = 3.0         # s od početka do početka dvaju efekata kamere
 ISTI_RAZMAK = 6.0           # ista vrsta zuma ne ponavlja se unutar 6 s
 PRIJELAZ_RAZMAK = 1.0       # prijelaz i efekt kamere ne odmah jedan uz drugi
 REZ_BLIZU = 1.5             # rez smije biti najviše 1,5 s ispred rečenice/teme
+
+SPOJ_PREDNOST = 2.0         # ocjena više za prijelaz na spoju dvaju klipova: ondje se slika stvarno mijenja, a na
+#                             rezu unutar istog klipa prijelaz vodi u gotovo isti kadar (M26.2c)
 
 # ---------------------------------------------------------------- rječnik pravila (presavijeni oblici)
 NAGLASAK = {"najvaznije", "najvazniji", "najvaznija", "kljucno", "kljucna", "kljucni", "zapamti", "zapamtite",
@@ -129,6 +133,7 @@ class Video:
         if cur:
             self.recenice.append(cur)
         self.rezovi = prijelazi.granice(self.cuts)    # (k, kraj A, početak B, vrijeme reza)
+        self.spojevi = {k for k, a, b, _ in self.rezovi if prijelazi.na_spoju(a, b, pj.get("clips"))}
         self.hook_do = min(float(edit.get("hook_trajanje") or 3.0), self.total) if (edit.get("hook") or "").strip() \
             else 0.0
 
@@ -332,6 +337,9 @@ def kandidati(v):
             except (KeyError, TypeError, ValueError):
                 continue
     for c in out:
+        if c.get("rez") in v.spojevi:
+            c["ocjena"] += SPOJ_PREDNOST
+            c["razlog"] += " (spoj dvaju klipova)"
         c["ocjena"] = round(min(10.0, c["ocjena"]), 1)
     return out
 
@@ -414,7 +422,9 @@ def napravi(proj, words, edit, pj, gustoca=1.0, analiza=None):
     recenice = [{"vrijeme": fmt_time(v.konacno(s[0]["os"])), "tekst": _tekst(s)} for s in v.recenice]
     return {"trajanje": round(v.total / v.speed, 2), "stil": v.stil, "gustoca": gustoca,
             "najvise": budget, "postojeci": [f"{x['id']} {x['tip']}" for x in fx],
-            "pregledao_claude": False, "prijedlozi": pr, "recenice": recenice}
+            "pregledao_claude": False,
+            "spojevi": [{"rez": f"R{k}", "vrijeme": fmt_time(v.konacno(t))} for k, _, _, t in v.rezovi if k in v.spojevi],
+            "prijedlozi": pr, "recenice": recenice}
 
 
 def tekst(data):
@@ -422,6 +432,9 @@ def tekst(data):
          f"{data['najvise']['kamera']}, prijelazi {data['najvise']['prijelaz']}, boja {data['najvise']['boja']})"]
     if data.get("postojeci"):
         L.append(f"Već u edit.json: {', '.join(data['postojeci'])}")
+    if data.get("spojevi"):
+        L.append("Spojevi klipova: " + ", ".join(f"{s['rez']} {s['vrijeme']}" for s in data["spojevi"])
+                 + " (prijelaz tu ima smisla kad se mijenja mjesto ili vrijeme)")
     L.append("✓ = Shofe bi uzeo (uzmi: true), ✗ = ne bi (razlog u zagradi). Vremena: sljedeći render.")
     for p in data["prijedlozi"]:
         znak = "✓" if p.get("uzmi") else "✗"
@@ -541,6 +554,7 @@ def cmd(proj, words, edit, pj, a):
         print(tekst(load_json(f)))
         return
     if sub == "primijeni":
+        import render
         if not f.exists():
             die(f"nema prijedloga (napravi ga: python efekti.py {proj.name} predlozi)")
         data = load_json(f)
@@ -557,6 +571,8 @@ def cmd(proj, words, edit, pj, a):
             print(f"  {p['id']} → {new['id']}: {new['tip']}{ozn} {gdje}")
         for p, why in presk:
             print(f"  ! {p['id']} ({p['tip']}) preskočen: {why}")
+        cuts, _, total = render.build_cuts(words, edit2, render.resolve_style(edit2), pj["fps"], pj["duration"])
+        efekti.ispisi_dodir(proj, edit2, words, pj, efekti.plan(edit2, cuts, pj["fps"], total)[0])
         if dodani:
             print(f"Dodano {len(dodani)} {_efekata(len(dodani))} u sljedećem renderu (sve poništi: python uredi.py {proj.name} vrati). "
                   f"Provjeri slike: python efekti.py {proj.name} pokazi {dodani[0][1]['id']}")
@@ -570,7 +586,7 @@ def cmd(proj, words, edit, pj, a):
         die(f"--gustoca: {', '.join(GUSTOCA)}")
     data = napravi(proj, words, edit, pj, GUSTOCA[g])
     spremi(proj, data)
-    print(tekst(data) if len(data["recenice"]) <= 120 else "\n".join(tekst(data).split("\n")[:len(data["prijedlozi"]) * 2 + 4]))
+    print(tekst(data) if len(data["recenice"]) <= 120 else "\n".join(tekst(data).split("\n")[:len(data["prijedlozi"]) * 2 + 5]))
     n = sum(1 for p in data["prijedlozi"] if p["uzmi"])
     np_ = len(data["prijedlozi"])
     print(f"\n{f.name}: {np_} {'prijedlog' if np_ % 10 == 1 and np_ % 100 != 11 else 'prijedloga'}, Shofe bi uzeo {n}. Pregledaj, stavi "
