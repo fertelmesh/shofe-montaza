@@ -109,7 +109,8 @@ border-radius:24px 24px 24px 6px}
 
 
 def _min(s):
-    return f"{int(s // 60)} min {int(round(s % 60))} s" if s >= 60 else f"{int(round(s))} s"
+    s = int(round(s))                # prvo zaokruži: 179,5 s je 3 min, ne „2 min 60 s”
+    return f"{s} s" if s < 60 else f"{s // 60} min" + (f" {s % 60} s" if s % 60 else "")
 
 
 def _rijeci(n):
@@ -120,7 +121,7 @@ def kartice(rad, d):
     import make_demo_m2 as M2
     import make_demo_m4 as M4
     e, p, q = M2.e, d["reel"]["prvi"], d["reel"]["drugi"]
-    ostalo = ", ".join(f"„{h}” (rečeno „{r}”)" for r, h in d["poslije_popis"] if r and h)
+    ostalo = ", ".join(f"{h} → {r}" for r, h in d["poslije_popis"] if r and h)
     k = [
         M4.kartica("M25 · PRVA INSTALACIJA", "Od jednog retka do gotovog reela", [
             "Shofe je pokrenut na <b>Windowsu koji ga nikad nije vidio</b>: bez modela i bez Shofeovih paketa.",
@@ -146,7 +147,7 @@ def kartice(rad, d):
             f"<div class='kut'>Titl prije Claudea: <b>{_rijeci(d['prije'])}</b>. Nakon Claudeova ispravka: "
             f"<b>{d['poslije']}</b>. Ispravio je iz smisla, bez uvida u točan tekst:</div>"
             "<div class='isp'>" + "".join(f"<div><s>{e(a)}</s> → <b>{e(b)}</b></div>" for a, b in d["claude"]["ispravljeno"])
-            + f"</div><div class='kut' style='font-size:17px'>Nije ispravio: {e(ostalo)}.</div>"), top=TOP),
+            + f"</div><div class='kut' style='font-size:17px'>Nije vidio: {e(ostalo)}.</div>"), top=TOP),
         M4.kartica("ŠTO MI JAVI", "Tri odgovora, jedan reel iz auta", [
             "1. Je li instalacija završila <b>zeleno</b>? Ako nije, slika prozora je dovoljna.",
             "2. <b>Koliko je trajao</b> reel i koji laptop imaš? (Claudeu: „koliko brzo Shofe radi na mom laptopu?”)",
