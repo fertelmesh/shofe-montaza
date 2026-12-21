@@ -32,8 +32,6 @@ import threading
 import time
 from pathlib import Path
 
-import numpy as np
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 OZNAKA = "PRVO_POKRETANJE_PAKET"
@@ -83,6 +81,7 @@ def _vozac(img, cx, cy, s, usta, trepne=False):
 def nacrtaj_auto(k, glas, fps, W=1080, H=1920):
     """Sličica k: nacrtani vozač u autu, brežuljci i drveće prolaze kroz prozor, usta prate glasnoću (0–1)."""
     import cv2
+    import numpy as np          # posao `sazetak` nema numpy
     t = k / fps
     dy = int(round(2.5 * np.sin(2 * np.pi * 3.1 * t) + 2.0 * np.sin(2 * np.pi * 1.7 * t + 1)))     # auto podrhtava
     img = np.zeros((H, W, 3), np.uint8)
@@ -112,6 +111,7 @@ def nacrtaj_auto(k, glas, fps, W=1080, H=1920):
 def snimke(ep, reel, trajanje=REEL_S, fps=30):
     """Prvih 60 s govora diktafona u autu (FLEURS + DEMAND TCAR, 10 dB) kao uspravni klip s mobitela: nacrtani vozač
     (M25.4b; do tada probna slika testsrc2, bez lica)."""
+    import numpy as np
     ep, reel = Path(ep), Path(reel)
     reel.mkdir(parents=True, exist_ok=True)
     ref = json.loads((ep / "referenca.json").read_text(encoding="utf-8"))

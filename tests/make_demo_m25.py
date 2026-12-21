@@ -103,6 +103,8 @@ body:has(.uz) h1{font-size:44px}
 .isp{display:flex;flex-direction:column;gap:5px;width:660px;font-size:19px}
 .isp div{background:#0b0f14;border-radius:8px;padding:6px 14px}.isp s{color:#ff6b5b;text-decoration:none}
 .isp b{color:#4caf7a}
+.mb{display:inline-block;background:#f4a259;color:#1b1206;font-size:32px;font-weight:800;padding:12px 24px;
+border-radius:24px 24px 24px 6px}
 """
 
 
@@ -118,6 +120,7 @@ def kartice(rad, d):
     import make_demo_m2 as M2
     import make_demo_m4 as M4
     e, p, q = M2.e, d["reel"]["prvi"], d["reel"]["drugi"]
+    ostalo = ", ".join(f"„{h}” (rečeno „{r}”)" for r, h in d["poslije_popis"] if r and h)
     k = [
         M4.kartica("M25 · PRVA INSTALACIJA", "Od jednog retka do gotovog reela", [
             "Shofe je pokrenut na <b>Windowsu koji ga nikad nije vidio</b>: bez modela i bez Shofeovih paketa.",
@@ -129,21 +132,21 @@ def kartice(rad, d):
             f"<p>Kad piše zeleno <b style='color:#4caf7a'>„Gotovo”</b>, zatvori i ponovno otvori Claude desktop.</p>"
             f"<div class='kut'>Ovdje je instalacija trajala <b>{_min(d['instalacija_s'])}</b> (vrlo brz internet). Piše li "
             "„Windows ga ne pušta (Smart App Control)”, ne isključuj ništa napamet: javi mi u issueu.</div>"), top=TOP),
-        M4.kartica("KORAK 2 · U CLAUDEU: CODE → MAPA S KLIPOM", None, naredba="montiraj ovo", extra=(
-            "<div class='t25'><div class='h'><span>SNIMKA 60 S, VRIJEME SHOFEA</span><span>PRVI REEL</span><span>DRUGI REEL"
+        M4.kartica("KORAK 2 · U CLAUDEU: CODE → MAPA S KLIPOM", extra=(
+            "<div><span class='mb'>montiraj ovo</span></div><div class='t25'><div class='h'><span>SNIMKA 60 S, VRIJEME SHOFEA</span><span>PRVI REEL</span><span>DRUGI REEL"
             "</span></div>"
             + "".join(f"<div><span>{e(n)}</span><span>{_min(p[n])}</span><span>{_min(q[n])}</span></div>" for n, _ in KORACI)
             + f"<div class='z'><span>ukupno</span><span>{_min(p['ukupno'])}</span><span>{_min(q['ukupno'])}</span></div></div>"
             f"<div class='kut'>Prvi put skine <b>{broj(d['skinuto_gb'], 2)} GB</b> — na 50 Mbit/s oko 5 min, samo jednom. "
             "Vremena su s GitHubova računala (4 jezgre), a Claudeovo čitanje nije uračunato. Koliko treba tvom laptopu, "
-            "ne znam: to je prvo pitanje.</div>"), top=TOP),
+            "ne znam — javi mi.</div>"), top=TOP),
         '<i class="uz"></i>' + M4.kartica("SIROVA SNIMKA", "60 s govora u autu", [
             "Pravi hrvatski govor i prava buka auta. Vozač je nacrtan, jer tvoju snimku još nemam."], top=TOP),
         '<i class="uz"></i>' + M4.kartica("GOTOV REEL · NASTAO NA WINDOWSU", "Ovo je Shofe vratio", extra=(
             f"<div class='kut'>Titl prije Claudea: <b>{_rijeci(d['prije'])}</b>. Nakon Claudeova ispravka: "
             f"<b>{d['poslije']}</b>. Ispravio je iz smisla, bez uvida u točan tekst:</div>"
             "<div class='isp'>" + "".join(f"<div><s>{e(a)}</s> → <b>{e(b)}</b></div>" for a, b in d["claude"]["ispravljeno"])
-            + "</div>"), top=TOP),
+            + f"</div><div class='kut' style='font-size:17px'>Nije ispravio: {e(ostalo)}.</div>"), top=TOP),
         M4.kartica("ŠTO MI JAVI", "Tri odgovora, jedan reel iz auta", [
             "1. Je li instalacija završila <b>zeleno</b>? Ako nije, slika prozora je dovoljna.",
             "2. <b>Koliko je trajao</b> reel i koji laptop imaš? (Claudeu: „koliko brzo Shofe radi na mom laptopu?”)",
