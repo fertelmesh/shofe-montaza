@@ -11,6 +11,8 @@ redom kojim ih Claude pokreće, iz INSTALIRANE kopije, zadani motori i modeli, b
   reel      doctor → prepare → transcribe → analyze → plan → efekti → render --kadar → render, pa isti reel još
             jednom (drugi put se ništa ne smije skidati)
   epizoda   sinkro → rezija → transcribe → govornici → nastupi → rezija → analyze → plan → render → mp3
+            → Claudeov korak 7 (tests/fixtures/demo_m25/claude.json: hook, naglasi, ispravci) → render → reel_v2
+            (`--demo MAPA`: reel_v2 umanjen, transkript i referenca base64 u log, za tests/make_demo_m25.py)
   prekid    transkripcija bez mreže (poruka, ne traceback) → prekinuta usred skidanja modela → ponovno (nastavlja)
 
 Za svaki korak: sekunde, izlazni kod, primljeno s mreže (cijeli stroj, psutil), rast mapa modela, slobodan disk,
@@ -30,9 +32,15 @@ import threading
 import time
 from pathlib import Path
 
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 OZNAKA = "PRVO_POKRETANJE_PAKET"
 SCENARIJI = ("reel", "epizoda", "prekid")
 REEL_S = 60.0
+CLAUDE = Path(__file__).resolve().parent / "fixtures" / "demo_m25" / "claude.json"
+DEMO_OZNAKE = {k: (f"=== DEMO M25 {k} POCETAK ===", f"=== DEMO M25 {k} KRAJ ===") for k in ("reel", "sirovo", "info")}
 KOD_DOPUSTEN = {"analiza": (0, 1)}      # analyze.py: „Claude, napiši teme”
 RETCI = re.compile(r"skidam|Prvo pokretanje|Nastavljam|Veza je pukla|GREŠKA|Upozorenje|UPOZORENJE|warning|Warning|%.*GB", re.I)
 NEMA_SKIDANJA_MB = 1       # „drugi put ništa”: mape modela ne rastu (promet stroja sam zna biti 33 MB: Windows, runner)
@@ -40,17 +48,98 @@ NASTAVAK_NAJVISE = 1.3     # prekid + ponovno smije primiti najviše ovoliko × 
 
 
 # ---------------------------------------------------------------- snimke
-def snimke(ep, reel):
-    """Prvih 60 s govora diktafona u autu (FLEURS + DEMAND TCAR, 10 dB) kao uspravni klip s mobitela."""
+def _vozac(img, cx, cy, s, usta, trepne=False):
+    import cv2
+    koza, kosa, majica = (140, 170, 215), (40, 50, 60), (150, 80, 60)
+    tamnija = tuple(int(c * .82) for c in koza)
+    H = img.shape[0]
+    e = lambda x, y, a, b, boja, od=0, do=360: cv2.ellipse(img, (int(x), int(y)), (max(1, int(a)), max(1, int(b))),  # noqa: E731
+                                                          0, od, do, boja, -1, cv2.LINE_AA)
+    e(cx, cy + s * 2.05, s * 1.55, s * .85, majica)                                    # ramena
+    cv2.rectangle(img, (cx - int(s * 1.55), cy + int(s * 2.05)), (cx + int(s * 1.55), H), majica, -1)
+    cv2.rectangle(img, (cx - int(s * .3), cy + int(s * .7)), (cx + int(s * .3), cy + int(s * 1.2)), tamnija, -1)
+    e(cx, cy + s * 1.2, s * .3, s * .18, tamnija)
+    e(cx, cy - s * .22, s * .9, s * 1.0, kosa)                                         # kosa iza lica
+    for dx in (-1, 1):
+        e(cx + dx * s * .82, cy + s * .02, s * .13, s * .22, tamnija)                  # uši
+    e(cx, cy + s * .05, s * .8, s * .98, koza)
+    e(cx, cy - s * .62, s * .72, s * .38, kosa, 180, 360)                              # šiške
+    for dx in (-1, 1):
+        ox, oy = cx + dx * s * .33, cy - s * .12
+        if trepne:
+            cv2.line(img, (int(ox - s * .13), int(oy)), (int(ox + s * .13), int(oy)), tamnija, 6, cv2.LINE_AA)
+        else:
+            e(ox, oy, s * .14, s * .09, (250, 250, 250))
+            e(ox, oy, s * .06, s * .07, (40, 30, 20))
+        cv2.ellipse(img, (int(ox), int(cy - s * .27)), (int(s * .19), int(s * .09)), 0, 200, 340, kosa, 11, cv2.LINE_AA)
+    cv2.ellipse(img, (cx, int(cy + s * .2)), (int(s * .1), int(s * .07)), 0, 20, 160, tamnija, 8, cv2.LINE_AA)   # nos
+    if usta < .08:
+        cv2.ellipse(img, (cx, int(cy + s * .42)), (int(s * .24), int(s * .1)), 0, 20, 160, (70, 60, 150), 9, cv2.LINE_AA)
+    else:
+        e(cx, cy + s * .5, s * (.25 - .05 * usta), s * (.04 + .15 * usta), (50, 36, 110))
+        e(cx, cy + s * (.5 - .09 * usta), s * .16, s * .035 * (1 + usta), (240, 240, 240))
+
+
+def nacrtaj_auto(k, glas, fps, W=1080, H=1920):
+    """Sličica k: nacrtani vozač u autu, brežuljci i drveće prolaze kroz prozor, usta prate glasnoću (0–1)."""
+    import cv2
+    t = k / fps
+    dy = int(round(2.5 * np.sin(2 * np.pi * 3.1 * t) + 2.0 * np.sin(2 * np.pi * 1.7 * t + 1)))     # auto podrhtava
+    img = np.zeros((H, W, 3), np.uint8)
+    img[:] = (58, 52, 46)                                                                           # unutrašnjost
+    x0, y0, x1, y1 = 70, 170 + dy, W - 70, 1010 + dy                                                # prozor
+    p = img[y0:y1, x0:x1]
+    h, w = p.shape[:2]
+    p[:] = np.linspace((232, 190, 140), (214, 226, 240), h)[:, None].astype(np.uint8)               # nebo
+    xs = np.arange(w)
+    for brzina, baza, vis, boja in ((40, .62, 70, (150, 160, 120)), (120, .74, 60, (86, 140, 92))):
+        u = xs + brzina * t
+        rub = (baza * h - vis * (.5 + .5 * np.sin(u / 170)) - vis * .4 * np.sin(u / 67)).astype(int)
+        p[np.arange(h)[:, None] >= rub[None, :]] = boja
+    for i in range(-1, 5):                                                                          # drveće uz cestu
+        x = int(i * 330 - (520 * t) % 330)
+        cv2.rectangle(p, (x + 60, int(h * .70)), (x + 82, int(h * .90)), (52, 74, 98), -1)
+        cv2.circle(p, (x + 71, int(h * .64)), 78, (58, 108, 60), -1)
+    cv2.rectangle(p, (0, int(h * .88)), (w, h), (96, 96, 98), -1)                                   # cesta
+    cv2.rectangle(img, (x0, y0), (x1, y1), (30, 28, 26), 14)
+    cv2.rectangle(img, (W // 2 - 250, 1010 + dy), (W // 2 + 250, H), (44, 40, 60), -1)              # sjedalo
+    _vozac(img, W // 2 + int(6 * np.sin(t * .9)), 830 + dy + int(5 * np.sin(t * 1.3)), 235, float(np.clip(glas, 0, 1)),
+           trepne=(t % 3.7) < 0.12)
+    cv2.ellipse(img, (W // 2, H + 210 + dy), (430, 430), 0, 180, 360, (24, 22, 20), 46)             # volan
+    return img
+
+
+def snimke(ep, reel, trajanje=REEL_S, fps=30):
+    """Prvih 60 s govora diktafona u autu (FLEURS + DEMAND TCAR, 10 dB) kao uspravni klip s mobitela: nacrtani vozač
+    (M25.4b; do tada probna slika testsrc2, bez lica)."""
     ep, reel = Path(ep), Path(reel)
     reel.mkdir(parents=True, exist_ok=True)
     ref = json.loads((ep / "referenca.json").read_text(encoding="utf-8"))
     od = max(0.0, ref["recenice"][0]["s"] - 0.5)
+    wav = ep / "snimke" / "ZOOM0001.WAV"
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{od:.2f}", "-i", str(wav), "-t", f"{trajanje:g}",
+                          "-af", "highpass=f=250,lowpass=f=3500", "-ac", "1", "-ar", "15360", "-f", "s16le", "-"],
+                         capture_output=True, check=True).stdout
+    a = np.frombuffer(raw, np.int16).astype(np.float32) / 32768
+    n = int(trajanje * fps)
+    skok = 15360 // fps
+    a = np.pad(a, (0, max(0, n * skok - len(a))))[:n * skok].reshape(n, skok)
+    glas = np.sqrt((a ** 2).mean(1))
+    tiho, jako = np.percentile(glas, 20), np.percentile(glas, 95)
+    glas = np.clip((glas - 1.6 * tiho) / (jako - 1.6 * tiho + 1e-6), 0, 1)
+    govori = np.zeros(n, bool)
+    for r in ref["recenice"]:
+        govori[max(0, int((r["s"] - od) * fps)):max(0, int((r["e"] - od) * fps) + 1)] = True
     dst = reel / "VID_20261221_reel iz auta.mp4"
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1080x1920:r=30",
-                    "-ss", f"{od:.2f}", "-i", str(ep / "snimke" / "ZOOM0001.WAV"), "-t", f"{REEL_S:g}",
-                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-pix_fmt", "yuv420p",
-                    "-c:a", "aac", "-b:a", "160k", str(dst)], check=True)
+    p = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "1080x1920",
+                          "-r", str(fps), "-i", "-", "-ss", f"{od:.2f}", "-i", str(wav), "-t", f"{trajanje:g}",
+                          "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
+                          "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", str(dst)], stdin=subprocess.PIPE)
+    for k in range(n):
+        p.stdin.write(nacrtaj_auto(k, glas[k] if govori[k] else 0.0, fps).tobytes())
+    p.stdin.close()
+    if p.wait():
+        raise SystemExit("ffmpeg nije napravio snimku")
     print(f"{dst} ({dst.stat().st_size / 1e6:.0f} MB)")
     return dst
 
@@ -166,10 +255,56 @@ def pregledaj(proj):
         p.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def scenarij(ime, snim, skill, py, whisper_mb=1620, prekid_mb=500):
+def claude_uredi(proj, odluke=CLAUDE):
+    """Korak 7 iz SKILL.md: Claudeove odluke (napisane iz transkripta, bez reference) u edit.json. Ispravak se traži po
+    tekstu, jer whisper na drugom procesoru zna čuti malo drukčije. → {"ispravljeno", "nema": [...]}"""
+    d = json.loads(Path(odluke).read_text(encoding="utf-8"))
+    p = Path(proj) / "edit.json"
+    e = json.loads(p.read_text(encoding="utf-8"))
+    n, nema = 0, []
+    for x in d["ispravci"]:
+        pogodio = [o for o in e["odsjecci"] if x["staro"] in o["tekst"]]
+        for o in pogodio:
+            o["tekst"] = o["tekst"].replace(x["staro"], x["novo"])
+        n += bool(pogodio)
+        nema += [] if pogodio else [x["staro"]]
+    e["hook"], e["naglasi"] = d["hook"], d["naglasi"]
+    p.write_text(json.dumps(e, ensure_ascii=False, indent=1), encoding="utf-8")
+    return {"ispravljeno": n, "nema": nema}
+
+
+def demo(ep, proj, izlaz, claude, ispis=print):
+    """reel_v2 (umanjen 540×960), 6 s sirove snimke i podaci za demo M25 → datoteke i base64 u log."""
+    import make_demo_m20 as M20
+    proj, izlaz = Path(proj), Path(izlaz)
+    izlaz.mkdir(parents=True, exist_ok=True)
+    snimka = next(x for x in sorted(proj.parent.iterdir()) if x.suffix.lower() == ".mp4")
+    for ime, ulaz, jos in (("reel", proj / "reel_v2.mp4", []), ("sirovo", snimka, ["-t", "8"])):
+        out = izlaz / f"{ime}.mp4"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(ulaz), *jos, "-vf", "scale=540:960", "-c:v", "libx264",
+                        "-preset", "slow", "-crf", "27", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k",
+                        "-movflags", "+faststart", str(out)], check=True)
+        M20._ispisi_b64(out.read_bytes(), *DEMO_OZNAKE[ime], ispis)
+    ref = json.loads((Path(ep) / "referenca.json").read_text(encoding="utf-8"))
+    od = max(0.0, ref["recenice"][0]["s"] - 0.5)
+    ed = json.loads((proj / "edit.json").read_text(encoding="utf-8"))
+    prije = json.loads((proj.parent / "shofe_projekt_2" / "edit.json").read_text(encoding="utf-8"))
+    kljuc = ("id", "od", "do", "tekst", "zadrzi")
+    info = {"claude": claude, "hook": ed.get("hook"),
+            "odsjecci": [{k: o.get(k) for k in kljuc} for o in ed["odsjecci"]],
+            "prije": [{k: o.get(k) for k in kljuc} for o in prije["odsjecci"]],
+            "recenice": [[round(r["s"] - od, 2), round(r["e"] - od, 2), r["t"]] for r in ref["recenice"]
+                         if r["s"] - od < REEL_S]}
+    (izlaz / "info.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+    M20._ispisi_b64(json.dumps(info, ensure_ascii=False).encode("utf-8"), *DEMO_OZNAKE["info"], ispis)
+    return info
+
+
+def scenarij(ime, snim, skill, py, prekid_mb=500, claude_ishod=None):
     rad = Path(snim).resolve()
     proj = rad / "shofe_projekt"
     out = []
+    claude_ishod = {} if claude_ishod is None else claude_ishod
 
     def korak(k, args, env=None, prekini=None):
         if args[-1] == "primijeni":
@@ -197,6 +332,9 @@ def scenarij(ime, snim, skill, py, whisper_mb=1620, prekid_mb=500):
             klip = next(x for x in sorted(rad.iterdir()) if x.suffix.lower() == ".mp4")
             for k, args in koraci_reela(klip, proj2):
                 korak("2. put: " + k, args)
+            claude_ishod.update(claude_uredi(proj))
+            korak("Claudeov ispravak: kadrovi", ["render.py", str(proj), "--kadar", "1,3,8"])
+            korak("Claudeov ispravak: render", ["render.py", str(proj)])
     return out
 
 
@@ -243,7 +381,8 @@ def _mb(x):
 
 def zbroj(r, od="", bez=()):
     """(sekundi, MB s mreže, MB diska) koraka čije ime počinje s `od` (bez onih u `bez`)."""
-    k = [x for x in r["koraci"] if x["korak"].startswith(od) and x["korak"] not in bez and (od or not x["korak"].startswith("2. put"))]
+    k = [x for x in r["koraci"] if x["korak"].startswith(od) and x["korak"] not in bez and 
+         (od or not x["korak"].startswith(("2. put", "Claudeov ispravak")))]
     return sum(x["s"] for x in k), sum(x["mreza_mb"] for x in k), sum(x["disk_mb"] for x in k)
 
 
@@ -299,6 +438,8 @@ def main(argv=None):
     p.add_argument("--snimke", required=True)
     p.add_argument("--izlaz", required=True)
     p.add_argument("--bat", help="prvo pokreni INSTALIRAJ.bat (Windows)")
+    p.add_argument("--demo", help="reel: umanjeni reel_v2 i podaci za make_demo_m25.py u ovu mapu i u log (base64)")
+    p.add_argument("--ep", default="ep", help="mapa epizode s referencom (za --demo)")
     p.add_argument("--skill", default=str(Path.home() / ".claude" / "skills" / "shofe-montaza"))
     p = sub.add_parser("sazetak")
     p.add_argument("mapa")
@@ -318,7 +459,10 @@ def main(argv=None):
         zapis = Path(a.skill) / "python.txt"
         py = zapis.read_text(encoding="utf-8-sig").strip() if zapis.exists() else sys.executable
         r["shofe"] = (Path(a.skill) / "VERSION").read_text(encoding="utf-8").strip()
-        r["koraci"] += scenarij(a.scenarij, a.snimke, a.skill, py)
+        claude = {}
+        r["koraci"] += scenarij(a.scenarij, a.snimke, a.skill, py, claude_ishod=claude)
+        if claude:
+            r["claude"] = claude
         r["video"] = ima_video(a.snimke)
         r["mape_mb"] = {k: round(mapa_mb(v), 1) for k, v in mjesta().items()}
         m = mjesta()["modeli"]
@@ -327,6 +471,8 @@ def main(argv=None):
         r["licence"] = {x.parent.name: x.read_text(encoding="utf-8").splitlines()[-1] for x in m.glob("*/LICENCA.txt")}
         Path(a.izlaz).write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
         print(tablica([r]))
+        if a.demo and (Path(a.snimke) / "shofe_projekt" / "reel_v2.mp4").is_file():
+            demo(a.ep, Path(a.snimke) / "shofe_projekt", a.demo, claude)
     elif a.cmd == "sazetak":
         rez = ucitaj_mapu(a.mapa)
         print(f"## Prvi video na svježem računalu\n\n{tablica(rez)}")
