@@ -1,6 +1,6 @@
 """Korak 2: lokalna transkripcija (faster-whisper) s vremenom svake riječi.
 
-Prvo pokretanje skida model (~1,6 GB za large-v3-turbo), poslije radi bez interneta.
+Prvo pokretanje skida model (~1,6 GB za large-v3-turbo; prekinuto se nastavlja, modeli.py), poslije radi bez interneta.
 
   python transcribe.py shofe_projekt
   python transcribe.py shofe_projekt --model medium      (brže, malo lošije)
@@ -89,6 +89,7 @@ import sys
 import time
 from pathlib import Path
 
+import modeli
 import procesor
 from common import (die, ffmpeg, fmt_time, makni_lazne_tocke, od_pocetka, probe, save_json, slobodni_ram_gb,
                     spoji_nastavke)
@@ -781,6 +782,8 @@ def postavi_sjeme(sjeme=SJEME):
 def load_model(name, device, niti):
     from faster_whisper import WhisperModel
 
+    # M25.3: prvi put skine model (1,6 GB) tako da se prekinuto skidanje nastavi; modeli.Greska = nije skinut
+    name = modeli.whisper(name)
     postavi_sjeme()
     if device in ("auto", "cuda"):
         try:
@@ -2583,7 +2586,10 @@ def main_hibrid(a, proj, src):
     whisper, w_info = {}, {"ucitavanje_s": 0.0, "sekundi": 0.0, "skupina": None}
     if za_whisper:
         t1 = time.perf_counter()
-        model, dev = load_model(a.model, a.device, niti)
+        try:
+            model, dev = load_model(a.model, a.device, niti)
+        except modeli.Greska as e:
+            die(str(e))
         w_info["ucitavanje_s"] = round(time.perf_counter() - t1, 1)
         _n, skupina = odaberi_nacin("serijski" if a.nacin == "serijski" else "skupno", trajanje, dev,
                                     slobodni_ram_gb())
@@ -2814,7 +2820,10 @@ def main():
     audio, priprema = ucitaj_za_prepoznavanje(a, src)
     trajanje = len(audio) / SAMPLE_RATE
     niti = a.niti if a.niti and a.niti > 0 else broj_niti()
-    model, dev = load_model(a.model, a.device, niti)
+    try:
+        model, dev = load_model(a.model, a.device, niti)
+    except modeli.Greska as e:
+        die(str(e))
     ram = slobodni_ram_gb()
     nacin, skupina = odaberi_nacin(a.nacin, trajanje, dev, ram)
     if nacin == "skupno" and a.skupina:

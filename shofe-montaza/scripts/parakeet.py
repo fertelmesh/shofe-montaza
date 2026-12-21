@@ -27,6 +27,7 @@ Hibrid (M7.5b): `ocijeni_dio` na tekstu svakog dijela odluči izgleda li hrvatsk
 drugih jezika, slabi znakovi, niska vjerojatnost, premalo riječi), transcribe.py `--motor hibrid` taj dio da
 whisperu s jezikom hr.
 """
+import functools
 import math
 import shutil
 import tarfile
@@ -34,6 +35,7 @@ import time
 from pathlib import Path
 
 import govornici  # models_dir, _download, sha256 (isti način skidanja kao modeli govornika)
+import skidanje
 from common import die
 
 SR = 16000
@@ -136,6 +138,19 @@ def ensure_model_fp32(d=None, ispis=print, skini=None):
     if all((m / f).exists() for f in DATOTEKE_FP32):
         return m
     m.parent.mkdir(parents=True, exist_ok=True)
+    with skidanje.brava(m.with_name(m.name + ".brava"), ispis):
+        if all((m / f).exists() for f in DATOTEKE_FP32):      # drugi proces ga je upravo skinuo
+            return m
+        return _skini_fp32(m, ispis, skini)
+
+
+def _verzija(commit, rev):
+    """Stvarno skinuti commit (skidanje.skini ga vrati) — „main” sutra može biti drugi model."""
+    c = commit if isinstance(commit, str) else ""
+    return c if len(c) == 40 and all(z in "0123456789abcdef" for z in c) else rev
+
+
+def _skini_fp32(m, ispis, skini):
     tmp = m.with_name(m.name + ".dio")
     tmp.mkdir(exist_ok=True)
     vec = sum(f.stat().st_size for f in tmp.rglob("*") if f.is_file()) / 1e9
@@ -145,16 +160,12 @@ def ensure_model_fp32(d=None, ispis=print, skini=None):
             f"({m.parent}). Oslobodi mjesta ili koristi --pk-kvant int8 (~0,5 GB).")
     ispis(f"Prvo pokretanje: skidam model {IME} fp32 (~{_gb(FP32_GB)} GB) u {m.parent}"
           + (" — nastavljam prekinuto skidanje" if vec > 0 else ""), flush=True)
-    if skini is None:
-        try:
-            from huggingface_hub import snapshot_download
-        except ImportError:
-            die("nema paketa huggingface_hub (dolazi s faster-whisperom). Pokreni: python doctor.py --popravi")
-        skini = snapshot_download
+    if skini is None:       # M25.3: huggingface_hub prekinuto skidanje baci i kreće od nule
+        skini = functools.partial(skidanje.skini_ili_hub, ispis=ispis)
     rev = HF_REV
     uzorci = [*DATOTEKE_FP32, "README.md"]
     try:
-        skini(HF_REPO, revision=rev, local_dir=str(tmp), allow_patterns=uzorci)
+        commit = skini(HF_REPO, revision=rev, local_dir=str(tmp), allow_patterns=uzorci)
     except Exception as e:  # noqa: BLE001
         if not nema_revizije(e):
             die(f"ne mogu skinuti {HF_REPO}: {e}\nProvjeri internet (treba samo prvi put); "
@@ -165,7 +176,7 @@ def ensure_model_fp32(d=None, ispis=print, skini=None):
         ispis(f"  Zakucana verzija modela ({HF_REV[:8]}) više ne postoji na HuggingFaceu — skidam trenutnu "
               f"({rev}) istog izvoza.", flush=True)
         try:
-            skini(HF_REPO, revision=rev, local_dir=str(tmp), allow_patterns=uzorci)
+            commit = skini(HF_REPO, revision=rev, local_dir=str(tmp), allow_patterns=uzorci)
         except Exception as e2:  # noqa: BLE001
             die(f"ne mogu skinuti {HF_REPO}: {e2}\nProvjeri internet (treba samo prvi put); "
                 f"ponovno pokretanje nastavlja gdje je stalo.")
@@ -174,7 +185,7 @@ def ensure_model_fp32(d=None, ispis=print, skini=None):
         die(f"{HF_REPO} nema {', '.join(nema)} — model je promijenjen; javi agentu (issue).")
     shutil.rmtree(tmp / ".cache", ignore_errors=True)
     (tmp / "LICENCA.txt").write_text(LICENCA_FP32 + "\nhttps://creativecommons.org/licenses/by/4.0/\n"
-                                     f"https://huggingface.co/{HF_REPO}/tree/{rev}\n", encoding="utf-8")
+                                     f"https://huggingface.co/{HF_REPO}/tree/{_verzija(commit, rev)}\n", encoding="utf-8")
     shutil.rmtree(m, ignore_errors=True)
     tmp.replace(m)
     return m
