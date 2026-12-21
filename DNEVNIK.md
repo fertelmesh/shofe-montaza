@@ -3212,7 +3212,7 @@ Jedan unos po krugu, najnoviji na dnu.
 - PR #325. Sljedeće: M25.4b (demo i „Pregled M25”), pa M25.4c (plan M26).
 
 ## 2026-12-21 10:10 — M25.3c Komadić „što pratite” više ne ostaje u titlu, a točna riječ koju je izmišljena fraza istisnula vraća se (0.99.84)
-- Živa specifikacija (Claude Docs): dokument postoji, sadržaj kartice ovaj put nije vraćen (samo zaglavlje), pa vrijedi SPEC.md; plan efekata rev 9 bez promjena. PR #325 prethodnog kruga već spojen; nema drugog otvorenog PR-a agenta (#36 je Markov). Issues #7–#319 bez Markova odgovora.
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #325 prethodnog kruga već spojen; nema drugog otvorenog PR-a agenta (#36 je Markov). Issues #7–#319 bez Markova odgovora.
 - **Mjerenje (4 × `pokusaji.yml` s Parakeetom kao drugim slušateljem, 27 reelova u tišini i isti u buci auta 5 / 10 dB):** u tišini 111 zamjena predugih riječi, 0 kvari; u buci 96, kvari 7 — 5 nerazumljiv govor, 2 fraza „Hvala što pratite kanal.”.
 - **Nađeno:** drugi krug popravka „Hvala” i „kanal.” zamijeni pravim govorom, a „što pratite” ostane u titlu — i u tišini, ako Parakeeta nema na laptopu. Uz to, kad se fraza izbaci, nestane i točna riječ koju je zamijenila („javljaju da je među” → „javljaju da među”).
 - **Proizvod 0.99.84:** `transcribe.makni_ostatke_fraze` i `transcribe.vrati_staru_rijec`; ispis „Izmišljotine: vraćeno „koju“”; `obrada.skriveno.ostaci_fraze`, `vraceno` u `obrada.izmisljotine.popis`. SKILL.md, README.
