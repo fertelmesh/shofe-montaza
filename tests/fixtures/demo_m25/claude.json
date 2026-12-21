@@ -1,0 +1,14 @@
+{
+ "opis": "Claudeov korak 7 (SKILL.md) za probni reel iz prvo_pokretanje.yml: napisano iz transkripta runa 50748503830 (Shofe 0.99.83), bez reference. „staro” može imati više zapisa: na drugom procesoru whisper isto mjesto čuje drukčije („s nožnjaka” / „s nožnog paru”, run 50777957795), odluka je ista.",
+ "hook": "Osam činjenica iz auta",
+ "naglasi": ["Jerry", "Zemlje", "bademe", "biljke", "Petra"],
+ "ispravci": [
+  {"staro": "suprotku", "novo": "suprotno"},
+  {"staro": "vključujući Sunče", "novo": "uključujući Sunce"},
+  {"staro": "sadržaju", "novo": "sadrže"},
+  {"staro": ["šalica s nožnjaka", "šalica s nožnog paru"], "novo": "šalica snažne kave"},
+  {"staro": "jer z biljaka", "novo": "jer bez biljaka"},
+  {"staro": "pristupiti s provodu", "novo": "pristupiti sprovodu"},
+  {"staro": "Čandra Šekar Solanki", "novo": "Chandra Shekhar Solanki"}
+ ]
+}

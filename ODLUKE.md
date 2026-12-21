@@ -2,6 +2,14 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-21 — M25.4b: demo M25 je Shofeov izlaz sa svježeg Windowsa, a stari pregledi idu u jedan popis
+- **Odluka:** demo ne montira ništa sam: `prvo_pokretanje.yml` ispiše gotov `reel_v2.mp4` (540×960) u log, a `make_demo_m25.py` ga pusti cijelog uz karticu s vremenima. Vremena su s GitHubova računala i to na kartici piše.
+- **Claudeov korak 7 u CI-ju:** Claudea ondje nema, pa su odluke (hook, naglasi, 7 ispravaka) spremljene u `tests/fixtures/demo_m25/claude.json`. Napisane su iz transkripta runa 50748503830, prije nego što je agent vidio referencu. Nakon runa 50777957795, kad je referenca već bila vidljiva, dodan je samo drugi zapis istog mjesta („s nožnjaka” / „s nožnog paru”, whisper na drugom procesoru); odluka „snažne kave” je od prije. Četiri previda (subtropska, liješnjake, orašnjaste, prikrivenih) nisu naknadno ispravljena, nego ih demo pokazuje.
+- **Rezultat (run 50781731102, EPYC 7763, 4 vCPU):** instalacija 97 s; reel od 60 s snimke 3 min prvi put (uz 1,79 GB skidanja), 2 min 38 s drugi put; krivih riječi 18 → 6 na 60 s u buci auta 10 dB. Jedan reel i jedan Claude: to je primjer, ne mjera titla (mjera je M21 / M24).
+- **Zašto nacrtani vozač:** probna slika bez lica (testsrc2) nije prolazila put kojim ide pravi reel (kadar i titlovi se ravnaju po licu), a izgledala je kao greška. Prave snimke nemamo (#38).
+- **Issue #327:** 23 otvorena pregleda Marko ne može proći redom. Jedan reel iz auta odgovara na sedam, jedna epizoda na osam; ostalo je jedna rečenica ili može čekati. Stari issuei ostaju otvoreni, jer ih zatvara Markov odgovor.
+- **Alternative:** (a) snimanje zaslona instalacije — na runneru nema radne površine kao kod Marka; (b) demo složen lokalno — ne bi dokazivao da radi na Windowsu; (c) čitanje reference pri ispravljanju — titl bi bio savršen i lažan.
+
 ## 2026-12-21 — M25.3c: ostatak izmišljene fraze se izbaci, a istisnuta riječ vrati; ostale loše zamjene u buci ostaju (0.99.84)
 - **Pitanje:** koliko od 9 loših zamjena predugih riječi (M25.3b) ostaje kad je uključen drugi slušatelj (Parakeet)?
 - **Mjerenje (0.99.83, pokusaji.yml, `slusatelj` = 1, runovi 50757694028, 50757697577, 50757700651, 50757704145; sjeme 11 / 23 / 37 / 51; 27 reelova):**

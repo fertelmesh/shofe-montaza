@@ -1,0 +1,994 @@
+[
+ {
+  "scenarij": "reel",
+  "stroj": "Windows-2025Server-10.0.26100-SP0, 4 vCPU",
+  "koraci": [
+   {
+    "korak": "instalacija",
+    "s": 96.7,
+    "kod": 0,
+    "mreza_mb": 274.0,
+    "rast_mb": {
+     "hyperframes": 82.2,
+     "chrome": 302.0
+    },
+    "disk_mb": 721.4,
+    "disk_vrh_mb": 822.6,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "[--] osoba: model osobe nije skinut (skine se pri prvom efektu, ili: python osoba.py preuzmi)",
+     "[--] poluglas: veliki model poluglasa nije preuzet (~815 MB; `python doctor.py --preuzmi poluglas`) — mali radi i bez toga",
+     "[--] canary: Canary nije preuzet (~1.4 GB; `python doctor.py --preuzmi canary`) — zasad ne treba, montaža radi i bez njega",
+     "Sve spremno za montažu.",
+     "Gotovo. Zatvori i ponovno otvori Claude desktop, otvori Code u mapi s klipovima i napisi: montiraj ovo",
+     "Press any key to continue . . ."
+    ]
+   },
+   {
+    "korak": "doctor",
+    "s": 1.0,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 0.0,
+    "disk_vrh_mb": 0.0,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "[OK] parakeet: onnx-asr 0.12.0 (Parakeet fp32, pokus)",
+     "[--] modeli: prvi reel skida još ~1,7 GB, sve skupa ~4,4 GB (jednom, samo od sebe; unaprijed: python doctor.py --preuzmi sve)",
+     "[--] osoba: model osobe nije skinut (skine se pri prvom efektu, ili: python osoba.py preuzmi)",
+     "[--] poluglas: veliki model poluglasa nije preuzet (~815 MB; `python doctor.py --preuzmi poluglas`) — mali radi i bez toga",
+     "[--] canary: Canary nije preuzet (~1.4 GB; `python doctor.py --preuzmi canary`) — zasad ne treba, montaža radi i bez njega",
+     "Sve spremno za montažu."
+    ]
+   },
+   {
+    "korak": "priprema",
+    "s": 19.7,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 0.3,
+    "disk_vrh_mb": 0.3,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "[1/1] VID_20261221_reel iz auta.mp4  1080x1920  60.0s",
+     "Gotovo: D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt\\source.mp4  (60.0s, 1080x1920)",
+     "Sljedeće: python transcribe.py D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt"
+    ]
+   },
+   {
+    "korak": "transkripcija",
+    "s": 67.2,
+    "kod": 0,
+    "mreza_mb": 1651.8,
+    "rast_mb": {
+     "modeli": 1631.9
+    },
+    "disk_mb": 1702.0,
+    "disk_vrh_mb": 1702.0,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [
+     "Prvo pokretanje: skidam model za uklanjanje buke (dpdfnet2) u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli\\ciscenje",
+     "  skidam dpdfnet2.onnx ...",
+     "Prvo pokretanje: skidam model za prepoznavanje govora whisper large-v3-turbo (1,6 GB, samo jednom) u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli",
+     "  10 % (163 MB / 1,6 GB, još ~10 s)",
+     "  20 % (325 MB / 1,6 GB, još ~6 s)",
+     "  30 % (487 MB / 1,6 GB, još ~5 s)",
+     "  40 % (650 MB / 1,6 GB, još ~4 s)",
+     "  50 % (811 MB / 1,6 GB, još ~3 s)",
+     "  60 % (974 MB / 1,6 GB, još ~2 s)",
+     "  70 % (1,1 GB / 1,6 GB, još ~2 s)",
+     "  80 % (1,3 GB / 1,6 GB, još ~1 s)",
+     "  90 % (1,5 GB / 1,6 GB, još ~1 s)",
+     "  100 % (1,6 GB / 1,6 GB)"
+    ],
+    "zadnji": [
+     "  00:46.03  Broj prisutnih bio je toliki da nisu svi mogli pristupiti s provodu na trgu Svetog Petra.",
+     "  00:52.19  Policijski inspektor Čandra Šekar Solanki rekao je da su optuženi došli na sud prikrivenih lica.",
+     "Popravak: 1 preduga(ih) riječi (> 1.5 s) — tamo provjeravam skriveni govor...",
+     "Popravak: skrivenog govora nema.",
+     "118 riječi za 1 min (transkripcija 47 s, 1.3× brže od stvarnog vremena) → D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt\\transcript.json",
+     "Sljedeće: python plan.py D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt"
+    ]
+   },
+   {
+    "korak": "analiza",
+    "s": 13.1,
+    "kod": 0,
+    "mreza_mb": 101.9,
+    "rast_mb": {
+     "modeli": 22.6
+    },
+    "disk_mb": 22.9,
+    "disk_vrh_mb": 120.1,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [
+     "Prvo pokretanje: skidam model za prepoznavanje smijeha u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli (~100 MB, samo jednom)",
+     "  skidam sherpa-onnx-ced-small-audio-tagging-2024-04-19.tar.bz2 ..."
+    ],
+    "zadnji": [
+     "#10  00:50.57-00:51.55  -24.3dB  4.1s/s  Svetog Petra.",
+     "#11  00:53.02-00:59.19  -23.9dB  5.2s/s  Policijski inspektor Čandra Šekar Solanki rekao je da su optuženi došli na sud prikrivenih",
+     "#12  00:59.19-00:59.63  -24.2dB  4.5s/s  lica.",
+     "Teme: 0, trenuci: 0  ← Claude ih dopisuje u analiza.json",
+     "Gotovo za 13s → D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt\\analiza.json",
+     "Pregled za čovjeka: D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt\\pregled.html"
+    ]
+   },
+   {
+    "korak": "plan",
+    "s": 0.5,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 0.1,
+    "disk_vrh_mb": 0.1,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "   #9   00:46.03-00:50.57  Broj prisutnih bio je toliki da nisu svi mogli pristupiti s provodu na trgu",
+     "   #10  00:50.57-00:51.55  Svetog Petra.",
+     "   #11  00:53.02-00:59.19  Policijski inspektor Čandra Šekar Solanki rekao je da su optuženi došli na sud prikrivenih",
+     "   #12  00:59.19-00:59.63  lica.",
+     "12 odsječaka, 0 označeno za izbacivanje, ~47.6s govora ostaje.",
+     "Pregledaj D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt\\edit.json, zatim: python render.py D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt"
+    ]
+   },
+   {
+    "korak": "efekti",
+    "s": 0.5,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 0.5,
+    "disk_vrh_mb": 0.5,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "  00:25.74  Uz popularne kolače često dobro ide i šalica s nožnog paru.",
+     "  00:29.48  Kuće i odjeću izrađujemo od biljaka.",
+     "  00:31.81  Većina namirnica koje jedemo su biljke, jer z biljaka životinje ne bi mogle preživjeti.",
+     "  00:36.56  Broj prisutnih bio je toliki da nisu svi mogli pristupiti s provodu na trgu Svetog Petra.",
+     "  00:42.25  Policijski inspektor Čandra Šekar Solanki rekao je da su optuženi došli na sud prikrivenih lica.",
+     "efekti_prijedlog.json: 0 prijedloga, Shofe bi uzeo 0. Pregledaj, stavi \"pregledao_claude\": true, pa: python efekti.py shofe_projekt predlozi primijeni"
+    ]
+   },
+   {
+    "korak": "efekti primijeni",
+    "s": 0.5,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 0.1,
+    "disk_vrh_mb": 0.6,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "Ništa nije dodano."
+    ]
+   },
+   {
+    "korak": "kadrovi",
+    "s": 4.5,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 0.0,
+    "disk_vrh_mb": 0.0,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "Kadrovi: D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt\\kadrovi.png"
+    ]
+   },
+   {
+    "korak": "render",
+    "s": 72.5,
+    "kod": 0,
+    "mreza_mb": 35.6,
+    "rast_mb": {},
+    "disk_mb": 179.1,
+    "disk_vrh_mb": 323.3,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "Gotovo: D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt\\reel_v1.mp4  (verzija 1; popis i usporedba: python verzije.py shofe_projekt)",
+     "Titlovi za YouTube: reel_v1.srt",
+     "DaVinci timeline: reel_v1.fcpxml  (9 kadrova iz originalnih snimki)",
+     "Montaža: Jako (jako) — 4 krupna kadra; drugi stil: \"montaza\" u edit.json (python montaza.py popis)",
+     "Trajanje: 01:00.00 → 00:48.97  (izrezano 11.0s, 9 kadrova, 4 zumova)",
+     "Vrijeme rendera: glasnoća 0.1 s, kodiranje 1:11 min, vrh zvuka 0.3 s, davinci 0.2 s, verzije 0.1 s"
+    ]
+   },
+   {
+    "korak": "2. put: doctor",
+    "s": 1.0,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 0.0,
+    "disk_vrh_mb": 0.0,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "[OK] parakeet: onnx-asr 0.12.0 (Parakeet fp32, pokus)",
+     "[--] modeli: za reel je sve na disku, za epizodu i efekte ~2,7 GB (jednom, samo od sebe; unaprijed: python doctor.py --preuzmi sve)",
+     "[--] osoba: model osobe nije skinut (skine se pri prvom efektu, ili: python osoba.py preuzmi)",
+     "[--] poluglas: veliki model poluglasa nije preuzet (~815 MB; `python doctor.py --preuzmi poluglas`) — mali radi i bez toga",
+     "[--] canary: Canary nije preuzet (~1.4 GB; `python doctor.py --preuzmi canary`) — zasad ne treba, montaža radi i bez njega",
+     "Sve spremno za montažu."
+    ]
+   },
+   {
+    "korak": "2. put: priprema",
+    "s": 27.6,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": -82.2,
+    "disk_vrh_mb": 0.0,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "[1/1] VID_20261221_reel iz auta.mp4  1080x1920  60.0s",
+     "Gotovo: D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt_2\\source.mp4  (60.0s, 1080x1920)",
+     "Sljedeće: python transcribe.py D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt_2"
+    ]
+   },
+   {
+    "korak": "2. put: transkripcija",
+    "s": 55.5,
+    "kod": 0,
+    "mreza_mb": 0.1,
+    "rast_mb": {},
+    "disk_mb": 1.2,
+    "disk_vrh_mb": 1.2,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "  00:46.03  Broj prisutnih bio je toliki da nisu svi mogli pristupiti s provodu na trgu Svetog Petra.",
+     "  00:52.19  Policijski inspektor Čandra Šekar Solanki rekao je da su optuženi došli na sud prikrivenih lica.",
+     "Popravak: 1 preduga(ih) riječi (> 1.5 s) — tamo provjeravam skriveni govor...",
+     "Popravak: skrivenog govora nema.",
+     "118 riječi za 55 s (transkripcija 43 s, 1.4× brže od stvarnog vremena) → D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt_2\\transcript.json",
+     "Sljedeće: python plan.py D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt_2"
+    ]
+   },
+   {
+    "korak": "2. put: analiza",
+    "s": 5.0,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 0.0,
+    "disk_vrh_mb": 0.0,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "#10  00:50.57-00:51.55  -24.3dB  4.1s/s  Svetog Petra.",
+     "#11  00:53.02-00:59.19  -23.9dB  5.2s/s  Policijski inspektor Čandra Šekar Solanki rekao je da su optuženi došli na sud prikrivenih",
+     "#12  00:59.19-00:59.63  -24.2dB  4.5s/s  lica.",
+     "Teme: 0, trenuci: 0  ← Claude ih dopisuje u analiza.json",
+     "Gotovo za 4s → D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt_2\\analiza.json",
+     "Pregled za čovjeka: D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt_2\\pregled.html"
+    ]
+   },
+   {
+    "korak": "2. put: plan",
+    "s": 0.5,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 0.0,
+    "disk_vrh_mb": 0.0,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "   #9   00:46.03-00:50.57  Broj prisutnih bio je toliki da nisu svi mogli pristupiti s provodu na trgu",
+     "   #10  00:50.57-00:51.55  Svetog Petra.",
+     "   #11  00:53.02-00:59.19  Policijski inspektor Čandra Šekar Solanki rekao je da su optuženi došli na sud prikrivenih",
+     "   #12  00:59.19-00:59.63  lica.",
+     "12 odsječaka, 0 označeno za izbacivanje, ~47.6s govora ostaje.",
+     "Pregledaj D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt_2\\edit.json, zatim: python render.py D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt_2"
+    ]
+   },
+   {
+    "korak": "2. put: efekti",
+    "s": 0.5,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 0.0,
+    "disk_vrh_mb": 0.0,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "  00:25.74  Uz popularne kolače često dobro ide i šalica s nožnog paru.",
+     "  00:29.48  Kuće i odjeću izrađujemo od biljaka.",
+     "  00:31.81  Većina namirnica koje jedemo su biljke, jer z biljaka životinje ne bi mogle preživjeti.",
+     "  00:36.56  Broj prisutnih bio je toliki da nisu svi mogli pristupiti s provodu na trgu Svetog Petra.",
+     "  00:42.25  Policijski inspektor Čandra Šekar Solanki rekao je da su optuženi došli na sud prikrivenih lica.",
+     "efekti_prijedlog.json: 0 prijedloga, Shofe bi uzeo 0. Pregledaj, stavi \"pregledao_claude\": true, pa: python efekti.py shofe_projekt_2 predlozi primijeni"
+    ]
+   },
+   {
+    "korak": "2. put: efekti primijeni",
+    "s": 0.5,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 0.0,
+    "disk_vrh_mb": 0.0,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "Ništa nije dodano."
+    ]
+   },
+   {
+    "korak": "2. put: kadrovi",
+    "s": 4.5,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 0.0,
+    "disk_vrh_mb": 0.0,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "Kadrovi: D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt_2\\kadrovi.png"
+    ]
+   },
+   {
+    "korak": "2. put: render",
+    "s": 63.2,
+    "kod": 0,
+    "mreza_mb": 0.1,
+    "rast_mb": {},
+    "disk_mb": 1.4,
+    "disk_vrh_mb": 1.4,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "Gotovo: D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt_2\\reel_v1.mp4  (verzija 1; popis i usporedba: python verzije.py shofe_projekt_2)",
+     "Titlovi za YouTube: reel_v1.srt",
+     "DaVinci timeline: reel_v1.fcpxml  (9 kadrova iz originalnih snimki)",
+     "Montaža: Jako (jako) — 4 krupna kadra; drugi stil: \"montaza\" u edit.json (python montaza.py popis)",
+     "Trajanje: 01:00.00 → 00:48.97  (izrezano 11.0s, 9 kadrova, 4 zumova)",
+     "Vrijeme rendera: kodiranje 1:02 min, vrh zvuka 0.3 s"
+    ]
+   },
+   {
+    "korak": "Claudeov ispravak: kadrovi",
+    "s": 1.5,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 0.0,
+    "disk_vrh_mb": 0.0,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "Kadrovi: D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt\\kadrovi.png"
+    ]
+   },
+   {
+    "korak": "Claudeov ispravak: render",
+    "s": 63.4,
+    "kod": 0,
+    "mreza_mb": 0.1,
+    "rast_mb": {},
+    "disk_mb": 0.6,
+    "disk_vrh_mb": 0.6,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "Gotovo: D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt\\reel_v2.mp4  (verzija 2; popis i usporedba: python verzije.py shofe_projekt)",
+     "Titlovi za YouTube: reel_v2.srt",
+     "DaVinci timeline: reel_v2.fcpxml  (9 kadrova iz originalnih snimki)",
+     "Montaža: Jako (jako) — 4 krupna kadra; drugi stil: \"montaza\" u edit.json (python montaza.py popis)",
+     "Trajanje: 01:00.00 → 00:48.97  (izrezano 11.0s, 9 kadrova, 4 zumova)",
+     "Vrijeme rendera: glasnoća 0.1 s, kodiranje 1:02 min, vrh zvuka 0.3 s"
+    ]
+   }
+  ],
+  "shofe": "0.99.84",
+  "claude": {
+   "ispravljeno": [
+    [
+     "suprotku",
+     "suprotno"
+    ],
+    [
+     "vključujući Sunče",
+     "uključujući Sunce"
+    ],
+    [
+     "sadržaju",
+     "sadrže"
+    ],
+    [
+     "šalica s nožnog paru",
+     "šalica snažne kave"
+    ],
+    [
+     "jer z biljaka",
+     "jer bez biljaka"
+    ],
+    [
+     "pristupiti s provodu",
+     "pristupiti sprovodu"
+    ],
+    [
+     "Čandra Šekar Solanki",
+     "Chandra Shekhar Solanki"
+    ]
+   ],
+   "nema": []
+  },
+  "video": [
+   "reel_v1.mp4",
+   "reel_v1.mp4",
+   "reel_v2.mp4"
+  ],
+  "mape_mb": {
+   "modeli": 1654.6,
+   "hyperframes": 82.2,
+   "huggingface": 0.0,
+   "chrome": 302.0
+  },
+  "modeli_mb": {
+   "ciscenje": 10.2,
+   "glazba_oznake.csv": 0.0,
+   "smijeh-LICENSE.txt": 0.0,
+   "smijeh_ced_small.onnx": 22.6,
+   "whisper-large-v3-turbo": 1621.7,
+   "whisper-large-v3-turbo.brava": 0.0
+  },
+  "licence": {
+   "whisper-large-v3-turbo": "https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo"
+  }
+ },
+ {
+  "scenarij": "epizoda",
+  "stroj": "Windows-2025Server-10.0.26100-SP0, 4 vCPU",
+  "koraci": [
+   {
+    "korak": "instalacija",
+    "s": 97.8,
+    "kod": 0,
+    "mreza_mb": 311.2,
+    "rast_mb": {
+     "hyperframes": 82.2,
+     "chrome": 302.0
+    },
+    "disk_mb": 1212.9,
+    "disk_vrh_mb": 1294.1,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "[--] osoba: model osobe nije skinut (skine se pri prvom efektu, ili: python osoba.py preuzmi)",
+     "[--] poluglas: veliki model poluglasa nije preuzet (~815 MB; `python doctor.py --preuzmi poluglas`) — mali radi i bez toga",
+     "[--] canary: Canary nije preuzet (~1.4 GB; `python doctor.py --preuzmi canary`) — zasad ne treba, montaža radi i bez njega",
+     "Sve spremno za montažu.",
+     "Gotovo. Zatvori i ponovno otvori Claude desktop, otvori Code u mapi s klipovima i napisi: montiraj ovo",
+     "Press any key to continue . . ."
+    ]
+   },
+   {
+    "korak": "doctor",
+    "s": 1.0,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": -262.6,
+    "disk_vrh_mb": 0.0,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "[OK] parakeet: onnx-asr 0.12.0 (Parakeet fp32, pokus)",
+     "[--] modeli: prvi reel skida još ~1,7 GB, sve skupa ~4,4 GB (jednom, samo od sebe; unaprijed: python doctor.py --preuzmi sve)",
+     "[--] osoba: model osobe nije skinut (skine se pri prvom efektu, ili: python osoba.py preuzmi)",
+     "[--] poluglas: veliki model poluglasa nije preuzet (~815 MB; `python doctor.py --preuzmi poluglas`) — mali radi i bez toga",
+     "[--] canary: Canary nije preuzet (~1.4 GB; `python doctor.py --preuzmi canary`) — zasad ne treba, montaža radi i bez njega",
+     "Sve spremno za montažu."
+    ]
+   },
+   {
+    "korak": "sinkro",
+    "s": 8.6,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 152.1,
+    "disk_vrh_mb": 291.2,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "ZOOM0001.WAV             GLAVNI  (zvuk, 09:29.70)",
+     "GOPR0001.MP4             počinje 23,402 s prije glavnog, sat brži 85 ppm (≈306 ms na sat); sigurnost visoka, prozora 16/16  [−00:23.40–08:04.24 na crti glavnog]",
+     "MVI_0001.MP4             počinje 27,898 s nakon glavnog, sat sporiji 97 ppm (≈350 ms na sat); sigurnost visoka, prozora 16/16  [00:27.90–09:35.39 na crti glavnog]",
+     "VID_ivan.mp4             počinje 6,096 s nakon glavnog, sat brži 40 ppm (≈144 ms na sat); sigurnost visoka, prozora 16/16  [00:06.10–09:25.43 na crti glavnog]",
+     "Provjera: sinkro_provjera.mp4 (10 s od 02:31.45 na crti glavnog, zvuk glavnog izvora) i sinkro.png",
+     "Gotovo: D:\\a\\shofe-montaza\\shofe-montaza\\ep\\snimke\\shofe_projekt\\sinkro.json"
+    ]
+   },
+   {
+    "korak": "režija 1",
+    "s": 64.0,
+    "kod": 0,
+    "mreza_mb": 0.1,
+    "rast_mb": {},
+    "disk_mb": 4.3,
+    "disk_vrh_mb": 4.3,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "  - još nema govornici.json: cijela epizoda je u širokom kadru. Sljedeće: transcribe.py i govornici.py na ovom projektu, pa ponovno rezija.py",
+     "Svi kadrovi (3) u rezija.txt, slika rezija.png",
+     "Slažem radnu skicu (široki kadar 640x360, samo ključne sličice kamere; zvuk glavnog izvora kao u gotovom programu) — služi za transkript, govornike i pjesme; puni program (1920x1080) složi sljedeća rezija.py s govornicim",
+     "  Kodiram 3 kadrova (09:29.70 slike)",
+     "Gotovo: D:\\a\\shofe-montaza\\shofe-montaza\\ep\\snimke\\shofe_projekt\\source.mp4 (09:29.70) — RADNA SKICA (mala slika), zvuk glavnog izvora.",
+     "Sljedeće: python transcribe.py D:\\a\\shofe-montaza\\shofe-montaza\\ep\\snimke\\shofe_projekt  →  python govornici.py D:\\a\\shofe-montaza\\shofe-montaza\\ep\\snimke\\shofe_projekt  →  python nastupi.py D:\\a\\shofe-montaza\\shofe-mont"
+    ]
+   },
+   {
+    "korak": "transkripcija",
+    "s": 126.2,
+    "kod": 0,
+    "mreza_mb": 4215.5,
+    "rast_mb": {
+     "modeli": 4184.3
+    },
+    "disk_mb": 4162.4,
+    "disk_vrh_mb": 4162.4,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [
+     "Prvo pokretanje: skidam model parakeet-tdt-0.6b-v3 fp32 (~2,6 GB) u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli",
+     "  Zakucana verzija modela (8f23f0c0) više ne postoji na HuggingFaceu — skidam trenutnu (main) istog izvoza.",
+     "  10 % (255 MB / 2,6 GB, još ~25 s)",
+     "  20 % (511 MB / 2,6 GB, još ~14 s)",
+     "  30 % (766 MB / 2,6 GB, još ~10 s)",
+     "  40 % (1,0 GB / 2,6 GB, još ~7 s)",
+     "  50 % (1,3 GB / 2,6 GB, još ~5 s)",
+     "  60 % (1,5 GB / 2,6 GB, još ~4 s)",
+     "  70 % (1,8 GB / 2,6 GB, još ~3 s)",
+     "  80 % (2,0 GB / 2,6 GB, još ~2 s)",
+     "  90 % (2,3 GB / 2,6 GB, još ~1 s)",
+     "  100 % (2,6 GB / 2,6 GB)",
+     "Prvo pokretanje: skidam model za uklanjanje buke (dpdfnet2) u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli\\ciscenje",
+     "  skidam dpdfnet2.onnx ...",
+     "Prvo pokretanje: skidam model za prepoznavanje govora whisper large-v3-turbo (1,6 GB, samo jednom) u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli",
+     "  10 % (163 MB / 1,6 GB, još ~19 s)",
+     "  20 % (325 MB / 1,6 GB, još ~10 s)",
+     "  30 % (487 MB / 1,6 GB, još ~7 s)",
+     "  40 % (650 MB / 1,6 GB, još ~5 s)",
+     "  50 % (811 MB / 1,6 GB, još ~4 s)",
+     "  60 % (974 MB / 1,6 GB, još ~3 s)",
+     "  70 % (1,1 GB / 1,6 GB, još ~2 s)",
+     "  80 % (1,3 GB / 1,6 GB, još ~1 s)",
+     "  90 % (1,5 GB / 1,6 GB, još ~1 s)",
+     "  100 % (1,6 GB / 1,6 GB)"
+    ],
+    "zadnji": [
+     "  90 % (1,5 GB / 1,6 GB, još ~1 s)",
+     "  100 % (1,6 GB / 1,6 GB)",
+     "Sigurnosna mreža: whisper je dopunio 1 od 1 dijelova (12 → 12 riječi) za 8 s.",
+     "798 riječi za 2 min (transkripcija 1 min, 8.8× brže od stvarnog vremena; whisper dopunio 1 od 23 dijelova) → D:\\a\\shofe-montaza\\shofe-montaza\\ep\\snimke\\shofe_projekt\\transcript.json",
+     "Procjena za epizodu od 60 min na ovom računalu: transkripcija ~7 min.",
+     "Sljedeće: python plan.py D:\\a\\shofe-montaza\\shofe-montaza\\ep\\snimke\\shofe_projekt"
+    ]
+   },
+   {
+    "korak": "govornici",
+    "s": 31.5,
+    "kod": 0,
+    "mreza_mb": 36.8,
+    "rast_mb": {
+     "modeli": 35.6
+    },
+    "disk_mb": 36.9,
+    "disk_vrh_mb": 36.9,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [
+     "Prvo pokretanje: skidam model za prepoznavanje govornika u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli",
+     "  skidam sherpa-onnx-pyannote-segmentation-3-0.tar.bz2 ...",
+     "Prvo pokretanje: skidam model za prepoznavanje govornika u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli",
+     "  skidam 3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx ..."
+    ],
+    "zadnji": [
+     "08:07.51 G2: Paragla je od osnutka Assunciona 1537. godine velikim dijelom uspio zadržati svoj autohtoni karakter i identitet. Karija jelov koja se temelji na travama i začine som ili povrćem. Dr. Valarbalas u Braman 29.",
+     "08:42.41 G1: Dakle, vjerojatno je taj zapis dodan jednostavno kao oznaka. Do 1976. obnovljeno je 30% maču pičuva i obnova i dalje traje.",
+     "08:57.98 G2: Ne može se vidjeti ništa osim čistog predivnog neba i mnogih okolnih planina. Vrlo se malo ovog svijeta može vidjeti ili čuti špiljav.",
+     "09:09.29 G1: Od 1978. glasačke kutije moraju biti prozirne kako bi glasači i promatrači mogli posvjedočiti da na početku glasovanja u njima nema omotnica, te da se u njih ne dodaju omotnice osim onih koje su bacili pravi",
+     "Gotovo za 31s (18× brže od stvarnog vremena) → D:\\a\\shofe-montaza\\shofe-montaza\\ep\\snimke\\shofe_projekt\\govornici.json",
+     "Sljedeće: python analyze.py D:\\a\\shofe-montaza\\shofe-montaza\\ep\\snimke\\shofe_projekt  (odsječci dobivaju govornika)"
+    ]
+   },
+   {
+    "korak": "nastupi",
+    "s": 16.5,
+    "kod": 0,
+    "mreza_mb": 28.8,
+    "rast_mb": {
+     "modeli": 6.1
+    },
+    "disk_mb": 6.2,
+    "disk_vrh_mb": 28.6,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [
+     "Prvo pokretanje: skidam model za prepoznavanje glazbe u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli",
+     "  skidam sherpa-onnx-ced-tiny-audio-tagging-2024-04-19.tar.bz2 ..."
+    ],
+    "zadnji": [
+     "Tražim glazbu u 09:29.70 zvuka ...",
+     "Zvuk za model glazbe: jaka tutnjava (motor, cesta: +23 dB iznad govora) → filtar niskih 200 Hz i čišćenje buke (zvuk videa ostaje isti).",
+     "Podcast: ponovno pokreni rezija.py shofe_projekt — za vrijeme pjesme kamera ide sporije (široki kadar, rez na takt)",
+     "P1  03:44.00-05:46.50  (02:02.50, glazba, sigurnost 0.66)",
+     "Pregled: D:\\a\\shofe-montaza\\shofe-montaza\\ep\\snimke\\shofe_projekt\\nastupi.png",
+     "Pjesme se ne režu iznutra (plan.py/render.py/uredi.py). Naziv pjesme: python nastupi.py shofe_projekt naziv P1 \"Bend – Pjesma\""
+    ]
+   },
+   {
+    "korak": "režija 2",
+    "s": 150.4,
+    "kod": 0,
+    "mreza_mb": 0.2,
+    "rast_mb": {},
+    "disk_mb": 15.5,
+    "disk_vrh_mb": 15.5,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "  27/39 novih kadrova (64 %)",
+     "  30/39 novih kadrova (68 %)",
+     "  33/39 novih kadrova (76 %)",
+     "  36/39 novih kadrova (92 %)",
+     "Gotovo: D:\\a\\shofe-montaza\\shofe-montaza\\ep\\snimke\\shofe_projekt\\source.mp4 (09:29.70) — kamera prati govornika, zvuk glavnog izvora.",
+     "Sljedeće: pogledaj rezija.png i source.mp4; dalje kao svaki projekt (plan.py, render.py, isjecci.py)."
+    ]
+   },
+   {
+    "korak": "analiza",
+    "s": 25.5,
+    "kod": 0,
+    "mreza_mb": 102.0,
+    "rast_mb": {
+     "modeli": 22.6
+    },
+    "disk_mb": 23.9,
+    "disk_vrh_mb": 127.6,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [
+     "Prvo pokretanje: skidam model za prepoznavanje smijeha u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli (~100 MB, samo jednom)",
+     "  skidam sherpa-onnx-ced-small-audio-tagging-2024-04-19.tar.bz2 ..."
+    ],
+    "zadnji": [
+     "#78  09:09.29-09:17.05  -22.6dB  5.2s/s  G1:  Od 1978. glasačke kutije moraju biti prozirne kako bi glasači i promatrači mogli posvjedočiti",
+     "#79  09:17.05-09:21.77  -21.5dB  5.1s/s  G1:  da na početku glasovanja u njima nema omotnica, te da se u njih ne",
+     "#80  09:21.77-09:28.09  -16.5dB  5.1s/s  G1:  dodaju omotnice osim onih koje su bacili pravilno prebrojeni i ovlašteni birači.   ! glasno",
+     "Teme: 0, trenuci: 0  ← Claude ih dopisuje u analiza.json",
+     "Gotovo za 25s → D:\\a\\shofe-montaza\\shofe-montaza\\ep\\snimke\\shofe_projekt\\analiza.json",
+     "Pregled za čovjeka: D:\\a\\shofe-montaza\\shofe-montaza\\ep\\snimke\\shofe_projekt\\pregled.html"
+    ]
+   },
+   {
+    "korak": "plan",
+    "s": 2.0,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 0.0,
+    "disk_vrh_mb": 0.0,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "   #79  09:17.05-09:21.77  G1: da na početku glasovanja u njima nema omotnica, te da se u njih ne",
+     "   #80  09:21.77-09:28.09  G1: dodaju omotnice osim onih koje su bacili pravilno prebrojeni i ovlašteni birači.",
+     "80 odsječaka, 0 označeno za izbacivanje, ~372.2s govora ostaje.",
+     "Poluglasovi iz zvuka (47, ~13.8s): izrežu se i usred riječi koju je transkripcija razvukla preko „eee” — edit.json \"poluglasovi\" (\"zadrzi\": true = ostavi)",
+     "Pjesme (1) idu cijele, bez titlova: P1 (nastupi.py popis)",
+     "Pregledaj D:\\a\\shofe-montaza\\shofe-montaza\\ep\\snimke\\shofe_projekt\\edit.json, zatim: python render.py D:\\a\\shofe-montaza\\shofe-montaza\\ep\\snimke\\shofe_projekt"
+    ]
+   },
+   {
+    "korak": "render",
+    "s": 131.7,
+    "kod": 0,
+    "mreza_mb": 0.1,
+    "rast_mb": {},
+    "disk_mb": 1.0,
+    "disk_vrh_mb": 1.0,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "Gotovo: D:\\a\\shofe-montaza\\shofe-montaza\\ep\\snimke\\shofe_projekt\\reel_v1.mp4  (verzija 1; popis i usporedba: python verzije.py shofe_projekt)",
+     "Titlovi za YouTube: reel_v1.srt",
+     "DaVinci timeline: reel_v1.fcpxml  (85 kadrova iz originalnih kamera, ostale kamere na trakama iznad)",
+     "Montaža: Blago (blago) — 26 krupnih kadrova; drugi stil: \"montaza\" u edit.json (python montaza.py popis)",
+     "Trajanje: 09:29.70 → 08:26.53  (izrezano 63.2s, 53 kadrova, 26 zumova)",
+     "Vrijeme rendera: lica 30.2 s, titlovi 0.1 s, glasnoća 5.6 s, kodiranje 1:32 min, vrh zvuka 2.2 s, davinci 0.3 s"
+    ]
+   },
+   {
+    "korak": "mp3",
+    "s": 15.5,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 0.0,
+    "disk_vrh_mb": 0.0,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "  → reel_v1.poglavlja.txt (zalijepi u opis na YouTubeu), reel_v1.chapters.json (podcast platforme)",
+     "  ! u analiza.json nema tema (\"teme\") — poglavlja su samo pjesme; Claude ih treba upisati",
+     "  ! samo 1 poglavlja: YouTube ih prikazuje tek od 3 (i svako ≥ 10 s)",
+     "Mjerim glasnoću reel_v1.mp4 ...",
+     "MP3 za podcast platforme: reel_v1.mp3  (8.1 MB, 128 kbps stereo, 44,1 kHz, 08:26.53)",
+     "  Glasnoća -16.0 LUFS (cilj -16), vrh -4.0 dBTP, 1 poglavlja u ID3"
+    ]
+   }
+  ],
+  "shofe": "0.99.84",
+  "video": [
+   "reel_v1.mp4"
+  ],
+  "mape_mb": {
+   "modeli": 4248.7,
+   "hyperframes": 82.2,
+   "huggingface": 0.0,
+   "chrome": 302.0
+  },
+  "modeli_mb": {
+   "ciscenje": 10.2,
+   "glas_campplus.onnx": 29.6,
+   "glazba-LICENSE.txt": 0.0,
+   "glazba_ced_tiny.onnx": 6.1,
+   "glazba_oznake.csv": 0.0,
+   "parakeet-tdt-0.6b-v3-fp32": 2552.4,
+   "parakeet-tdt-0.6b-v3-fp32.brava": 0.0,
+   "segmentacija-LICENSE.txt": 0.0,
+   "segmentacija.onnx": 6.0,
+   "smijeh-LICENSE.txt": 0.0,
+   "smijeh_ced_small.onnx": 22.6,
+   "whisper-large-v3-turbo": 1621.7,
+   "whisper-large-v3-turbo.brava": 0.0
+  },
+  "licence": {
+   "parakeet-tdt-0.6b-v3-fp32": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/tree/2b137ccbd5ba5421c1e1391a227af0ab94a9beb5",
+   "whisper-large-v3-turbo": "https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo"
+  }
+ },
+ {
+  "scenarij": "prekid",
+  "stroj": "Windows-2025Server-10.0.26100-SP0, 4 vCPU",
+  "koraci": [
+   {
+    "korak": "instalacija",
+    "s": 71.1,
+    "kod": 0,
+    "mreza_mb": 274.5,
+    "rast_mb": {
+     "hyperframes": 82.2,
+     "chrome": 302.0
+    },
+    "disk_mb": 925.8,
+    "disk_vrh_mb": 925.8,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "[--] osoba: model osobe nije skinut (skine se pri prvom efektu, ili: python osoba.py preuzmi)",
+     "[--] poluglas: veliki model poluglasa nije preuzet (~815 MB; `python doctor.py --preuzmi poluglas`) — mali radi i bez toga",
+     "[--] canary: Canary nije preuzet (~1.4 GB; `python doctor.py --preuzmi canary`) — zasad ne treba, montaža radi i bez njega",
+     "Sve spremno za montažu.",
+     "Gotovo. Zatvori i ponovno otvori Claude desktop, otvori Code u mapi s klipovima i napisi: montiraj ovo",
+     "Press any key to continue . . ."
+    ]
+   },
+   {
+    "korak": "priprema",
+    "s": 15.6,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 0.4,
+    "disk_vrh_mb": 0.4,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [],
+    "zadnji": [
+     "[1/1] VID_20261221_reel iz auta.mp4  1080x1920  60.0s",
+     "Gotovo: D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt\\source.mp4  (60.0s, 1080x1920)",
+     "Sljedeće: python transcribe.py D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt"
+    ]
+   },
+   {
+    "korak": "bez mreže: transkripcija",
+    "s": 18.5,
+    "kod": 1,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": -10.3,
+    "disk_vrh_mb": 0.2,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [
+     "Prvo pokretanje: skidam model za uklanjanje buke (dpdfnet2) u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli\\ciscenje",
+     "  skidam dpdfnet2.onnx ...",
+     "Prvo pokretanje: skidam model za prepoznavanje govora whisper large-v3-turbo (1,6 GB, samo jednom) u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli",
+     "GREŠKA: model whisper large-v3-turbo nije skinut: nema veze s http://127.0.0.1:9 ([WinError 10061] No connection could be made because the target machine actively refused it). Provjeri internet (treba samo prvi put) i po"
+    ],
+    "zadnji": [
+     "Prvo pokretanje: skidam model za uklanjanje buke (dpdfnet2) u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli\\ciscenje",
+     "  skidam dpdfnet2.onnx ...",
+     "Model za uklanjanje buke (dpdfnet2) nije dostupan (<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>); u buci koristim oduzimanje stalne buke.",
+     "Govor u buci: govor se traži u zvuku s oduzetom stalnom bukom; tekst se prepoznaje iz neočišćenog zvuka.",
+     "Prvo pokretanje: skidam model za prepoznavanje govora whisper large-v3-turbo (1,6 GB, samo jednom) u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli",
+     "GREŠKA: model whisper large-v3-turbo nije skinut: nema veze s http://127.0.0.1:9 ([WinError 10061] No connection could be made because the target machine actively refused it). Provjeri internet (treba samo prvi put) i po"
+    ]
+   },
+   {
+    "korak": "bez mreže: govornici",
+    "s": 2.5,
+    "kod": 1,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 0.2,
+    "disk_vrh_mb": 0.2,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [
+     "GREŠKA: ne mogu skinuti https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2: <urlopen error [WinError 10061] No connection could be made becau",
+     "Prvo pokretanje: skidam model za prepoznavanje govornika u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli",
+     "  skidam sherpa-onnx-pyannote-segmentation-3-0.tar.bz2 ..."
+    ],
+    "zadnji": [
+     "GREŠKA: ne mogu skinuti https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2: <urlopen error [WinError 10061] No connection could be made becau",
+     "Provjeri internet (treba samo prvi put).",
+     "Prvo pokretanje: skidam model za prepoznavanje govornika u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli",
+     "  skidam sherpa-onnx-pyannote-segmentation-3-0.tar.bz2 ..."
+    ]
+   },
+   {
+    "korak": "bez mreže: analiza",
+    "s": 3.5,
+    "kod": 0,
+    "mreza_mb": 0.0,
+    "rast_mb": {},
+    "disk_mb": 2.2,
+    "disk_vrh_mb": 2.2,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [
+     "GREŠKA: ne mogu skinuti https://github.com/k2-fsa/sherpa-onnx/releases/download/audio-tagging-models/sherpa-onnx-ced-small-audio-tagging-2024-04-19.tar.bz2: <urlopen error [WinError 10061] No connection could be made bec",
+     "Prvo pokretanje: skidam model za prepoznavanje smijeha u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli (~100 MB, samo jednom)",
+     "  skidam sherpa-onnx-ced-small-audio-tagging-2024-04-19.tar.bz2 ..."
+    ],
+    "zadnji": [
+     "#10  00:47.15-00:53.58  -25.2dB",
+     "#11  00:53.58-01:00.00  -24.0dB",
+     "Teme: 0, trenuci: 0  ← Claude ih dopisuje u analiza.json",
+     "Gotovo za 3s → D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt\\analiza.json",
+     "Pregled za čovjeka: D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt\\pregled.html",
+     "Napomena: nema transcript.json, pa nema teksta ni tempa govora. Pokreni transcribe.py pa ponovno analyze.py."
+    ]
+   },
+   {
+    "korak": "prekinuta transkripcija",
+    "s": 9.6,
+    "kod": "prekinut",
+    "mreza_mb": 738.4,
+    "rast_mb": {
+     "modeli": 717.6
+    },
+    "disk_mb": 717.6,
+    "disk_vrh_mb": 684.1,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [
+     "Prvo pokretanje: skidam model za uklanjanje buke (dpdfnet2) u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli\\ciscenje",
+     "  skidam dpdfnet2.onnx ...",
+     "Prvo pokretanje: skidam model za prepoznavanje govora whisper large-v3-turbo (1,6 GB, samo jednom) u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli",
+     "  10 % (163 MB / 1,6 GB, još ~16 s)",
+     "  20 % (325 MB / 1,6 GB, još ~8 s)",
+     "  30 % (487 MB / 1,6 GB, još ~5 s)",
+     "  40 % (650 MB / 1,6 GB, još ~4 s)"
+    ],
+    "zadnji": [
+     "Govor u buci: govor se traži u zvuku s oduzetom stalnom bukom; tekst se prepoznaje iz zvuka s oduzetom stalnom bukom (pomiješan s 50 % izvornog) [model dpdfnet2].",
+     "Prvo pokretanje: skidam model za prepoznavanje govora whisper large-v3-turbo (1,6 GB, samo jednom) u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli",
+     "  10 % (163 MB / 1,6 GB, još ~16 s)",
+     "  20 % (325 MB / 1,6 GB, još ~8 s)",
+     "  30 % (487 MB / 1,6 GB, još ~5 s)",
+     "  40 % (650 MB / 1,6 GB, još ~4 s)"
+    ]
+   },
+   {
+    "korak": "ponovno",
+    "s": 52.1,
+    "kod": 0,
+    "mreza_mb": 918.9,
+    "rast_mb": {
+     "modeli": 914.3
+    },
+    "disk_mb": 915.2,
+    "disk_vrh_mb": 915.2,
+    "traceback": false,
+    "krivi_znakovi": 0,
+    "poruke": [
+     "Prvo pokretanje: skidam model za prepoznavanje govora whisper large-v3-turbo (1,6 GB, samo jednom) u C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\modeli",
+     "  Nastavljam prekinuto skidanje: 707 MB već je na disku.",
+     "  50 % (811 MB / 1,6 GB, još ~6 s)",
+     "  60 % (974 MB / 1,6 GB, još ~3 s)",
+     "  70 % (1,1 GB / 1,6 GB, još ~3 s)",
+     "  80 % (1,3 GB / 1,6 GB, još ~2 s)",
+     "  90 % (1,5 GB / 1,6 GB, još ~1 s)",
+     "  100 % (1,6 GB / 1,6 GB)"
+    ],
+    "zadnji": [
+     "  00:46.01  Broj prisutnih bio je toliki da nisu svi mogli pristupiti s provodu na trgu Svetog Petra.",
+     "  00:52.19  Policijski inspektor Čandra Šekar Solanki rekao je da su optuženi došli na sud prikrivenih lica.",
+     "Popravak: 1 preduga(ih) riječi (> 1.5 s) — tamo provjeravam skriveni govor...",
+     "Popravak: skrivenog govora nema.",
+     "117 riječi za 51 s (transkripcija 34 s, 1.8× brže od stvarnog vremena) → D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt\\transcript.json",
+     "Sljedeće: python plan.py D:\\a\\shofe-montaza\\shofe-montaza\\Moji reelovi\\shofe_projekt"
+    ]
+   }
+  ],
+  "shofe": "0.99.84",
+  "video": [],
+  "mape_mb": {
+   "modeli": 1631.9,
+   "hyperframes": 82.2,
+   "huggingface": 0.0,
+   "chrome": 302.0
+  },
+  "modeli_mb": {
+   "ciscenje": 10.2,
+   "whisper-large-v3-turbo": 1621.7,
+   "whisper-large-v3-turbo.brava": 0.0
+  },
+  "licence": {
+   "whisper-large-v3-turbo": "https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo"
+  }
+ }
+]

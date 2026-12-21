@@ -3221,3 +3221,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `tests/test_ostatak_fraze_m25_3c.py` (stvarna vremena iz mjerenja; sigurna fraza ostaje, cijela fraza ide M10.8, riječ se ne vrati dvaput, cijeli put jednog dijela). CI Linux + Windows: u PR-u.
 - Za Marka: ništa novo. Ostala pitanja (#319, #313, #300, #292, #81) i dalje vrijede.
 - PR #326. Sljedeće: M25.4b (demo i „Pregled M25”), pa M25.4c (plan M26).
+
+## 2026-12-21 12:10 — M25.4b Pregled M25: cijeli reel koji je Shofe napravio na svježem Windowsu i jedan popis koraka za tvoj laptop (#327)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #326 prethodnog kruga bio je otvoren dok mu je trajao CI; spojen je kad je pozelenio. Nema drugog otvorenog PR-a agenta (#36 je Markov). Issues #7–#319 bez Markova odgovora.
+- **Demo:** `demo/M25_prvi_reel.mp4` (1:49) i `.png`: instalacija jednim retkom, vremena prvog i drugog reela, sirova snimka i gotov reel. Demo M24 ostaje u povijesti (link u `demo/README.md`).
+- **`prvo_pokretanje.yml`:** probna snimka sad ima nacrtanog vozača u autu, a scenarij `reel` nakon plana upiše i Claudeov korak 7 (`tests/fixtures/demo_m25/claude.json`) i renderira `reel_v2`. Proizvod nije mijenjan (0.99.84).
+- **Rezultat (run 50781731102):** reel, epizoda i prekid skidanja rade; instalacija 97 s, reel od 60 s snimke 3 min prvi put i 2 min 38 s drugi put (4 jezgre, bez Claudeova čitanja). Titl u buci auta 18 → 6 krivih riječi; cilj ≤ 2 ovdje nije dosegnut. ODLUKE.md.
+- Prvi pokret (50777957795) imao je crven sažetak: `prvo_pokretanje.py` je na vrhu uvozio numpy, kojeg taj posao nema. Popravljeno, s testom.
+- Testovi: `tests/test_demo_m25.py`. Lokalno 203 zelena u povezanim testovima; cijeli paket: CI Linux + Windows u PR-u.
+- Nije mjereno: pravi laptop i Windows 10 / 11 kućno izdanje.
+- **Za Marka:** issue #327. Jedan reel iz auta i tri kratka odgovora; stari pregledi su ondje poredani po važnosti.
+- PR #328. Sljedeće: M25.4c (plan M26).

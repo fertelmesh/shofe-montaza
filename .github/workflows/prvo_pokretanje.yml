@@ -102,7 +102,7 @@ jobs:
           python tests/prvo_pokretanje.py pokreni ${{ matrix.scenarij }}
           --bat shofe-montaza/INSTALIRAJ.bat
           --snimke "${{ matrix.scenarij == 'epizoda' && 'ep/snimke' || 'Moji reelovi' }}"
-          --izlaz "prvo-${{ matrix.scenarij }}.json"
+          --izlaz "prvo-${{ matrix.scenarij }}.json" ${{ matrix.scenarij == 'reel' && '--demo demo_m25' || '' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
