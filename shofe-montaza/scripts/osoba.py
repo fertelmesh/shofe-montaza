@@ -40,6 +40,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import python_izbor  # noqa: F401  (prvo: zapisani Python, M25.2)
 import numpy as np
 
 from common import FONTS_DIR, die, ffmpeg, fmt_time, hdr_vf

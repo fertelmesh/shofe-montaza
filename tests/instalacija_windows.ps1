@@ -1,10 +1,11 @@
-# M25.1: prva instalacija Shofea na čistom Windowsu, kao kod Marka (samo CI; ništa od ovoga nije u proizvodu).
+# M25.1 / M25.2: prva instalacija Shofea na čistom Windowsu, kao kod Marka (samo CI; ništa od ovoga nije u proizvodu).
 #
 #   pwsh tests/instalacija_windows.ps1 -Scenarij 3.15 -Izlaz rezultat.json
 #
 # Scenarij: "3.11" … "3.15" (stari puni instalater s python.org, samo za korisnika, „Add to PATH”, kao što ga
 # većina ljudi instalira), "3.15+3.12" (prvo 3.12, pa 3.15 preko njega), "upravitelj" (Python install manager
-# s python.org — ono što python.org od 3.14 preporučuje; `python` = najnoviji stabilni).
+# s python.org — ono što python.org od 3.14 preporučuje; `python` = najnoviji stabilni), "nema" (nikakav Python:
+# install.ps1 ga mora sam instalirati wingetom).
 #
 # Koraci: sakrij Python runnera → instaliraj Python scenarija → novi PATH kao u novom prozoru → INSTALIRAJ.bat
 # (Windows PowerShell 5.1, ulaz prazan pa `pause` prođe) → doctor.py iz INSTALIRANE kopije
@@ -182,6 +183,7 @@ switch -Regex ($Scenarij) {
         $ins.s += $prvi.s
     }
     '^upravitelj$' { $ins = Instaliraj-Upravitelj }
+    '^nema$' { $ins = @{ kod = 0; s = 0; ispis = "bez Pythona" } }
     default { throw "nepoznat scenarij $Scenarij" }
 }
 if ($Scenarij -ne "upravitelj") { Novi-Path }
@@ -192,6 +194,13 @@ $r.py_popis = Zadnji $pyl.ispis 20
 Zapisi
 
 # --- 3) INSTALIRAJ.bat kao dvoklik (ulaz prazan → `pause` prođe) --------------------------------------------
+# `python` na PATH-u prije dvoklika (Claudeove naredbe ga uzmu i poslije; u Storeu postoji i lažni)
+$naPathu = $false
+if (Get-Command python -ErrorAction SilentlyContinue) {
+    $v = Pokreni "verzija-na-pathu" "python" @("-c", "import sys; print(sys.version.split()[0])") 300
+    if ($v.kod -eq 0) { $naPathu = $true; $r.python_pathu = ($v.ispis -split "`r?`n")[0].Trim() }
+}
+$r.winget = [bool](Get-Command winget -ErrorAction SilentlyContinue)
 $bat = Join-Path $repo "shofe-montaza\INSTALIRAJ.bat"
 $ins = Pokreni "INSTALIRAJ" "cmd.exe" @("/c", "`"$bat`"") 2400
 $pip = @($ins.ispis -split "`r?`n" | Where-Object {
@@ -204,32 +213,36 @@ Korak "instaliraj" $ins @{
     zeleno_gotovo    = ($ins.ispis -match "Gotovo\. Zatvori")
 }
 
-# --- 4) Python koji je install.ps1 uzeo (isto pravilo: prvi `python` ili `py` koji odgovori) -------------
+# --- 4) Python koji je install.ps1 uzeo: zapisan u python.txt instalirane kopije (M25.2) -------------------
 $py = $null
-foreach ($c in @("python", "py")) {
-    if (Get-Command $c -ErrorAction SilentlyContinue) {
-        $v = Pokreni "verzija-$c" $c @("-c", "import sys; print(sys.version.split()[0]); print(sys.executable)") 300
-        if ($v.kod -eq 0) { $py = $c; $r.python = ($v.ispis -split "`r?`n")[0].Trim(); $r.python_exe = ($v.ispis -split "`r?`n")[1].Trim(); break }
-    }
+$zapis = Join-Path $dst "python.txt"
+if (Test-Path $zapis) {
+    $py = (Get-Content $zapis -Raw -Encoding UTF8).Trim()
+    $v = Pokreni "verzija-zapisanog" $py @("-c", "import sys; print(sys.version.split()[0]); print(sys.executable)") 300
+    if ($v.kod -eq 0) { $r.python = ($v.ispis -split "`r?`n")[0].Trim(); $r.python_exe = ($v.ispis -split "`r?`n")[1].Trim() } else { $py = $null }
 }
-$r.python_naredba = $py
+# naredba kakvu piše Claude: `python skripta` kad postoji (skripta se sama prebaci na zapisani), inače zapisani
+$cmd = if ($naPathu) { "python" } else { $py }
+$r.python_naredba = $cmd
 Zapisi
-if (-not $py) { Write-Host "Nema Pythona nakon instalacije"; exit 0 }
+if (-not $py) { Write-Host "Nema zapisanog Pythona nakon instalacije"; exit 0 }
 
-# --- 4b) koji paket ne ide na ovaj Python (pip --dry-run po paketu; requirements.txt + teške ovisnosti) ------
+# --- 4b) koji paket ne ide na `python` s PATH-a (pip --dry-run po paketu; requirements.txt + teške ovisnosti):
+#         kad 3.15 dobije onnxruntime, ovdje se vidi → 3.15 u PODRZANI
 $paketi = [ordered]@{}
 foreach ($pk in @("numpy", "pillow", "opencv-python-headless", "sherpa-onnx", "onnxruntime", "ctranslate2", "av",
         "tokenizers", "faster-whisper", "onnx-asr")) {
-    $d = Pokreni "pip-$pk" $py @("-m", "pip", "install", "--dry-run", "--quiet", "--disable-pip-version-check", $pk) 600
+    $d = Pokreni "pip-$pk" $cmd @("-m", "pip", "install", "--dry-run", "--quiet", "--disable-pip-version-check", $pk) 600
     $paketi[$pk] = if ($d.kod -eq 0) { "da" } else { (Zadnji $d.ispis 2) }
 }
 $r.paketi = $paketi
 Zapisi
 
 # --- 5) doctor.py iz instalirane kopije -------------------------------------------------------------------
-$doc = Pokreni "doctor" $py @((Join-Path $dst "scripts\doctor.py")) 600
+$doc = Pokreni "doctor" $cmd @((Join-Path $dst "scripts\doctor.py")) 600
 $nedostaje = @($doc.ispis -split "`r?`n" | Where-Object { $_ -match '^\[!!\]' })
-Korak "doctor" $doc @{ nedostaje = $nedostaje }
+$pyRedak = @($doc.ispis -split "`r?`n" | Where-Object { $_ -match '^\[(OK|!!)\] python:' })
+Korak "doctor" $doc @{ nedostaje = $nedostaje; python = "$pyRedak"; traceback = ($doc.ispis -match "Traceback") }
 
 # --- 6) dimni test iz instalirane kopije: whisper tiny, pa Parakeet (fp32, onnx-asr) -----------------------
 function Rijeci($proj) {
@@ -242,9 +255,9 @@ function Dim($ime, [string[]]$dodatno, $rokS) {
     $proj = Join-Path $tmp "projekt-$ime"
     New-Item -ItemType Directory -Force -Path $klipovi | Out-Null
     Copy-Item $Klip $klipovi
-    $p = Pokreni "prepare-$ime" $py @((Join-Path $dst "scripts\prepare.py"), $klipovi, "--out", $proj) 600
+    $p = Pokreni "prepare-$ime" $cmd @((Join-Path $dst "scripts\prepare.py"), $klipovi, "--out", $proj) 600
     if ($p.kod -ne 0) { Korak $ime $p @{ rijeci = 0; korak = "prepare.py" }; return }
-    $t = Pokreni "transcribe-$ime" $py (@((Join-Path $dst "scripts\transcribe.py"), $proj) + $dodatno) $rokS
+    $t = Pokreni "transcribe-$ime" $cmd (@((Join-Path $dst "scripts\transcribe.py"), $proj) + $dodatno) $rokS
     Korak $ime $t @{ rijeci = (Rijeci $proj); korak = "transcribe.py" }
 }
 Dim "whisper" @("--model", "tiny", "--motor", "whisper") 900

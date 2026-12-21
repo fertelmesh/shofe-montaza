@@ -125,9 +125,9 @@ def test_workflow_scenariji_i_instalirana_kopija():
     assert "RUNNER_TOOL_CACHE" in ps and r"HKLM:\Software\Python" in ps   # Python runnera sakriven
     assert '"--model", "tiny", "--motor", "whisper"' in ps and '"--motor", "parakeet"' in ps
     assert "PrependPath=1" in ps and "InstallAllUsers=0" in ps and "python-manager-" in ps
-    # isti izbor Pythona kao install.ps1 (prvo python, pa py)
-    assert 'foreach ($c in @("python", "py"))' in ps
-    assert 'foreach ($c in @("python", "py"))' in (ROOT / "shofe-montaza" / "install.ps1").read_text(encoding="utf-8-sig")
+    # M25.2: Python koji je install.ps1 zapisao; naredbe kao Claude (`python …`), popravak traži sve scenarije
+    assert "python.txt" in ps and '"python" } else { $py }' in ps
+    assert "--trazi-sve" in wf and "set -o pipefail" in wf
 
 
 @pytest.mark.skipif(not REZ.exists(), reason="mjerenje još nije uvezeno")
@@ -136,7 +136,7 @@ def test_pravo_mjerenje():
     transkripcije; svaki put do Pythona 3.15 (sam, preko 3.12, upravitelj s python.org) ne instalira ni jedan paket."""
     rez = json.loads(REZ.read_text(encoding="utf-8"))
     po = {r["scenarij"]: r for r in rez}
-    assert set(po) == set(ins.REDOSLIJED)
+    assert set(po) == set(ins.REDOSLIJED) - {"nema"}          # „nema” (bez Pythona) od M25.2
     for s in ("3.11", "3.12", "3.13", "3.14"):
         r = po[s]
         assert ins.ishod(r) == "radi", s

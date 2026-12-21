@@ -32,6 +32,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import python_izbor  # noqa: F401  (prvo: zapisani Python, M25.2)
+
 SR = 16000
 KOMAD = 30              # s: najdulji komad za naredbeni redak
 IZDANJE = "canary-int8pc-v2"
