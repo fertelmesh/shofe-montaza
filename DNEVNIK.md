@@ -3270,3 +3270,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - Nije provjereno: pravi pip na Windowsu s jednim paketom koji fali (test gleda koju bi naredbu pokrenuo).
 - Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
 - PR #332. Sljedeće: M26.3 (mjerenje uputa prije i poslije).
+
+## 2026-12-21 20:50 — M26.3 Stare i nove upute na istim zadacima: podjela ostaje, dvije rupe popravljene (0.99.89)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #332 prethodnog kruga već spojen; nema otvorenog PR-a agenta (#36 je Markov). Issues #7–#327 bez Markova odgovora.
+- **Mjerenje:** 24 zasebna agenta (16 Opus, 8 Haiku), isti zadaci i skripte, različite samo upute (0.99.85 prema 0.99.88). Novi alat `tests/mjerenje_uputa.py`.
+- **Rezultat (stare → nove):** naredbe 19 / 19 kod svih Opusa, Haiku 18 i 16 → 18 i 17; titl 13 i 13 → 12 i 15 krivih riječi na 10 isječaka; isječci za objavu 8 i 7 → 5 i 8 od 10; nastavak nakon sažimanja jednak. Tokena oko 70 000–110 000 manje kad je cijeli skill u razgovoru. Po dva agenta vide samo veliku razliku; kod isječaka su nove upute u prosjeku niže, što nije ni dokazano ni isključeno.
+- **Proizvod 0.99.89:** Claude prije ispravka titla pročita popis tvojih imena (Sunčani put, SF klima …); nakon svakog izreza Shofe ga podsjeti provjeriti stoji li još naslov na početku; popis isječaka piše trajanje bez izrezanog; pregled kadrova ne nestaje nakon pregleda efekta. Dva nova agenta s popravljenim uputama prošla su sve provjere, ali na istom zadatku na kojem su rupe nađene.
+- Testovi: `tests/test_upute_mjerenje_m26_3.py` (13), dopunjen `tests/test_efekti.py`. Lokalno 873 zelena, 13 preskočenih (testovi koji čitaju upute i dokumente, efekti, naredbe); cijeli paket: CI Linux + Windows u PR-u.
+- Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
+- PR #333. Sljedeće: M26.4 (zatvaranje M26, plan M27).

@@ -421,6 +421,21 @@ def cmd_trazi(words, edit, pj, ref, label, query, proj):
     print(f"Za rez: python uredi.py {proj.name} makni --od \"…\" --do \"…\"  (ili --rijeci {hits[0][0]}-…)")
 
 
+def provjeri_hook(edit, tl):
+    """M26.3: naredba je promijenila što se u videu kaže, a `hook` i `naglasi` su ostali od prije („Klima čista u 2
+    koraka“, a drugi korak je izrezan) → retci koji Claudea podsjete. Bez hooka i naglasaka ništa."""
+    out = []
+    hook = " ".join(str(edit.get("hook") or "").split())
+    if hook:
+        out.append(f"Provjeri hook „{hook}“: stoji li i za ono što je sad u videu (broj koraka, najava izrezanog)? "
+                   "Ako ne, promijeni ga u edit.json i reci to korisniku.")
+    cuje = set(sadrzaj.tokens(" ".join(w["t"] for w in tl if w["t"])))
+    nema = [n for n in edit.get("naglasi") or [] if not set(sadrzaj.tokens(str(n))) & cuje]
+    if nema:
+        out.append(f"Naglašenih riječi više nema u videu: {', '.join(map(str, nema))} (naglasi u edit.json)")
+    return out
+
+
 def cmd_sadrzaj(proj, naredba, words, edit, pj, a):
     cur_tl, cur_dur = timeline(words, edit, pj)
     cur = [w["i"] for w in cur_tl]
@@ -500,7 +515,7 @@ def cmd_sadrzaj(proj, naredba, words, edit, pj, a):
     save_history(proj, label_cmd)
     save_json(proj / "edit.json", edit2)
     print(f"Upisano u edit.json. Poništi: python uredi.py {proj.name} vrati")
-    print(f"Sljedeće: python render.py {proj.name} --kadar ... ili render")
+    print(*provjeri_hook(edit2, new_tl), f"Sljedeće: python render.py {proj.name} --kadar ... ili render", sep="\n")
 
 
 # ---------------------------------------------------------------- skrati na N sekundi
@@ -645,7 +660,7 @@ def cmd_skrati(proj, words, edit, pj, a):
     save_history(proj, f"skrati na {fmt_time(N)}")
     save_json(proj / "edit.json", edit2)
     print(f"Upisano u edit.json. Poništi: python uredi.py {proj.name} vrati")
-    print(f"Sljedeće: python render.py {proj.name}")
+    print(*provjeri_hook(edit2, timeline(words, edit2, pj)[0]), f"Sljedeće: python render.py {proj.name}", sep="\n")
 
 
 # ---------------------------------------------------------------- glavno
@@ -938,7 +953,8 @@ def main():
     save_history(proj, label_cmd)
     save_json(proj / "edit.json", edit2)
     print(f"Upisano u edit.json (izrezi, naredba [{n}]). Poništi: python uredi.py {proj.name} vrati")
-    print(f"Sljedeće: python render.py {proj.name} --kadar ... ili render")
+    print(*provjeri_hook(edit2, timeline(words, edit2, pj)[0]),
+          f"Sljedeće: python render.py {proj.name} --kadar ... ili render", sep="\n")
 
 
 if __name__ == "__main__":

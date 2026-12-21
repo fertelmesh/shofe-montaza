@@ -1,0 +1,248 @@
+{
+ "isjecci_poslije1": {
+  "poziva": 10,
+  "kontekst_max": 115222,
+  "ulaz_zbroj": 878059,
+  "izlaz": 14813,
+  "upute": [
+   "isjecci",
+   "karta",
+   "naredbe"
+  ]
+ },
+ "isjecci_poslije2": {
+  "poziva": 12,
+  "kontekst_max": 124347,
+  "ulaz_zbroj": 1125960,
+  "izlaz": 17986,
+  "upute": [
+   "isjecci",
+   "karta"
+  ]
+ },
+ "isjecci_prije1": {
+  "poziva": 10,
+  "kontekst_max": 203381,
+  "ulaz_zbroj": 1582559,
+  "izlaz": 14878,
+  "upute": []
+ },
+ "isjecci_prije2": {
+  "poziva": 10,
+  "kontekst_max": 208395,
+  "ulaz_zbroj": 1572895,
+  "izlaz": 15877,
+  "upute": []
+ },
+ "naredbe_poslije1": {
+  "poziva": 7,
+  "kontekst_max": 137613,
+  "ulaz_zbroj": 644136,
+  "izlaz": 12375,
+  "upute": [
+   "ispravci",
+   "izmjene",
+   "naredbe"
+  ]
+ },
+ "naredbe_poslije2": {
+  "poziva": 9,
+  "kontekst_max": 143037,
+  "ulaz_zbroj": 839225,
+  "izlaz": 10512,
+  "upute": [
+   "ispravci",
+   "izmjene",
+   "naredbe",
+   "pauze"
+  ]
+ },
+ "naredbe_poslije_haiku1": {
+  "poziva": 43,
+  "kontekst_max": 171105,
+  "ulaz_zbroj": 4478284,
+  "izlaz": 50167,
+  "upute": [
+   "naredbe"
+  ]
+ },
+ "naredbe_poslije_haiku2": {
+  "poziva": 27,
+  "kontekst_max": 179226,
+  "ulaz_zbroj": 3253213,
+  "izlaz": 48225,
+  "upute": [
+   "ispravci",
+   "naredbe"
+  ]
+ },
+ "naredbe_prije1": {
+  "poziva": 7,
+  "kontekst_max": 215492,
+  "ulaz_zbroj": 967097,
+  "izlaz": 12788,
+  "upute": []
+ },
+ "naredbe_prije2": {
+  "poziva": 9,
+  "kontekst_max": 223419,
+  "ulaz_zbroj": 1379604,
+  "izlaz": 14118,
+  "upute": []
+ },
+ "naredbe_prije_haiku1": {
+  "poziva": 34,
+  "kontekst_max": 272006,
+  "ulaz_zbroj": 6905878,
+  "izlaz": 54274,
+  "upute": []
+ },
+ "naredbe_prije_haiku2": {
+  "poziva": 37,
+  "kontekst_max": 284150,
+  "ulaz_zbroj": 6818731,
+  "izlaz": 74439,
+  "upute": []
+ },
+ "sazeto_poslije1": {
+  "poziva": 9,
+  "kontekst_max": 102872,
+  "ulaz_zbroj": 765609,
+  "izlaz": 6524,
+  "upute": [
+   "efekti",
+   "ispravci",
+   "izmjene",
+   "naredbe",
+   "objava",
+   "uvoz"
+  ]
+ },
+ "sazeto_poslije2": {
+  "poziva": 10,
+  "kontekst_max": 109769,
+  "ulaz_zbroj": 897270,
+  "izlaz": 7663,
+  "upute": [
+   "efekti",
+   "ispravci",
+   "izmjene",
+   "naredbe",
+   "objava",
+   "uvoz"
+  ]
+ },
+ "sazeto_poslije_haiku1": {
+  "poziva": 29,
+  "kontekst_max": 113016,
+  "ulaz_zbroj": 2501261,
+  "izlaz": 19185,
+  "upute": [
+   "efekti",
+   "ispravci",
+   "naredbe",
+   "objava"
+  ]
+ },
+ "sazeto_poslije_haiku2": {
+  "poziva": 23,
+  "kontekst_max": 111206,
+  "ulaz_zbroj": 1899477,
+  "izlaz": 19199,
+  "upute": [
+   "efekti",
+   "ispravci",
+   "naredbe",
+   "objava"
+  ]
+ },
+ "sazeto_poslije_popravak_haiku1": {
+  "poziva": 29,
+  "kontekst_max": 116682,
+  "ulaz_zbroj": 2773637,
+  "izlaz": 20529,
+  "upute": [
+   "efekti",
+   "ispravci",
+   "izmjene",
+   "naredbe",
+   "objava"
+  ]
+ },
+ "sazeto_poslije_popravak_haiku2": {
+  "poziva": 24,
+  "kontekst_max": 116186,
+  "ulaz_zbroj": 2225330,
+  "izlaz": 22896,
+  "upute": [
+   "efekti",
+   "ispravci",
+   "naredbe",
+   "objava"
+  ]
+ },
+ "sazeto_prije1": {
+  "poziva": 10,
+  "kontekst_max": 110207,
+  "ulaz_zbroj": 853494,
+  "izlaz": 7768,
+  "upute": []
+ },
+ "sazeto_prije2": {
+  "poziva": 11,
+  "kontekst_max": 114796,
+  "ulaz_zbroj": 996898,
+  "izlaz": 7263,
+  "upute": []
+ },
+ "sazeto_prije_haiku1": {
+  "poziva": 24,
+  "kontekst_max": 146010,
+  "ulaz_zbroj": 2778099,
+  "izlaz": 23273,
+  "upute": []
+ },
+ "sazeto_prije_haiku2": {
+  "poziva": 21,
+  "kontekst_max": 120740,
+  "ulaz_zbroj": 1999053,
+  "izlaz": 14995,
+  "upute": []
+ },
+ "titl_poslije1": {
+  "poziva": 5,
+  "kontekst_max": 88863,
+  "ulaz_zbroj": 321247,
+  "izlaz": 13392,
+  "upute": [
+   "isjecci",
+   "ispravci",
+   "transkripcija"
+  ]
+ },
+ "titl_poslije2": {
+  "poziva": 6,
+  "kontekst_max": 88353,
+  "ulaz_zbroj": 387358,
+  "izlaz": 13769,
+  "upute": [
+   "isjecci",
+   "ispravci",
+   "titlovi"
+  ]
+ },
+ "titl_prije1": {
+  "poziva": 6,
+  "kontekst_max": 169472,
+  "ulaz_zbroj": 687424,
+  "izlaz": 14255,
+  "upute": []
+ },
+ "titl_prije2": {
+  "poziva": 4,
+  "kontekst_max": 166884,
+  "ulaz_zbroj": 413443,
+  "izlaz": 13298,
+  "upute": []
+ }
+}
