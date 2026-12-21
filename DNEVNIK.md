@@ -3278,4 +3278,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - **Proizvod 0.99.89:** Claude prije ispravka titla pročita popis tvojih imena (Sunčani put, SF klima …); nakon svakog izreza Shofe ga podsjeti provjeriti stoji li još naslov na početku; popis isječaka piše trajanje bez izrezanog; pregled kadrova ne nestaje nakon pregleda efekta. Dva nova agenta s popravljenim uputama prošla su sve provjere, ali na istom zadatku na kojem su rupe nađene.
 - Testovi: `tests/test_upute_mjerenje_m26_3.py` (13), dopunjen `tests/test_efekti.py`. Lokalno 873 zelena, 13 preskočenih (testovi koji čitaju upute i dokumente, efekti, naredbe); cijeli paket: CI Linux + Windows u PR-u.
 - Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
-- PR #PRBROJ. Sljedeće: M26.4 (zatvaranje M26, plan M27).
+- PR #333. Sljedeće: M26.4 (zatvaranje M26, plan M27).
