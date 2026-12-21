@@ -2017,7 +2017,8 @@ def makni_ostatke_fraze(words, prije, poslije):
     """M25.3c: prvi krug predugu riječ prepiše u „Hvala što pratite kanal.", a drugi krug predugu „Hvala" i predugu
     „kanal." zamijeni pravim govorom — između ostane „što pratite" („… značajno velika što pratite Civilizacija je …",
     i u tišini). Taj ostatak ne vidi ni M10.8 (traži cijelu frazu). Zato: kad je drugi krug (`poslije`) zamijenio
-    dio fraze koju je napisao prvi (`prije`), ostale riječi iste fraze se izbace, osim ako su sigurne (≥ IZM_P).
+    dio fraze koju je napisao prvi (`prije`), ostale riječi iste fraze se izbace, osim ako su sigurne (≥ IZM_P) ili
+    su i dalje cijela fraza („Hvala što pratite" bez „kanal." → M10.8).
     → (words, broj izbačenih riječi)"""
     zamijenjene = {(x[0], x[1], x[2]) for z in poslije or [] if z["odluka"] == "zamijenjeno" for x in z["staro"]}
     if not zamijenjene:
@@ -2032,6 +2033,8 @@ def makni_ostatke_fraze(words, prije, poslije):
             ostatak = [w for w in fraza if (w["w"], w["s"], w["e"]) not in zamijenjene]
             if not ostatak or len(ostatak) == len(fraza) or sum(w["p"] for w in ostatak) / len(ostatak) >= IZM_P:
                 continue
+            if nadji_izmisljotine(ostatak):
+                continue             # zamijenjen je samo „kanal.": cijelu frazu M10.8 vidi i zvuk ispod nje prepiše
             for f in ostatak:
                 van |= {k for k, w in enumerate(words) if w["w"] == f["w"]
                         and f["s"] - 0.01 <= (w["s"] + w["e"]) / 2 <= f["e"] + 0.01}

@@ -59,6 +59,18 @@ def test_ostatak_ostaje_kad_fraza_nije_dirana_ili_je_sigurna():
     assert n == 2 and _tekst(out).startswith("što pratite kultura")
 
 
+def test_cijela_fraza_ostaje_za_m10_8():
+    """Run 50764443532, reel_reel6 (buka 5 dB): zamijenjen je samo „kanal.”, a „Hvala što pratite” je i dalje cijela
+    fraza → M10.8 taj zvuk („… međutim, Schengenska zona …”) prepiše ponovno; tiho brisanje bi ga ostavilo praznog."""
+    fraza = [["Hvala", 1.35, 3.26, 0.63], ["što", 3.26, 3.4, 0.58], ["pratite", 3.4, 4.36, 0.83],
+             ["kanal.", 4.36, 7.32, 0.74]]
+    prvi = [_z(1.35, 8.29, [["međutim", 1.35, 4.41, 0.88], ["u", 5.59, 8.29, 0.98]], fraza)]
+    nove = [["Čengenska", 6.29, 7.05, 0.62], ["zona", 7.05, 7.35, 0.48]]
+    w = _w(*fraza[:3], *nove)
+    assert transcribe.makni_ostatke_fraze(w, prvi, [_z(4.36, 8.29, [fraza[3]], nove, krug=2)]) == (w, 0)
+    assert [(i, j) for i, j in transcribe.nadji_izmisljotine(w)] == [(0, 2)]
+
+
 def test_krugovi(monkeypatch):
     """skriveno_i_rupe: ostatak se makne nakon drugog kruga, odluke drugog kruga nose "krug": 2."""
     def lazni(model, audio, words, opcije, ispis=print, upit=None, podrucja=None, samo=None):

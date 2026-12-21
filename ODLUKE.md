@@ -2,6 +2,24 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-21 — M25.3c: ostatak izmišljene fraze se izbaci, a istisnuta riječ vrati; ostale loše zamjene u buci ostaju (0.99.84)
+- **Pitanje:** koliko od 9 loših zamjena predugih riječi (M25.3b) ostaje kad je uključen drugi slušatelj (Parakeet)?
+- **Mjerenje (0.99.83, pokusaji.yml, `slusatelj` = 1, runovi 50757694028, 50757697577, 50757700651, 50757704145; sjeme 11 / 23 / 37 / 51; 27 reelova):**
+
+| | zamjena | pomaže | kvari | isto |
+|---|---|---|---|---|
+| tišina | 111 | 108 | 0 | 3 |
+| buka auta 5 / 10 dB | 96 | 85 | 7 | 4 |
+
+  Od 7 loših 5 je nerazumljiv govor („superveselomu” → „super vedbaloma”), a 2 fraza „Hvala što pratite kanal.”. Parakeet frazu inače zamijeni; ovdje ni on nije čuo ništa (ispustio je cijeli prvi pokušaj), pa je u titlu ostalo „… kultura što pratite Zivilizacije …”, a kod druge je nestala točna riječ „je”.
+- **Uzrok:** prvi krug popravka predugu riječ prepiše u „Hvala što pratite kanal.”; „Hvala” i „kanal.” su opet preduge, pa ih drugi krug zamijeni pravim govorom, a „što pratite” ostane. M10.8 traži cijelu frazu i ostatak ne vidi. Isto se dogodilo i u **tišini** bez Parakeeta (run 50734615821: „značajno velika što pratite Civilizacija je”).
+- **Odluka:** (1) `makni_ostatke_fraze`: kad drugi krug zamijeni dio fraze koju je napisao prvi, izbace se i ostale riječi te iste fraze, osim ako su sigurne (prosjek ≥ 0,85, kao M10.8) ili su i dalje cijela fraza („Hvala što pratite” kad je zamijenjen samo „kanal.”) — nju M10.8 vidi i zvuk ispod nje prepiše ponovno. (2) `vrati_staru_rijec`: kad M10.8 izbaci frazu koja je bila prva u zamijenjenom dijelu, vrati se riječ koju je whisper prvi put čuo, na prvi govor u dijelu i samo onoliko dugo koliko joj treba (ostatak ostaje Parakeetu); ne vraća se ako je u dijelu već ima.
+- **Provjera na spremljenim prijepisima (10 pokretanja, isti whisperov tekst prije i poslije; prije popune Parakeetom):** 8 reelova promijenjeno, svaki ima 1–2 krive riječi manje. Bez uvjeta „već je ima” jedan bi bio gori („opasnih” dvaput).
+- **Cijeli put na grani (runovi 50764437214, 50764440473, 50764443532, 50764446438; prije uvjeta „cijela fraza”, koji je nađen upravo pregledom odluka iz 50764443532 — bez njega bi u reel_reel6 fraza nestala bez pokušaja da se ispod nje čuje pravi govor; ponovljeno sjeme 37 s tim uvjetom: opis PR-a #326):** fraza u titlu 1 → 0 od 27 reelova u buci; pokušaja izbačeno isto u buci (248 / 259). Krive riječi: sjeme 11, 23 i 51 isto kao prije (u tim reelovima je Parakeet već popunio iste riječi); sjeme 37 797 → 788, ali na drugom procesoru, pa se ne može pripisati popravku. Loših zamjena u buci i dalje je 7. Dobit je dakle čišći titl na rijetkom mjestu, a ne manji broj pogrešaka.
+- **Ostaje, ne popravlja se:** nerazumljiv govor u buci 5–10 dB, i jedna nova petlja („ve slovo, ve slovo, ve slovo.”, 1 od 207 zamjena) — prerijetko za novo pravilo.
+- **Alternative:** (a) „što pratite” bez „hvala” dodati u popis izmišljotina M10.8 — pogodilo bi i pravi govor („hvala vam što pratite”, „ako to što pratite …”) kad je riječ nesigurna; (b) bez drugog kruga — vraća skrivene ponovljene početke (M10.1d); (c) odbiti zamjenu koja je fraza — u tišini gore (M25.3b), jer iz nje drugi krug i M10.8 izvuku pravu rečenicu.
+- **Nove ovisnosti:** nema. Izvori: vlastito mjerenje (gore).
+
 ## 2026-12-21 — M25.4a: Smart App Control se prepozna i objasni, ne zaobilazi; instalacija jednim retkom umjesto preuzetog .bat-a (0.99.83)
 - **Problem (nađen dok sam provjeravao korake za „Pregled M25”):** (1) Smart App Control u Windowsu 11 provjerava svaki program i DLL: nepotpisan smije samo ako ga Microsoftov oblak poznaje, a pojedini program se ne može dopustiti. (2) Datoteke „s interneta” (ZIP iz preglednika) nose oznaku; .bat s tom oznakom Smart App Control blokira bez gumba „svejedno pokreni”, a bez njega se zna javiti upozorenje.
 - **Mjerenje (`sac.yml`, windows-latest, run 50742617203, Python 3.12.10 i 3.14.11):** pravilo iz Windowsova predloška SmartAppControl.xml, uključeno. Isti ishod za oba Pythona:

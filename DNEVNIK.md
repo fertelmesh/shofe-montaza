@@ -3210,3 +3210,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - Nije mjereno: pravi Windows 11 s uključenim Smart App Controlom; blokada preuzetog .bat-a (radi je ljuska Windowsa, na Serveru je nema) — iz izvora.
 - Za Marka: ništa hitno. Ako instalacija javi „Windows ga ne pušta”, odluka o isključivanju te zaštite je tvoja (README). Ostala pitanja (#319, #313, #300, #292, #81) i dalje vrijede.
 - PR #325. Sljedeće: M25.4b (demo i „Pregled M25”), pa M25.4c (plan M26).
+
+## 2026-12-21 10:10 — M25.3c Komadić „što pratite” više ne ostaje u titlu, a točna riječ koju je izmišljena fraza istisnula vraća se (0.99.84)
+- Živa specifikacija (Claude Docs): dokument postoji, sadržaj kartice ovaj put nije vraćen (samo zaglavlje), pa vrijedi SPEC.md; plan efekata rev 9 bez promjena. PR #325 prethodnog kruga već spojen; nema drugog otvorenog PR-a agenta (#36 je Markov). Issues #7–#319 bez Markova odgovora.
+- **Mjerenje (4 × `pokusaji.yml` s Parakeetom kao drugim slušateljem, 27 reelova u tišini i isti u buci auta 5 / 10 dB):** u tišini 111 zamjena predugih riječi, 0 kvari; u buci 96, kvari 7 — 5 nerazumljiv govor, 2 fraza „Hvala što pratite kanal.”.
+- **Nađeno:** drugi krug popravka „Hvala” i „kanal.” zamijeni pravim govorom, a „što pratite” ostane u titlu — i u tišini, ako Parakeeta nema na laptopu. Uz to, kad se fraza izbaci, nestane i točna riječ koju je zamijenila („javljaju da je među” → „javljaju da među”).
+- **Proizvod 0.99.84:** `transcribe.makni_ostatke_fraze` i `transcribe.vrati_staru_rijec`; ispis „Izmišljotine: vraćeno „koju“”; `obrada.skriveno.ostaci_fraze`, `vraceno` u `obrada.izmisljotine.popis`. SKILL.md, README.
+- **Rezultat:** fraza u titlu 1 → 0 od 27 reelova u buci; pokušaja izbačeno isto (248 / 259). Loših zamjena je i dalje 7, a broj krivih riječi s Parakeetom praktički isti: popravak čisti rijetko, ali vidljivo mjesto. Bez Parakeeta (spremljeni prijepisi) 8 reelova ima 1–2 krive riječi manje, nijedan više. ODLUKE.md.
+- Prva inačica popravka brisala je i cijelu frazu kad je zamijenjen samo „kanal.”; vidjelo se pregledom odluka iz mjerenja, popravljeno prije spajanja. Ponovljeno mjerenje najbučnijeg skupa (sjeme 37, 5 dB): opis PR-a.
+- Testovi: `tests/test_ostatak_fraze_m25_3c.py` (stvarna vremena iz mjerenja; sigurna fraza ostaje, cijela fraza ide M10.8, riječ se ne vrati dvaput, cijeli put jednog dijela). CI Linux + Windows: u PR-u.
+- Za Marka: ništa novo. Ostala pitanja (#319, #313, #300, #292, #81) i dalje vrijede.
+- PR #326. Sljedeće: M25.4b (demo i „Pregled M25”), pa M25.4c (plan M26).
