@@ -28,6 +28,7 @@ Change `edit.json`, then run `render.py` again. Only rerun `prepare.py` + `trans
 | vrati montažu iz uzorka, vlastita montaža | `"montaza": "vlastita"` (only for a style made from a sample) |
 | brže / sporije | `brzina`: 1.1 (max ~1.25 for speech) / 1.0 |
 | dodaj glazbu | `glazba`: path to an mp3/wav the user owns or has rights to |
+| zvuk je loš, čuje se motor, šumi | nothing to switch on: every render already cuts rumble below 70 Hz, reduces steady noise and evens out the loudness of speech. Say so honestly; what helps next time is a mic close to the mouth and closed windows. A podcast with a separate recorder → use its sound (`upute/podcast.md`) |
 | glazba tiša / glasnija | `glazba_glasnoca`: -24 / -16 (dB, default -20) |
 | makni dio o X | `uredi.py makni --od … --do …` / `--tema` (`upute/naredbe.md`, "Commands by content") |
 | makni 1:20–1:45 / zadrži samo 0:10–0:40 | `uredi.py` (`upute/naredbe.md`), never by hand |

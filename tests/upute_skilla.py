@@ -1,9 +1,11 @@
 """Upute po kojima Claude radi: SKILL.md + poglavlja u shofe-montaza/upute/ (M26.2a). Jedno mjesto za testove i
 mjerne alate, da ne ovise o tome u kojoj je datoteci neko poglavlje.
 
-Mjerenje: nađe li Claude iz početka SKILL.md (sve ispred „First edit”, dakle i ono što ostane nakon sažimanja
-razgovora) pravu datoteku za zahtjev?
-  zadatak <dat.md>   početak SKILL.md + 48 zahtjeva (okidaci_m26), bez rješenja
+Od 0.99.87 (M26.2b) SKILL.md je samo put (redoslijed koraka i tablica) i cijel ostane u razgovoru i nakon sažimanja;
+mjerni prekidači koje Claude ne smije koristiti nisu u uputama nego u tests/PREKIDACI.md (`prekidaci()`).
+
+Mjerenje: nađe li Claude iz samog SKILL.md pravu datoteku za zahtjev?
+  zadatak <dat.md>   SKILL.md + 48 zahtjeva (okidaci_m26), bez rješenja
   ocijeni <json…>    odgovori agenata {"1": ["efekti"], …} → pogođeno / krivo / suvišno pročitano
 Ograničenje: svi zahtjevi odjednom i bez projekta; pravi rad s tim datotekama mjeri M26.3.
 """
@@ -28,24 +30,33 @@ def sve(skill=SKILL):
     return "\n".join(p.read_text(encoding="utf-8") for p in poglavlja(skill))
 
 
-def pocetak(skill=SKILL):
-    """Tijelo SKILL.md do „First edit”: ono što Claude vidi i nakon sažimanja razgovora."""
-    return Path(skill).read_text(encoding="utf-8").split("---\n", 2)[2].split("\n## First edit", 1)[0].strip()
+def prekidaci():
+    """Mjerni prekidači (samo za razvoj): nisu dio uputa."""
+    return (ROOT / "tests" / "PREKIDACI.md").read_text(encoding="utf-8")
+
+
+def tijelo(skill=SKILL):
+    """SKILL.md bez zaglavlja: ono što Claude dobije kad uzme skill, i cijelo opet nakon sažimanja razgovora."""
+    return Path(skill).read_text(encoding="utf-8").split("---\n", 2)[2].strip()
 
 
 def tablica(skill=SKILL):
     """{"izmjene": "a change to an edit …"} iz tablice u SKILL.md."""
-    return {m[2]: m[1] for m in re.finditer(r"^\| (.+?) \| `upute/(\w+)\.md`.*\|$", pocetak(skill), re.M)}
+    return {m[2]: m[1] for m in re.finditer(r"^\| (.+?) \| `upute/(\w+)\.md`.*\|$", tijelo(skill), re.M)}
 
 
-def zahtjevi():
-    return json.loads((F / "usmjeravanje.json").read_text(encoding="utf-8"))["zahtjevi"]
+def zahtjevi(podjela="0.99.87"):
+    """Zahtjevi i očekivana datoteka; `podjela="0.99.86"`: dok je „First edit” sa svim pojedinostima bio u SKILL.md."""
+    d = json.loads((F / "usmjeravanje.json").read_text(encoding="utf-8"))
+    novo = d["od_0_99_87"] if podjela == "0.99.87" else {}
+    return [{k: v for k, v in z.items() if k != "ili"} | novo[str(z["broj"])] if str(z["broj"]) in novo else z
+            for z in d["zahtjevi"]]
 
 
 def zadatak():
     return "\n".join([
-        "Ti si Claude sa skillom Shofe. Ispod je početak njegovih uputa (SKILL.md); ostatak SKILL.md i datoteke u",
-        "`upute/` ovdje ne otvaraj i ne koristi nikakvo drugo znanje o Shofeu.", "", "<SKILL.md>", pocetak(),
+        "Ti si Claude sa skillom Shofe. Ispod je cijeli njegov SKILL.md; datoteke u `upute/` ovdje ne otvaraj i ne",
+        "koristi nikakvo drugo znanje o Shofeu.", "", "<SKILL.md>", tijelo(),
         "</SKILL.md>", "",
         "Svaki zahtjev ispod je zaseban; projekt (`shofe_projekt`) već postoji gdje to ima smisla. Za svaki napiši koje",
         "bi datoteke iz `upute/` pročitao prije prve naredbe: samo ime bez nastavka (npr. `davinci`), ili `SKILL` kad je",
@@ -54,9 +65,9 @@ def zadatak():
         'Vrati samo JSON: {"1": ["ime", …], …}.']) + "\n"
 
 
-def ocijeni(odgovori):
+def ocijeni(odgovori, podjela="0.99.87"):
     r = {"n": 0, "prva": 0, "pogodeno": 0, "krivo": [], "datoteka": 0}
-    for z in zahtjevi():
+    for z in zahtjevi(podjela):
         uzeto = odgovori[str(z["broj"])]
         dobre = {z["treba"], *z.get("ili", [])}
         r["n"] += 1

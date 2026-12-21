@@ -54,12 +54,14 @@ def test_zadatak_ne_odaje_rjesenje():
 
 
 def test_nakon_sazimanja_ostaju_koraci():
-    """Claude Code nakon sažimanja vrati prvih 5000 tokena (~2,5 znaka po tokenu): redoslijed i uputa stanu u njih."""
+    """Claude Code nakon sažimanja vrati prvih 5000 tokena (~2,4 znaka po tokenu): svih 10 koraka s naredbama."""
     _, tijelo = _dijelovi()
     pocetak = tijelo[:int(5000 * 2.4)]
-    red = next(r for r in pocetak.splitlines() if r.startswith("**This file is long;"))
-    mjesta = [red.index(s) for s in ("doctor.py", "prepare.py", "transcribe.py", "govornici.py", "analyze.py",
-                                     "plan.py", "render.py --kadar", "9 `render.py`")]
+    assert "Never continue an edit from memory" in pocetak
+    koraci = pocetak[pocetak.index("## First edit of a video"):]
+    mjesta = [koraci.index(s) for s in ("doctor.py", "prepare.py", "transcribe.py", "govornici.py", "kadar.py",
+                                        "analyze.py", "plan.py", "upute/ispravci.md", "efekti.py",
+                                        'render.py" shofe_projekt --kadar', "9. **Render**", "10. **Report**")]
     assert mjesta == sorted(mjesta)
     for s in ("doctor", "prepare", "transcribe", "govornici", "analyze", "plan", "render"):
         assert (R.parent / "shofe-montaza" / "scripts" / f"{s}.py").exists()

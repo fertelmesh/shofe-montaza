@@ -190,7 +190,7 @@ def test_mreza_whisper_dio_dulji_od_30s_ne_rusi(monkeypatch):
 
 
 def test_skill_spominje_mjerni_vad():
-    s = upute_skilla.sve()
+    s = upute_skilla.prekidaci()
     assert "SHOFE_VAD_ODSJECCI" in s and "SHOFE_VAD_ZVUK" in s
 
 
