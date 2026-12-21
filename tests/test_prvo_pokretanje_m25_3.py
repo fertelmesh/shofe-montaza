@@ -139,12 +139,12 @@ def test_bez_mreze_i_nestala_verzija(hf, tmp_path, monkeypatch, poruke):
         skidanje.skini(REPO, "nema", tmp_path, ispis=ispis)
     import parakeet
     assert parakeet.nema_revizije(e.value)
-    hf.prekini = [10] * 50                      # svaki pokušaj dobije malo: ide dalje dok ima napretka
     monkeypatch.setenv("HF_ENDPOINT", "http://127.0.0.1:9")
     with pytest.raises(skidanje.Greska, match="nema veze"):
         skidanje.skini(REPO, None, tmp_path, ispis=ispis, **BEZ_CEKANJA)
+    monkeypatch.setattr(modeli, "_repo", lambda ime: REPO)      # pipeline u CI-ju nema faster-whisper
+    monkeypatch.setattr(skidanje, "CEKAJ_S", 0)
     with pytest.raises(modeli.Greska) as e:
-        monkeypatch.setattr(skidanje, "CEKAJ_S", 0)
         modeli.whisper("large-v3-turbo", tmp_path, ispis=ispis)
     assert "Provjeri internet" in str(e.value) and "nastavlja gdje je stalo" in str(e.value)
 
@@ -187,9 +187,8 @@ def test_brava_drugi_ceka(tmp_path, poruke):
 
 
 def test_whisper_skine_jednom_i_provjeri_disk(hf, tmp_path, monkeypatch, poruke):
-    pytest.importorskip("faster_whisper")
     p, ispis = poruke
-    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path / "hf"))
+    monkeypatch.setattr(modeli, "_repo", lambda ime: REPO)
     monkeypatch.setattr(modeli, "whisper_na_disku", lambda ime, d=None: (
         modeli.mapa_whispera(ime, d) if modeli.whisper_potpun(modeli.mapa_whispera(ime, d)) else None))
     with pytest.raises(modeli.Greska, match="Oslobodi mjesta"):
@@ -251,3 +250,77 @@ def test_popis_i_preuzmi(tmp_path, monkeypatch, poruke):
         raise modeli.Greska("nema veze")
     monkeypatch.setattr(modeli, "POPIS", [(*lazni[0][:4], lambda: False, padne), (*lazni[1][:4], lambda: False, lazni[1][5])])
     assert modeli.preuzmi(ispis=ispis) == 1 and "nije skinuto whisper" in p[-1] and skinuto[-1] == "smijeh"
+
+
+def test_parakeet_zapise_stvarni_commit(tmp_path):
+    import parakeet
+    c = "a" * 40
+
+    def skini(repo, revision, local_dir, allow_patterns):
+        for f in parakeet.DATOTEKE_FP32:
+            (Path(local_dir) / f).write_text("x")
+        return c
+    m = parakeet.ensure_model_fp32(tmp_path, ispis=lambda *a, **k: None, skini=skini)
+    assert f"/tree/{c}" in (m / "LICENCA.txt").read_text(encoding="utf-8")
+    assert parakeet._verzija(str(tmp_path), "main") == "main"      # huggingface_hub vrati mapu
+
+
+# ---------------------------------------------------------------- mjerenje prvog videa (tests/prvo_pokretanje.py)
+import prvo_pokretanje as pp  # noqa: E402
+
+
+def _k(ime, **d):
+    return {"korak": ime, "s": 1.0, "kod": 0, "mreza_mb": 0.0, "rast_mb": {}, "disk_mb": 0.0, "disk_vrh_mb": 0.0,
+            "traceback": False, "krivi_znakovi": 0, "poruke": [], "zadnji": [], **d}
+
+
+def test_greske_mjerenja():
+    reel = {"scenarij": "reel", "video": ["reel_v1.mp4"], "koraci": [
+        _k("transkripcija", mreza_mb=1646.0, rast_mb={"modeli": 1632.0}), _k("analiza", kod=1),
+        _k("2. put: render", mreza_mb=33.0)]}       # promet stroja nije skidanje
+    assert pp.greske(reel) == []
+    reel["koraci"][2]["rast_mb"] = {"modeli": 23.0}
+    reel["koraci"][0]["traceback"] = True
+    assert len(pp.greske(reel)) == 2 and "NE RADI" in pp.tablica([reel])
+    assert "nema gotovog videa" in pp.greske({"scenarij": "epizoda", "video": [], "koraci": []})
+    prekid = {"scenarij": "prekid", "koraci": [
+        _k("bez mreže: transkripcija", kod=1, poruke=["GREŠKA: model whisper"]),
+        _k("prekinuta transkripcija", kod="prekinut", mreza_mb=600.0),
+        _k("ponovno", mreza_mb=1050.0, poruke=["Nastavljam prekinuto skidanje: 583 MB"])]}
+    assert pp.greske(prekid) == []
+    prekid["koraci"][2].update(mreza_mb=1650.0, poruke=[])      # huggingface_hub: sve ispočetka
+    assert len(pp.greske(prekid)) == 2
+
+
+def test_uvoz_i_sazetak(tmp_path, capsys):
+    rez = [{"scenarij": "epizoda", "video": ["reel_v1.mp4"], "koraci": [_k("render")]}]
+    (tmp_path / "log").write_text(f"x\n2026 {pp.OZNAKA} {pp.paket(rez)}\n", encoding="utf-8")
+    assert pp.uvoz(tmp_path / "log") == rez
+    (tmp_path / "m").mkdir()
+    (tmp_path / "m" / "a.json").write_text(json.dumps(rez[0]), encoding="utf-8")
+    assert pp.main(["sazetak", str(tmp_path / "m")]) == 0
+    assert pp.main(["sazetak", str(tmp_path / "m"), "--trazi-sve"]) == 1      # reel i prekid nedostaju
+    assert "reel, prekid" in capsys.readouterr().out
+
+
+def test_korak_kao_kod_marka(tmp_path, monkeypatch):
+    monkeypatch.setenv("SHOFE_MODELI", "x")
+    monkeypatch.setenv("HF_HOME", "y")
+    r = pp.pokreni("a", [sys.executable, "-c", "import os,sys; sys.stdout.reconfigure(encoding='utf-8'); "
+                         "print('skidam č', [k for k in os.environ if k.startswith(('SHOFE_', 'HF_'))]); sys.exit(3)"],
+                   ispis=lambda *a, **k: None)
+    assert r["kod"] == 3 and r["poruke"] == ["skidam č []"] and not r["krivi_znakovi"]
+    t = time.monotonic()
+    r = pp.pokreni("b", [sys.executable, "-c", "import time; time.sleep(60)"], prekini=lambda: True,
+                   ispis=lambda *a, **k: None)
+    assert r["kod"] == "prekinut" and time.monotonic() - t < 30
+
+
+def test_workflow_prazna_predmemorija_i_upute():
+    w = (ROOT / ".github" / "workflows" / "prvo_pokretanje.yml").read_text(encoding="utf-8")
+    assert "actions/cache" not in w.split("  windows:")[1].split("  sazetak:")[0].replace("nema actions/cache", "")
+    assert "INSTALIRAJ.bat" in w and "--trazi-sve" in w and all(s in w for s in pp.SCENARIJI)
+    skill = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
+    assert "--preuzmi sve" in skill and "in the background" in skill and "continue from the last byte" in skill
+    readme = (ROOT / "shofe-montaza" / "README.md").read_text(encoding="utf-8")
+    assert "Prvi put: što se skida" in readme and "--preuzmi sve" in readme

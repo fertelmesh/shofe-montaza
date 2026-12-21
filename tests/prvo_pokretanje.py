@@ -35,7 +35,7 @@ SCENARIJI = ("reel", "epizoda", "prekid")
 REEL_S = 60.0
 KOD_DOPUSTEN = {"analiza": (0, 1)}      # analyze.py: „Claude, napiši teme”
 RETCI = re.compile(r"skidam|Prvo pokretanje|Nastavljam|Veza je pukla|GREŠKA|Upozorenje|UPOZORENJE|warning|Warning|%.*GB", re.I)
-NEMA_SKIDANJA_MB = 5       # „drugi put ništa”: ispod toga je samo promet stroja (Windows, runner)
+NEMA_SKIDANJA_MB = 1       # „drugi put ništa”: mape modela ne rastu (promet stroja sam zna biti 33 MB: Windows, runner)
 NASTAVAK_NAJVISE = 1.3     # prekid + ponovno smije primiti najviše ovoliko × veličina modela
 
 
@@ -157,12 +157,23 @@ BEZ_MREZE = {"HF_ENDPOINT": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0
              "HTTP_PROXY": "http://127.0.0.1:9", "https_proxy": "http://127.0.0.1:9", "http_proxy": "http://127.0.0.1:9"}
 
 
+def pregledaj(proj):
+    """Claudeov korak između `predlozi` i `predlozi primijeni` (SKILL.md, 7b): bez njega naredba s razlogom odbija."""
+    p = Path(proj) / "efekti_prijedlog.json"
+    if p.is_file():
+        d = json.loads(p.read_text(encoding="utf-8"))
+        d["pregledao_claude"] = True
+        p.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
 def scenarij(ime, snim, skill, py, whisper_mb=1620, prekid_mb=500):
     rad = Path(snim).resolve()
     proj = rad / "shofe_projekt"
     out = []
 
     def korak(k, args, env=None, prekini=None):
+        if args[-1] == "primijeni":
+            pregledaj(args[1])
         out.append(pokreni(k, [py, Path(skill) / "scripts" / args[0], *args[1:]], env, cwd=rad, prekini=prekini))
         return out[-1]
 
@@ -206,8 +217,9 @@ def greske(r):
         bez = ime.startswith("bez mreže")
         if k["kod"] not in KOD_DOPUSTEN.get(ime.split(": ")[-1], (0,)) and not bez and ime != "prekinuta transkripcija":
             out.append(f"{ime}: kod {k['kod']}")
-        if ime.startswith("2. put") and k["mreza_mb"] > NEMA_SKIDANJA_MB:
-            out.append(f"{ime}: opet skida {k['mreza_mb']:.0f} MB")
+        if ime.startswith("2. put") and (sum(k["rast_mb"].values()) > NEMA_SKIDANJA_MB
+                                             or any("skidam" in x.lower() for x in k["poruke"])):
+            out.append(f"{ime}: opet skida {sum(k['rast_mb'].values()):.0f} MB")
     if r["scenarij"] in ("reel", "epizoda") and not r.get("video"):
         out.append("nema gotovog videa")
     if r["scenarij"] == "prekid":
@@ -312,6 +324,7 @@ def main(argv=None):
         m = mjesta()["modeli"]
         r["modeli_mb"] = {x.name: round(mapa_mb(x) if x.is_dir() else x.stat().st_size / 1e6, 1)
                           for x in sorted(m.iterdir())} if m.is_dir() else {}
+        r["licence"] = {x.parent.name: x.read_text(encoding="utf-8").splitlines()[-1] for x in m.glob("*/LICENCA.txt")}
         Path(a.izlaz).write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
         print(tablica([r]))
     elif a.cmd == "sazetak":

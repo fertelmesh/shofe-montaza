@@ -144,6 +144,12 @@ def ensure_model_fp32(d=None, ispis=print, skini=None):
         return _skini_fp32(m, ispis, skini)
 
 
+def _verzija(commit, rev):
+    """Stvarno skinuti commit (skidanje.skini ga vrati) — „main” sutra može biti drugi model."""
+    c = commit if isinstance(commit, str) else ""
+    return c if len(c) == 40 and all(z in "0123456789abcdef" for z in c) else rev
+
+
 def _skini_fp32(m, ispis, skini):
     tmp = m.with_name(m.name + ".dio")
     tmp.mkdir(exist_ok=True)
@@ -159,7 +165,7 @@ def _skini_fp32(m, ispis, skini):
     rev = HF_REV
     uzorci = [*DATOTEKE_FP32, "README.md"]
     try:
-        skini(HF_REPO, revision=rev, local_dir=str(tmp), allow_patterns=uzorci)
+        commit = skini(HF_REPO, revision=rev, local_dir=str(tmp), allow_patterns=uzorci)
     except Exception as e:  # noqa: BLE001
         if not nema_revizije(e):
             die(f"ne mogu skinuti {HF_REPO}: {e}\nProvjeri internet (treba samo prvi put); "
@@ -170,7 +176,7 @@ def _skini_fp32(m, ispis, skini):
         ispis(f"  Zakucana verzija modela ({HF_REV[:8]}) više ne postoji na HuggingFaceu — skidam trenutnu "
               f"({rev}) istog izvoza.", flush=True)
         try:
-            skini(HF_REPO, revision=rev, local_dir=str(tmp), allow_patterns=uzorci)
+            commit = skini(HF_REPO, revision=rev, local_dir=str(tmp), allow_patterns=uzorci)
         except Exception as e2:  # noqa: BLE001
             die(f"ne mogu skinuti {HF_REPO}: {e2}\nProvjeri internet (treba samo prvi put); "
                 f"ponovno pokretanje nastavlja gdje je stalo.")
@@ -179,7 +185,7 @@ def _skini_fp32(m, ispis, skini):
         die(f"{HF_REPO} nema {', '.join(nema)} — model je promijenjen; javi agentu (issue).")
     shutil.rmtree(tmp / ".cache", ignore_errors=True)
     (tmp / "LICENCA.txt").write_text(LICENCA_FP32 + "\nhttps://creativecommons.org/licenses/by/4.0/\n"
-                                     f"https://huggingface.co/{HF_REPO}/tree/{rev}\n", encoding="utf-8")
+                                     f"https://huggingface.co/{HF_REPO}/tree/{_verzija(commit, rev)}\n", encoding="utf-8")
     shutil.rmtree(m, ignore_errors=True)
     tmp.replace(m)
     return m

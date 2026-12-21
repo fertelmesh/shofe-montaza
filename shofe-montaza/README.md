@@ -25,7 +25,25 @@ U Claude desktopu otvori **Code**, odaberi mapu u kojoj su klipovi i napiši npr
 - `napravi YouTube video 16:9 iz ovih snimki, stil čisto`
 - `dodaj glazbu C:/Glazba/ljeto.mp3`
 
-Prvi put transkripcija skida model (~1,6 GB), pa traje nekoliko minuta. Poslije reel od minute traje 1-3 minute.
+Prvi put se skida model za tekst (~1,6 GB), pa traje dulje — vidi „Prvi put: što se skida”. Poslije reel od minute traje 1–3 minute, uz to što Claude čita i ispravlja.
+
+### Prvi put: što se skida
+
+Sve je besplatno i skida se samo jednom; poslije montaža radi bez interneta. Izmjereno na svježem Windowsu (0.99.81):
+
+| Kada | Što | Skidanje | Na disku |
+|---|---|---|---|
+| INSTALIRAJ.bat | Python paketi, preglednik za grafiku | ~300 MB | ~1 GB |
+| Prvi reel | tekst (whisper), buka auta, smijeh | ~1,75 GB | ~1,65 GB |
+| Prva epizoda | tekst epizode (Parakeet), tko govori, pjesme | još ~2,7 GB | još ~2,6 GB |
+| Epizoda prije ijednog reela | sve gore zajedno: whisper provjerava mjesta gdje je Parakeet nesiguran | ~4,4 GB | ~4,3 GB |
+
+INSTALIRAJ.bat po potrebi skine i Python, ffmpeg i Node.js (to nije u tablici).
+
+- **Koliko traje:** 1,6 GB je na internetu od 50 Mbit/s oko 5 minuta, na 20 Mbit/s oko 11 minuta. Claude ti kaže koliko još.
+- **Prekinulo se?** Reci Claudeu da nastavi, ili opet napiši isto. Veliki modeli nastave od mjesta gdje su stali (prije 0.99.81 sve je kretalo ispočetka).
+- **Sve unaprijed**, npr. navečer ili prije puta: reci Claudeu „skini sve modele unaprijed” (`python doctor.py --preuzmi sve`, ~4,4 GB). Samo za reel: `--preuzmi reel`.
+- **Slobodnog mjesta** neka bude barem 6 GB. Kad ga nema dovoljno za veliki model, Shofe to kaže prije skidanja.
 
 **Novo: „35 mm” i „100 m” ostaju u videu.** Shofe sam izbacuje poluglasove („eee”, „mmm”, „hm”). Jedinica iza broja („objektiv je 35 mm”, „trčao je 100 m”) i inicijal („M. Horvat”) zapisani su istim slovima, pa ih je prije izbacivao kao poluglas — i s njima pola sekunde govora („milimetara”). Sad ostaju; pravi „mmm” i „eee” i dalje idu van.
 
