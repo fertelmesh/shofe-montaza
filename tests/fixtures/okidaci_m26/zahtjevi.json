@@ -1,0 +1,279 @@
+{
+ "opis": "M26.1: zahtjevi napisao agent Shofea (nisu Markove rečenice); skillovi = tipičan popis u Claude desktopu, opisi skraćeni.",
+ "skillovi": [
+  {
+   "ime": "canvas-design",
+   "opis": "Create beautiful visual art in .png and .pdf documents using design philosophy. Use when the user asks to create a poster, piece of art, design, or other static piece."
+  },
+  {
+   "ime": "docx",
+   "opis": "Use this skill whenever the user wants to create, read, edit, or manipulate Word documents (.docx)."
+  },
+  {
+   "ime": "pdf",
+   "opis": "Use this skill whenever the user wants to do anything with PDF files: reading, merging, splitting, filling forms, creating new PDFs."
+  },
+  {
+   "ime": "pptx",
+   "opis": "Use this skill any time a .pptx file is involved: creating slide decks, pitch decks, presentations; reading or editing them."
+  },
+  {
+   "ime": "xlsx",
+   "opis": "Use this skill any time a spreadsheet file is the primary input or output."
+  },
+  {
+   "ime": "video-making",
+   "opis": "Use this skill before making a new video. Not for editing a video file the user supplied."
+  },
+  {
+   "ime": "content-creation",
+   "opis": "Draft marketing content across channels - blog posts, social media, email newsletters, landing pages, press releases, and case studies."
+  },
+  {
+   "ime": "frontend-design",
+   "opis": "Create distinctive, production-grade frontend interfaces, web pages and components."
+  }
+ ],
+ "zahtjevi": [
+  {
+   "tekst": "skini sve što treba da mogu raditi bez interneta",
+   "shofe": true
+  },
+  {
+   "tekst": "stavi natpis iza mene",
+   "shofe": true
+  },
+  {
+   "tekst": "izbaci onaj dio o cijeni klime",
+   "shofe": true
+  },
+  {
+   "tekst": "rub oko mene treperi, možeš provjeriti?",
+   "shofe": true
+  },
+  {
+   "tekst": "treba mi mp3 epizode za spotify",
+   "shofe": true
+  },
+  {
+   "tekst": "koliko brzo Shofe radi na mom laptopu?",
+   "shofe": true
+  },
+  {
+   "tekst": "prijelaz između prvog i drugog kadra neka ide kroz crno",
+   "shofe": true
+  },
+  {
+   "tekst": "pjesma je puno glasnija od razgovora",
+   "shofe": true
+  },
+  {
+   "tekst": "zvuk je loš, čuje se motor",
+   "shofe": true
+  },
+  {
+   "tekst": "vrati na ono prije zadnje promjene",
+   "shofe": true
+  },
+  {
+   "tekst": "napiši brojku 40 % veliku na ekranu dok to govorim",
+   "shofe": true
+  },
+  {
+   "tekst": "predugo je, neka bude minuta",
+   "shofe": true
+  },
+  {
+   "tekst": "sviđa mi se ovaj reel s interneta, napravi moj u istom stilu",
+   "shofe": true
+  },
+  {
+   "tekst": "koliko košta mikrofon za auto?",
+   "shofe": false
+  },
+  {
+   "tekst": "stavi špicu na početak epizode",
+   "shofe": true
+  },
+  {
+   "tekst": "tko koliko govori u snimci?",
+   "shofe": true
+  },
+  {
+   "tekst": "zumiraj kad kažem najvažnije",
+   "shofe": true
+  },
+  {
+   "tekst": "kamo da kliknem da to otvorim u DaVinciju?",
+   "shofe": true
+  },
+  {
+   "tekst": "kamera neka bude na onome tko govori",
+   "shofe": true
+  },
+  {
+   "tekst": "spoji ova dva pdf-a u jedan",
+   "shofe": false
+  },
+  {
+   "tekst": "složi poglavlja za opis na youtubeu",
+   "shofe": true
+  },
+  {
+   "tekst": "neka kadar prati mene kad se mičem, iz vodoravnog u okomito",
+   "shofe": true
+  },
+  {
+   "tekst": "napravi animirani video logo za SF klimu od nule",
+   "shofe": false
+  },
+  {
+   "tekst": "zamuti sobu iza mene",
+   "shofe": true
+  },
+  {
+   "tekst": "montiraj ovo",
+   "shofe": true
+  },
+  {
+   "tekst": "u sredini svira bend, nemoj im rezati pjesmu",
+   "shofe": true
+  },
+  {
+   "tekst": "titlovi su premali, i neka budu žuti",
+   "shofe": true
+  },
+  {
+   "tekst": "nađi mi pet dobrih dijelova iz epizode za tiktok",
+   "shofe": true
+  },
+  {
+   "tekst": "otvori shofe",
+   "shofe": true
+  },
+  {
+   "tekst": "stavi zvuk kad iskoči naslov",
+   "shofe": true
+  },
+  {
+   "tekst": "napravi kratak animirani film o sunčanoj elektrani, bez snimke",
+   "shofe": false
+  },
+  {
+   "tekst": "prevedi mi ovaj ugovor na engleski",
+   "shofe": false
+  },
+  {
+   "tekst": "napiši mail gostu da mu potvrdim termin snimanja",
+   "shofe": false
+  },
+  {
+   "tekst": "napravi tablicu troškova za prosinac u excelu",
+   "shofe": false
+  },
+  {
+   "tekst": "stavi engleske titlove",
+   "shofe": true
+  },
+  {
+   "tekst": "treba mi sličica za youtube",
+   "shofe": true
+  },
+  {
+   "tekst": "napravi mi reel od ove snimke za SF klimu",
+   "shofe": true
+  },
+  {
+   "tekst": "napravi web stranicu za SF klimu",
+   "shofe": false
+  },
+  {
+   "tekst": "zamrzni sliku kad se pojavi Ivan i napiši tko je",
+   "shofe": true
+  },
+  {
+   "tekst": "imam tri kamere i diktafon iz auta, složi epizodu",
+   "shofe": true
+  },
+  {
+   "tekst": "nacrtaj plakat za Sunčano AJMO!",
+   "shofe": false
+  },
+  {
+   "tekst": "koja je razlika između verzije 1 i 3?",
+   "shofe": true
+  },
+  {
+   "tekst": "uvijek krivo piše Kutina, zapamti kako se piše",
+   "shofe": true
+  },
+  {
+   "tekst": "pokaži mi koje sve titlove imaš",
+   "shofe": true
+  },
+  {
+   "tekst": "pogledaj što sam ti napisao na stranici",
+   "shofe": true
+  },
+  {
+   "tekst": "boje su nekako mrtve, popravi",
+   "shofe": true
+  },
+  {
+   "tekst": "makni eee i pauze",
+   "shofe": true
+  },
+  {
+   "tekst": "hoću biti dvaput u kadru",
+   "shofe": true
+  },
+  {
+   "tekst": "napravi mi ponudu za klimu u wordu",
+   "shofe": false
+  },
+  {
+   "tekst": "složi prezentaciju za sponzore podcasta",
+   "shofe": false
+  },
+  {
+   "tekst": "trebam srt za youtube",
+   "shofe": true
+  },
+  {
+   "tekst": "od 0:40 do 0:52 pričam gluposti, izbaci to",
+   "shofe": true
+  },
+  {
+   "tekst": "što se sve priča u ovom videu i kad?",
+   "shofe": true
+  },
+  {
+   "tekst": "pokaži mi sve moje projekte na onoj stranici",
+   "shofe": true
+  },
+  {
+   "tekst": "neka izgleda kao stara VHS kazeta",
+   "shofe": true
+  },
+  {
+   "tekst": "napiši opis i hashtagove za ovaj reel na instagramu",
+   "shofe": true
+  },
+  {
+   "tekst": "stavi tihu glazbu ispod govora",
+   "shofe": true
+  },
+  {
+   "tekst": "prva dva isječka mogu, treći baci",
+   "shofe": true
+  },
+  {
+   "tekst": "koje je vrijeme sutra u Kutini?",
+   "shofe": false
+  },
+  {
+   "tekst": "spoji ova dva klipa u jedan",
+   "shofe": true
+  }
+ ]
+}

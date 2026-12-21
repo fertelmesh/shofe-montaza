@@ -39,6 +39,8 @@ U Claude desktopu otvori **Code**, odaberi mapu u kojoj su klipovi i napiši npr
 
 Prvi put se skida model za tekst (~1,6 GB), pa traje dulje — vidi „Prvi put: što se skida”. Poslije reel od minute traje 1–3 minute, uz to što Claude čita i ispravlja.
 
+**Ako Claude ne krene sa Shofeom**, napiši `/shofe-montaza` pa svoj zahtjev. Isto pomaže u jako dugom razgovoru, kad Claude počne zaboravljati korake: ono što je već napravljeno sačuvano je u mapi projekta.
+
 ### Prvi put: što se skida
 
 Sve je besplatno i skida se samo jednom; poslije montaža radi bez interneta. Izmjereno na svježem Windowsu (0.99.81):
