@@ -1514,7 +1514,8 @@ SKRIVENO_KOMPRESIJA = 2.4   # segment čiji se tekst sažme više od ovoga ponav
 # treba (0,16 s + 0,05 s po slovu, kao poluglas.py). Mjereno: svih 9 zamjena ispod praga kvari, iznad skoro sve pomažu
 SKRIVENO_VISAK_GOVORA = 0.9
 SKRIVENO_RAZLOMLJENO = 0.85  # nova slova ≈ slova stare riječi: ništa skriveno, samo razlomljeno („super ve slalomu")
-SKRIVENO_RUB = 0.1           # rub oko govora kad se razvučena riječ suzi na govor
+SKRIVENO_RUB = 0.2           # rub oko govora kad se razvučena riječ suzi na govor (VAD tihi početak riječi čuje kasno)
+SKRIVENO_KOMAD = 0.15        # kraći komad govora je šum
 SKRIVENO_SPOJI = 0.3         # tiši prekid unutar iste riječi
 SKRIVENO_UPITI = {
     # doslovni upit (M10.1b, za mjerenje): whisper bolje zadrži ponavljanja kad ih vidi u upitu
@@ -1638,9 +1639,11 @@ def razlomljeno(staro, nove):
     return bool(a) and difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() >= SKRIVENO_RAZLOMLJENO
 
 
-def suzi_na_govor(w, a, b, govor):
-    """Riječ razvučena preko stanke → vrijeme najduljeg komada govora u dijelu [a, b] (±0,1 s), da stanka ne ostane
-    u videu kao „riječ". Bez govora koji dira riječ ostaje kako je."""
+def suzi_na_govor(prije, w, a, b, govor):
+    """Riječ razvučena preko stanke → vrijeme govora u dijelu [a, b] (±0,2 s), da stanka ne ostane u videu kao
+    „riječ". Govor na samom početku dijela je kraj prethodne rečenice (whisper joj prerano završi zadnju riječ) i
+    pripada riječi `prije`; ostatak, od prvog do zadnjeg komada, pripada `w` — nijedan komad govora ne ostane bez
+    riječi (inače bi ga plan.py izrezao). Kad to nije jasno, oboje ostaje kako je. → (prije, w)"""
     komadi = []
     for p, q in govor:
         p, q = max(a, p), min(b, q)
@@ -1650,13 +1653,20 @@ def suzi_na_govor(w, a, b, govor):
             komadi[-1][1] = q
         else:
             komadi.append([p, q])
+    komadi = [k for k in komadi if k[1] - k[0] >= SKRIVENO_KOMAD]
     if not komadi:
-        return w
-    p, q = max(komadi, key=lambda x: x[1] - x[0])
-    s, e = max(a, p - SKRIVENO_RUB), min(b, q + SKRIVENO_RUB)
+        return prije, w
+    novi_prije = prije
+    if komadi[0][0] - a <= SKRIVENO_SPOJI and prije is not None and _kraj_recenice(prije["w"]):
+        if len(komadi) < 2:
+            return prije, w              # samo rep prethodne rečenice: gdje je ova riječ, VAD ne zna
+        novi_prije = dict(prije, e=round(max(prije["e"], komadi[0][1]), 3))
+        komadi = komadi[1:]
+    s = max(a, novi_prije["e"] if novi_prije is not None else a, komadi[0][0] - SKRIVENO_RUB)
+    e = min(b, komadi[-1][1] + SKRIVENO_RUB)
     if e <= w["s"] or s >= w["e"] or e - s >= w["e"] - w["s"]:
-        return w
-    return dict(w, s=round(s, 3), e=round(e, 3))
+        return prije, w
+    return novi_prije, dict(w, s=round(s, 3), e=round(e, 3))
 
 
 def _kratko(words):
@@ -1709,7 +1719,10 @@ def popravi_skriveno(model, audio, words, opcije, ispis=print, upit=None, podruc
         govora = round(_preklop_s(a, b, sirovo), 2)
         if sirovo and govora - treba_govora(staro) < SKRIVENO_VISAK_GOVORA:
             if i == j:
-                suzeno[i] = suzi_na_govor(words[i], a, b, sirovo)
+                prije, rijec = suzi_na_govor(suzeno.get(i - 1, words[i - 1]) if i else None, words[i], a, b, sirovo)
+                suzeno[i] = rijec
+                if i:
+                    suzeno[i - 1] = prije
             popis.append({"od": a, "do": b, "staro": _kratko(staro), "novo": [], "govora": govora,
                           "odluka": "samo ta riječ", "sigurnost": None})
             continue

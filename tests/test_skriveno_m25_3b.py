@@ -84,7 +84,7 @@ def test_samo_ta_rijec_ne_prepisuje_se_i_suzi_se(vad):
     m = _Model([])                                       # whisper se ne smije ni pozvati
     out, st = transcribe.popravi_skriveno(m, AUDIO, RECENICA, OPCIJE, **TIHO)
     assert not m.pozivi and st["zamijenjeno"] == 0 and st["samo_rijec"] == 1
-    assert [(w["w"], w["s"], w["e"]) for w in out][1] == ("Policijski", 3.4, 4.4)   # stanka više nije „riječ”
+    assert [(w["w"], w["s"], w["e"]) for w in out][1] == ("Policijski", 3.3, 4.5)   # stanka više nije „riječ”
     assert st["popis"][0]["odluka"] == "samo ta riječ" and RECENICA[1]["s"] == 1.6
 
 
@@ -113,13 +113,24 @@ def test_razlomljena_rijec_ostaje_cijela(vad):
     assert not transcribe.razlomljeno([_w("znate", 0, 2)], [_w("znate", 0, 1), _w("znate", 1, 2)])
 
 
-def test_suzi_na_govor_rubovi():
-    w = _w("FAA", 1.0, 9.0)
-    g = transcribe.suzi_na_govor
-    assert g(w, 0.5, 9.5, [(8.0, 8.4), (8.6, 8.9)])["s"] == 7.9          # prekid 0,2 s je ista riječ
-    assert (g(w, 0.5, 9.5, [(0.0, 0.7), (8.0, 8.6)])["s"], g(w, 8.0, 9.5, [(7.0, 8.6)])["s"]) == (7.9, 8.0)
-    assert g(w, 0.5, 9.5, []) is w and g(w, 0.5, 9.5, [(0.5, 0.8)]) is w  # govor ne dira riječ
-    assert g(w, 1.0, 9.0, [(1.0, 9.0)]) is w                              # govor kroz cijelu riječ
+def test_suzi_na_govor():
+    g, w, tocka, bez = transcribe.suzi_na_govor, _w("FAA", 1.0, 9.0), _w("snage.", 0.0, 0.5), _w("i", 0.0, 0.5)
+    # rep prethodne rečenice ide njoj, a riječ na svoj govor (prekid 0,2 s je ista riječ)
+    p, n = g(tocka, w, 0.5, 9.5, [(0.0, 1.2), (8.0, 8.4), (8.6, 8.9)])
+    assert (p["e"], n["s"], n["e"]) == (1.2, 7.8, 9.1)
+    # usred rečenice nijedan komad govora ne ostane bez riječi („emisiju [stakleničkih]”)
+    p, n = g(bez, _w("emisiju", 0.5, 2.3), 0.5, 2.3, [(0.5, 1.1), (1.6, 2.0)])
+    assert p is bez and (n["s"], n["e"]) == (0.5, 2.2)
+    # samo rep prethodne rečenice („atomi. | Sve” iz mjerenja), bez govora, samo šum ili govor izvan riječi → isto
+    for govor in ([(0.5, 0.9)], [], [(5.0, 5.1)], [(9.3, 9.5)]):
+        assert g(tocka, w, 0.5, 9.5, govor) == (tocka, w)
+    assert g(None, w, 1.0, 9.0, [(1.0, 9.0)]) == (None, w)
+
+
+def test_rep_prethodne_recenice_u_popravku(vad):
+    vad([(0.0, 1.9), (3.5, 4.3), (4.5, 5.1)])
+    out, _ = transcribe.popravi_skriveno(_Model([]), AUDIO, RECENICA, OPCIJE, **TIHO)
+    assert [(w["s"], w["e"]) for w in out] == [(0.0, 1.9), (3.3, 4.5), (4.5, 5.1)]
 
 
 def test_zbroj_nosi_popis():
