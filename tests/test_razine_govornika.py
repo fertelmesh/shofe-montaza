@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "shofe-montaza" / "scripts"))
 
 import govornici  # noqa: E402
 import mjerenje_govornika as M  # noqa: E402
+import upute_skilla  # noqa: E402
 
 # četiri duge rečenice bez preklopa: A 0–4 s, B 5–9 s, A 10–14 s, C 15–19 s
 REC = [{"s": 0.0, "e": 4.0, "govornik": "A", "preklop": 0.0}, {"s": 5.0, "e": 9.0, "govornik": "B", "preklop": 0.0},
@@ -126,5 +127,5 @@ def test_diarize_sa_savrsenim_odsjeccima(tmp_path, monkeypatch):
 def test_workflow_savrseni():
     w = (ROOT / ".github" / "workflows" / "govornici.yml").read_text(encoding="utf-8")
     assert 'SAV="--savrseni"' in w and "$AMI_BUCNI $PRVI" in w
-    s = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
+    s = upute_skilla.sve()
     assert "SHOFE_GOVORNICI_ODSJECCI" in s

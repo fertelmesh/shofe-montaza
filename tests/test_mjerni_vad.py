@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "shofe-montaza" / "scripts"))
 import mjerenje_govornika as mg  # noqa: E402
 import transcribe  # noqa: E402
+import upute_skilla  # noqa: E402
 
 SR = transcribe.SAMPLE_RATE
 
@@ -189,7 +190,7 @@ def test_mreza_whisper_dio_dulji_od_30s_ne_rusi(monkeypatch):
 
 
 def test_skill_spominje_mjerni_vad():
-    s = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
+    s = upute_skilla.sve()
     assert "SHOFE_VAD_ODSJECCI" in s and "SHOFE_VAD_ZVUK" in s
 
 

@@ -13,6 +13,9 @@ New-Item -ItemType Directory -Force -Path $dst | Out-Null
 if ((Resolve-Path $src).Path.TrimEnd("\") -ieq (Resolve-Path $dst).Path.TrimEnd("\")) {
     Write-Host "[1/5] Skill je vec u $dst"      # doctor.py --popravi pokrece instaliranu kopiju
 } else {
+    # upute\ se zamijeni cijela: poglavlje koje je nova inacica preimenovala ili izbacila ne smije ostati uz nova
+    $stare = Join-Path $dst "upute"
+    if ((Test-Path (Join-Path $src "upute")) -and (Test-Path $stare)) { Remove-Item $stare -Recurse -Force }
     Get-ChildItem -Path $src -Exclude "INSTALIRAJ.bat" | Copy-Item -Destination $dst -Recurse -Force
     Write-Host "[1/5] Skill kopiran u $dst"
 }

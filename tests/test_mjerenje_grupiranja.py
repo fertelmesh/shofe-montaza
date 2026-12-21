@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 import govornici  # noqa: E402
 import mjerenje_grupiranja as mgr  # noqa: E402
+import upute_skilla  # noqa: E402
 
 
 def _glasovi(seed=0, dim=32):
@@ -310,7 +311,7 @@ def test_workflow_centar_i_predmemorija():
     wf = (ROOT / ".github" / "workflows" / "grupiranje.yml").read_text(encoding="utf-8")
     assert "centar_svi,centar_sitni,centar_grupe" in wf
     assert "actions/cache/save@v5" in wf and "matrix.glas" in wf.split("actions/cache/save@v5")[1].split("- name")[0]
-    skill = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
+    skill = upute_skilla.sve()
     assert "SHOFE_GOVORNICI_CENTAR" in skill
     src = (ROOT / "shofe-montaza" / "scripts" / "govornici.py").read_text(encoding="utf-8")
     assert "embs = centriraj(raw, embs" in src.split("def diarize")[1].split("def ")[0]

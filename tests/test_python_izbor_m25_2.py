@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 import doctor  # noqa: E402
 import instalacija as ins  # noqa: E402
 import python_izbor as pi  # noqa: E402
+import upute_skilla  # noqa: E402
 
 PS1 = (SKILL / "install.ps1").read_text(encoding="utf-8-sig")
 
@@ -207,7 +208,7 @@ def test_instaliraj_bat_vrati_kod():
 
 
 def test_skill_md_i_readme():
-    s = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    s = upute_skilla.sve()
     assert "python.txt" in s and "install.ps1" in s
     r = (SKILL / "README.md").read_text(encoding="utf-8")
     assert "Python 3.15 zasad ne radi" not in r and "3.11–3.14" in r

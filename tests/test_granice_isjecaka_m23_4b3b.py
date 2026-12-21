@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 import granice_isjecaka as G  # noqa: E402
 import mjerenje_isjecaka as M  # noqa: E402
+import upute_skilla  # noqa: E402
 
 F = ROOT / "tests" / "fixtures" / "isjecci_sabor_buka"
 PAKET = F / "paket_sabor_buka10.json.gz"
@@ -111,5 +112,5 @@ def test_cli(rad, tmp_path, capsys):
 def test_licenca_i_uputa():
     izvor = (F / "IZVOR.md").read_text(encoding="utf-8")
     assert "M23.4b3b" in izvor
-    skill = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
+    skill = upute_skilla.sve()
     assert "I to je po meni. | Jedan od ključnih razloga" in skill

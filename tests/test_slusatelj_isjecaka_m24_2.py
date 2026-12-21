@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 import mjerenje_ispravka as mi  # noqa: E402
 import slusatelj as sl  # noqa: E402
 import transcribe  # noqa: E402
+import upute_skilla  # noqa: E402
 
 M = ROOT / "tests" / "fixtures" / "slusatelj_m24_1"
 S = ROOT / "tests" / "fixtures" / "isjecci_sabor_buka" / "titl_m23_3"
@@ -258,7 +259,7 @@ def test_slusaj_reel_i_bez_modela(tmp_path, monkeypatch, capsys):
 
 
 def test_skill_i_readme():
-    sk = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
+    sk = upute_skilla.sve()
     assert "isjecci.py\" shofe_projekt slusaj" in sk and "[whisper: „" in sk
     assert "SHOFE_SLUSATELJ_ISJECAKA=0" in sk
     rd = (ROOT / "shofe-montaza" / "README.md").read_text(encoding="utf-8")

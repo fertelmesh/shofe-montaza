@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "shofe-montaza" / "scripts"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 import govornici as G  # noqa: E402
+import upute_skilla  # noqa: E402
 
 FIX = ROOT / "tests" / "fixtures"
 
@@ -163,7 +164,7 @@ def test_pravi_model_vjerojatnost_govora():
 
 
 def test_workflow_i_skill():
-    skill = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
+    skill = upute_skilla.sve()
     assert "SHOFE_GOVORNICI_DOPUNA" in skill
     src = (ROOT / "shofe-montaza" / "scripts" / "govornici.py").read_text(encoding="utf-8")
     assert "DOPUNA_ENV" in src and "import onnxruntime" in src

@@ -28,13 +28,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "shofe-montaza" / "scripts"
-SKILL = ROOT / "shofe-montaza" / "SKILL.md"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(SCRIPTS))
 
 import mjerenje_ispravka as mi  # noqa: E402
 import slusatelj as sl  # noqa: E402
 import titl_isjecaka as ti  # noqa: E402
+import upute_skilla  # noqa: E402
 
 _RED = re.compile(r"^\s*(?:X\s+)?#(\d+)\s")
 _RJECNIK = "   [rječnik:"
@@ -96,7 +96,7 @@ def pripremi(skup, whisper):
 def uputa_oznake(skill=None):
     """Iz SKILL.md (isječci, korak 6, M24.2) doslovno: od „How to use them in step 7” do kraja rečenice o
     nesigurnim mjestima (bez naredbi i vremena whispera — oznake su već tu)."""
-    t = (skill or SKILL).read_text(encoding="utf-8")
+    t = upute_skilla.sve(skill or upute_skilla.SKILL)
     a = t.index("How to use them in step 7")
     b = t.index("are not marked (there Parakeet was almost always right).", a)
     return t[a:b + len("are not marked (there Parakeet was almost always right).")]

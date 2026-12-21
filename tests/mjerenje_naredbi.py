@@ -462,8 +462,7 @@ def tablica(zapisi, primjera=12):
 ZADATAK = """# Zadatak
 
 You are Claude, helping Marko edit his videos (reels, podcast episodes, longer videos) with the Shofe skill. The skill is in `skill/` — read
-`skill/SKILL.md` first (at least "Commands by content", "Commands by time in the finished video", "Shorten to N seconds"
-and "Revisions").
+`skill/SKILL.md` first and work by it, including the files it tells you to read.
 
 Every folder listed below is a separate, independent Shofe project (`shofe_projekt`) of a video that was already
 edited once (plan.py ran, `transcript.txt` and `edit.json` exist). There is no video file in these copies, so do

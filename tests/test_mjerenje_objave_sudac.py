@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "shofe-montaza" / "scripts"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 import mjerenje_objave as M  # noqa: E402
+import upute_skilla  # noqa: E402
 
 STARI = sorted(FIX.glob("tekstovi_m13a_*.json"))
 NOVI = sorted(FIX.glob("tekstovi_m13b_*.json"))
@@ -132,7 +133,7 @@ def test_novi_tekstovi_imenuju_govornika_na_svakoj_mrezi():
 
 
 def test_skill_pravila():
-    s = (ROOT / "shofe-montaza" / "SKILL.md").read_text(encoding="utf-8")
+    s = upute_skilla.sve()
     assert "Say only what is said" in s and "Whose words" in s
     assert "each network on its own" in s
     # primjeri u pravilu nisu iz testnog isječka (inače mjerenje mjeri samo sebe)
