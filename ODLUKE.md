@@ -2,6 +2,28 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-21 — M25.3: Shofe sam skida whisper i Parakeet s HuggingFacea (HTTP Range), jer huggingface_hub prekinuto skidanje baci i kreće od nule (0.99.81)
+- **Problem (nađen mjerenjem prvog pokretanja):** prvi reel skida 1,6 GB. Naredba koju Claude pokrene ima rok, a na 50 Mbit/s skidanje traje ~5 min. `huggingface_hub` 2.8 svako skidanje piše u svoju privremenu datoteku i pri prekidu je obriše (ubijen proces je ostavi kao smeće), pa svako ponavljanje kreće od nule — moguća petlja bez kraja. Shofeova poruka „ponovno pokretanje nastavlja gdje je stalo” (Parakeet) više nije bila točna. Uz to: whisper bez interneta = traceback od 60 redaka, bez najave veličine i tijeka, bez provjere diska.
+- **Odluka:** `scripts/skidanje.py` (samo standardna biblioteka): popis datoteka, veličina i sha256 iz HuggingFace API-ja, svaka datoteka preko `.dio` s HTTP Rangeom, do 6 pokušaja bez napretka, provjera sume prije pravog imena, brava (drugi proces čeka), tijek svakih 10 % / 30 s s procjenom. `scripts/modeli.py`: whisper se traži u mapi modela Shofea → u predmemoriji HuggingFacea (tko ga već ima, ne skida ponovno) → skida se u `%LOCALAPPDATA%\Shofe\modeli\whisper-large-v3-turbo`. Parakeet isto. Kad HuggingFace odgovori nečim nepoznatim, rezerva je i dalje huggingface_hub.
+- **Mjerenje (`prvo_pokretanje.yml`, windows-latest, prazna predmemorija, INSTALIRAJ.bat pa naredbe iz SKILL.md iz instalirane kopije):**
+
+| Scenarij (run 50716847631) | Skinuto | Modeli na disku | Vrijeme naredbi | Ishod |
+|---|---|---|---|---|
+| INSTALIRAJ.bat (bez Pythona, ffmpega i Nodea — već na stroju) | 274 MB | — (disk ~0,7–0,9 GB) | 80–126 s | radi |
+| Prvi reel iz auta (60 s) | 1,74 GB (whisper 1,62 GB, smijeh 102 MB, buka 10 MB) | 1,65 GB | 205 s | radi |
+| Isti reel drugi put | ništa (mape modela ne rastu) | — | 209 s | radi |
+| Prva epizoda iz auta (9,5 min, 3 kamere) | 4,38 GB (Parakeet 2,55 + whisper 1,62 GB, govornici 37 MB, glazba 29 MB, smijeh 102 MB) | 4,25 GB | 684 s | radi |
+| Transkripcija ubijena na ~770 MB, pa ponovno | 782 + 869 MB (zajedno 1,65 GB = jedan model) | 1,63 GB | 10 + 83 s | nastavlja |
+| Bez mreže | 0 | — | 18 s | poruka, bez tracebacka; karta videa radi i bez smijeha |
+
+  Runner ima internet od ~1 Gbit/s; kod Marka vrijeme skidanja ovisi o njegovoj vezi (1,6 GB: ~5 min na 50 Mbit/s). Vrijeme naredbi ne uključuje Claudeovo čitanje i ispravke. Nije mjereno: Windows 10 / 11 kućno izdanje, antivirus, stvarno spora veza.
+
+- **Epizoda skida i whisper:** sigurnosna mreža (M7.5b4c3c) ponovno sluša dijelove koje je Parakeet napisao na drugom jeziku; ovdje je zbog jednog dijela od ~5 s skinuto 1,6 GB. Ostaje: isti model treba i isječcima (`isjecci.py slusaj`) i reelu, pa se skida jednom, a sad se i najavi.
+- **Parakeet s „main”:** zakucana revizija 8f23f0c0 je nestala s HuggingFacea; `LICENCA.txt` uz model sad zapiše stvarno skinuti commit (sad 2b137ccb), a sha256 svake velike datoteke provjeri se prema popisu tog commita.
+- **Alternative:** (a) `HF_HUB_DISABLE_XET=1` ili starija huggingface_hub — i obični HTTP put od #4228 koristi jedinstvenu privremenu datoteku, a zakucana stara verzija bi se sudarila s faster-whisperom; (b) `hf_xet` ponovni pokušaji — rade samo unutar istog pokretanja; (c) modeli kao naše GitHub izdanje (kao Canary / poluglas) — 4,2 GB tuđih modela na našem računu bez potrebe; (d) skidanje u INSTALIRAJ.bat — instalacija bi trajala 10+ min i kad Marko samo nadograđuje; umjesto toga `--preuzmi sve` na zahtjev.
+- **Nove ovisnosti:** nema. Licence modela iste (whisper MIT, Parakeet CC BY 4.0).
+- Izvori: https://discuss.huggingface.co/t/resumable-downloads/192554 , https://github.com/huggingface/huggingface_hub/pull/4228 (navedeno u kodu huggingface_hub 2.8.0, `file_download._download_to_tmp_and_move`) , https://github.com/anthropics/claude-code/issues/5615 (rok naredbe u Claude Codeu)
+
 ## 2026-12-21 — M25.2: Shofe sam bira podržani Python (3.11–3.14), zapiše ga u `python.txt`, a skripte pokrenute drugim Pythonom same se prebace na njega (0.99.80)
 - **Odluka:** `install.ps1` traži redom: (1) Python zapisan pri prošloj instalaciji (u njemu su paketi), (2) `python` ako je podržan, (3) `py -3.14 … -3.11` i uobičajene mape, (4) `pymanager install -y 3.14` kad postoji Python install manager, (5) winget `Python.Python.3.14`; ako ništa ne uspije, crvena poruka s vezom i `exit 1` (bez pipa). Uvjet: verzija s popisa i 64-bitni. Izabrani Python zapiše `python_izbor.py --zapisi` u `<skill>/python.txt`.
 - **Razlika od plana M25.1:** podržani `python` ide **prije** `py -3.14`: naredbe `python …` tada rade bez prebacivanja, a postojeća instalacija (npr. 3.12 s paketima) ne skida sve ponovno.

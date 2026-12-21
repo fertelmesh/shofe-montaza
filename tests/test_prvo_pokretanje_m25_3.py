@@ -324,3 +324,18 @@ def test_workflow_prazna_predmemorija_i_upute():
     assert "--preuzmi sve" in skill and "in the background" in skill and "continue from the last byte" in skill
     readme = (ROOT / "shofe-montaza" / "README.md").read_text(encoding="utf-8")
     assert "Prvi put: što se skida" in readme and "--preuzmi sve" in readme
+
+
+def test_pravo_mjerenje():
+    """prvo_pokretanje.yml, run 50716847631 (windows-latest, prazna predmemorija)."""
+    rez = {r["scenarij"]: r for r in json.loads((ROOT / "tests" / "fixtures" / "prvo_pokretanje_m25_3" / "rezultat.json")
+                                                .read_text(encoding="utf-8"))}
+    assert set(rez) == set(pp.SCENARIJI) and all(pp.greske(r) == [] for r in rez.values())
+    assert 1700 < pp.zbroj(rez["reel"], bez=("instalacija",))[1] < 1800
+    assert 4300 < pp.zbroj(rez["epizoda"], bez=("instalacija",))[1] < 4450
+    assert not any(k["traceback"] or k["krivi_znakovi"] for r in rez.values() for k in r["koraci"])
+    k = {x["korak"]: x for x in rez["prekid"]["koraci"]}
+    assert k["prekinuta transkripcija"]["mreza_mb"] + k["ponovno"]["mreza_mb"] < 1.05 * modeli.WHISPER_MB["large-v3-turbo"]
+    # popis u modeli.py (doctor.py, README) odgovara stvarno skinutom
+    reel = sum(mb for _i, mb, kada, *_ in modeli.POPIS if kada == "reel")
+    assert abs(reel - pp.zbroj(rez["reel"], bez=("instalacija",))[1]) < 60
