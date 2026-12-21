@@ -1616,6 +1616,20 @@ def skupi_duge(duge):
     return out
 
 
+def _kratko(words):
+    return [[w["w"], round(w["s"], 3), round(w["e"], 3), round(w.get("p", 1.0), 2)] for w in words]
+
+
+def pomakni_skriveno(skr, pomak):
+    """Odluke o predugim riječima (skriveno.popis) iz vremena dijela u vrijeme snimke (duga snimka ide u dijelovima)."""
+    if not skr or not skr.get("popis"):
+        return skr
+    pop = [dict(z, od=round(z["od"] + pomak, 3), do=round(z["do"] + pomak, 3),
+                **{k: [[w, round(s + pomak, 3), round(e + pomak, 3), p] for w, s, e, p in z[k]]
+                   for k in ("staro", "novo")}) for z in skr["popis"]]
+    return dict(skr, popis=pop)
+
+
 def popravi_skriveno(model, audio, words, opcije, ispis=print, upit=None, podrucja=None, samo=None):
     """Riječ dulja od 1,5 s (M10.1a: whisper lažni početak zapiše jednom, a ponovljeni dio „sakrije" u jednu
     predugu riječ — „no" 22,1–26,4 s) → taj dio zvuka transkribira se ponovno, zasebno (serijski, bez VAD-a i
@@ -1640,7 +1654,8 @@ def popravi_skriveno(model, audio, words, opcije, ispis=print, upit=None, podruc
     upit = upit or os.environ.get("SHOFE_SKRIVENI_UPIT") or None
     if upit:
         opc["initial_prompt"] = SKRIVENO_UPITI.get(upit, upit)
-    zamjene, petlji = {}, 0
+    zamjene, petlji, popis = {}, 0, []
+    sirovo = govor_bez_ruba(audio)
     from common import norm_word
     iz_upita = {norm_word(x) for x in str(opc.get("initial_prompt") or "").split()} - {""}
     for i, j, a, b in skupi_duge(duge):
@@ -1648,32 +1663,40 @@ def popravi_skriveno(model, audio, words, opcije, ispis=print, upit=None, podruc
         isj = audio[int(od * SAMPLE_RATE):int((b + SKRIVENO_OKVIR) * SAMPLE_RATE)]
         tokena = min(SKRIVENO_TOKENA_NAJVISE, int(SKRIVENO_TOKENA_U_S * (b - a + 2 * SKRIVENO_OKVIR)) + 10)
         segs, _ = model.transcribe(isj, vad_filter=False, max_new_tokens=tokena, **opc)
-        nove, petlja = [], False
+        nove, petlja, sig = [], False, []
         for sg in segs:
             if getattr(sg, "no_speech_prob", 0) > 0.6 and getattr(sg, "avg_logprob", 0) < -1.0:
                 continue
             if (getattr(sg, "compression_ratio", 0) or 0) > SKRIVENO_KOMPRESIJA:
                 petlja = True
                 continue
+            sig.append(getattr(sg, "avg_logprob", 0))
             for w in sg.words or []:
                 txt = w.word.strip()
                 s, e = round(w.start + od, 3), round(w.end + od, 3)
                 if txt and a <= (s + e) / 2 <= b:
                     nove.append({"w": txt, "s": round(max(s, a), 3), "e": round(min(e, b), 3),
                                  "p": round(w.probability, 2)})
+        odluka = "ostaje"        # ≤ 1 nova riječ: otegnuta riječ
         samo_upit = bool(nove) and bool(iz_upita) and all(norm_word(w["w"]) in iz_upita for w in nove)
         if petlja or samo_upit or len(nove) > SKRIVENO_RIJECI_U_S * (b - a) + 2:
             # izmišljeno: petlja ili samo riječi iz upita (slab model na kratkom zvuku ponovi upit: „Kutina,
             # Kutina, klima uređaj") → ostaje preduga riječ (bolje nego 25 lažnih rečenica)
             petlji += 1
+            odluka = "petlja"
         elif len(nove) >= 2:
+            odluka = "zamijenjeno"
             zamjene[i] = (j, nove)
             if podrucja is not None:
                 podrucja.append((a, b))
+        popis.append({"od": a, "do": b, "staro": _kratko(words[i:j + 1]), "novo": _kratko(nove),
+                      "govora": round(_preklop_s(a, b, sirovo), 2), "odluka": odluka,
+                      "sigurnost": round(min(sig), 3) if sig else None})
     stat["zamijenjeno"] = sum(j - i + 1 for i, (j, _) in zamjene.items())
     if petlji:
         stat["odbaceno"] = petlji
     stat["rijeci"] = sum(len(v) for _, v in zamjene.values())
+    stat["popis"] = popis
     if not zamjene:
         ispis("Popravak: skrivenog govora nema.", flush=True)
         return words, stat
@@ -1943,6 +1966,9 @@ def zbroji_skriveno(stats):
         z = sum(s.get(k, 0) for s in stats)
         if z:
             out[k] = z
+    popis = [z for s in stats for z in s.get("popis") or []]
+    if popis:
+        out["popis"] = popis
     return out
 
 
@@ -2898,7 +2924,7 @@ def main():
             for w in words:
                 w["s"], w["e"] = round(w["s"] + od, 3), round(w["e"] + od, 3)
             dio = {"od": od, "do": do, "words": words, "jezik": info.language, "nacin": nacin, "skupina": skupina,
-                   "popravak": stat, "skriveno": skr, "sekundi": round(time.perf_counter() - t1, 2),
+                   "popravak": stat, "skriveno": pomakni_skriveno(skr, od), "sekundi": round(time.perf_counter() - t1, 2),
                    "kratke": pomakni_kratke(KRATKE_ZAPIS[n_kratkih:], od),
                    "izmisljotine": pomakni_izmisljotine(IZMISLJOTINE_ZAPIS[n_izm:], od),
                    "odjek": pomakni_kratke(ODJEK_ZAPIS[n_odj:], od)}
