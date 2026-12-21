@@ -121,7 +121,7 @@ def test_mjerenje_savrsene_skupine_i_nacin(tmp_path):
 def test_workflow_skill_i_diarize():
     wf = (ROOT / ".github" / "workflows" / "grupiranje.yml").read_text(encoding="utf-8")
     assert "zadano,refine_pouzdanost" in wf and """'["vox"]'""" in wf
-    skill = upute_skilla.sve()
+    skill = upute_skilla.prekidaci()
     assert "SHOFE_GOVORNICI_REFINE" in skill
     src = (ROOT / "shofe-montaza" / "scripts" / "govornici.py").read_text(encoding="utf-8")
     assert "embs=embs, info=info)" in src.split("def diarize")[1].split("\ndef ")[0]

@@ -255,5 +255,63 @@
    "tekst": "spoji ova dva klipa u jedan",
    "treba": "SKILL"
   }
- ]
+ ],
+ "opis_0_99_87": "M26.2b: gdje je odgovor od 0.99.87 (i koraci „First edit” su u poglavljima). Samo zahtjevi kojima se odgovor preselio; napisano prije nego što su agenti odgovarali.",
+ "od_0_99_87": {
+  "1": {
+   "treba": "instalacija"
+  },
+  "6": {
+   "treba": "instalacija"
+  },
+  "9": {
+   "treba": "izmjene",
+   "ili": [
+    "transkripcija",
+    "podcast"
+   ]
+  },
+  "16": {
+   "treba": "karta",
+   "ili": [
+    "govornici"
+   ]
+  },
+  "19": {
+   "treba": "podcast",
+   "ili": [
+    "uvoz"
+   ]
+  },
+  "22": {
+   "treba": "uvoz"
+  },
+  "25": {
+   "treba": "SKILL",
+   "ili": [
+    "ispravci"
+   ]
+  },
+  "37": {
+   "treba": "SKILL",
+   "ili": [
+    "ispravci"
+   ]
+  },
+  "47": {
+   "treba": "pauze",
+   "ili": [
+    "SKILL"
+   ]
+  },
+  "53": {
+   "treba": "karta"
+  },
+  "60": {
+   "treba": "uvoz",
+   "ili": [
+    "SKILL"
+   ]
+  }
+ }
 }

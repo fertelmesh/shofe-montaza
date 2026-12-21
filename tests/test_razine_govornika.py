@@ -127,5 +127,5 @@ def test_diarize_sa_savrsenim_odsjeccima(tmp_path, monkeypatch):
 def test_workflow_savrseni():
     w = (ROOT / ".github" / "workflows" / "govornici.yml").read_text(encoding="utf-8")
     assert 'SAV="--savrseni"' in w and "$AMI_BUCNI $PRVI" in w
-    s = upute_skilla.sve()
+    s = upute_skilla.prekidaci()
     assert "SHOFE_GOVORNICI_ODSJECCI" in s

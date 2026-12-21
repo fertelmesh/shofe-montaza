@@ -2,6 +2,25 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-21 — M26.2b: SKILL.md je samo put (10 koraka + tablica), pojedinosti prve montaže u 7 datoteka (0.99.87)
+- **Odluka:** u SKILL.md ostaje ono bez čega se korak ne može napraviti: naredba, kad se korak preskače, što Claude sam odlučuje i koju datoteku tada čita. Sve ostalo iz „First edit” i „Troubleshooting” je u `upute/`: `instalacija`, `uvoz`, `transkripcija`, `govornici`, `karta`, `pauze`, `ispravci`.
+- **Veličina** (tokeni procijenjeni omjerom iz M26.1, 2,43 znaka po tokenu; nisu ponovno brojeni):
+
+| | 0.99.85 | 0.99.86 | 0.99.87 |
+|---|---|---|---|
+| SKILL.md, učita se uvijek | 237 200 znakova, ~97 000 tokena | 90 900, ~37 000 | 8 800, ~3600 |
+| obični reel (SKILL.md + ispravci + efekti) | ~97 000 tokena | ~44 000 | ~14 000 |
+| ostane nakon sažimanja (5000 tokena) | uvod i pola 1. koraka | uvod i tablica | cijela datoteka |
+
+- **Što se kratilo, a što ne:** pravila ispravka titla (korak 7) ostala su doslovno ista, jer su mjerena (M11, M17, M20–M22); skraćeno je samo objašnjenje dviju oznaka `[čuo samo Parakeet: …]`. Transkripcija, govornici i poluglasovi napisani su iznova prema pitanju „što Claude treba napraviti”: tablica „korisnik se žali → što napraviti” i tablica poruka, umjesto povijesti inačica i mjerenja. Stari tekst: `git show b9dfd10:shofe-montaza/SKILL.md`.
+- **Mjerni prekidači izvan proizvoda:** `SHOFE_VAD_PRAG`, `SHOFE_GOVORNICI_CENTAR`, `--pk-cjevovod` i drugi (uz svaki je pisalo „never set for the user”) sad su u `tests/PREKIDACI.md`. Uputa koju Claude nikad ne smije upotrijebiti samo troši mjesto. Test čuva da je svih 98 opcija i varijabli iz 0.99.86 i dalje negdje opisano.
+- **Nađe li Claude pravu datoteku** (cijeli SKILL.md, 48 zahtjeva iz M26.1, 20 datoteka; očekivano zapisano prije odgovora): Opus 48 / 48, Haiku 47 / 48 (promašaj „prva dva isječka mogu, treći baci” → naredbe). Prije: 48 i 47.
+- **Proba „montiraj ovo”:** agent s novim uputama i dva probna klipa došao je sam do gotovog reela (23,9 → 14,8 s): ispravio svih 6 podmetnutih grešaka u titlu, izbacio ponovljeni početak i „eee”, pogledao slike prije rendera. Transkripcija je bila zamijenjena gotovim riječima (modela ovdje nema), klipovi nemaju lice, a greške su lake: proba pokazuje da se put može slijediti, ne koliko je titl točan. Jedan agent, jedan pokušaj; usporedba prije / poslije je M26.3.
+- **Popravljeno po izvještaju probe:** isti opis stilova na oba mjesta, promjena stila bez plan.py, koje datoteke treba obični reel, mapa projekta uz klipove, `kadar.py` i kad se ne zna ima li lica, oblik `naglasi`, vremena efekata prije prvog rendera, izvještaj bez brojeva odsječaka (Marko ih ne vidi). Nakon toga proba nije ponovljena. Nalazi koji traže kod: M26.2c.
+- **Usput dopunjeno:** na „zvuk je loš, čuje se motor” upute dosad nisu imale odgovor (`izmjene.md`).
+- **Alternative:** (a) sve doslovno preseliti i ništa ne kratiti: transkripcija bi bila ~13 000 tokena u jednom retku, većinom povijest; (b) popuniti SKILL.md do granice od 5000 tokena: rezerva je bolja, svaka nova mogućnost traži redak u tablici; (c) mjerne prekidače ostaviti u `upute/`: vidi gore.
+- **Nove ovisnosti:** nema. Izvori: isti kao M26.1 (https://code.claude.com/docs/en/skills, https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices); u ovom krugu nisu ponovno čitani.
+
 ## 2026-12-21 — M26.2a: poglavlja SKILL.md u 13 datoteka na zahtjev, tablica s putokazom na početku (0.99.86)
 - **Odluka:** sve iza „First edit” preseljeno je doslovno u `shofe-montaza/upute/`: izmjene, naredbe, isjecci, objava, podcast, pjesme, efekti, grafika, osoba, stilovi, titlovi, stranica, davinci. Promijenjene su samo unutarnje poveznice (36 redaka: „see Effects” → `upute/efekti.md`). „First edit” i „Troubleshooting” ostaju; krati ih M26.2b.
 - **Tablica stoji na početku, ne iza „First edit”** kako je bilo planirano: nakon sažimanja razgovora ostaje samo prvih 5000 tokena, a uvod + tablica imaju 5600 znakova (~2300 tokena), pa prežive.

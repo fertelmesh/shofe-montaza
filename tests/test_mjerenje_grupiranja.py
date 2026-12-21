@@ -311,7 +311,7 @@ def test_workflow_centar_i_predmemorija():
     wf = (ROOT / ".github" / "workflows" / "grupiranje.yml").read_text(encoding="utf-8")
     assert "centar_svi,centar_sitni,centar_grupe" in wf
     assert "actions/cache/save@v5" in wf and "matrix.glas" in wf.split("actions/cache/save@v5")[1].split("- name")[0]
-    skill = upute_skilla.sve()
+    skill = upute_skilla.prekidaci()
     assert "SHOFE_GOVORNICI_CENTAR" in skill
     src = (ROOT / "shofe-montaza" / "scripts" / "govornici.py").read_text(encoding="utf-8")
     assert "embs = centriraj(raw, embs" in src.split("def diarize")[1].split("def ")[0]

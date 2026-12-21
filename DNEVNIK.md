@@ -3250,3 +3250,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `tests/test_upute_m26_2a.py` (tablica i poveznice vode na postojeće datoteke, nijedno poglavlje nije izgubljeno, početak stane u granicu sažimanja), zajednički `tests/upute_skilla.py`; 17 testova i 2 mjerna alata više ne ovise o tome gdje poglavlje stoji. Lokalno 1706 zelenih, 32 preskočena (testovi koji čitaju upute i dokumente); cijeli paket: CI Linux + Windows u PR-u.
 - Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
 - PR #330. Sljedeće: M26.2b („First edit” na ≤ 5000 tokena za cijeli SKILL.md).
+
+## 2026-12-21 16:30 — M26.2b SKILL.md je sad samo put: ~37 000 → ~3600 tokena, Claude ga cijelog zadrži i u dugom razgovoru (0.99.87)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #330 prethodnog kruga već spojen; nema otvorenog PR-a agenta (#36 je Markov). Issues #7–#327 bez Markova odgovora.
+- **Proizvod 0.99.87:** SKILL.md = 10 koraka prve montaže s naredbama + tablica „što korisnik želi → koju datoteku pročitati” (20 redaka). Pojedinosti u 7 novih datoteka u `upute/`. Pravila ispravka titla nisu mijenjana. Prekidači samo za mjerenje preseljeni u `tests/PREKIDACI.md`. Kod skripti nije mijenjan. Tokeni su procjena.
+- **Rezultat:** pravu datoteku nađe Opus za 48 / 48, Haiku za 47 / 48 zahtjeva (prije 48 i 47). Agent s novim uputama na „montiraj ovo” sam je došao do gotovog reela i ispravio svih 6 podmetnutih grešaka u titlu; transkript je bio unaprijed pripremljen, klipovi probni i bez lica.
+- Isti je agent našao 18 primjedbi. Nejasnoće u uputama popravljene su (nakon toga proba nije ponovljena), a četiri stvari za kod su novi zadatak M26.2c.
+- Testovi: `tests/test_upute_m26_2a.py` (SKILL.md stane u granicu sažimanja, bez varijabli i povijesti inačica, svaka stara opcija i dalje opisana, svaka varijabla iz uputa postoji u kodu). Lokalno 697 zelenih, 6 preskočenih (testovi koji čitaju upute i dokumente); cijeli paket: CI Linux + Windows u PR-u.
+- Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
+- PR #331. Sljedeće: M26.2c (nalazi probe u kodu), pa M26.3 (mjerenje prije i poslije).

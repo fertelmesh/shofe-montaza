@@ -149,7 +149,7 @@ def test_jedan_redak():
     assert not re.search(r"\bexit\b", kod)                                 # zatvorio bi Markov prozor
     assert "install.ps1" in kod and "-ExecutionPolicy Bypass" in kod
     redak = "irm https://raw.githubusercontent.com/fertelmesh/shofe-montaza/main/instaliraj.ps1 | iex"
-    for p in (ROOT / "README.md", SKILL / "README.md", SKILL / "SKILL.md", ROOT / "instaliraj.ps1"):
+    for p in (ROOT / "README.md", SKILL / "README.md", SKILL / "upute" / "instalacija.md", ROOT / "instaliraj.ps1"):
         assert redak in p.read_text(encoding="utf-8"), p
 
 

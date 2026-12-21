@@ -1,5 +1,5 @@
-"""M26.2a (0.99.86): poglavlja iza „First edit” su u shofe-montaza/upute/, a SKILL.md na početku kaže koju datoteku
-pročitati. Ništa se pri podjeli nije izgubilo, svaka poveznica vodi na datoteku koja postoji, i install.ps1 staru
+"""M26.2 (0.99.86–0.99.87): SKILL.md je put (koraci prve montaže i tablica „koju datoteku pročitati”), a sve pojedinosti
+su u shofe-montaza/upute/. Ništa se pri podjeli nije izgubilo, svaka poveznica vodi na datoteku koja postoji, i install.ps1 staru
 mapu uputa zamijeni cijelu."""
 import json
 import re
@@ -15,15 +15,37 @@ CITANJE = 25_000      # tokena: najviše što Claude Codeov Read vrati odjednom;
 
 def test_tablica_vodi_na_svaku_datoteku():
     t = u.tablica()
-    assert set(t) == set(DAT) and len(t) == 13
+    assert set(t) == set(DAT) and len(t) == 20
     assert all(len(opis) > 20 for opis in t.values())
 
 
-def test_pocetak_i_tablica_prezive_sazimanje():
-    """Claude Code nakon sažimanja vrati prvih 5000 tokena skilla; hrvatski i naredbe ~2,4 znaka po tokenu."""
-    p = u.pocetak()
-    assert len(p) < 5000 * 2.4 * 0.75                           # ostaje mjesta i za prvi korak
-    assert "again if the conversation was summarized since" in p and "upute/davinci.md" in p
+def test_cijeli_skill_prezivi_sazimanje():
+    """Claude Code nakon sažimanja vrati prvih 5000 tokena skilla; hrvatski i naredbe ~2,4 znaka po tokenu (M26.1).
+    Nova naredba ide u svoje poglavlje; ako ovaj test padne, nešto je dodano u SKILL.md umjesto u `upute/`."""
+    cijeli = u.SKILL.read_text(encoding="utf-8")
+    assert len(cijeli) < 5000 * 2.4 * 0.85
+    assert "again if the conversation was summarized since" in u.tijelo() and "upute/davinci.md" in u.tijelo()
+
+
+def test_skill_je_put_a_ne_pojedinosti():
+    """M26.2b: bez varijabli okruženja, brojeva zadataka i povijesti inačica u datoteci koja se učita uvijek."""
+    assert not re.findall(r"SHOFE_[A-Z_]+|\bM\d+\.\d|\b0\.\d+\.\d+", u.tijelo())
+
+
+def test_svaki_prekidac_je_opisan():
+    """Svaka opcija i varijabla iz uputa 0.99.86 i dalje je negdje opisana; mjerne su samo u tests/PREKIDACI.md."""
+    def z(t):
+        return set(re.findall(r"SHOFE_[A-Z_]+|(?<![\w-])--[a-z][\w-]+", t))
+    prije = set(json.loads((u.F / "prekidaci_0_99_86.json").read_text(encoding="utf-8")))
+    assert len(prije) > 90 and prije <= z(u.sve()) | z(u.prekidaci())
+    for samo_mjerenje in ("SHOFE_VAD_PRAG", "SHOFE_GOVORNICI_ODSJECCI", "SHOFE_CISCENJE_MIJES", "--pk-cjevovod"):
+        assert samo_mjerenje in u.prekidaci() and samo_mjerenje not in u.sve()
+
+
+def test_varijable_iz_uputa_postoje_u_kodu():
+    kod = "\n".join(p.read_text(encoding="utf-8") for p in (SKILLDIR / "scripts").glob("*.py"))
+    for v in set(re.findall(r"SHOFE_[A-Z_]*[A-Z]\b", u.sve())):
+        assert v in kod, v
 
 
 def test_svaka_datoteka_stane_u_jedno_citanje():
@@ -75,12 +97,20 @@ def test_install_zamijeni_cijelu_mapu_uputa():
 
 @pytest.mark.parametrize("ime,pogodeno", [("haiku_1", 46), ("opus_1", 48), ("haiku_2", 47)])
 def test_claude_nade_datoteku(ime, pogodeno):
-    """Agent vidi samo početak SKILL.md (kao nakon sažimanja) i 48 zahtjeva; očekivano je zapisano prije odgovora."""
+    """0.99.86: agent vidi samo početak SKILL.md i 48 zahtjeva; očekivano je zapisano prije odgovora."""
     odg = json.loads((u.F / "odgovori.json").read_text(encoding="utf-8"))
-    r = u.ocijeni(odg[ime])
+    r = u.ocijeni(odg[ime], podjela="0.99.86")
     assert r["n"] == 48 and r["pogodeno"] == pogodeno
 
 
 def test_zadatak_ne_odaje_rjesenje():
     z = u.zadatak()
-    assert '"treba"' not in z and "montiraj ovo" in z and "## First edit" not in z
+    assert '"treba"' not in z and "montiraj ovo" in z and "## First edit" in z
+
+
+@pytest.mark.parametrize("ime,pogodeno", [("m26_2b_haiku", 47), ("m26_2b_opus", 48)])
+def test_claude_nade_datoteku_nakon_m26_2b(ime, pogodeno):
+    """0.99.87: 20 datoteka umjesto 13, i koraci prve montaže su putokaz — pravu datoteku i dalje nađe."""
+    odg = json.loads((u.F / "odgovori.json").read_text(encoding="utf-8"))
+    r = u.ocijeni(odg[ime])
+    assert r["n"] == 48 and r["pogodeno"] == pogodeno
