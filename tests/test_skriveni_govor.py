@@ -23,6 +23,11 @@ import transcribe  # noqa: E402
 TIHO = {"ispis": lambda *a, **k: None}
 
 
+def _bez_popisa(stat):
+    """Brojke popravka bez popisa odluka (M25.3b)."""
+    return {k: v for k, v in stat.items() if k != "popis"}
+
+
 def _w(w, s, e, p=0.9):
     return {"w": w, "s": s, "e": e, "p": p}
 
@@ -61,7 +66,7 @@ def test_zamijeni_predugu_rijec():
     m = _Model([([("su", 0.0, 0.2), ("no", 1.1, 1.4), ("Francuzi", 2.9, 3.6), ("su", 3.7, 4.0), ("došli", 5.7, 6.0)],
                  0.05, -0.3)])
     out, stat = transcribe.popravi_skriveno(m, AUDIO, RIJECI, OPCIJE, **TIHO)
-    assert stat == {"dugih": 1, "zamijenjeno": 1, "rijeci": 3}
+    assert _bez_popisa(stat) == {"dugih": 1, "zamijenjeno": 1, "rijeci": 3}
     # „su" (sredina 21,05) je prije dijela, „došli" iza → ne ulaze dvaput
     assert [(w["w"], w["s"], w["e"]) for w in out] == [
         ("Francuzi", 20.0, 20.8), ("su", 20.9, 21.2), ("no", 22.05, 22.35), ("Francuzi", 23.85, 24.55),
@@ -84,7 +89,7 @@ def test_petlja_se_odbaci():
     petlja = [("između", 0.3 + 0.1 * k, 0.35 + 0.1 * k) for k in range(30)]
     m = _Model([(petlja, 0.05, -0.3, 1.8)])
     out, stat = transcribe.popravi_skriveno(m, np.zeros(100 * 16000, np.float32), rijeci, OPCIJE, **TIHO)
-    assert out == rijeci and stat == {"dugih": 1, "zamijenjeno": 0, "rijeci": 0, "odbaceno": 1}
+    assert out == rijeci and _bez_popisa(stat) == {"dugih": 1, "zamijenjeno": 0, "rijeci": 0, "odbaceno": 1}
     # isto kad whisper sam javi da se tekst ponavlja (sažimanje > 2,4), i kad je riječi malo
     m = _Model([([("između", 0.5, 1.0), ("sata", 1.1, 1.5)], 0.05, -0.3, 3.1)])
     out, stat = transcribe.popravi_skriveno(m, np.zeros(100 * 16000, np.float32), rijeci, OPCIJE, **TIHO)
@@ -93,7 +98,7 @@ def test_petlja_se_odbaci():
     brzo = [(f"r{k}", 0.3 + 0.15 * k, 0.4 + 0.15 * k) for k in range(22)]
     m = _Model([(brzo, 0.05, -0.3)])
     out, stat = transcribe.popravi_skriveno(m, np.zeros(100 * 16000, np.float32), rijeci, OPCIJE, **TIHO)
-    assert stat == {"dugih": 1, "zamijenjeno": 1, "rijeci": 22}
+    assert _bez_popisa(stat) == {"dugih": 1, "zamijenjeno": 1, "rijeci": 22}
 
 
 def test_ponovljen_upit_se_odbaci():
@@ -125,7 +130,7 @@ def test_otegnuta_rijec_ostaje():
     # whisper i zasebno čuje samo jednu riječ (otegnuto „nooo", pjesma) → ništa se ne mijenja
     m = _Model([([("no", 0.8, 5.2)], 0.05, -0.3)])
     out, stat = transcribe.popravi_skriveno(m, AUDIO, RIJECI, OPCIJE, **TIHO)
-    assert out == RIJECI and stat == {"dugih": 1, "zamijenjeno": 0, "rijeci": 0}
+    assert out == RIJECI and _bez_popisa(stat) == {"dugih": 1, "zamijenjeno": 0, "rijeci": 0}
     # whisper misli da je tišina (no_speech > 0,6 i logprob < −1) → ne izmišlja
     m = _Model([([("hvala", 1.0, 1.5), ("vam", 1.6, 2.0)], 0.9, -1.5)])
     out, stat = transcribe.popravi_skriveno(m, AUDIO, RIJECI, OPCIJE, **TIHO)
@@ -136,7 +141,7 @@ def test_bez_dugih_nema_poziva():
     m = _Model([])
     kratke = [w for w in RIJECI if w["w"] != "no"]
     out, stat = transcribe.popravi_skriveno(m, AUDIO, kratke, OPCIJE, **TIHO)
-    assert out == kratke and stat == {"dugih": 0, "zamijenjeno": 0, "rijeci": 0} and not m.pozivi
+    assert out == kratke and _bez_popisa(stat) == {"dugih": 0, "zamijenjeno": 0, "rijeci": 0} and not m.pozivi
 
 
 def test_upit_za_mjerenje(monkeypatch):
@@ -158,7 +163,7 @@ def test_vise_dugih_redom():
     m = _Model([([("a", 0.25, 0.8), ("a", 1.0, 1.5), ("b", 2.35, 2.5)], 0.05, -0.3),
                 ([("c", 0.3, 0.6), ("d", 1.0, 1.4)], 0.05, -0.3)])
     out, stat = transcribe.popravi_skriveno(m, np.zeros(6 * 16000, np.float32), rijeci, OPCIJE, **TIHO)
-    assert stat == {"dugih": 2, "zamijenjeno": 2, "rijeci": 4}
+    assert _bez_popisa(stat) == {"dugih": 2, "zamijenjeno": 2, "rijeci": 4}
     assert [w["w"] for w in out] == ["a", "a", "b", "c", "d"]
     assert all(x["s"] <= y["s"] for x, y in zip(out, out[1:]))
 
@@ -239,7 +244,7 @@ def test_transcribe_umetne_skriveni_govor(lazni, tmp_path):
     assert abs(log[1]["trajanje"] - (8.6 - 3.2 + 0.5)) < 0.05          # samo dio preduge riječi (+ 0,25 s oko)
     assert [w["w"] for w in tr["words"]] == ["Francuzi", "su", "no", "Francuzi", "su", "došli."]
     assert max(w["e"] - w["s"] for w in tr["words"]) <= transcribe.SKRIVENO_OD
-    assert tr["obrada"]["skriveno"] == {"dugih": 1, "zamijenjeno": 1, "rijeci": 3}
+    assert _bez_popisa(tr["obrada"]["skriveno"]) == {"dugih": 1, "zamijenjeno": 1, "rijeci": 3}
     assert "1 preduga(ih) riječi → 3 riječi" in out
 
 

@@ -3187,3 +3187,14 @@ Jedan unos po krugu, najnoviji na dnu.
 - Nije mjereno: Windows 10 / 11 kućno izdanje, antivirus, stvarno spora veza.
 - Za Marka: ništa novo; ako prije prvog reela želiš sve skinuti unaprijed, reci Claudeu „skini sve modele unaprijed”. Ostala pitanja (#319, #313, #300, #292, #81) i dalje vrijede.
 - PR #323. Sljedeće: M25.3b (popravak preduge riječi), pa M25.4 (zatvaranje M25).
+
+## 2026-12-21 06:10 — M25.3b Popravak „preduge riječi” više ne kvari točnu riječ: „Policijski” ostaje „Policijski” (0.99.82)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #323 prethodnog kruga već spojen; nema otvorenog PR-a agenta (#36 je Markov). Issues #7, #18, #25, #38, #44, #46, #67, #76, #81, #137, #157, #162, #166, #173, #188, #212, #230, #253, #270, #292, #300, #313, #319 bez Markova odgovora.
+- **Nađeno:** od 226 zamjena predugih riječi (četiri pokretanja `pokusaji.yml`, tišina i buka auta 5 / 10 dB) 196 pomaže, 23 kvare. 13 od 23 loših su riječi koje je whisper samo razvukao preko stanke: u tom dijelu nema govora ni za jednu riječ više.
+- **Proizvod 0.99.82:** `transcribe.popravi_skriveno` prepisuje dio samo kad u njemu ima ≥ 0,9 s više govora (VAD) nego što riječ treba. Inače riječ ostaje, a vrijeme joj se suzi na govor (`suzi_na_govor`), pa se stanka ispred nje opet može izrezati. Riječ vraćena samo u komadima („super ve slalomu”) ostaje cijela. Ispis pokazuje primjere zamjena; svaka odluka je u `obrada.skriveno.popis`. SKILL.md, README.
+- **Rezultat (isti reelovi, isti procesor):** zamjene koje kvare 6 → 0, krivih riječi 346 → 341 (tišina) i 502 → 497 (buka), pokušaja izbačeno isto (55 / 56 i 54 / 56), krivo izbačenih misli 0. Dobitak u broju riječi je mali, ali te su riječi bile točne pa pokvarene. Reel iz auta iz M25.3 (Windows): „Policijski inspektor …”. ODLUKE.md (tablica, alternative).
+- **Ostaje:** 9 loših zamjena u kojima govora ima dovoljno, a whisper u buci izmisli („Hvala što pratite kanal.”) → novi zadatak M25.3c.
+- Mjerni alat: `tests/mjerenje_skrivenog.py` (tablica u `pokusaji.yml`, paketi iz loga); podaci `tests/fixtures/skriveno_m25_3b/zamjene.json` (FLEURS, CC BY 4.0).
+- Testovi: `tests/test_skriveno_m25_3b.py` (pravilo, suženje, rep prethodne rečenice, bez VAD-a kao prije, 226 izmjerenih zamjena, mjerenje, duga snimka). Lokalno 1031 zelen u povezanim testovima (cijeli paket lokalno nije dovršen); CI Linux + Windows: u PR-u.
+- Za Marka: ništa novo. Ostala pitanja (#319, #313, #300, #292, #81) i dalje vrijede.
+- PR #324. Sljedeće: M25.3c (izmišljotine u zamjenama), pa M25.4 (zatvaranje M25).
