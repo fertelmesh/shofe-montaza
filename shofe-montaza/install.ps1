@@ -91,6 +91,12 @@ $pyArg = @($nadjen | Select-Object -Skip 1)
 $opis = (& $py @pyArg -X utf8 (Join-Path $dst "scripts\python_izbor.py") --zapisi) -join " "
 Write-Host "[2/5] $opis"
 
+# Smart App Control (Windows 11): 1 = ukljucen, 2 = proba. Samo javi; sto je stvarno blokirano pokaze doctor.py.
+$sac = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy" -ErrorAction SilentlyContinue).VerifiedAndReputablePolicyState
+if ($sac -eq 1) {
+    Write-Host "Napomena: na ovom Windowsu je ukljucen Smart App Control. Zna blokirati dijelove Shofea; provjera je na kraju." -ForegroundColor Yellow
+}
+
 # 3) ffmpeg
 if (-not (Test-Cmd "ffmpeg")) {
     Write-Host "[3/5] Instaliram ffmpeg..."
@@ -124,6 +130,9 @@ $doctor = $LASTEXITCODE
 Write-Host ""
 if ($doctor -eq 0) {
     Write-Host "Gotovo. Zatvori i ponovno otvori Claude desktop, otvori Code u mapi s klipovima i napisi: montiraj ovo" -ForegroundColor Green
+} elseif ($doctor -eq 3) {
+    # scripts\blokada.py (IZLAZ): doctor.py je gore ispisao sto uciniti; ponavljanje ne pomaze
+    Write-Host "Instalirano je, ali Windows ne pusta dijelove Shofea (Smart App Control). Sto uciniti pise gore." -ForegroundColor Red
 } elseif ($pip -ne 0) {
     # ponavljanje pomaze samo kad je kriv internet
     Write-Host "Nesto nedostaje: Python paketi se nisu instalirali (retci ERROR gore)." -ForegroundColor Red

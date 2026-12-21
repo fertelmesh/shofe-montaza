@@ -1,0 +1,486 @@
+[
+ {
+  "windows": "Microsoft Windows NT 10.0.26100.0",
+  "python": "3.12.10",
+  "potpisi": {
+   "av": {
+    "datoteka": 1,
+    "nepotpisano": 1
+   },
+   "av.libs": {
+    "datoteka": 27,
+    "nepotpisano": 27
+   },
+   "ctranslate2": {
+    "datoteka": 4,
+    "nepotpisano": 2
+   },
+   "cv2": {
+    "datoteka": 2,
+    "nepotpisano": 2
+   },
+   "google": {
+    "datoteka": 1,
+    "nepotpisano": 1
+   },
+   "hf_xet": {
+    "datoteka": 1,
+    "nepotpisano": 1
+   },
+   "numpy": {
+    "datoteka": 19,
+    "nepotpisano": 19
+   },
+   "numpy.libs": {
+    "datoteka": 2,
+    "nepotpisano": 1
+   },
+   "onnxruntime": {
+    "datoteka": 3,
+    "nepotpisano": 0
+   },
+   "PIL": {
+    "datoteka": 8,
+    "nepotpisano": 8
+   },
+   "pip": {
+    "datoteka": 6,
+    "nepotpisano": 6
+   },
+   "sherpa_onnx": {
+    "datoteka": 4,
+    "nepotpisano": 4
+   },
+   "tokenizers": {
+    "datoteka": 1,
+    "nepotpisano": 1
+   },
+   "yaml": {
+    "datoteka": 1,
+    "nepotpisano": 1
+   },
+   "ffmpeg": {
+    "datoteka": 3,
+    "nepotpisano": 3
+   },
+   "python": {
+    "datoteka": 81,
+    "nepotpisano": 31
+   },
+   "node": {
+    "datoteka": 1,
+    "nepotpisano": 0
+   },
+   "chrome": {
+    "datoteka": 5,
+    "nepotpisano": 5
+   }
+  },
+  "bez": {
+   "python": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "numpy": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "PIL.Image": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "cv2": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "onnxruntime": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "ctranslate2": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "av": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "tokenizers": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "sherpa_onnx": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "faster_whisper": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "onnx_asr": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "ffmpeg": {
+    "kod": 0,
+    "ispis": "[out#0/null @ 00000211ec839e80] video:10KiB audio:0KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown\nframe=   25 fps=0.0 q=-0.0 Lsize=N/A time=00:00:01.00 bitrate=N/A speed= 156x elapsed=0:00:00.00    "
+   },
+   "node": {
+    "kod": 0,
+    "ispis": "v22.24.0"
+   },
+   "chrome": {
+    "kod": 0,
+    "ispis": "<html><head></head><body></body></html>"
+   },
+   "7-Zip (kontrola)": {
+    "kod": 0,
+    "ispis": " 0    8        4 CRC64\n 0   32      202 BLAKE2sp"
+   },
+   "doctor": {
+    "kod": 0,
+    "ispis": "Shofe 0.99.83\n[OK] python: Python 3.12.10\n[OK] ffmpeg: ffmpeg 9 (D:\\a\\_temp\\ffmpeg\\ffmpeg-9.1-full_build\\bin\\ffmpeg.EXE)\n[OK] whisper: faster-whisper 1.2.1\n[OK] govornici: sherpa-onnx 2.0.4 (prepoznavanje govornika)\n[OK] lica: OpenCV 5.1.0 (lica: kadar prati govornika)\n[OK] slike: Pillow 13.0.0 (naslovne sličice)\n[OK] fontovi: 9 fontova\n[OK] stilovi: 12 stilova\n[OK] grafika: HyperFrames 0.9.104, Node.js 22 (C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\hyperframes)\n[OK] parakeet: onnx-asr 0.12.0 (Parakeet fp32, pokus)\n[--] modeli: prvi reel skida još ~1,7 GB, sve skupa ~4,4 GB (jednom, samo od sebe; unaprijed: python doctor.py --preuzmi sve)\n[--] osoba: model osobe nije skinut (skine se pri prvom efektu, ili: python osoba.py preuzmi)\n[--] poluglas: veliki model poluglasa nije preuzet (~815 MB; `python doctor.py --preuzmi poluglas`) — mali radi i bez toga\n[--] canary: Canary nije preuzet (~1.4 GB; `python doctor.py --preuzmi canary`) — zasad ne treba, montaža radi i bez njega\nSve spremno za montažu."
+   }
+  },
+  "pravila": [
+   "Enabled:Unsigned System Integrity Policy",
+   "Enabled:Advanced Boot Options Menu",
+   "Enabled:UMCI",
+   "Enabled:Inherit Default Policy",
+   "Enabled:Update Policy No Reboot",
+   "Enabled:Intelligent Security Graph Authorization",
+   "Enabled:Developer Mode Dynamic Code Trust",
+   "Enabled:Revoked Expired As Unsigned",
+   "Enabled:Allow Supplemental Policies",
+   "Disabled:Script Enforcement",
+   "Enabled:Conditional Windows Lockdown Policy"
+  ],
+  "pravilo": {
+   "ukljuceno": true
+  },
+  "uz": {
+   "python": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "numpy": {
+    "kod": 1,
+    "ispis": "or environment on your machine.\nOriginal error was: DLL load failed while importing _multiarray_umath: An Application Control policy has blocked this file."
+   },
+   "PIL.Image": {
+    "kod": 1,
+    "ispis": "    from . import _imaging as core\nImportError: DLL load failed while importing _imaging: An Application Control policy has blocked this file."
+   },
+   "cv2": {
+    "kod": 1,
+    "ispis": "Install it via command:\n    pip install numpy"
+   },
+   "onnxruntime": {
+    "kod": 1,
+    "ispis": "    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nImportError: import numpy failed"
+   },
+   "ctranslate2": {
+    "kod": 1,
+    "ispis": "                   ^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [WinError 4551] An Application Control policy has blocked this file"
+   },
+   "av": {
+    "kod": 1,
+    "ispis": "    from av import _bundle\nImportError: DLL load failed while importing _bundle: An Application Control policy has blocked this file."
+   },
+   "tokenizers": {
+    "kod": 1,
+    "ispis": "    from .tokenizers import (\nImportError: DLL load failed while importing tokenizers: An Application Control policy has blocked this file."
+   },
+   "sherpa_onnx": {
+    "kod": 1,
+    "ispis": "    from sherpa_onnx.lib._sherpa_onnx import (\nImportError: DLL load failed while importing _sherpa_onnx: An Application Control policy has blocked this file."
+   },
+   "faster_whisper": {
+    "kod": 1,
+    "ispis": "    from av import _bundle\nImportError: DLL load failed while importing _bundle: An Application Control policy has blocked this file."
+   },
+   "onnx_asr": {
+    "kod": 1,
+    "ispis": "    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nImportError: import numpy failed"
+   },
+   "ffmpeg": {
+    "kod": -999,
+    "ispis": "+ …        try { $t = (& $n[0] @($n | Select-Object -Skip 1) 2>&1 | Out-S …\n+                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~."
+   },
+   "node": {
+    "kod": 0,
+    "ispis": "v22.24.0"
+   },
+   "chrome": {
+    "kod": -999,
+    "ispis": "+ …        try { $t = (& $n[0] @($n | Select-Object -Skip 1) 2>&1 | Out-S …\n+                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~."
+   },
+   "7-Zip (kontrola)": {
+    "kod": -999,
+    "ispis": "+ …        try { $t = (& $n[0] @($n | Select-Object -Skip 1) 2>&1 | Out-S …\n+                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~."
+   },
+   "doctor": {
+    "kod": 3,
+    "ispis": "[!!] ffmpeg: ffmpeg: Windows ga ne pušta (Smart App Control)\n[!!] whisper: faster-whisper: Windows ga ne pušta (Smart App Control)\n[!!] govornici: sherpa-onnx: Windows ga ne pušta (Smart App Control)\n[!!] lica: OpenCV: Windows ga ne pušta (Smart App Control)\n[!!] slike: Pillow: Windows ga ne pušta (Smart App Control)\n[OK] fontovi: 9 fontova\n[OK] stilovi: 12 stilova\n[OK] grafika: HyperFrames 0.9.104, Node.js 22 (C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\hyperframes)\n[--] parakeet: onnx-asr: Windows ga ne pušta (Smart App Control)\n[--] modeli: prvi reel skida još ~1,7 GB, sve skupa ~4,4 GB (jednom, samo od sebe; unaprijed: python doctor.py --preuzmi sve)\n[--] osoba: provjera ne može: Python pakete Windows ne pušta (Smart App Control)\n[--] poluglas: provjera ne može: Python pakete Windows ne pušta (Smart App Control)\n[--] canary: Canary nije preuzet (~1.4 GB; `python doctor.py --preuzmi canary`) — zasad ne treba, montaža radi i bez njega\nWindows je blokirao dijelove Shofea (Smart App Control). Ništa nije pokvareno i ponovna instalacija neće pomoći.\nSmart App Control ne pušta programe koje Microsoft ne poznaje, a pojedini program se u njemu ne može dopustiti.\nShofe će raditi tek kad ga isključiš — to je tvoja odluka, jer time isključuješ jednu zaštitu za cijelo računalo:\n  1. Start → upiši „Windows Security” (Sigurnost sustava Windows) → App & browser control → Smart App Control settings → Off\n  2. opet pokreni instalaciju Shofea\nObični antivirus (Microsoft Defender) i dalje radi. Ponovno uključivanje moguće je samo na novijem, ažuriranom\nWindowsu 11; na starijem tek nakon ponovne instalacije Windowsa. Ako je računalo službeno, pitaj onoga tko ga održava."
+   }
+  },
+  "blokirano": [
+   "7z.exe",
+   "chrome-headless-shell.exe",
+   "ffmpeg.exe",
+   "av\\_bundle.pyd",
+   "ctranslate2\\ctranslate2.dll",
+   "numpy\\_core\\_multiarray_umath.cp312-win_amd64.pyd",
+   "PIL\\_imaging.cp312-win_amd64.pyd",
+   "sherpa_onnx\\lib\\_sherpa_onnx.cp312-win_amd64.pyd",
+   "tokenizers\\tokenizers.pyd"
+  ],
+  "instalacija": {
+   "kod": 3,
+   "ispis": "=== Shofe montaza - instalacija ===\n[1/5] Skill je vec u C:\\Users\\runneradmin\\.claude\\skills\\shofe-montaza\n[2/5] Shofe radi s Pythonom 3.12.10 (C:\\hostedtoolcache\\windows\\Python\\3.12.10\\x64\\python.exe)\nNapomena: na ovom Windowsu je ukljucen Smart App Control. Zna blokirati dijelove Shofea; provjera je na kraju.\n[3/5] ffmpeg postoji\n[4/5] Instaliram Python pakete (lokalna transkripcija)...\n[5/5] Node.js postoji\nProvjeravam Chrome za render (prvi put se skine, ~150 MB) ...\nHyperFrames 0.9.104, Node.js 22 (C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\hyperframes)\n\nShofe 0.99.83\n[OK] python: Python 3.12.10\n[!!] ffmpeg: ffmpeg: Windows ga ne pušta (Smart App Control)\n[!!] whisper: faster-whisper: Windows ga ne pušta (Smart App Control)\n[!!] govornici: sherpa-onnx: Windows ga ne pušta (Smart App Control)\n[!!] lica: OpenCV: Windows ga ne pušta (Smart App Control)\n[!!] slike: Pillow: Windows ga ne pušta (Smart App Control)\n[OK] fontovi: 9 fontova\n[OK] stilovi: 12 stilova\n[OK] grafika: HyperFrames 0.9.104, Node.js 22 (C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\hyperframes)\n[--] parakeet: onnx-asr: Windows ga ne pušta (Smart App Control)\n[--] modeli: prvi reel skida još ~1,7 GB, sve skupa ~4,4 GB (jednom, samo od sebe; unaprijed: python doctor.py --preuzmi sve)\n[--] osoba: provjera ne može: Python pakete Windows ne pušta (Smart App Control)\n[--] poluglas: provjera ne može: Python pakete Windows ne pušta (Smart App Control)\n[--] canary: Canary nije preuzet (~1.4 GB; `python doctor.py --preuzmi canary`) — zasad ne treba, montaža radi i bez njega\n[--] Smart App Control: uključen — Windows zna blokirati nepotpisane dijelove Shofea\n\nWindows je blokirao dijelove Shofea (Smart App Control). Ništa nije pokvareno i ponovna instalacija neće pomoći.\nSmart App Control ne pušta programe koje Microsoft ne poznaje, a pojedini program se u njemu ne može dopustiti.\nShofe će raditi tek kad ga isključiš — to je tvoja odluka, jer time isključuješ jednu zaštitu za cijelo računalo:\n  1. Start → upiši „Windows Security” (Sigurnost sustava Windows) → App & browser control → Smart App Control settings → Off\n  2. opet pokreni instalaciju Shofea\nObični antivirus (Microsoft Defender) i dalje radi. Ponovno uključivanje moguće je samo na novijem, ažuriranom\nWindowsu 11; na starijem tek nakon ponovne instalacije Windowsa. Ako je računalo službeno, pitaj onoga tko ga održava.\n\nInstalirano je, ali Windows ne pusta dijelove Shofea (Smart App Control). Sto uciniti pise gore.\n",
+   "traceback": false
+  }
+ },
+ {
+  "windows": "Microsoft Windows NT 10.0.26100.0",
+  "python": "3.14.11",
+  "potpisi": {
+   "av": {
+    "datoteka": 1,
+    "nepotpisano": 1
+   },
+   "av.libs": {
+    "datoteka": 27,
+    "nepotpisano": 27
+   },
+   "ctranslate2": {
+    "datoteka": 4,
+    "nepotpisano": 2
+   },
+   "cv2": {
+    "datoteka": 2,
+    "nepotpisano": 2
+   },
+   "google": {
+    "datoteka": 1,
+    "nepotpisano": 1
+   },
+   "hf_xet": {
+    "datoteka": 1,
+    "nepotpisano": 1
+   },
+   "numpy": {
+    "datoteka": 19,
+    "nepotpisano": 19
+   },
+   "numpy.libs": {
+    "datoteka": 2,
+    "nepotpisano": 1
+   },
+   "onnxruntime": {
+    "datoteka": 3,
+    "nepotpisano": 0
+   },
+   "PIL": {
+    "datoteka": 8,
+    "nepotpisano": 8
+   },
+   "pip": {
+    "datoteka": 6,
+    "nepotpisano": 6
+   },
+   "sherpa_onnx": {
+    "datoteka": 4,
+    "nepotpisano": 4
+   },
+   "tokenizers": {
+    "datoteka": 1,
+    "nepotpisano": 1
+   },
+   "yaml": {
+    "datoteka": 1,
+    "nepotpisano": 1
+   },
+   "ffmpeg": {
+    "datoteka": 3,
+    "nepotpisano": 3
+   },
+   "python": {
+    "datoteka": 80,
+    "nepotpisano": 32
+   },
+   "node": {
+    "datoteka": 1,
+    "nepotpisano": 0
+   },
+   "chrome": {
+    "datoteka": 5,
+    "nepotpisano": 5
+   }
+  },
+  "bez": {
+   "python": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "numpy": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "PIL.Image": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "cv2": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "onnxruntime": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "ctranslate2": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "av": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "tokenizers": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "sherpa_onnx": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "faster_whisper": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "onnx_asr": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "ffmpeg": {
+    "kod": 0,
+    "ispis": "[out#0/null @ 0000015d0f5c99c0] video:10KiB audio:0KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown\nframe=   25 fps=0.0 q=-0.0 Lsize=N/A time=00:00:01.00 bitrate=N/A speed= 141x elapsed=0:00:00.00    "
+   },
+   "node": {
+    "kod": 0,
+    "ispis": "v22.24.0"
+   },
+   "chrome": {
+    "kod": 0,
+    "ispis": "<html><head></head><body></body></html>"
+   },
+   "7-Zip (kontrola)": {
+    "kod": 0,
+    "ispis": " 0    8        4 CRC64\n 0   32      202 BLAKE2sp"
+   },
+   "doctor": {
+    "kod": 0,
+    "ispis": "Shofe 0.99.83\n[OK] python: Python 3.14.11\n[OK] ffmpeg: ffmpeg 9 (D:\\a\\_temp\\ffmpeg\\ffmpeg-9.1-full_build\\bin\\ffmpeg.EXE)\n[OK] whisper: faster-whisper 1.2.1\n[OK] govornici: sherpa-onnx 2.0.4 (prepoznavanje govornika)\n[OK] lica: OpenCV 5.1.0 (lica: kadar prati govornika)\n[OK] slike: Pillow 13.0.0 (naslovne sličice)\n[OK] fontovi: 9 fontova\n[OK] stilovi: 12 stilova\n[OK] grafika: HyperFrames 0.9.104, Node.js 22 (C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\hyperframes)\n[OK] parakeet: onnx-asr 0.12.0 (Parakeet fp32, pokus)\n[--] modeli: prvi reel skida još ~1,7 GB, sve skupa ~4,4 GB (jednom, samo od sebe; unaprijed: python doctor.py --preuzmi sve)\n[--] osoba: model osobe nije skinut (skine se pri prvom efektu, ili: python osoba.py preuzmi)\n[--] poluglas: veliki model poluglasa nije preuzet (~815 MB; `python doctor.py --preuzmi poluglas`) — mali radi i bez toga\n[--] canary: Canary nije preuzet (~1.4 GB; `python doctor.py --preuzmi canary`) — zasad ne treba, montaža radi i bez njega\nSve spremno za montažu."
+   }
+  },
+  "pravila": [
+   "Enabled:Unsigned System Integrity Policy",
+   "Enabled:Advanced Boot Options Menu",
+   "Enabled:UMCI",
+   "Enabled:Inherit Default Policy",
+   "Enabled:Update Policy No Reboot",
+   "Enabled:Intelligent Security Graph Authorization",
+   "Enabled:Developer Mode Dynamic Code Trust",
+   "Enabled:Revoked Expired As Unsigned",
+   "Enabled:Allow Supplemental Policies",
+   "Disabled:Script Enforcement",
+   "Enabled:Conditional Windows Lockdown Policy"
+  ],
+  "pravilo": {
+   "ukljuceno": true
+  },
+  "uz": {
+   "python": {
+    "kod": 0,
+    "ispis": "OK"
+   },
+   "numpy": {
+    "kod": 1,
+    "ispis": "or environment on your machine.\nOriginal error was: DLL load failed while importing _multiarray_umath: An Application Control policy has blocked this file."
+   },
+   "PIL.Image": {
+    "kod": 1,
+    "ispis": "    from . import _imaging as core\nImportError: DLL load failed while importing _imaging: An Application Control policy has blocked this file."
+   },
+   "cv2": {
+    "kod": 1,
+    "ispis": "Install it via command:\n    pip install numpy"
+   },
+   "onnxruntime": {
+    "kod": 1,
+    "ispis": "    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nImportError: import numpy failed"
+   },
+   "ctranslate2": {
+    "kod": 1,
+    "ispis": "    return _LoadLibrary(self._name, winmode)\nOSError: [WinError 4551] An Application Control policy has blocked this file"
+   },
+   "av": {
+    "kod": 1,
+    "ispis": "    from av import _bundle\nImportError: DLL load failed while importing _bundle: An Application Control policy has blocked this file."
+   },
+   "tokenizers": {
+    "kod": 1,
+    "ispis": "    )\nImportError: DLL load failed while importing tokenizers: An Application Control policy has blocked this file."
+   },
+   "sherpa_onnx": {
+    "kod": 1,
+    "ispis": "    )\nImportError: DLL load failed while importing _sherpa_onnx: An Application Control policy has blocked this file."
+   },
+   "faster_whisper": {
+    "kod": 1,
+    "ispis": "    from av import _bundle\nImportError: DLL load failed while importing _bundle: An Application Control policy has blocked this file."
+   },
+   "onnx_asr": {
+    "kod": 1,
+    "ispis": "    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nImportError: import numpy failed"
+   },
+   "ffmpeg": {
+    "kod": -999,
+    "ispis": "+ …        try { $t = (& $n[0] @($n | Select-Object -Skip 1) 2>&1 | Out-S …\n+                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~."
+   },
+   "node": {
+    "kod": 0,
+    "ispis": "v22.24.0"
+   },
+   "chrome": {
+    "kod": -999,
+    "ispis": "+ …        try { $t = (& $n[0] @($n | Select-Object -Skip 1) 2>&1 | Out-S …\n+                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~."
+   },
+   "7-Zip (kontrola)": {
+    "kod": -999,
+    "ispis": "+ …        try { $t = (& $n[0] @($n | Select-Object -Skip 1) 2>&1 | Out-S …\n+                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~."
+   },
+   "doctor": {
+    "kod": 3,
+    "ispis": "[!!] ffmpeg: ffmpeg: Windows ga ne pušta (Smart App Control)\n[!!] whisper: faster-whisper: Windows ga ne pušta (Smart App Control)\n[!!] govornici: sherpa-onnx: Windows ga ne pušta (Smart App Control)\n[!!] lica: OpenCV: Windows ga ne pušta (Smart App Control)\n[!!] slike: Pillow: Windows ga ne pušta (Smart App Control)\n[OK] fontovi: 9 fontova\n[OK] stilovi: 12 stilova\n[OK] grafika: HyperFrames 0.9.104, Node.js 22 (C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\hyperframes)\n[--] parakeet: onnx-asr: Windows ga ne pušta (Smart App Control)\n[--] modeli: prvi reel skida još ~1,7 GB, sve skupa ~4,4 GB (jednom, samo od sebe; unaprijed: python doctor.py --preuzmi sve)\n[--] osoba: provjera ne može: Python pakete Windows ne pušta (Smart App Control)\n[--] poluglas: provjera ne može: Python pakete Windows ne pušta (Smart App Control)\n[--] canary: Canary nije preuzet (~1.4 GB; `python doctor.py --preuzmi canary`) — zasad ne treba, montaža radi i bez njega\nWindows je blokirao dijelove Shofea (Smart App Control). Ništa nije pokvareno i ponovna instalacija neće pomoći.\nSmart App Control ne pušta programe koje Microsoft ne poznaje, a pojedini program se u njemu ne može dopustiti.\nShofe će raditi tek kad ga isključiš — to je tvoja odluka, jer time isključuješ jednu zaštitu za cijelo računalo:\n  1. Start → upiši „Windows Security” (Sigurnost sustava Windows) → App & browser control → Smart App Control settings → Off\n  2. opet pokreni instalaciju Shofea\nObični antivirus (Microsoft Defender) i dalje radi. Ponovno uključivanje moguće je samo na novijem, ažuriranom\nWindowsu 11; na starijem tek nakon ponovne instalacije Windowsa. Ako je računalo službeno, pitaj onoga tko ga održava."
+   }
+  },
+  "blokirano": [
+   "7z.exe",
+   "chrome-headless-shell.exe",
+   "ffmpeg.exe",
+   "av\\_bundle.pyd",
+   "ctranslate2\\ctranslate2.dll",
+   "numpy\\_core\\_multiarray_umath.cp314-win_amd64.pyd",
+   "PIL\\_imaging.cp314-win_amd64.pyd",
+   "sherpa_onnx\\lib\\_sherpa_onnx.cp314-win_amd64.pyd",
+   "tokenizers\\tokenizers.pyd"
+  ],
+  "instalacija": {
+   "kod": 3,
+   "ispis": "=== Shofe montaza - instalacija ===\n[1/5] Skill je vec u C:\\Users\\runneradmin\\.claude\\skills\\shofe-montaza\n[2/5] Shofe radi s Pythonom 3.14.11 (C:\\hostedtoolcache\\windows\\Python\\3.14.11\\x64\\python.exe)\nNapomena: na ovom Windowsu je ukljucen Smart App Control. Zna blokirati dijelove Shofea; provjera je na kraju.\n[3/5] ffmpeg postoji\n[4/5] Instaliram Python pakete (lokalna transkripcija)...\n[5/5] Node.js postoji\nProvjeravam Chrome za render (prvi put se skine, ~150 MB) ...\nHyperFrames 0.9.104, Node.js 22 (C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\hyperframes)\n\nShofe 0.99.83\n[OK] python: Python 3.14.11\n[!!] ffmpeg: ffmpeg: Windows ga ne pušta (Smart App Control)\n[!!] whisper: faster-whisper: Windows ga ne pušta (Smart App Control)\n[!!] govornici: sherpa-onnx: Windows ga ne pušta (Smart App Control)\n[!!] lica: OpenCV: Windows ga ne pušta (Smart App Control)\n[!!] slike: Pillow: Windows ga ne pušta (Smart App Control)\n[OK] fontovi: 9 fontova\n[OK] stilovi: 12 stilova\n[OK] grafika: HyperFrames 0.9.104, Node.js 22 (C:\\Users\\runneradmin\\AppData\\Local\\Shofe\\hyperframes)\n[--] parakeet: onnx-asr: Windows ga ne pušta (Smart App Control)\n[--] modeli: prvi reel skida još ~1,7 GB, sve skupa ~4,4 GB (jednom, samo od sebe; unaprijed: python doctor.py --preuzmi sve)\n[--] osoba: provjera ne može: Python pakete Windows ne pušta (Smart App Control)\n[--] poluglas: provjera ne može: Python pakete Windows ne pušta (Smart App Control)\n[--] canary: Canary nije preuzet (~1.4 GB; `python doctor.py --preuzmi canary`) — zasad ne treba, montaža radi i bez njega\n[--] Smart App Control: uključen — Windows zna blokirati nepotpisane dijelove Shofea\n\nWindows je blokirao dijelove Shofea (Smart App Control). Ništa nije pokvareno i ponovna instalacija neće pomoći.\nSmart App Control ne pušta programe koje Microsoft ne poznaje, a pojedini program se u njemu ne može dopustiti.\nShofe će raditi tek kad ga isključiš — to je tvoja odluka, jer time isključuješ jednu zaštitu za cijelo računalo:\n  1. Start → upiši „Windows Security” (Sigurnost sustava Windows) → App & browser control → Smart App Control settings → Off\n  2. opet pokreni instalaciju Shofea\nObični antivirus (Microsoft Defender) i dalje radi. Ponovno uključivanje moguće je samo na novijem, ažuriranom\nWindowsu 11; na starijem tek nakon ponovne instalacije Windowsa. Ako je računalo službeno, pitaj onoga tko ga održava.\n\nInstalirano je, ali Windows ne pusta dijelove Shofea (Smart App Control). Sto uciniti pise gore.\n",
+   "traceback": false
+  }
+ }
+]

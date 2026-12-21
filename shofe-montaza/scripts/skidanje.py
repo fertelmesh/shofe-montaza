@@ -17,6 +17,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import shutil
 import time
 import urllib.error
@@ -29,6 +30,7 @@ CEKAJ_S = 3.0         # pauza prije novog pokušaja: 3, 6, 12 … najviše CEKAJ
 CEKAJ_NAJVISE_S = 30.0
 ROK_S = 60            # s bez ijednog bajta = prekid veze
 KOMAD = 1 << 20
+PAUZA_429_S = 60       # HuggingFace broji zahtjeve po adresi u prozoru od 5 min; koliko čekati piše u zaglavlju
 JAVI_SVAKIH_S = 30.0
 
 
@@ -53,6 +55,17 @@ def _zahtjev(url, zaglavlja=None):
     return urllib.request.Request(url, headers={"User-Agent": f"shofe/{version()}", **(zaglavlja or {})})
 
 
+def pauza_429(e):
+    """Koliko sekundi čekati nakon HTTP 429: zaglavlje RateLimit (…;t=55) ili Retry-After, najviše prozor od 5 min."""
+    h = e.headers or {}
+    m = re.search(r"\bt=(\d+)", h.get("RateLimit") or "") or re.fullmatch(r"\s*(\d+)\s*", h.get("Retry-After") or "")
+    return min(300, int(m.group(1)) if m else PAUZA_429_S) + 1
+
+
+def javi_429(s, ispis):
+    ispis(f"  HuggingFace trenutno odbija nove zahtjeve (HTTP 429); nastavljam sam za {s} s.", flush=True)
+
+
 def _razlog(e):
     r = getattr(e, "reason", None) or e
     return (str(r) or type(e).__name__)[:200]
@@ -62,7 +75,7 @@ def _mb(x):
     return f"{x / 1e9:.1f} GB".replace(".", ",") if x >= 1e9 else f"{x / 1e6:.0f} MB"
 
 
-def popis_datoteka(repo, revision=None, spavaj=time.sleep):
+def popis_datoteka(repo, revision=None, spavaj=time.sleep, ispis=print):
     """→ (commit, {ime: (veličina ili None, sha256 ili None)}) iz HuggingFace API-ja."""
     url = f"{adresa()}/api/models/{repo}/revision/{urllib.parse.quote(revision or 'main', safe='')}?blobs=true"
     for n in range(3):
@@ -78,6 +91,10 @@ def popis_datoteka(repo, revision=None, spavaj=time.sleep):
                 raise Neocekivano(f"{url}: HTTP {e.code} {kod}") from e
             if n == 2 or e.code < 500 and e.code != 429:
                 raise Greska(f"{url}: HTTP {e.code}") from e
+            if e.code == 429:
+                javi_429(pauza_429(e), ispis)
+                spavaj(pauza_429(e))
+                continue
         except (OSError, urllib.error.URLError) as e:
             if n == 2:
                 raise Greska(f"nema veze s {adresa()} ({_razlog(e)})") from e
@@ -136,7 +153,7 @@ def skini_datoteku(url, dest, velicina=None, suma=None, tijek=None, ispis=print,
             vec = 0
         if velicina and vec == velicina:
             break
-        prije = vec
+        prije, pauza = vec, 0
         try:
             with urllib.request.urlopen(_zahtjev(url, {"Range": f"bytes={vec}-"} if vec else None),
                                         timeout=ROK_S) as r:
@@ -163,6 +180,7 @@ def skini_datoteku(url, dest, velicina=None, suma=None, tijek=None, ispis=print,
             if e.code < 500 and e.code not in (403, 408, 416, 429):   # 403: istekla potpisana adresa CDN-a
                 raise Greska(f"{url}: HTTP {e.code}") from e
             zadnja = f"HTTP {e.code}"
+            pauza = pauza_429(e) if e.code == 429 else 0
         except OSError as e:      # URLError, prekid, rok; disk pun također (nema smisla ponavljati)
             if getattr(e, "errno", None) == 28 or getattr(e, "winerror", None) == 112:
                 raise Greska("disk je pun — oslobodi mjesta; skidanje se poslije nastavlja") from e
@@ -173,6 +191,10 @@ def skini_datoteku(url, dest, velicina=None, suma=None, tijek=None, ispis=print,
         bez_napretka = 0 if sad > prije else bez_napretka + 1
         if bez_napretka >= POKUSAJA:
             raise Greska(f"skidanje {dest.name} je stalo na {_mb(sad)} ({zadnja})")
+        if pauza:
+            javi_429(pauza, ispis)
+            spavaj(pauza)
+            continue
         cekaj = min(CEKAJ_NAJVISE_S, CEKAJ_S * 2 ** bez_napretka)
         ispis(f"  Veza je pukla ({zadnja}); nastavljam za {cekaj:.0f} s od {_mb(sad)}.", flush=True)
         spavaj(cekaj)
@@ -221,7 +243,7 @@ def skini(repo, revision=None, local_dir=None, allow_patterns=None, ispis=print,
     """Datoteke `allow_patterns` repozitorija → local_dir. Ispravno skinute se ne skidaju ponovno. → commit."""
     m = Path(local_dir)
     m.mkdir(parents=True, exist_ok=True)
-    commit, sve = popis_datoteka(repo, revision, spavaj)
+    commit, sve = popis_datoteka(repo, revision, spavaj, ispis)
     uzorci = allow_patterns or ["*"]
     treba = {i: v for i, v in sve.items() if any(fnmatch.fnmatch(i, u) for u in uzorci)}
     if not treba:
