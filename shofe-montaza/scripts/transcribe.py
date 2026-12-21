@@ -1975,7 +1975,10 @@ def obradi_dio(model, audio, nacin, skupina, opcije, tijek, pomak, govor, poprav
     if skriveno:
         words, skr = skriveno_i_rupe(model, audio, words, opcije, govor)
     if popravak and izmisljotine_ukljucene():
+        n = len(IZMISLJOTINE_ZAPIS)
         words, _ = popravi_izmisljotine(model, audio, words, opcije)   # M10.8 (odluke u IZMISLJOTINE_ZAPIS)
+        if skr and skr.get("popis") and len(IZMISLJOTINE_ZAPIS) > n:
+            words = vrati_staru_rijec(words, skr["popis"], IZMISLJOTINE_ZAPIS[n:], govor_bez_ruba(audio))
     return words, info, nacin, skupina, stat, skr
 
 
@@ -1990,6 +1993,12 @@ def skriveno_i_rupe(model, audio, words, opcije, govor, ispis=print, krugova=SKR
     for krug in range(krugova):
         podrucja = []
         words, st = popravi_skriveno(model, audio, words, opcije, ispis=ispis, podrucja=podrucja, samo=samo)
+        if skr is not None:
+            words, n = makni_ostatke_fraze(words, skr.get("popis"), st.get("popis"))
+            if n:
+                st["ostaci_fraze"] = n
+            for z in st.get("popis") or []:
+                z["krug"] = krug + 1
         if podrucja and govor is not None:
             words, st = rupe_poslije_skrivenog(model, audio, words, opcije, govor, podrucja, st, ispis=ispis)
         if skr is None:
@@ -2002,6 +2011,64 @@ def skriveno_i_rupe(model, audio, words, opcije, govor, ispis=print, krugova=SKR
             break
         samo = podrucja
     return words, skr
+
+
+def makni_ostatke_fraze(words, prije, poslije):
+    """M25.3c: prvi krug predugu riječ prepiše u „Hvala što pratite kanal.", a drugi krug predugu „Hvala" i predugu
+    „kanal." zamijeni pravim govorom — između ostane „što pratite" („… značajno velika što pratite Civilizacija je …",
+    i u tišini). Taj ostatak ne vidi ni M10.8 (traži cijelu frazu). Zato: kad je drugi krug (`poslije`) zamijenio
+    dio fraze koju je napisao prvi (`prije`), ostale riječi iste fraze se izbace, osim ako su sigurne (≥ IZM_P) ili
+    su i dalje cijela fraza („Hvala što pratite" bez „kanal." → M10.8).
+    → (words, broj izbačenih riječi)"""
+    zamijenjene = {(x[0], x[1], x[2]) for z in poslije or [] if z["odluka"] == "zamijenjeno" for x in z["staro"]}
+    if not zamijenjene:
+        return words, 0
+    van = set()
+    for z in prije or []:
+        if z["odluka"] != "zamijenjeno":
+            continue
+        nove = [{"w": x[0], "s": x[1], "e": x[2], "p": x[3]} for x in z["novo"]]
+        for i, j in nadji_izmisljotine(nove):
+            fraza = nove[i:j + 1]
+            ostatak = [w for w in fraza if (w["w"], w["s"], w["e"]) not in zamijenjene]
+            if not ostatak or len(ostatak) == len(fraza) or sum(w["p"] for w in ostatak) / len(ostatak) >= IZM_P:
+                continue
+            if nadji_izmisljotine(ostatak):
+                continue             # zamijenjen je samo „kanal.": cijelu frazu M10.8 vidi i zvuk ispod nje prepiše
+            for f in ostatak:
+                van |= {k for k, w in enumerate(words) if w["w"] == f["w"]
+                        and f["s"] - 0.01 <= (w["s"] + w["e"]) / 2 <= f["e"] + 0.01}
+    return ([w for k, w in enumerate(words) if k not in van], len(van)) if van else (words, 0)
+
+
+def vrati_staru_rijec(words, popis, zapisi, govor):
+    """M25.3c: predugu riječ („koju", „je", „Dravid") popravak je zamijenio izmišljotinom, a M10.8 je izmišljotinu
+    izbacio — tada nestane i riječ koju je whisper prvi put, s kontekstom, čuo točno. Kad je izmišljotina bila prva
+    u tom dijelu, stara riječ se vrati na prvi govor u dijelu, ali samo onoliko dugo koliko joj treba: ostatak govora
+    ostaje bez riječi, da ga popuni drugi slušatelj. Zapis izmišljotine dobije "vraceno". → words"""
+    from common import norm_word
+    vracene = []
+    for z in popis or []:
+        if z["odluka"] != "zamijenjeno" or z.get("krug") or len(z["staro"]) != 1:
+            continue
+        unutra = [w for w in words if z["od"] <= (w["s"] + w["e"]) / 2 <= z["do"]]
+        prva = min((w["s"] for w in unutra), default=z["do"])
+        izb = [x for x in zapisi if x["odluka"] == "izbačeno" and z["od"] <= (x["od"] + x["do"]) / 2 <= z["do"]
+               and x["od"] < prva]
+        komadi = [(max(z["od"], p), min(prva, q)) for p, q in govor or []]
+        komadi = [(p, q) for p, q in komadi if q - p >= SKRIVENO_KOMAD]
+        w, _, _, p = z["staro"][0]
+        if not izb or not komadi or norm_word(w) in {norm_word(x["w"]) for x in unutra}:
+            continue          # (već je tu: riječ je pripadala govoru iza izmišljotine)
+        s = komadi[0][0]
+        e = min(komadi[0][1], s + treba_govora([{"w": w}]))
+        vracene.append({"w": w, "s": round(s, 3), "e": round(e, 3), "p": p})
+        min(izb, key=lambda x: x["od"])["vraceno"] = w
+    if not vracene:
+        return words
+    print("Izmišljotine: vraćeno " + ", ".join(f"„{w['w']}“" for w in vracene[:4])
+          + (" …" if len(vracene) > 4 else "") + " (riječ koju je whisper prvi put čuo).", flush=True)
+    return sorted(words + vracene, key=lambda w: (w["s"], w["e"]))
 
 
 def govor_u_podrucjima(govor, podrucja):
@@ -2040,7 +2107,7 @@ def zbroji_skriveno(stats):
     if not stats or any(s is None for s in stats):
         return None
     out = {k: sum(s[k] for s in stats) for k in ("dugih", "zamijenjeno", "rijeci")}
-    for k in ("odbaceno", "samo_rijec", "rupa", "rupa_rijeci", "drugi_krug"):
+    for k in ("odbaceno", "samo_rijec", "rupa", "rupa_rijeci", "drugi_krug", "ostaci_fraze"):
         z = sum(s.get(k, 0) for s in stats)
         if z:
             out[k] = z
