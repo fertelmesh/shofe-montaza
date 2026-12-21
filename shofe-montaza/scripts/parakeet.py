@@ -27,6 +27,7 @@ Hibrid (M7.5b): `ocijeni_dio` na tekstu svakog dijela odluči izgleda li hrvatsk
 drugih jezika, slabi znakovi, niska vjerojatnost, premalo riječi), transcribe.py `--motor hibrid` taj dio da
 whisperu s jezikom hr.
 """
+import functools
 import math
 import shutil
 import tarfile
@@ -34,6 +35,7 @@ import time
 from pathlib import Path
 
 import govornici  # models_dir, _download, sha256 (isti način skidanja kao modeli govornika)
+import skidanje
 from common import die
 
 SR = 16000
@@ -136,6 +138,13 @@ def ensure_model_fp32(d=None, ispis=print, skini=None):
     if all((m / f).exists() for f in DATOTEKE_FP32):
         return m
     m.parent.mkdir(parents=True, exist_ok=True)
+    with skidanje.brava(m.with_name(m.name + ".brava"), ispis):
+        if all((m / f).exists() for f in DATOTEKE_FP32):      # drugi proces ga je upravo skinuo
+            return m
+        return _skini_fp32(m, ispis, skini)
+
+
+def _skini_fp32(m, ispis, skini):
     tmp = m.with_name(m.name + ".dio")
     tmp.mkdir(exist_ok=True)
     vec = sum(f.stat().st_size for f in tmp.rglob("*") if f.is_file()) / 1e9
@@ -145,12 +154,8 @@ def ensure_model_fp32(d=None, ispis=print, skini=None):
             f"({m.parent}). Oslobodi mjesta ili koristi --pk-kvant int8 (~0,5 GB).")
     ispis(f"Prvo pokretanje: skidam model {IME} fp32 (~{_gb(FP32_GB)} GB) u {m.parent}"
           + (" — nastavljam prekinuto skidanje" if vec > 0 else ""), flush=True)
-    if skini is None:
-        try:
-            from huggingface_hub import snapshot_download
-        except ImportError:
-            die("nema paketa huggingface_hub (dolazi s faster-whisperom). Pokreni: python doctor.py --popravi")
-        skini = snapshot_download
+    if skini is None:       # M25.3: huggingface_hub prekinuto skidanje baci i kreće od nule
+        skini = functools.partial(skidanje.skini_ili_hub, ispis=ispis)
     rev = HF_REV
     uzorci = [*DATOTEKE_FP32, "README.md"]
     try:

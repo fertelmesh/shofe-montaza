@@ -1,0 +1,132 @@
+name: Prvi video na svježem Windowsu (M25.3)
+
+# Od „montiraj ovo” do gotovog videa na računalu koje Shofe još nije vidjelo: INSTALIRAJ.bat, pa naredbe iz SKILL.md iz
+# INSTALIRANE kopije, zadani motori i modeli. Predmemorija modela je NAMJERNO prazna (nema actions/cache na Windowsu):
+# mjeri se što se skida i koliko (MB, s), disk i poruke. Scenariji: tests/prvo_pokretanje.py. Tablica i redak
+# PRVO_POKRETANJE_PAKET (za `prvo_pokretanje.py uvoz LOG`): posao `sazetak`, crven kad scenarij ne prođe.
+
+on:
+  workflow_dispatch:
+  schedule:
+    # svakog četvrtka: model nestane ili se promijeni na HuggingFaceu / GitHubu bez ijednog našeg commita (17. 12. 2026.)
+    - cron: "37 5 * * 4"
+  pull_request:
+    paths:
+      - .github/workflows/prvo_pokretanje.yml
+      - tests/prvo_pokretanje.py
+      - shofe-montaza/scripts/skidanje.py
+      - shofe-montaza/scripts/modeli.py
+
+concurrency:
+  group: prvo-pokretanje-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  zvuk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v5
+        with:
+          path: fleurs_izvor
+          key: fleurs-hr_hr-test-v1
+      - uses: actions/cache@v5
+        with:
+          path: demand_izvor
+          key: demand-tcar-16k-v1
+      - run: sudo apt-get update || true; sudo apt-get install -y ffmpeg
+      - run: python -m pip install numpy
+      - name: Epizoda u autu (7 min govora, diktafon 10 dB, kamere 0 dB)
+        run: >
+          python tests/make_epizoda_dugo.py zvuk ep --minuta 7 --govor fleurs --izvor fleurs_izvor
+          --auto 0 --diktafon-buka 10 --buka demand --buka-izvor demand_izvor
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prvo-zvuk
+          path: |
+            ep/referenca.json
+            ep/snimke/ZOOM0001.WAV
+            ep/_auto
+          retention-days: 3
+
+  windows:
+    needs: zvuk
+    strategy:
+      fail-fast: false
+      matrix:
+        scenarij: [reel, epizoda, prekid]
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: ffmpeg (Gyan build, kao winget Gyan.FFmpeg)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "ffmpeg"
+          gh release download --repo GyanD/codexffmpeg --pattern "*-essentials_build.zip" --dir $dir
+          $zip = Get-ChildItem $dir -Filter "*-essentials_build.zip" | Select-Object -First 1
+          Expand-Archive $zip.FullName -DestinationPath $dir
+          $bin = Get-ChildItem $dir -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1
+          Add-Content $env:GITHUB_PATH $bin.DirectoryName
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # psutil: promet s mreže; numpy i opencv: snimke kamera (make_epizoda_dugo) — nisu dio proizvoda
+      - run: python -m pip install psutil numpy opencv-python-headless
+      - uses: actions/download-artifact@v4
+        with:
+          name: prvo-zvuk
+          path: ep
+      - name: Snimke
+        env:
+          PYTHONUTF8: "1"
+        shell: bash
+        run: |
+          if [ "${{ matrix.scenarij }}" = epizoda ]; then
+            python tests/make_epizoda_dugo.py kamere ep
+          else
+            python tests/prvo_pokretanje.py snimke ep "Moji reelovi"
+          fi
+      - name: Prvi video (${{ matrix.scenarij }})
+        shell: bash
+        run: >
+          python tests/prvo_pokretanje.py pokreni ${{ matrix.scenarij }}
+          --bat shofe-montaza/INSTALIRAJ.bat
+          --snimke "${{ matrix.scenarij == 'epizoda' && 'ep/snimke' || 'Moji reelovi' }}"
+          --izlaz "prvo-${{ matrix.scenarij }}.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prvo-${{ matrix.scenarij }}
+          path: prvo-${{ matrix.scenarij }}.json
+          if-no-files-found: warn
+
+  sazetak:
+    needs: windows
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: prvo-*
+          path: rezultati
+          merge-multiple: true
+      - name: Tablica
+        run: |
+          set -o pipefail
+          mkdir -p json && cp rezultati/prvo-*.json json/
+          python tests/prvo_pokretanje.py sazetak json --trazi-sve | tee -a "$GITHUB_STEP_SUMMARY"

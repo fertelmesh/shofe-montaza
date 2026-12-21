@@ -371,10 +371,10 @@ def analiziraj(samples, trajanje, threads=2):
         at = nastupi.tagger(model, threads=threads)
         P = vjerojatnosti(samples, at)
         z = nadji(P, trajanje)
-    except SystemExit as e:  # die() iz ensure_model (nema interneta): karta vrijedi i bez smijeha
-        return None, f"nije mjereno ({e})", time.perf_counter() - t
+    except SystemExit:  # die() iz ensure_model (nema interneta): karta vrijedi i bez smijeha
+        return None, "model nije skinut (nema interneta?); karta vrijedi i bez toga, poslije ponovi analyze.py", time.perf_counter() - t
     except Exception as e:  # noqa: BLE001
-        return None, f"nije mjereno ({type(e).__name__}: {e})", time.perf_counter() - t
+        return None, f"greška ({type(e).__name__}: {e})", time.perf_counter() - t
     return z, "", time.perf_counter() - t
 
 

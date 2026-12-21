@@ -6,6 +6,9 @@
   python doctor.py --verzija  samo ispiši verziju Shofea
   python doctor.py --brzina [snimka ili projekt] [--model small] [--uzorak 120]
                               izmjeri koliko brzo ovo računalo radi kartu videa i procijeni epizodu od 60 min
+  python doctor.py --preuzmi sve
+                              skini unaprijed sve modele koje prvi reel i prva epizoda inače skinu sami (~4,4 GB;
+                              --preuzmi reel: samo za reel, ~1,7 GB); prekinuto se nastavlja istom naredbom
   python doctor.py --preuzmi poluglas
                               skini veliki model poluglasa (w2v-BERT, ~815 MB, jednom) — „eee” u reelu točnije
   python doctor.py --preuzmi canary
@@ -22,11 +25,14 @@ import python_izbor
 from common import FONTS_DIR, REQUIREMENTS, SKILL_DIR, STYLES_DIR, find_tool, ffmpeg_major, version
 
 OK, BAD = "[OK]", "[!!]"
-PREUZIMANJA = ("poluglas", "canary")
+PREUZIMANJA = ("sve", "reel", "poluglas", "canary")
 
 
 def preuzmi(sto, ispis=print):
-    """Modeli koji se ne skidaju sami (veliki, po želji). → 0 / 1 (izlazni kod)."""
+    """Modeli koji se ne skidaju sami (veliki, po želji) ili svi obični unaprijed. → 0 / 1 (izlazni kod)."""
+    if sto in ("sve", "reel"):
+        import modeli
+        return modeli.preuzmi(samo_reel=sto == "reel", ispis=ispis)
     if sto == "poluglas":
         import poluglas_bert
         try:
@@ -141,7 +147,7 @@ def main():
                     help="izmjeri brzinu karte videa na uzorku govora (snimka/projekt; zadano: zapamćeni projekt)")
     ap.add_argument("--model", default="large-v3-turbo", help="model za --brzina (zadano large-v3-turbo)")
     ap.add_argument("--uzorak", type=float, default=None, help="duljina uzorka za --brzina u sekundama (zadano 120)")
-    ap.add_argument("--preuzmi", choices=PREUZIMANJA, help="skini model koji se ne skida sam (poluglas: ~815 MB, canary: ~1,4 GB)")
+    ap.add_argument("--preuzmi", choices=PREUZIMANJA, help="sve / reel: modeli za prvi video unaprijed; poluglas (~815 MB), canary (~1,4 GB): po želji")
     a = ap.parse_args()
 
     print(f"Shofe {version()}")
@@ -177,6 +183,9 @@ def main():
     print(f"{OK if g_ok else '[--]'} grafika: {g_msg}" + ("" if g_ok else " — montaža radi i bez toga"))
     pk_ok, pk_msg = check_onnx_asr()
     print(f"{OK if pk_ok else '[--]'} parakeet: {pk_msg}")
+    # M25.3: koliko će prvi video još skidati (modeli se skinu sami)
+    m_ok, m_msg = stanje_modula("modeli")
+    print(f"{OK if m_ok else '[--]'} modeli: {m_msg}")
     # model za izdvajanje osobe (tekst iza osobe): skine se sam pri prvom efektu
     o_ok, o_msg = stanje_modula("osoba")
     print(f"{OK if o_ok else '[--]'} osoba: {o_msg}")
