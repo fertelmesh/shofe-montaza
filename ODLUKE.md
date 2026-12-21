@@ -2,6 +2,27 @@
 
 Svaka značajna odluka: datum, odluka, zašto, alternative, izvori. Najnovije na vrhu.
 
+## 2026-12-21 — M25.2: Shofe sam bira podržani Python (3.11–3.14), zapiše ga u `python.txt`, a skripte pokrenute drugim Pythonom same se prebace na njega (0.99.80)
+- **Odluka:** `install.ps1` traži redom: (1) Python zapisan pri prošloj instalaciji (u njemu su paketi), (2) `python` ako je podržan, (3) `py -3.14 … -3.11` i uobičajene mape, (4) `pymanager install -y 3.14` kad postoji Python install manager, (5) winget `Python.Python.3.14`; ako ništa ne uspije, crvena poruka s vezom i `exit 1` (bez pipa). Uvjet: verzija s popisa i 64-bitni. Izabrani Python zapiše `python_izbor.py --zapisi` u `<skill>/python.txt`.
+- **Razlika od plana M25.1:** podržani `python` ide **prije** `py -3.14`: naredbe `python …` tada rade bez prebacivanja, a postojeća instalacija (npr. 3.12 s paketima) ne skida sve ponovno.
+- **Zašto prebacivanje u kodu, a ne samo uputa Claudeu:** uz 3.15 na PATH-u `python render.py` pao bi na `import numpy` svaki put kad Claude zaboravi put. `import python_izbor` stoji prije numpyja u svakoj skripti; bez `python.txt` (repozitorij, CI, Mac / Linux) ne radi ništa. SKILL.md svejedno kaže da se koristi put iz `python.txt`.
+- **doctor.py:** nepodržani Python je `[!!]` samo kad paketi stvarno ne rade; bez numpyja redak „provjera čeka Python pakete”, ne traceback; `--popravi` na nepodržanom Pythonu na Windowsu pokrene `install.ps1` instalirane kopije umjesto pipa koji ne može uspjeti. `INSTALIRAJ.bat` vraća izlazni kod. Kad pip padne, poruka kaže provjeriti internet i poslati sliku prozora, ne vrti „još jednom”. PATH se nakon wingeta osvježi u istom prozoru.
+- **Mjerenje (`instalacija.yml`, run 50700232281, windows-latest; osam scenarija, novi je „nema Pythona”; doctor i transkripcija idu naredbom `python …` kao Claude): svih 8 radi, prije 4 od 7.**
+
+| Python kod Marka | `python` na PATH-u | Shofe uzeo | dvoklik → zeleno | whisper tiny / Parakeet |
+|---|---|---|---|---|
+| 3.11 / 3.12 / 3.13 / 3.14 | isti | isti (3.11.9 / 3.12.10 / 3.13.17 / 3.14.11) | 87 / 97 / 99 / 92 s | 19–21 / 15 riječi |
+| 3.15 | 3.15.3 | 3.14.11 (winget, uz 3.15) | 157 s | 21 / 15 |
+| 3.15 uz 3.12 | 3.15.3 | 3.12.10 (`py -3.12`, već tu) | 83 s | 19 / 15 |
+| Python install manager | 3.15.3 | 3.14.11 (`pymanager install 3.14`) | 111 s | 19 / 15 |
+| nema Pythona | — | 3.14.11 (winget) | 148 s | 21 / 15 |
+
+- **CI:** posao `sazetak` sad je crven kad ijedan scenarij ne radi, a tjedno pokretanje ispiše `::notice::` kad pip za 3.15 nađe sve pakete (tada 3.15 u `PODRZANI` i `$podrzani`). onnxruntime 1.32 i dalje nema kotač za 3.15 (provjereno 21. 12.).
+- **Ograničenje:** runner je Windows Server 2025 s wingetom, ffmpegom i Nodeom postavljenima prije; Windows 10 / 11 kućno izdanje i winget za ffmpeg / Node nisu mjereni. Grana kad ni `pymanager` ni winget ne uspiju pokrivena je samo čitanjem koda.
+- **Alternative:** vlastiti venv u mapi skilla (čisto odvojeno, ali postojeće instalacije bi sve skidale ponovno, a i dalje treba podržani Python); `uv` kao upravitelj Pythona (MIT / Apache-2.0, ali nova binarna ovisnost za isto što rade `pymanager` i winget); omotač `shofe.cmd` (svaka naredba u SKILL.md drukčija, a Claude u Git Bashu teže poziva .cmd).
+- Bez novih ovisnosti.
+- Izvori: https://docs.python.org/3/using/windows.html (`pymanager` za skripte jer `py` zna biti zauzet starim pokretačem; `py -3.14` ne instalira verziju koja nedostaje kad već postoji neki Python), https://github.com/python/pymanager/issues/227 , https://winstall.app/apps/Python.Python.3.14 .
+
 ## 2026-12-20 — M25.1: prva instalacija na Windowsu po verziji Pythona — 3.11–3.14 rade od dvoklika do transkripcije, svaki put do Pythona 3.15 ne instalira ni jedan paket (samo onnxruntime nema kotač)
 - **Mjerenje (`instalacija.yml` + `tests/instalacija_windows.ps1`, run 50688357162, windows-latest = Windows Server 2025):** Python runnera sakriven (mapa u toolcacheu + registar `Software\Python`), Python scenarija s python.org (stari puni instalater samo za korisnika s „Add to PATH”, ili Python install manager 26.5 MSIX), PATH kao u novom prozoru → `INSTALIRAJ.bat` s praznim ulazom (install.ps1 u Windows PowerShellu 5.1) → `doctor.py` i dimni test (whisper tiny, Parakeet fp32) **iz instalirane kopije** `%USERPROFILE%\.claude\skills\shofe-montaza` → `pip install --dry-run` po paketu. ffmpeg i Node postavljeni prije (kod Marka winget). Tablica: `python tests/instalacija.py tablica tests/fixtures/instalacija_m25_1/rezultat.json`.
 

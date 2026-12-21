@@ -102,7 +102,7 @@ if (-not (Test-Cmd "ffmpeg")) {
 
 # 4) Python paketi (transkripcija itd.) iz requirements.txt
 Write-Host "[4/5] Instaliram Python pakete (lokalna transkripcija)..."
-& $py @pyArg -m pip install --upgrade --quiet --disable-pip-version-check -r (Join-Path $dst "requirements.txt")
+& $py @pyArg -m pip install --upgrade --quiet --disable-pip-version-check --no-warn-script-location -r (Join-Path $dst "requirements.txt")
 $pip = $LASTEXITCODE
 
 # 5) HTML grafika: Node.js LTS + HyperFrames (nije nuzno za montazu; bez toga video izade bez grafike)

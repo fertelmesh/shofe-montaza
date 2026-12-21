@@ -1,5 +1,6 @@
 """M25.2: podržani Python (python_izbor.py), doctor.py bez paketa i izbor u install.ps1."""
 import ast
+import json
 import os
 import re
 import shutil
@@ -13,7 +14,9 @@ ROOT = Path(__file__).resolve().parent.parent
 SKILL = ROOT / "shofe-montaza"
 SCRIPTS = SKILL / "scripts"
 sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(ROOT / "tests"))
 import doctor  # noqa: E402
+import instalacija as ins  # noqa: E402
 import python_izbor as pi  # noqa: E402
 
 PS1 = (SKILL / "install.ps1").read_text(encoding="utf-8-sig")
@@ -215,3 +218,47 @@ def test_python_izbor_samo_standardna_biblioteka():
     imena = {a.name.split(".")[0] for n in ast.walk(drvo) if isinstance(n, ast.Import) for a in n.names}
     imena |= {n.module.split(".")[0] for n in ast.walk(drvo) if isinstance(n, ast.ImportFrom)}
     assert imena <= set(sys.stdlib_module_names)
+
+
+# --- mjerenje na Windowsu (instalacija.yml) ------------------------------------------------------------------------
+
+def _mjerenje():
+    p = ROOT / "tests" / "fixtures" / "instalacija_m25_2" / "rezultat.json"
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def test_pravo_mjerenje_svih_osam():
+    """Run 50700232281 (windows-latest, 21. 12. 2026.): svih osam scenarija od dvoklika do transkripcije, i kad je
+    `python` na PATH-u 3.15 (doctor i dimni test idu tom naredbom → skripta se prebaci na zapisani)."""
+    rez = _mjerenje()
+    po = {r["scenarij"]: r for r in rez}
+    assert set(po) == set(ins.REDOSLIJED) and ins.ne_rade(rez) == []
+    for r in rez:
+        assert ins.korak(r, "instaliraj")["zeleno_gotovo"] and not ins.korak(r, "doctor")["traceback"]
+        assert f"Python {r['python']}" in ins.korak(r, "doctor")["python"]        # doctor radi zapisanim
+    assert {s: po[s]["python"][:4] for s in ("3.15", "3.15+3.12", "upravitelj", "nema")} == {
+        "3.15": "3.14", "3.15+3.12": "3.12", "upravitelj": "3.14", "nema": "3.14"}
+    for s in ("3.15", "3.15+3.12", "upravitelj"):
+        assert po[s]["python_pathu"].startswith("3.15.") and po[s]["python_naredba"] == "python"
+    assert "python_pathu" not in po["nema"]
+    assert ins.novi_podrzani(rez) == []
+
+
+def test_novi_podrzani_i_ne_rade():
+    rez = _mjerenje()
+    r315 = next(r for r in rez if r["scenarij"] == "3.15")
+    r315["paketi"] = {k: "da" for k in r315["paketi"]}              # onnxruntime jednom dobije kotač za 3.15
+    assert ins.novi_podrzani(rez) == ["3.15"]
+    r315["koraci"]["whisper"]["rijeci"] = 0
+    assert ins.ne_rade([r for r in rez if r["scenarij"] != "nema"]) == ["3.15", "nema"]    # i kad rezultat nedostaje
+
+
+def test_sazetak_trazi_sve(tmp_path):
+    rez = _mjerenje()
+    for i, r in enumerate(rez):
+        (tmp_path / f"{i}.json").write_text(json.dumps(r), encoding="utf-8")
+    naredba = (sys.executable, ROOT / "tests" / "instalacija.py", "sazetak", tmp_path, "--trazi-sve")
+    assert _pokreni(*naredba).returncode == 0
+    (tmp_path / "0.json").unlink()
+    r = _pokreni(*naredba)
+    assert r.returncode == 1 and "::error::prva instalacija ne radi: 3.11" in r.stdout
