@@ -257,20 +257,23 @@ def pregledaj(proj):
 
 def claude_uredi(proj, odluke=CLAUDE):
     """Korak 7 iz SKILL.md: Claudeove odluke (napisane iz transkripta, bez reference) u edit.json. Ispravak se traži po
-    tekstu, jer whisper na drugom procesoru zna čuti malo drukčije. → {"ispravljeno", "nema": [...]}"""
+    tekstu, jer whisper na drugom procesoru zna čuti malo drukčije. → {"ispravljeno": [[staro, novo]], "nema": [staro]}"""
     d = json.loads(Path(odluke).read_text(encoding="utf-8"))
     p = Path(proj) / "edit.json"
     e = json.loads(p.read_text(encoding="utf-8"))
-    n, nema = 0, []
+    uzeto, nema = [], []
     for x in d["ispravci"]:
-        pogodio = [o for o in e["odsjecci"] if x["staro"] in o["tekst"]]
-        for o in pogodio:
-            o["tekst"] = o["tekst"].replace(x["staro"], x["novo"])
-        n += bool(pogodio)
-        nema += [] if pogodio else [x["staro"]]
+        zapisi = x["staro"] if isinstance(x["staro"], list) else [x["staro"]]
+        staro = next((z for z in zapisi if any(z in o["tekst"] for o in e["odsjecci"])), None)
+        if staro is None:
+            nema.append(zapisi[0])
+            continue
+        for o in e["odsjecci"]:
+            o["tekst"] = o["tekst"].replace(staro, x["novo"])
+        uzeto.append([staro, x["novo"]])
     e["hook"], e["naglasi"] = d["hook"], d["naglasi"]
     p.write_text(json.dumps(e, ensure_ascii=False, indent=1), encoding="utf-8")
-    return {"ispravljeno": n, "nema": nema}
+    return {"ispravljeno": uzeto, "nema": nema}
 
 
 def demo(ep, proj, izlaz, claude, ispis=print):

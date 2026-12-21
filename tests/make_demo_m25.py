@@ -81,7 +81,7 @@ def podaci():
         d["reel"][ime]["ukupno"] = round(sum(d["reel"][ime].values()), 1)
     d["skinuto_gb"] = round(PP.zbroj(rez["reel"], bez=("instalacija",))[1] / 1000, 2)
     # govor koji je u snimci cijeli (zadnja rečenica reference zna biti odrezana na 60 s)
-    rec = [r for r in info["recenice"] if r[1] <= PP.REEL_S]
+    rec = [r for r in info["recenice"] if r[1] <= PP.REEL_S + 0.3]
     kraj = max(r[1] for r in rec) + 0.3
     cijeli = lambda ods: [o for o in ods if (o["od"] + o["do"]) / 2 <= kraj]  # noqa: E731
     d["prije"], d["prije_popis"] = krivih(cijeli(info["prije"]), rec)
@@ -114,12 +114,10 @@ def _rijeci(n):
     return f"{n} {M20.mnozina(n, 'kriva riječ', 'krive riječi', 'krivih riječi')}"
 
 
-def kartice(rad, d, odluke=None):
+def kartice(rad, d):
     import make_demo_m2 as M2
     import make_demo_m4 as M4
-    odluke = odluke or load(PP.CLAUDE)
     e, p, q = M2.e, d["reel"]["prvi"], d["reel"]["drugi"]
-    isp = [x for x in odluke["ispravci"] if x["staro"] not in d["claude"]["nema"]]
     k = [
         M4.kartica("M25 · PRVA INSTALACIJA", "Od jednog retka do gotovog reela", [
             "Shofe je pokrenut na <b>Windowsu koji ga nikad nije vidio</b>: bez modela i bez Shofeovih paketa.",
@@ -144,7 +142,7 @@ def kartice(rad, d, odluke=None):
         '<i class="uz"></i>' + M4.kartica("GOTOV REEL · NASTAO NA WINDOWSU", "Ovo je Shofe vratio", extra=(
             f"<div class='kut'>Titl prije Claudea: <b>{_rijeci(d['prije'])}</b>. Nakon Claudeova ispravka: "
             f"<b>{d['poslije']}</b>. Ispravio je iz smisla, bez uvida u točan tekst:</div>"
-            "<div class='isp'>" + "".join(f"<div><s>{e(x['staro'])}</s> → <b>{e(x['novo'])}</b></div>" for x in isp)
+            "<div class='isp'>" + "".join(f"<div><s>{e(a)}</s> → <b>{e(b)}</b></div>" for a, b in d["claude"]["ispravljeno"])
             + "</div>"), top=TOP),
         M4.kartica("ŠTO MI JAVI", "Tri odgovora, jedan reel iz auta", [
             "1. Je li instalacija završila <b>zeleno</b>? Ako nije, slika prozora je dovoljna.",
