@@ -3,7 +3,7 @@
   python objava.py shofe_projekt                 video koji gledaš (reel_vN), inače svi gotovi isječci
   python objava.py shofe_projekt isjecci         svi renderirani isječci (isjecci/K1_….mp4)
   python objava.py shofe_projekt K1,K3           ti isječci;  v3 = reel_v3
-  python objava.py shofe_projekt --serija "SF klima"   potpis i stalni hashtagovi serije
+  python objava.py shofe_projekt --serija "SF klima"   potpis i stalni hashtagovi serije (--bez-serije = bez)
   python objava.py shofe_projekt --mreze instagram,youtube
   python objava.py shofe_projekt --ispis         ispiši gotove tekstove
   python objava.py shofe_projekt epizoda         podcast epizoda (gledana verzija): YouTube opis s poglavljima
@@ -12,6 +12,7 @@
   python objava.py serija                        popis serija (Markove stalne postavke)
   python objava.py serija "SF klima" --hashtagovi "#sfklima,#kutina" --potpis "SF klima Kutina · 091 …"
         [--mreza youtube] [--napomena "ton, publika, poziv na akciju"] [--brisi]
+  python objava.py serija "SF klima" --bez-potpisa [--mreza youtube]   makni potpis (prazan "" PowerShell 5.1 izgubi)
 
 Tekstove piše Claude u objava.json (polja `opis`, `hashtagovi`, za YouTube i `naslov`); ovaj alat
 napravi objava.json s kontekstom (govor iz SRT-a, hook, naslov isječka), provjeri pravila mreža
@@ -909,15 +910,28 @@ def main():
     ap.add_argument("projekt", help="mapa projekta, ili 'serija' za stalne postavke serija")
     ap.add_argument("cilj", nargs="?", default="",
                     help="isjecci | K1,K3 | reel | v3 | epizoda (projekt); ime serije (serija)")
-    ap.add_argument("--serija", help="projekt: serija čiji se potpis i stalni hashtagovi dodaju (\"\" = bez)")
+    # M27.1: prazan argument ("") Windows PowerShell 5.1 izgubi, pa `--serija` bez vrijednosti = bez serije,
+    # a riječ --bez-serije / --bez-potpisa radi u svakoj ljusci
+    ap.add_argument("--serija", nargs="?", const="",
+                    help="projekt: serija čiji se potpis i stalni hashtagovi dodaju (--bez-serije = bez)")
+    ap.add_argument("--bez-serije", action="store_true", help="projekt: video bez serije (bez potpisa i hashtagova)")
     ap.add_argument("--mreze", help="projekt: npr. instagram,tiktok,youtube,podcast (zadano: po vrsti videa)")
     ap.add_argument("--ispis", action="store_true", help="projekt: ispiši gotove tekstove")
-    ap.add_argument("--hashtagovi", help="serija: stalni hashtagovi (najviše 3), npr. \"#sfklima,#kutina\"")
-    ap.add_argument("--potpis", help="serija: redak na kraju opisa (\\n = novi red, \"\" = makni)")
+    ap.add_argument("--hashtagovi", nargs="?", const="", help="serija: stalni hashtagovi (najviše 3), npr. \"#sfklima,#kutina\"")
+    ap.add_argument("--potpis", nargs="?", const="", help="serija: redak na kraju opisa (\\n = novi red)")
+    ap.add_argument("--bez-potpisa", action="store_true", help="serija: makni potpis (uz --mreza samo za tu mrežu)")
     ap.add_argument("--mreza", help="serija: potpis samo za ovu mrežu (instagram, tiktok, youtube, podcast)")
-    ap.add_argument("--napomena", help="serija: ton, publika, poziv na akciju — Claude to čita prije pisanja")
+    ap.add_argument("--napomena", nargs="?", const="", help="serija: ton, publika, poziv na akciju — Claude to čita prije pisanja")
     ap.add_argument("--brisi", action="store_true", help="serija: obriši seriju")
     a = ap.parse_args()
+    if a.bez_serije:
+        if a.serija:
+            die("ili --serija IME ili --bez-serije")
+        a.serija = ""
+    if a.bez_potpisa:
+        if a.potpis:
+            die("ili --potpis \"…\" ili --bez-potpisa")
+        a.potpis = ""
     try:
         if fold(a.projekt) in ("serija", "serije") and not Path(a.projekt).is_dir():
             a.ime = a.cilj

@@ -120,9 +120,12 @@ def test_efekti_dodaj_predlozak(projekt):
     assert r.returncode != 0 and "idu uz grafika" in r.stderr
     run("efekti.py", projekt, "dodaj", "brojac", "1-3", "--varijable",
         '{"broj": "1.200", "jedinica": "eura", "polozaj": "gore"}')
-    run("efekti.py", projekt, "dodaj", "grafika", "3.5-5", "--predlozak", "Prije/poslije", "--varijable",
-        '{"prije": "180 €", "poslije": "65 €"}')
-    run("efekti.py", projekt, "dodaj", "mobitel", "5.5-7", "--varijable", '{"naslov": "Ovako"}')
+    # M27.1: ono što od '{"prije": "180 €", "poslije": "65 €"}' preda Windows PowerShell 5.1 (bez navodnika,
+    # raspolovljeno na razmaku iz vrijednosti) i oblik --var koji je isti u svakoj ljusci
+    r = run("efekti.py", projekt, "dodaj", "grafika", "3.5-5", "--predlozak", "Prije/poslije", "--varijable",
+            "{prije: 180", "€, poslije: 65", "€}")
+    assert "bez navodnika" in r.stdout and '--var "prije=180 €" --var "poslije=65 €"' in r.stdout
+    run("efekti.py", projekt, "dodaj", "mobitel", "5.5-7", "--var", "naslov=Ovako")
     run("efekti.py", projekt, "dodaj", "kartica", "1-2.5", "--varijable", '{"naslov": "Čćšžđ"}', "--bez-lica")
     g = [e for e in efekti_json(projekt) if e["tip"] == "grafika"]
     assert [x["parametri"]["predlozak"] for x in g] == ["brojac", "kartica", "prije_poslije", "mobitel"]
@@ -139,7 +142,7 @@ def test_grafika_py_predlosci_ispis():
     out = run("grafika.py", "predlosci").stdout
     for k in SVI:
         assert f"\n  {k}" in out
-    assert "polozaj" in out and "primjer: --varijable" in out
+    assert "polozaj" in out and "primjer: --var " in out and "--varijable" not in out.split("Svi:")[0]
 
 
 # ---------------------------------------------------------------- pravi HyperFrames

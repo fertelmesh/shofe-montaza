@@ -39,7 +39,7 @@ Change `edit.json`, then run `render.py` again. Only rerun `prepare.py` + `trans
 | traka napretka | `traka_napretka`: true |
 | dodaj efekte, dinamičnije, više/manje efekata, efekti po tekstu | `efekti.py predlozi [--gustoca …]`, review, `predlozi primijeni` (`upute/efekti.md`) |
 | zumiraj na 0:12, zamrzni kadar, filmski efekt, makni efekt | `efekti.py` (`upute/efekti.md`), never by hand |
-| kartica / natpis / brojka / popis / graf / prije-poslije / komentar / citat / mobitel / „zaprati" na 0:12, grafika | template: `efekti.py dodaj brojac 0:12-0:15 --varijable '{…}'` (`grafika.py predlosci`); otherwise your HTML with `--html` (`upute/grafika.md`, "HTML graphics") |
+| kartica / natpis / brojka / popis / graf / prije-poslije / komentar / citat / mobitel / „zaprati" na 0:12, grafika | template: `efekti.py dodaj brojac 0:12-0:15 --var broj=350 --var jedinica=eura` (`grafika.py predlosci`); otherwise your HTML with `--html` (`upute/grafika.md`, "HTML graphics") |
 | tekst iza mene / iza glave, naslov iza osobe | `efekti.py dodaj iza 0:01-0:04 --tekst "RIJEČ"` (`upute/osoba.md`, "Text behind the person") |
 | zamuti pozadinu, druga pozadina, stavi me na sliku/video/boju, makni sobu iza mene | `efekti.py dodaj pozadina 0:00-0:08 [--zamuti 0.5 \| --boja #… \| --slika … \| --video …]` (`upute/osoba.md`, "New background") |
 | kartica / rečenica iza mene | template + `--iza` (`upute/osoba.md`, "Templates behind the person") |

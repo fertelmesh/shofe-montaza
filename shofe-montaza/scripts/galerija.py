@@ -221,7 +221,8 @@ def naredba(vrsta, ime):
     import grafika
     if vrsta == "grafika":
         prim = grafika.predlosci()[ime].get("primjer") or {}
-        return f"dodaj {ime} 0:12-0:15 --varijable '{json.dumps(prim, ensure_ascii=False)}'"
+        import ljuska
+        return f"dodaj {ime} 0:12-0:15 {ljuska.var_argumenti(prim)}"
     if skupina(vrsta) == "prijelaz":
         return f"dodaj {vrsta} R1   (rezovi: efekti.py projekt rezovi)"
     if vrsta == "zamrzni":

@@ -5,13 +5,13 @@
   python grafika.py proba [mapa]    probni render jedne kartice (2 s) → grafika_proba.mp4
   python grafika.py predlosci       10 gotovih predložaka (kartica, recenica, brojac, graf, popis, prije_poslije,
                                     komentar, mobitel, citat, poziv) s varijablama
-  python grafika.py pokazi brojac [mapa] [--varijable JSON] [--velicina 1080x1920] [--trajanje 3]
+  python grafika.py pokazi brojac [mapa] [--var broj=350 …] [--velicina 1080x1920] [--trajanje 3]
                                     predložak na probnoj podlozi → predlozak_brojac.png (4 trenutka)
 
 U edit.json je grafika efekt kao i ostali (efekti.py dodaj grafika 0:12-0:15 --html kartica.html):
   {"tip": "grafika", "od", "do", "parametri": {"html": "grafika/kartica.html" ili "<div>…</div>",
    "varijable": {"naslov": "200 eura"}, "pozadina": false}}
-ili gotov predložak (efekti.py dodaj brojac 0:12-0:15 --varijable '{"broj": "350", "jedinica": "eura"}'):
+ili gotov predložak (efekti.py dodaj brojac 0:12-0:15 --var broj=350 --var jedinica=eura):
   {"tip": "grafika", "parametri": {"predlozak": "brojac", "varijable": {…}, "lice": {x, y, h}}}
 Predlošci su u <skill>/predlosci/ (_osnova.html = zajednički CSS/JS, predlosci.json = varijable); boja dolazi
 iz stila (boja_isticanja), položaj bira mjesto bez lica unutar sigurnih zona reela.
@@ -921,16 +921,17 @@ def cmd_proba(mapa):
 
 
 def cmd_predlosci():
-    print("Gotovi predlošci HTML grafike (efekti.py projekt dodaj IME 0:12-0:15 --varijable '{…}'):")
+    import ljuska
+    print("Gotovi predlošci HTML grafike (efekti.py projekt dodaj IME 0:12-0:15 --var kljuc=vrijednost …):")
     for k, m in predlosci().items():
         tr = m.get("trajanje") or []
         print(f"\n  {k:<14} {m['opis']}" + (f"  [{tr[0]:g}–{tr[1]:g} s]" if len(tr) == 2 else "")
               + ("  (s pozadinom)" if m.get("pozadina") else ""))
         for n, v in m["varijable"].items():
             print(f"      {n + (' *' if v.get('obavezno') else ''):<16} {v.get('opis', '')}")
-        print(f"      primjer: --varijable '{json.dumps(m.get('primjer', {}), ensure_ascii=False)}'")
+        print(f"      primjer: {ljuska.var_argumenti(m.get('primjer', {}))}")
     print("\n  Svi: polozaj (gore | sredina | dolje | auto = mjesto bez lica), boja (#RRGGBB, zadano iz stila). "
-          "* = obavezno.")
+          "* = obavezno. Popis: \"stavke=a|b|c\"; stupci grafa: \"stupci=Stara:1200|Nova:350\".")
 
 
 LICE_PROBE = {"x": 0.5, "y": 0.34, "h": 0.15}
@@ -953,17 +954,19 @@ def _podloga(dst, W, H, lice=LICE_PROBE):
     im.save(dst)
 
 
-def cmd_pokazi(ime, mapa, varijable, velicina, trajanje, fps=30):
+def cmd_pokazi(ime, mapa, varijable, velicina, trajanje, fps=30, var=None):
     k = ime_predloska(ime)
     if not k:
         raise Greska(f"nema predloška '{ime}' (postoje: {', '.join(predlosci())})")
     meta = predlosci()[k]
-    var = dict(meta.get("primjer") or {})
-    if varijable:
-        try:
-            var.update(json.loads(varijable))
-        except ValueError as ex:
-            raise Greska(f"--varijable nije JSON ({ex})")
+    import ljuska
+    try:
+        dod, napomena = ljuska.varijable(varijable or None, var)
+    except ValueError as ex:
+        raise Greska(str(ex))
+    if napomena:
+        print(napomena)
+    var = dict(meta.get("primjer") or {}, **dod)
     var, gr = provjeri_varijable(k, var)
     if gr:
         raise Greska("; ".join(gr))
@@ -1018,10 +1021,12 @@ def main():
     ap.add_argument("naredba", help="instaliraj | provjera | proba | predlosci | pokazi")
     ap.add_argument("mapa", nargs="?", help="proba: mapa; pokazi: ime predloška")
     ap.add_argument("mapa2", nargs="?", help="pokazi: mapa za sliku")
-    ap.add_argument("--varijable", default=None)
+    ap.add_argument("--var", action="append", default=None, metavar="KLJUC=VRIJEDNOST")
+    ap.add_argument("--varijable", default=None, help="stari oblik (JSON); u PowerShellu 5.1 bolje --var")
     ap.add_argument("--velicina", default="1080x1920")
     ap.add_argument("--trajanje", type=float, default=3.0)
-    a = ap.parse_args()
+    import ljuska
+    a = ap.parse_args(ljuska.spoji_raspolovljeno(sys.argv[1:]))
     try:
         if a.naredba == "predlosci":
             cmd_predlosci()
@@ -1030,7 +1035,7 @@ def main():
                 die("koji predložak? (python grafika.py predlosci)")
             if not stanje()[0]:
                 die(stanje()[1])
-            cmd_pokazi(a.mapa, a.mapa2, a.varijable, a.velicina, a.trajanje)
+            cmd_pokazi(a.mapa, a.mapa2, a.varijable, a.velicina, a.trajanje, var=a.var)
         elif a.naredba == "instaliraj":
             print(instaliraj())
         elif a.naredba == "provjera":

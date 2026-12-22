@@ -3289,3 +3289,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - Proizvod nije mijenjan (0.99.89). Testovi: `tests/test_plan_m27.py` (4; dio uživo samo na Windowsu u CI-ju). Lokalno 3 zelena, 1 preskočen; cijeli paket: CI Linux + Windows u PR-u.
 - Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
 - PR #334. Sljedeće: M27.1.
+
+## 2026-12-22 00:10 — M27.1a Podaci grafike i „bez potpisa” isti u bashu i PowerShellu na Windowsu (0.99.90)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #334 prethodnog kruga već spojen; nema otvorenog PR-a agenta (#36 je Markov). Issues #7–#327 bez Markova odgovora.
+- M27.1 podijeljen: **a** (podaci grafike, prazan argument) ovaj krug, **b** (hrvatski navodnici u tekstu, ljuska u doctoru, ishod u `powershell.yml`) sljedeći.
+- **Proizvod 0.99.90:** grafika dobiva podatke kao `--var broj=350 --var "opis=uštede godišnje"` (popis `"stavke=a|b|c"`) — bez navodnika unutar argumenta, pa isto stigne iz basha i iz PowerShella 5.1 i 7. Stari `--varijable '{…}'` i dalje radi, i kad ga PowerShell 5.1 preda bez navodnika i raspolovljen: Shofe ga spoji, pročita i ispiše oblik `--var` (novi `scripts/ljuska.py`). `objava.py --bez-potpisa` / `--bez-serije`; `--potpis` / `--serija` bez vrijednosti (što 5.1 ostavi od `""`) znače isto. Upute (`grafika`, `osoba`, `izmjene`, `objava`), `grafika.py predlosci`, galerija i greške nude samo novi oblik. README, ODLUKE.md.
+- Testovi: `tests/test_ljuska_m27_1a.py` (24; oblici iz 5.1 prepisani iz mjerenja M26.4, uživo na Windowsu u CI-ju), `test_plan_m27.py` (upute više nemaju JSON u navodnicima), dopunjeni `test_predlosci_grafika.py` (raspolovljen oblik iz 5.1 kroz pravi `efekti.py`) i `test_grafika.py`. Lokalno 103 zelena, 9 preskočenih (grafika, objava, efekti, galerija, upute) i 156 zelenih, 1 preskočen (naredbe, upute, instalacija); cijeli paket: CI Linux + Windows u PR-u.
+- Nije provjereno: pravi Claude Code u PowerShellu 5.1 (to je M27.2).
+- Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
+- PR #335. Sljedeće: M27.1b.

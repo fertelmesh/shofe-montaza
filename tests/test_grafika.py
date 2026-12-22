@@ -269,7 +269,7 @@ def test_efekti_dodaj_grafiku(projekt):
     r = run("efekti.py", projekt, "dodaj", "grafika", "1-3", "--html", "grafika/nema.html", ok=False)
     assert r.returncode != 0 and "ne postoji" in r.stderr
     r = run("efekti.py", projekt, "dodaj", "grafika", "1-3", "--html", "grafika/kartica.html", "--varijable",
-            "{broj: 2}", ok=False)
+            '{"broj": 2', ok=False)   # {broj: 2} je oblik iz PowerShella 5.1 i od M27.1 se prima
     assert r.returncode != 0 and "JSON" in r.stderr
     r = run("efekti.py", projekt, "dodaj", "trzaj", "1-2", "--html", "x.html", ok=False)
     assert r.returncode != 0 and "grafika" in r.stderr

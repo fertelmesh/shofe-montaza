@@ -83,6 +83,11 @@ DODATNO = [
     ("upute/naredbe.md", 'uredi.py shofe_projekt trazi "Marko\'s reel"'),
     ("upute/uvoz.md", 'prepare.py "C:/Users/Marko/Videos/Reel (1)/klip 1.mp4" --out "C:/Users/Marko/Videos/Reel (1)/shofe_projekt"'),
     ("upute/grafika.md", 'efekti.py projekt dodaj brojac 0:12-0:15 --na "350 eura"'),
+    # M27.1a: oblici koji zamjenjuju JSON i prazan argument
+    ("upute/grafika.md", 'efekti.py projekt dodaj popis 0:12-0:15 --var "stavke=Filtere|Vanjsku jedinicu" --var boja=#FF7A00'),
+    ("upute/grafika.md", 'efekti.py projekt dodaj brojac 0:12-0:15 --var "predznak=−" --var "opis=Klima troši 15 % manje, zimi"'),
+    ("upute/objava.md", 'objava.py serija "SF klima" --bez-potpisa'),
+    ("upute/objava.md", 'objava.py shofe_projekt --bez-serije'),
 ]
 
 

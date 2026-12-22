@@ -53,10 +53,11 @@ def test_zapis_mjerenja():
     assert "'{broj: 350, jedinica: eura, opis: uštede', 'godišnje}'" in t
 
 
-def test_upute_jos_imaju_json_u_navodnicima():
-    """Dok M27.1 ne promijeni upute i efekti.py: isti oblik koji PowerShell 5.1 kvari i dalje stoji u uputama."""
-    ns = [n for n in pp.naredbe() if any('"' in a for a in n["posix"]) and "--varijable" in n["posix"]]
-    assert len(ns) >= 3
+def test_upute_vise_nemaju_json_u_navodnicima():
+    """M27.1a: oblik koji PowerShell 5.1 kvari više ne stoji u uputama (sad `--var kljuc=vrijednost`)."""
+    ns = [n for n in pp.naredbe() if any('"' in a for a in n["posix"]) or "--varijable" in n["posix"]]
+    assert ns == [], [n["naredba"] for n in ns]
+    assert sum("--var" in n["posix"] for n in pp.naredbe()) >= 4
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="PowerShell 5.1 postoji samo na Windowsu")
