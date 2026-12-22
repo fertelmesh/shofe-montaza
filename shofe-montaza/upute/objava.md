@@ -26,8 +26,8 @@ In this file: Texts for posting · Thumbnails
 4. If the video is re-rendered with different speech, the next run warns that the texts may mention something that is gone: reread them.
 
 **Series** (the user's fixed signature, hashtags and tone, kept across projects in `%LOCALAPPDATA%/Shofe/objava_serije.json`): "uvijek dodaj #sfklima i #kutina", "na kraju SF klima napiši …", "za Sunčani4M piši opuštenije":
-- `objava.py serija "SF klima" --hashtagovi "#sfklima,#kutina" --potpis "SF klima Kutina · montaža i servis klima" [--mreza youtube] --napomena "tone, audience, usual call to action"` (at most 3 fixed hashtags; `--mreza` = signature only for that network, e.g. a link on YouTube; `\n` = new line; `--potpis ""` removes it). `objava.py serija` lists them, `--brisi` deletes one.
-- In a project: `objava.py shofe_projekt --serija "SF klima"` (remembered in `objava.json`; `--serija ""` = none). Pick the series from the video's content (SF klima savjeti, Sunčani put, Sunčano AJMO!, Sunčani4M) and ask once if unsure; when none exists yet, ask the user for the signature and fixed hashtags before creating it. Read the series' `napomena` before writing.
+- `objava.py serija "SF klima" --hashtagovi "#sfklima,#kutina" --potpis "SF klima Kutina · montaža i servis klima" [--mreza youtube] --napomena "tone, audience, usual call to action"` (at most 3 fixed hashtags; `--mreza` = signature only for that network, e.g. a link on YouTube; `\n` = new line; `--bez-potpisa` removes it). `objava.py serija` lists them, `--brisi` deletes one.
+- In a project: `objava.py shofe_projekt --serija "SF klima"` (remembered in `objava.json`; `--bez-serije` = none; not `""`, an empty argument is lost in Windows PowerShell 5.1). Pick the series from the video's content (SF klima savjeti, Sunčani put, Sunčano AJMO!, Sunčani4M) and ask once if unsure; when none exists yet, ask the user for the signature and fixed hashtags before creating it. Read the series' `napomena` before writing.
 
 ## Thumbnails (`naslovna.py`)
 

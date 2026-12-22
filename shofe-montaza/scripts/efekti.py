@@ -17,16 +17,16 @@ prijelazi.py) — upisuju se u edit.json `efekti`, render.py ih slaže ffmpegom 
   python efekti.py projekt zvuk E2 fijuk | ne | auto            drugi zvuk uz efekt E2 / bez zvuka / zadani
   python efekti.py projekt predlozi [--gustoca malo|puno]        Shofe predloži efekte po tekstu (predlozi.py)
   python efekti.py projekt predlozi primijeni [P1,P3]            upiše pregledane prijedloge u edit.json
-  python efekti.py projekt dodaj grafika 0:12-0:15 --html grafika/kartica.html [--varijable '{"broj": "200"}']
+  python efekti.py projekt dodaj grafika 0:12-0:15 --html grafika/kartica.html [--var broj=200]
   python efekti.py projekt dodaj grafika 0:20-0:24 --html mobitel.html --pozadina   HTML dobije taj dio videa
-  python efekti.py projekt dodaj brojac 0:12-0:15 --varijable '{"broj": "350", "jedinica": "eura"}'
+  python efekti.py projekt dodaj brojac 0:12-0:15 --var broj=350 --var jedinica=eura
                                     gotov predložak (kartica, recenica, brojac, graf, popis, prije_poslije, komentar,
                                     mobitel, citat, poziv; popis: python grafika.py predlosci)
   python efekti.py projekt dodaj iza 0:03-0:06 --tekst "SUNČANO" [--boja #FFC21A] [--polozaj auto|gore|sredina|dolje]
                                     veliki tekst iza osobe (osoba ispred slova; maska osobe: osoba.py, MODNet)
   python efekti.py projekt dodaj pozadina 0:00-0:08 [--zamuti 0.5 | --boja #1E3A5F | --slika ured.jpg | --video more.mp4]
                                     nova pozadina iza osobe (zadano zamućena; slika/video pokriju kadar, video u krug)
-  python efekti.py projekt dodaj kartica 0:03-0:06 --varijable '{…}' --iza   HTML predložak iza osobe
+  python efekti.py projekt dodaj kartica 0:03-0:06 --var "naslov=…" --iza   HTML predložak iza osobe
   python efekti.py projekt dodaj klon 0:05-0:09 [--iz 0:20] [--strana lijevo|desno] [--velicina 0.85] [--zrcalo]
                                     [--zamrzni]   ista osoba dvaput u kadru: klon iz drugog trenutka stoji iza tebe
   python efekti.py projekt galerija [--samo prijelazi|kamera|boja|zvuk|grafika|trzaj,iris] [--od 0:05] [--brzo]
@@ -34,6 +34,8 @@ prijelazi.py) — upisuju se u edit.json `efekti`, render.py ih slaže ffmpegom 
 
 Parametri: --zum 1.3 (koliko zumira), --jacina 0.35 (vertigo), --oznaka "tekst" (zamrzni);
 prijelazi: --trajanje 0.5, --smjer lijevo|desno|gore|dolje (brisanje, klizanje). Prijelaz ne mijenja trajanje.
+Grafika: --var kljuc=vrijednost (ponovi za svaku; popis "stavke=a|b|c"); stari --varijable JSON i dalje radi, ali
+u Windows PowerShellu 5.1 izgubi navodnike (M27.1, ljuska.py) — Shofe ga i tada pročita i javi.
 Zvuk: uz prijelaze, trzaj, pad, zamrzni, vertigo i film ide zadani zvuk (zvukovi.py), uvijek tiši od glasa;
 --zvuk IME|ne kod dodaj. Vremena se spremaju kao vremena izvornog videa (kao `izrezi`), pa efekt ostaje na istim riječima kad se
 kasnije nešto izreže. Zum ide prema licu (YuNet na prvoj sličici efekta), lice ostaje na istom mjestu u kadru.
@@ -41,6 +43,7 @@ kasnije nešto izreže. Zum ide prema licu (YuNet na prvoj sličici efekta), lic
 """
 import argparse
 import copy
+import sys
 from pathlib import Path
 
 import prijelazi
@@ -567,8 +570,9 @@ def cmd_dodaj(proj, words, edit, pj, a):
         return dodaj_prijelaz(proj, words, edit, ref, label, pj, tip, a)
     if a.trajanje is not None or a.smjer is not None:
         die("--trajanje i --smjer idu uz prijelaze (python efekti.py projekt tipovi)")
-    if tip != "grafika" and (a.html is not None or a.pozadina or a.varijable is not None or a.predlozak or a.iza):
-        die("--html, --predlozak, --pozadina, --varijable i --iza idu uz grafika")
+    if tip != "grafika" and (a.html is not None or a.pozadina or a.varijable is not None
+                             or getattr(a, "var", None) or a.predlozak or a.iza):
+        die("--html, --predlozak, --pozadina, --var, --varijable i --iza idu uz grafika")
     if tip != "iza" and (a.tekst is not None or a.polozaj is not None):
         die("--tekst i --polozaj idu uz iza (tekst iza osobe)")
     if tip not in ("iza", "pozadina") and a.boja is not None:
@@ -813,21 +817,18 @@ def klon_opis(edit, words, pj, x):
 
 
 def grafika_parametri(proj, a):
-    """--html (datoteka u projektu ili sam HTML) ili --predlozak, --varijable (JSON), --pozadina → parametri."""
-    import json
-
+    """--html (datoteka u projektu ili sam HTML) ili --predlozak, --var / --varijable, --pozadina → parametri."""
     import grafika
+    import ljuska
+    try:
+        var, napomena = ljuska.varijable(a.varijable, getattr(a, "var", None))
+    except ValueError as ex:
+        die(str(ex))
+    if napomena:
+        print(napomena)
     if a.predlozak:
         if a.html:
             die("ili --html ili predložak, ne oboje")
-        var = {}
-        if a.varijable is not None:
-            try:
-                var = json.loads(a.varijable)
-            except ValueError as ex:
-                die(f"--varijable nije JSON ({ex}); primjer: python grafika.py predlosci")
-            if not isinstance(var, dict):
-                die("--varijable mora biti JSON objekt, npr. {\"broj\": \"200\"}")
         var, gr = grafika.provjeri_varijable(a.predlozak, var)
         if gr:
             die("; ".join(gr) + f"\n(primjer: python grafika.py predlosci; slika: python grafika.py pokazi {a.predlozak})")
@@ -840,7 +841,7 @@ def grafika_parametri(proj, a):
             out["iza"] = True
         return out
     if not a.html:
-        die("koja grafika? gotov predložak (dodaj kartica|brojac|… --varijable '{…}'; python grafika.py predlosci) "
+        die("koja grafika? gotov predložak (dodaj kartica|brojac|… --var naslov=…; python grafika.py predlosci) "
             "ili vlastiti --html grafika/kartica.html (u mapi projekta) ili --html '<div>…</div>'")
     h = a.html.strip()
     if "<" not in h:
@@ -854,14 +855,8 @@ def grafika_parametri(proj, a):
         except ValueError:
             h = str(p.resolve())
     out = {"html": h}
-    if a.varijable is not None:
-        try:
-            v = json.loads(a.varijable)
-        except ValueError as ex:
-            die(f"--varijable nije JSON ({ex}); npr. --varijable '{{\"broj\": \"200\"}}'")
-        if not isinstance(v, dict):
-            die("--varijable mora biti JSON objekt, npr. {\"broj\": \"200\"}")
-        out["varijable"] = v
+    if a.varijable is not None or getattr(a, "var", None):
+        out["varijable"] = var
     if a.pozadina:
         out["pozadina"] = True
     if a.iza:
@@ -1126,7 +1121,9 @@ def main():
     ap.add_argument("--smjer", default=None, help="brisanje/klizanje: lijevo, desno, gore, dolje")
     ap.add_argument("--zvuk", default=None, help="zvuk uz efekt: ime (fijuk, udarac, …), ne, ili moj.wav")
     ap.add_argument("--html", default=None, help="grafika: HTML datoteka (u mapi projekta) ili sam HTML")
-    ap.add_argument("--varijable", default=None, help="grafika: JSON s podacima za HTML (window.SHOFE.varijable)")
+    ap.add_argument("--var", action="append", default=None, metavar="KLJUC=VRIJEDNOST",
+                    help="grafika: podatak za HTML / predložak (ponovi: --var broj=350 --var \"opis=uštede godišnje\")")
+    ap.add_argument("--varijable", default=None, help="grafika: isto kao JSON (stari oblik; u PowerShellu 5.1 bolje --var)")
     ap.add_argument("--predlozak", default=None, help="grafika: gotov predložak (python grafika.py predlosci)")
     ap.add_argument("--pozadina", action="store_true", help="grafika: HTML dobije taj dio videa kao <video>")
     ap.add_argument("--tekst", default=None, help="iza: tekst iza osobe (SUNČANO; dva retka: SUNČANI|PUT)")
@@ -1155,7 +1152,8 @@ def main():
     ap.add_argument("--od", default=None, help="galerija: komad od tog vremena gotovog videa (0:05)")
     ap.add_argument("--brzo", action="store_true", help="galerija: brzi pregled u pola rezolucije")
     ap.add_argument("--bez-grafike", action="store_true", help="galerija: bez HTML predložaka")
-    a = ap.parse_args()
+    import ljuska
+    a = ap.parse_args(ljuska.spoji_raspolovljeno(sys.argv[1:]))
     proj = Path(a.projekt).resolve()
     nar = a.naredba.lower()
     if nar == "tipovi":
