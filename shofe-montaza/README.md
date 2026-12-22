@@ -296,6 +296,7 @@ Grafiku koju ffmpeg ne zna nacrtati (animirana kartica s cijenom, popis koraka, 
 - Claude ti prije gotovog videa pokaže sliku grafike (`pokaži efekt E3`) da provjeriš tekst, slova č ć š ž đ i da ne prekriva lice ni titlove
 - grafika koja se nije mijenjala ne renderira se ponovno (npr. nakon „povećaj titlove")
 - **Windows bez Gita** (0.99.90): Claude tada naredbe pokreće u PowerShellu, koji je tekst grafike znao pokvariti (nestali navodnici, „uštede” i „godišnje” kao dvije naredbe). Sad Claude podatke grafike piše oblikom koji jednako radi u svakoj ljusci, a i stari oblik Shofe pročita ispravno. Isto za „bez potpisa” i „bez serije” kod tekstova za objavu.
+- **Hrvatski navodnici u PowerShellu** (0.99.91): tekst s „…” (citat za rez, odgovor na stranici, naslov na sličici) PowerShell bi prepolovio. Claude ga sad piše u jednostrukim navodnicima, a ako se ipak raspolovi, Shofe to javi i ne izreže krivi dio.
 
 Jednom treba instalirati Node.js i HyperFrames — `INSTALIRAJ.bat` to sada radi sam (prvi put skine i Chrome za render, ~150 MB). Ako nešto fali, Shofe i dalje montira, samo javi „grafika nije u videu". Provjera: `python scripts\grafika.py provjera`, probna kartica: `python scripts\grafika.py proba`. Kartica od 3 sekunde u 1080×1920 renderira se otprilike 15–20 s. Kad video ima više grafika, Shofe ih renderira **nekoliko odjednom** (do 4, koliko stane u memoriju laptopa) pa tri kartice ne traju triput dulje: na slabom računalu s 2 jezgre 67 → 48 s. Ako u isto vrijeme radi i drugi posao s grafikom, pričeka slobodno mjesto umjesto da javi grešku.
 

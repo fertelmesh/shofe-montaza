@@ -1153,7 +1153,7 @@ def main():
     ap.add_argument("--brzo", action="store_true", help="galerija: brzi pregled u pola rezolucije")
     ap.add_argument("--bez-grafike", action="store_true", help="galerija: bez HTML predložaka")
     import ljuska
-    a = ap.parse_args(ljuska.spoji_raspolovljeno(sys.argv[1:]))
+    a = ap.parse_args(ljuska.provjeri(ap, ljuska.spoji_raspolovljeno(sys.argv[1:])))
     proj = Path(a.projekt).resolve()
     nar = a.naredba.lower()
     if nar == "tipovi":
