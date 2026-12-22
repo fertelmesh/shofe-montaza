@@ -25,6 +25,7 @@ import subprocess
 import sys
 
 import blokada
+import ljuska
 import python_izbor
 from common import FONTS_DIR, REQUIREMENTS, SKILL_DIR, STYLES_DIR, find_tool, ffmpeg_major, version
 
@@ -242,6 +243,9 @@ def main():
     }
     for k, (ok, msg) in checks.items():
         print(f"{OK if ok else BAD} {k}: {msg}")
+    # M27.1c: u kojoj ljusci Claude pokreće naredbe (PowerShell 5.1 / 7, Git Bash) — samo podatak, ne greška
+    lj_ok, lj_msg = ljuska.opis(ljuska.prepoznaj(ljuska.preci(), os.environ, sys.platform == "win32"))
+    print(f"{OK if lj_ok else '[--]'} ljuska: {lj_msg}")
     # HTML grafika (HyperFrames + Node.js) nije nužna za montažu: bez nje video izađe bez grafike
     import grafika
     try:
