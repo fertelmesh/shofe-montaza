@@ -819,7 +819,11 @@ def main():
         if naredba not in ("makni", "zadrzi", "dodaj"):
             die("--od/--rijeci/--odsjecak/--tema idu uz makni, zadrzi ili dodaj")
         if a.vremena:
-            die("navedi ili vremena ili sadržaj (--od/--rijeci/--odsjecak/--tema), ne oboje")
+            # M27.1b: --od “Prvo koliko” u PowerShellu 5.1 stigne kao --od Prvo + višak 'koliko' (u vremena)
+            rijeci = [v for v in a.vremena if not re.fullmatch(r"[\d:.,\-–]+", v)]
+            import ljuska
+            die("navedi ili vremena ili sadržaj (--od/--rijeci/--odsjecak/--tema), ne oboje"
+                + (f". Višak riječi ({' '.join(rijeci)}) iza citata: {ljuska.SAVJET_NAVODNICI}" if rijeci else ""))
         cmd_sadrzaj(proj, naredba, words, edit, pj, a)
         return
     if naredba == "dodaj":

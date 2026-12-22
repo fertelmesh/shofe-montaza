@@ -11,6 +11,9 @@ import time
 from pathlib import Path
 
 import python_izbor  # noqa: F401  (prvo: zapisani Python, M25.2)
+import ljuska
+
+ljuska.ugradi()   # M27.1b: tekst raspolovljen na „ ” u PowerShellu → jasna greška umjesto krivog rezultata
 
 _UCITAN = time.time()        # kad je common učitan (rezerva kad se početak procesa ne da pročitati)
 

@@ -133,3 +133,77 @@ def var_argumenti(varijable_):
         t = f"{k}={_tekst(v)}"
         dijelovi.append("--var " + (t if _SIGURNO.fullmatch(t.replace("=", "", 1)) else f'"{t}"'))
     return " ".join(dijelovi)
+
+
+# --- M27.1b: tekst s hrvatskim navodnicima -------------------------------------------------------------------
+# PowerShell (5.1 i 7) „ “ ” smatra običnim dvostrukim navodnicima, a ‘ ’ ‚ ‛ jednostrukima (about_Quoting_Rules).
+# Tekst u "…" s „…” unutra zato se prekine na navodniku (M26.4):
+#   --od "kaže „eee” pa"            → 'kaže ' + 'eee pa'               (5.1 i 7)
+#   --tekst "“Klima u 2 koraka”"   → 'Klima' 'u' '2' 'koraka' (5.1),  '' 'Klima' 'u' '2' 'koraka' (7)
+# U jednostrukim navodnicima '…' isti tekst stigne cijel u bashu i u oba PowerShella (tests/powershell_proba.py).
+NAVODNICI = "„“”"
+APOSTROFI = "‘’‚‛"
+SAVJET_NAVODNICI = ("PowerShell (Claude na Windowsu) navodnike „ “ ” smatra običnim navodnicima i na njima prekine "
+                    "tekst. Napiši cijeli tekst u jednostrukim navodnicima, npr. --od 'kaže „eee” pa' (bez apostrofa "
+                    "' ’ unutra), ili ga napiši bez „ ”.")
+
+
+def raspolovljen_tekst(argv):
+    """argv → opis znaka da je ljuska raspolovila tekst, ili None.
+
+    Znakovi (ni bash ni PowerShell ih ne daju kad je tekst cijel): argument s razmakom na početku ili kraju
+    ('kaže ' + 'eee pa'), i prazan argument iza kojeg slijedi riječ, ne opcija ('' 'Klima' …, PowerShell 7)."""
+    argv = [str(a) for a in argv]
+    for i, t in enumerate(argv):
+        if t.strip() and t != t.strip(" "):
+            dalje = [repr(x) for x in argv[i + 1:i + 3] if not x.startswith("-")]
+            return " + ".join([repr(t), *dalje])
+        if t == "" and i + 1 < len(argv) and argv[i + 1] and not argv[i + 1].startswith("-"):
+            return " + ".join(repr(x) for x in argv[i:i + 3])
+    return None
+
+
+def poruka_raspolovljeno(argv):
+    z = raspolovljen_tekst(argv)
+    return f"tekst u naredbi je raspolovljen ({z}). {SAVJET_NAVODNICI}" if z else None
+
+
+def _visak_rijeci(poruka):
+    """'unrecognized arguments: u 2 koraka' → True kad je višak samo riječi (ne opcije)."""
+    m = re.search(r"unrecognized arguments: (.*)$", poruka)
+    return bool(m) and not any(t.startswith("-") for t in m.group(1).split())
+
+
+def ugradi(argparse_modul=None):
+    """Svaki ArgumentParser u Shofeovim skriptama: raspolovljen tekst u sys.argv → greška sa savjetom (prije
+    čitanja argumenata, i na Linuxu); višak riječi na Windowsu → ista greška argparsea + savjet. Jednom po procesu.
+    Skripta koja argumente preda sama (efekti.py: spoji_raspolovljeno) zove provjeri(ap, argv)."""
+    import argparse as _ap
+    ap_ = argparse_modul or _ap
+    P = ap_.ArgumentParser
+    if getattr(P, "_shofe_ljuska", False):
+        return
+    izvorni_parse, izvorni_error = P.parse_known_args, P.error
+
+    def parse_known_args(self, args=None, namespace=None):
+        import sys
+        poruka = poruka_raspolovljeno(sys.argv[1:]) if args is None else None   # popis iz koda se ne dira
+        if poruka:
+            self.error(poruka)
+        return izvorni_parse(self, args, namespace)
+
+    def error(self, message):
+        import sys
+        if sys.platform == "win32" and _visak_rijeci(message) and SAVJET_NAVODNICI not in message:
+            message = (f"{message}\nAko je tekst imao navodnike „…” ili “…”: {SAVJET_NAVODNICI}")
+        return izvorni_error(self, message)
+
+    P.parse_known_args, P.error, P._shofe_ljuska = parse_known_args, error, True
+
+
+def provjeri(ap, argv):
+    """Za skriptu koja parse_args dobiva popis (ne sys.argv): ista provjera kao ugradi()."""
+    poruka = poruka_raspolovljeno(argv)
+    if poruka:
+        ap.error(poruka)
+    return argv

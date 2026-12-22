@@ -88,6 +88,12 @@ DODATNO = [
     ("upute/grafika.md", 'efekti.py projekt dodaj brojac 0:12-0:15 --var "predznak=−" --var "opis=Klima troši 15 % manje, zimi"'),
     ("upute/objava.md", 'objava.py serija "SF klima" --bez-potpisa'),
     ("upute/objava.md", 'objava.py shofe_projekt --bez-serije'),
+    # M27.1b: tekst s hrvatskim navodnicima u jednostrukim navodnicima (pravilo u SKILL.md)
+    ("SKILL.md", "uredi.py shofe_projekt makni --od 'kaže „eee” pa' --do 'kraj.'"),
+    ("upute/stranica.md", "naredbe.py gotovo N3 'Izrezao sam „eee” i pauze; nova verzija je reel_v2.mp4.'"),
+    ("upute/objava.md", "naslovna.py shofe_projekt --tekst '“Klima u 2 koraka”'"),
+    ("upute/objava.md", "naslovna.py shofe_projekt --tekst '„Klima u 2 koraka“'"),
+    ("upute/objava.md", "objava.py serija 'SF klima' --napomena 'ton: „ti”, poziv: „javi se”, bez $ i €'"),
 ]
 
 

@@ -3298,3 +3298,12 @@ Jedan unos po krugu, najnoviji na dnu.
 - Nije provjereno: pravi Claude Code u PowerShellu 5.1 (to je M27.2).
 - Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
 - PR #335. Sljedeće: M27.1b.
+
+## 2026-12-22 02:15 — M27.1b Tekst s hrvatskim navodnicima u PowerShellu: pravilo i jasna greška (0.99.91)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #335 prethodnog kruga već spojen; nema otvorenog PR-a agenta (#36 je Markov). Issues #7–#327 bez Markova odgovora (jedini noviji komentar u #327 je agentov dodatak M26).
+- M27.1b podijeljen: **b** (hrvatski navodnici) ovaj krug, **c** (ljuska u doctoru, ishod u `powershell.yml`) sljedeći.
+- **Proizvod 0.99.91:** pravilo u SKILL.md i `naredbe.md` / `stranica.md`: tekst s „…” ili “…” u naredbi ide u jednostruke navodnike (`--od 'kaže „eee” pa'`) — u bashu i oba PowerShella stigne cijel. Ako se tekst ipak raspolovi (PowerShell „ ” smatra navodnicima), svaka Shofeova skripta to javi greškom sa savjetom prije nego što išta učini (`ljuska.ugradi` iz `common.py`); prije je `uredi.py` javljao krivu grešku, a `naredbe.py gotovo` tiho spremio okrnjen odgovor. README, ODLUKE.md.
+- Testovi: `tests/test_ljuska_m27_1b.py` (oblici iz mjerenja M26.4, prave skripte s raspolovljenim argumentima, uživo u PowerShellu 5.1 i 7 na Windowsu u CI-ju); 5 novih dodatnih argumenata u `powershell_proba.py` (mjeri `powershell.yml`). Lokalno: vidi PR.
+- Nije provjereno: pravi Claude Code u PowerShellu (M27.2).
+- Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
+- Sljedeće: M27.1c.
