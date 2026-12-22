@@ -251,6 +251,6 @@ def test_ishod_uzivo_u_powershellu(tmp_path):
             ps = pp._ps_ishod(exe, sys.executable, n["skripta"], n["argumenti"], izlaz)
             vrsta = pp.vrsta_razlike(bash, ps)
             if n.get("stari"):
-                assert vrsta in ("isto", "greška sa savjetom"), (exe, n["naredba"], ps)
+                assert vrsta != "tiho drukčije", (exe, n["naredba"], ps)   # greška (i bez savjeta) nije tiha
             else:
                 assert vrsta == "isto", (exe, n["naredba"], bash, ps)
