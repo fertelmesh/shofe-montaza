@@ -1,10 +1,12 @@
-name: Naredbe iz uputa u PowerShellu (M26.4)
+name: Naredbe iz uputa u PowerShellu (M26.4, M27.1c)
 
 # Claude Code na Windowsu bez Gita (Git for Windows više nije obavezan) pokreće naredbe alatom PowerShell — na
 # Windowsu 10 / 11 bez dodatne instalacije to je Windows PowerShell 5.1. Upute Shofea pisane su kao za bash.
-# Posao izvadi svaku naredbu iz SKILL.md i upute/*.md i usporedi argumente koje skripta dobije u bashu,
-# Windows PowerShellu 5.1 i PowerShellu 7 (tests/powershell_proba.py; skripte se ne izvršavaju, samo odjek argv).
-# Mjerenje, ne pada zbog razlika; sažetak u logu i u Summaryju, JSON kao artefakt.
+# Posao izvadi svaku naredbu iz SKILL.md i upute/*.md i usporedi u bashu, Windows PowerShellu 5.1 i PowerShellu 7
+# (tests/powershell_proba.py): argumente koje skripta dobije i (M27.1c) ISHOD — što prava skripta iz njih razumije
+# nakon ljuske (tests/powershell_ishod.py: skripta se pokrene do argparsea i stane, ništa se ne izvršava).
+# Pada (--strogo) kad naredba iz uputa ili preporučeni oblik u PowerShellu znači nešto drugo nego u bashu, ili
+# stari oblik (tekst u "…" s „…”) tiho učini nešto drugo umjesto greške sa savjetom. Sažetak u logu i u Summaryju.
 
 on:
   workflow_dispatch:
@@ -12,8 +14,11 @@ on:
     paths:
       - .github/workflows/powershell.yml
       - tests/powershell_proba.py
+      - tests/powershell_ishod.py
       - shofe-montaza/SKILL.md
       - shofe-montaza/upute/**
+      - shofe-montaza/scripts/ljuska.py
+      - shofe-montaza/scripts/common.py
 
 concurrency:
   group: powershell-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
@@ -22,7 +27,7 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -32,12 +37,15 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: |
-          python tests/powershell_proba.py mjeri --out powershell_proba.json > sazetak.txt
+          python tests/powershell_proba.py mjeri --out powershell_proba.json --strogo > sazetak.txt
+          $kod = $LASTEXITCODE
           Get-Content sazetak.txt -Encoding utf8
           "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           Get-Content sazetak.txt -Encoding utf8 | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          exit $kod
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: powershell-proba
           path: powershell_proba.json
