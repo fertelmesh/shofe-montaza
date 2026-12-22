@@ -147,6 +147,19 @@ def test_raspolovljen_tekst_je_greska_sa_savjetom(tmp_path):
     assert pp.vrsta_razlike(bash, drugo) == "tiho drukčije"
 
 
+def test_nepostojeca_opcija_greska_u_obje(tmp_path):
+    # nađeno u CI-ju (PR #337): titlovi.py nema --hook; 5.1 raspolovi “…” pa je poruka drukčija, ali nije tiho
+    bash = _ishod("titlovi.py", shlex.split('p --hook "“Klima u 2 koraka”"'), tmp_path)
+    ps51 = _ishod("titlovi.py", ["p", "--hook", "Klima", "u", "2", "koraka"], tmp_path)   # iz powershell.yml
+    assert "greska" in bash["ishod"] and "greska" in ps51["ishod"]
+    assert pp.vrsta_razlike(bash, ps51) == "greška i u bashu"
+    d = _d([("s1", True, ps51)])
+    d["naredbe"][0]["posix_ishod"] = bash
+    assert pp.prekrsaji(d) == []
+    d["naredbe"][0].pop("stari")
+    assert pp.prekrsaji(d) == [("ps51", "s1", "greška i u bashu")]    # u uputama ni to ne smije
+
+
 def test_sve_naredbe_iz_uputa_dobiju_ishod_u_bashu(tmp_path):
     """Omotač radi za svaku naredbu iz uputa (i bez paketa na Windowsu u CI-ju: prazni moduli)."""
     izlaz = tmp_path / "ishod.json"
@@ -201,7 +214,7 @@ def test_prekrsaji_i_sazetak():
     assert pp.prekrsaji(_d([("u1", False, savjet)])) == [("ps51", "u1", "greška sa savjetom")]
     assert pp.prekrsaji(_d([("s1", True, krivo)])) == [("ps51", "s1", "tiho drukčije")]
     t = pp.sazetak(_d([("u1", False, isto), ("s1", True, krivo)]))
-    assert "ps51 upute: isto 1, greška sa savjetom 0, tiho drukčije 0 / 1" in t
+    assert "ps51 upute: isto 1, greška sa savjetom 0, greška i u bashu 0, tiho drukčije 0 / 1" in t
     assert "!! ps51: tiho drukčije: s1" in t
     # staro mjerenje (prije M27.1c, bez ishoda) i dalje ima sažetak
     staro = _d([("u1", False, isto)])

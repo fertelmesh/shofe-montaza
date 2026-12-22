@@ -172,13 +172,19 @@ def isti_ishod(a, b):
     return ia == ib and a.get("argv") == b.get("argv")
 
 
+VRSTE = ("isto", "greška sa savjetom", "greška i u bashu", "tiho drukčije")
+
+
 def vrsta_razlike(bash, ps):
-    """'isto' / 'greška sa savjetom' (skripta odbije raspolovljen tekst) / 'tiho drukčije'."""
+    """'isto' / 'greška sa savjetom' (skripta odbije raspolovljen tekst) / 'greška i u bashu' (naredba ne radi ni u
+    bashu, samo je poruka drukčija — npr. nepostojeća opcija) / 'tiho drukčije'."""
     if isti_ishod(bash, ps):
         return "isto"
-    g = ((ps or {}).get("ishod") or {}).get("greska") or ""
-    if "jednostrukim navodnicima" in g or "raspolovljen" in g:
+    g = ((ps or {}).get("ishod") or {}).get("greska")
+    if g and ("jednostrukim navodnicima" in g or "raspolovljen" in g):
         return "greška sa savjetom"
+    if g is not None and ((bash or {}).get("ishod") or {}).get("greska") is not None:
+        return "greška i u bashu"
     return "tiho drukčije"
 
 
@@ -232,12 +238,12 @@ def razlike_ishoda(d):
 
 def prekrsaji(d):
     """Što ne smije biti: naredba iz uputa ili preporučeni oblik s drukčijim ishodom nego u bashu (makar i greškom),
-    ili stari oblik koji tiho učini nešto drugo. [(ljuska, naredba, vrsta)]"""
+    ili stari oblik koji tiho učini nešto drugo (greška, i kad je bez savjeta, nije tiha). [(ljuska, naredba, vrsta)]"""
     out = []
     for ime, po in razlike_ishoda(d).items():
         for vrsta, ns in po.items():
             for n in ns:
-                if vrsta == "isto" or (n.get("stari") and vrsta == "greška sa savjetom"):
+                if vrsta == "isto" or (n.get("stari") and vrsta in ("greška sa savjetom", "greška i u bashu")):
                     continue
                 out.append((ime, n["naredba"], vrsta))
     return out
@@ -267,8 +273,8 @@ def sazetak(d):
                 broj = {v: len([n for n in ns if uvjet(n)]) for v, ns in po.items()}
                 ukupno = sum(broj.values())
                 if ukupno:
-                    redovi.append(f"  {ime} {skup}: " + ", ".join(f"{v} {broj.get(v, 0)}" for v in
-                                  ("isto", "greška sa savjetom", "tiho drukčije")) + f" / {ukupno}")
+                    redovi.append(f"  {ime} {skup}: " + ", ".join(f"{v} {broj.get(v, 0)}" for v in VRSTE)
+                                  + f" / {ukupno}")
         for ime, naredba, vrsta in prekrsaji(d):
             redovi.append(f"  !! {ime}: {vrsta}: {naredba[:110]}")
         bez = [n for n in d["naredbe"] if (n.get("posix_ishod") or {}).get("ishod", {}).get("pao")]

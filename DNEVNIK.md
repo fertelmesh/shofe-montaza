@@ -3307,3 +3307,13 @@ Jedan unos po krugu, najnoviji na dnu.
 - Nije provjereno: pravi Claude Code u PowerShellu (M27.2).
 - Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
 - PR #336. Sljedeće: M27.1c.
+
+## 2026-12-22 04:10 — M27.1c Ljuska u doctoru i ishod naredbi u mjerenju PowerShella (0.99.92)
+- Živa specifikacija (Claude Docs, rev 13): bez promjena. PR #336 prethodnog kruga već spojen; nema otvorenog PR-a agenta (#36 je Markov). Issues #7–#327 bez Markova odgovora.
+- **Proizvod 0.99.92:** `doctor.py` ima redak `[OK] ljuska: Claude radi u: Windows PowerShell 5.1` (ili PowerShell 7, Git Bash). Shofe ga čita iz roditeljskih procesa (Windows: ctypes Toolhelp32, bez novog paketa; Linux `/proc`; Mac `ps`). Preskače pokretače Pythona, a `CLAUDECODE=1` znači da je provjeru pokrenuo Claude. Redak je samo podatak i nikad ne javlja grešku. SKILL.md, `upute/instalacija.md` (navodnici i `$env:` prema ljusci), README, ODLUKE.md.
+- **Mjerenje:** `tests/powershell_ishod.py` pokrene pravu skriptu samo do argparsea (nakon `ljuska`; podaci grafike kroz `ljuska.varijable`; paketi koji fale zamijene se praznim modulima). Lokalno je ishod svih 196 naredbi isti s paketima i bez njih. `powershell_proba.py` svrsta svaku naredbu: isto / greška sa savjetom / greška i u bashu / tiho drukčije. `powershell.yml --strogo` pada ako se ishod iz uputa ili preporučenog oblika razlikuje od basha, ili ako stari oblik tiho učini nešto drugo.
+- **Rezultat u PR-u (PowerShell 5.1.26100 i 7.6.11):** 175 naredbi iz uputa: ishod isti kao u bashu u obje ljuske. 18 preporučenih dodatnih oblika: isti. Tu su i `--potpis ""` i stari `--varijable '{…}'`, koje 5.1 preda drukčije, ali ih skripta razumije isto. Od 3 stara oblika s „…” u "…" dva daju grešku sa savjetom u obje ljuske. Prvo mjerenje je za `titlovi.py --hook "“…”"` u 5.1 javilo „tiho drukčije”: opcija ne postoji, pa je to greška i u bashu, samo s drugom porukom. Uvedena je vrsta „greška i u bashu”, dopuštena samo za stare oblike.
+- Testovi: `tests/test_ljuska_m27_1c.py` (18; ljuska i ishod uživo samo na Windowsu u CI-ju). Lokalno 117 zelenih, 5 preskočenih (ljuska, upute, instalacija, verzija). 133 zelena i 9 preskočenih u efektima, grafici i doctoru. 2 testa (`test_kadar_isti_kao_video`, `test_render_bez_hyperframesa_ne_pada`) padaju lokalno i na `main` bez ove promjene, pa je uzrok ovaj sandbox. Cijeli paket: CI Linux + Windows u PR-u.
+- Nije provjereno: pravi Claude Code na Windowsu (lanac claude → cmd → powershell → python je iz dokumentacije Claude Codea, CI ima samo powershell → python); to je M27.2.
+- Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
+- PR #337. Sljedeće: M27.2.
