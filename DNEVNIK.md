@@ -3306,4 +3306,4 @@ Jedan unos po krugu, najnoviji na dnu.
 - Testovi: `tests/test_ljuska_m27_1b.py` (oblici iz mjerenja M26.4, prave skripte s raspolovljenim argumentima, uživo u PowerShellu 5.1 i 7 na Windowsu u CI-ju); 5 novih dodatnih argumenata u `powershell_proba.py` (mjeri `powershell.yml`). Lokalno: vidi PR.
 - Nije provjereno: pravi Claude Code u PowerShellu (M27.2).
 - Za Marka: ništa novo. Najvažnije je i dalje #327 (jedan reel iz auta na tvom laptopu).
-- Sljedeće: M27.1c.
+- PR #336. Sljedeće: M27.1c.
